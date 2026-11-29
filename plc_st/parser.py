@@ -59,7 +59,7 @@ class Parser:
         rtype = None
         if kind == "function":
             self.expect("op", ":")
-            rtype = self.expect("id")[1].upper()
+            rtype = self.type_name()[0]
         decls = []
         while self.peek()[0] == "kw" and self.peek()[1] in SECTIONS:
             ln = self.peek()[2]
@@ -98,15 +98,28 @@ class Parser:
                 self.expect("op", "]")
                 self.expect("kw", "OF")
                 arr = dims[0]
-            tname = self.expect("id")[1].upper()
+            tname, slen = self.type_name()
             init = self.init_value() if self.accept("op", ":=") else None
             self.expect("op", ";")
             for n in names:
-                fields.append({"name": n, "type": tname, "init": init, "array": arr, "dims": dims})
+                fields.append({"name": n, "type": tname, "init": init, "array": arr, "dims": dims, "strlen": slen})
         self.accept("op", ";")
         self.expect("kw", "END_TYPE")
         self.accept("op", ";")
         return {"name": name, "fields": fields}
+
+    def type_name(self):
+        """型別名稱;STRING(n) / STRING[n](CODESYS / TIA 寫法)另傳回長度上限 n(整數常數),其餘為 None。"""
+        k, v, ln = self.expect("id")
+        t = v.upper()
+        if t == "STRING" and (self.is_("op", "(") or self.is_("op", "[")):
+            close = ")" if self.next()[1] == "(" else "]"
+            k, n, ln = self.next()
+            if k != "num" or not isinstance(n, int) or n < 1:
+                raise STError(f"line {ln}: STRING length must be a positive integer constant")
+            self.expect("op", close)
+            return t, n
+        return t, None
 
     def init_value(self):
         """expression, array initialiser [1, 2, 3], or struct initialiser (a := 1, b := 2);
@@ -206,7 +219,7 @@ class Parser:
                 self.expect("op", "]")
                 self.expect("kw", "OF")
                 arr = dims[0]
-            tname = self.expect("id")[1].upper()
+            tname, slen = self.type_name()
             init = self.init_value() if self.accept("op", ":=") else None
             self.expect("op", ";")
             # 直接位址決定模擬時的 I/O 角色:%I 視為輸入、%Q 視為輸出(%M 維持原區段)
@@ -220,7 +233,7 @@ class Parser:
             for n in names:
                 out.append({"name": n, "type": tname, "section": eff, "init": init, "array": arr,
                             "dims": dims if arr else None, "const": const, "retain": retain,
-                            "addr": addr, "line": ln, "glob": section == "global"})
+                            "addr": addr, "line": ln, "glob": section == "global", "strlen": slen})
         return out
 
     def statements(self, stops):
@@ -425,7 +438,7 @@ class Parser:
             e = self.expr()
             self.expect("op", ")")
             return e
-        if k == "id":
+        if k == "id" or (k == "kw" and v in ("AND", "OR", "XOR", "MOD") and self.is_("op", "(")):
             if self.is_("op", "("):
                 self.next()
                 return ("func", v, self.call_args())

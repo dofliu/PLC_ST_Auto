@@ -144,6 +144,28 @@ def _init_range_issues(name, tname, init, ln):
     return out
 
 
+_STR_FUNCS = {"CONCAT", "LEFT", "RIGHT", "MID", "INSERT", "DELETE", "REPLACE", "TO_STRING"}
+_BOOL_FUNCS = {"GT", "GE", "EQ", "LE", "LT", "NE"}
+
+
+def _builtin_type(name, argt):
+    """標準函式的回傳型別(用於型別檢查);無法確定時傳回 None。"""
+    if name in _STR_FUNCS or name.endswith("_TO_STRING"):
+        return "STRING"
+    if name in ("LEN", "FIND"):
+        return "INT"
+    if name in _BOOL_FUNCS:
+        return "BOOL"
+    if name in ("SHL", "SHR", "ROL", "ROR", "MOVE") and argt:
+        return argt[0]
+    dst = name.rsplit("_TO_", 1)[1] if "_TO_" in name else name[3:] if name.startswith("TO_") else None
+    if dst and dst.startswith("BCD_"):
+        dst = dst[4:]
+    if dst in INT_RANGES or dst in ("REAL", "LREAL", "BOOL", "TIME"):
+        return dst
+    return None
+
+
 def _kind(t):
     if t == "BOOL":
         return "bool"
@@ -400,9 +422,8 @@ def check(src, profile="iec"):
                 return uf["type"]
             if e[1].upper() not in FUNCS:
                 err(ln, f"unknown function {e[1]}")
-            for _, _, v in e[2]:
-                ty(v, ln)
-            return None
+            argt = [ty(v, ln) for _, _, v in e[2]]
+            return _builtin_type(e[1].upper(), argt)
         return None
 
     def struct_field(t, name, ln, _owner):
@@ -564,6 +585,11 @@ def check(src, profile="iec"):
                 err(ln, f"cannot assign whole STRUCT {target[1]}; assign its fields")
                 return
         et = ty(e, ln)
+        if target[0] == "var" and e[0] == "str":
+            d = env.get(target[1].lower())
+            if d and d.get("strlen") and len(e[1]) > d["strlen"]:
+                err(ln, f"string '{e[1]}' ({len(e[1])} chars) is longer than {target[1]} : STRING({d['strlen']}); "
+                        "it will be truncated", "warning")
         if tt is None or et is None:
             return
         kt, ke = _kind(tt), _kind(et)
