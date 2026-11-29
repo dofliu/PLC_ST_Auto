@@ -9,7 +9,7 @@ from .lexer import STError
 
 _SIGNED = {"SINT", "INT", "DINT", "LINT"}
 _UNSIGNED = {"USINT", "UINT", "UDINT", "ULINT"}
-_BITS = {"BYTE", "WORD", "DWORD"}
+_BITS = {"BYTE", "WORD", "DWORD", "LWORD"}
 _BASE = {"BOOL", "REAL", "LREAL", "TIME", "STRING"}
 
 
@@ -30,10 +30,10 @@ ALL = (_SIGNED, _UNSIGNED, _BITS, _BASE)
 PROFILES = {p.name: p for p in (
     _p("iec", "wrap", *ALL, note="IEC 61131-3 generic (default)"),
     _p("codesys", "wrap", *ALL, note="CODESYS V3"),
-    _p("siemens-s7-1200", "wrap", *ALL, drop=("LINT", "ULINT"), note="S7-1200: no 64-bit integers"),
+    _p("siemens-s7-1200", "wrap", *ALL, drop=("LINT", "ULINT", "LWORD"), note="S7-1200: no 64-bit integers"),
     _p("siemens-s7-1500", "wrap", *ALL, note="S7-1500 SCL"),
     _p("rockwell", "wrap", _SIGNED, _BASE, drop=("TIME",), note="Logix: signed ints only, no TIME type"),
-    _p("mitsubishi", "wrap", *ALL, drop=("LINT", "ULINT"), note="MELSEC iQ-F: no 64-bit integers"),
+    _p("mitsubishi", "wrap", *ALL, drop=("LINT", "ULINT", "LWORD"), note="MELSEC iQ-F: no 64-bit integers"),
     _p("omron", "wrap", *ALL, note="Sysmac Studio"),
     _p("strict", "fault", *ALL, note="Faults on integer overflow; for catching latent bugs"),
     _p("saturate", "saturate", *ALL, note="Clamps on overflow (some drive/motion controllers)"),

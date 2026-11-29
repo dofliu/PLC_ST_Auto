@@ -40,7 +40,7 @@ def _blocks(nocom, masked, i0, i1):
         last = b.end()
     return blocks, last
 _BASE = {"BOOL", "SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT",
-         "BYTE", "WORD", "DWORD", "REAL", "LREAL", "TIME", "STRING"}
+         "BYTE", "WORD", "DWORD", "LWORD", "REAL", "LREAL", "TIME", "STRING"}
 _SECTION = {"VAR": "localVars", "VAR_INPUT": "inputVars", "VAR_OUTPUT": "outputVars", "VAR_IN_OUT": "inOutVars",
             "VAR_TEMP": "tempVars", "VAR_EXTERNAL": "externalVars", "VAR_GLOBAL": "globalVars"}
 
@@ -214,8 +214,25 @@ def _array_type(t, where, consts=None):
     return dims, m.group(2)
 
 
+_STRN = re.compile(r"^\s*STRING\s*[\(\[]\s*(\d+)\s*[\)\]]\s*$", re.I)
+_STRN_ANY = re.compile(r"(?<!\w)STRING\s*[\(\[]\s*(\d+)\s*[\)\]]", re.I)
+
+
+def _strn(t, fmt):
+    """STRING(n) / STRING[n] → 各廠牌寫法;非長度宣告的型別原樣傳回。
+    TIA / Sysmac:STRING[n];GX Works3:String(n);Logix:STRING 固定 82 字元(長度宣告無對應)。"""
+    m = _STRN.match(t)
+    if not m:
+        return t
+    n = m.group(1)
+    return {"scl": f"String[{n}]", "sysmac": f"STRING[{n}]", "gxworks": f"String({n})", "l5x": "STRING"}.get(fmt, t)
+
+
 def _tc6_type(t):
     """IEC 型別 → TC6 型別元素;TC6 的 string/wstring 為小寫,其餘基本型別大寫。"""
+    m = _STRN.match(t)
+    if m:
+        return f'<string length="{m.group(1)}"/>'
     u = t.upper()
     if u in ("STRING", "WSTRING"):
         return f"<{u.lower()}/>"
@@ -599,7 +616,7 @@ def to_scl(src):
             out.insert(0, "\n".join(head) + "\n")
         out.append(f'{block} "{p["name"]}"\n{{ S7_Optimized_Access := \'TRUE\' }}\nVERSION : 0.1\n'
                    f'{decl}\nBEGIN\n{body}\nEND_{block}\n')
-    return "\n".join(out)
+    return _STRN_ANY.sub(lambda m: f"String[{m.group(1)}]", "\n".join(out))
 
 
 _L5X_TYPE = {"TON": "TIMER", "TOF": "TIMER", "TP": "TIMER", "CTU": "COUNTER", "CTD": "COUNTER",
@@ -913,6 +930,7 @@ def to_l5x(src, project="PLC_ST_Auto"):
                     raise STError(f"export l5x: 標籤 {n} 陣列須 ≤3 維且下界為 0(Logix 陣列從 0 起算)")
                 # Tag 的 Dimensions 以空白分隔(例 "2 3");尚未以 Studio 5000 實機匯入確認,見 docs/test_report_M29.md
                 dimattr = ' Dimensions="' + " ".join(str(hi + 1) for _, hi in rs) + '"'
+            t = _strn(t, "l5x")
             dt = _L5X_TYPE.get(t.upper(), t.upper() if t.upper() in _BASE else t)
             # 純量字面量初值寫入 <Data>(VAR_TEMP 的初值改由本體開頭指派);尚未以 Studio 5000 實機匯入確認
             data = None if arr or kind == "VAR_TEMP" else _l5x_data(dt, src_type, init, n)
@@ -1012,7 +1030,7 @@ def to_gxworks(src, project="PLC_ST_Auto"):
               "Structure\tLabel Name\tData Type\tInitial Value"]
         for sn, fields in defs:
             for fn, ft, fi in fields:
-                o.append(f"{sn}\t{fn}\t{_MELSEC_TYPE.get(ft.upper(), _expand(ft, f'{sn}.{fn}', consts))}\t{fi or ''}")
+                o.append(f"{sn}\t{fn}\t{_MELSEC_TYPE.get(ft.upper(), _strn(_expand(ft, f'{sn}.{fn}', consts), 'gxworks'))}\t{fi or ''}")
     o += ["(* === Label Setting(Tab 分隔:Class / Label Name / Data Type / Initial Value)=== *)",
           "Class\tLabel Name\tData Type\tInitial Value"]
     struct_init = []
@@ -1026,7 +1044,7 @@ def to_gxworks(src, project="PLC_ST_Auto"):
         elif kind.mods & {"RETAIN", "PERSISTENT"}:
             cls += "_RETAIN"
         for n, t, init in decls:
-            dt = _MELSEC_TYPE.get(t.upper(), _expand(t, n, consts))
+            dt = _MELSEC_TYPE.get(t.upper(), _strn(_expand(t, n, consts), "gxworks"))
             if kind == "VAR_TEMP":
                 init = None
             elif init and _is_struct(t, types, n, consts):  # 結構體標籤的初始值需逐一成員設定
@@ -1058,7 +1076,7 @@ def to_sysmac(src, project="PLC_ST_Auto"):
               "Structure\tMember\tBase Type\tInitial Value"]
         for sn, fields in defs:
             for fn, ft, fi in fields:
-                ft = _expand(ft, f"{sn}.{fn}", consts)
+                ft = _strn(_expand(ft, f"{sn}.{fn}", consts), "sysmac")
                 o.append(f"{sn}\t{fn}\t{_OMRON_TYPE.get(ft.upper(), ft.upper() if ft.upper() in _BASE else ft)}\t{fi or ''}")
     o += ["(* === Variable Table(Tab 分隔:Name / Data Type / Initial Value / Class)=== *)",
           "Name\tData Type\tInitial Value\tClass"]
@@ -1067,7 +1085,7 @@ def to_sysmac(src, project="PLC_ST_Auto"):
         o[-1] += "\tRetain\tConstant\tIEC Address (assign in I/O Map)"
     for kind, decls in blocks:
         for n, t, init in decls:
-            t = _expand(t, n, consts)
+            t = _strn(_expand(t, n, consts), "sysmac")
             o.append(f"{n}\t{_OMRON_TYPE.get(t.upper(), t.upper() if t.upper() in _BASE else t)}"
                      f"\t{'' if kind == 'VAR_TEMP' else init or ''}\t{_OMRON_CLASS.get(kind, 'Internal')}"
                      + (f"\t{'TRUE' if kind.mods & {'RETAIN', 'PERSISTENT'} else 'FALSE'}"

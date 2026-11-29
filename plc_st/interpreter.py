@@ -10,8 +10,12 @@ INT_RANGES = {
     "SINT": (-2**7, 2**7 - 1), "INT": (-2**15, 2**15 - 1), "DINT": (-2**31, 2**31 - 1),
     "LINT": (-2**63, 2**63 - 1), "USINT": (0, 2**8 - 1), "UINT": (0, 2**16 - 1),
     "UDINT": (0, 2**32 - 1), "ULINT": (0, 2**64 - 1), "BYTE": (0, 255),
-    "WORD": (0, 65535), "DWORD": (0, 2**32 - 1),
+    "WORD": (0, 65535), "DWORD": (0, 2**32 - 1), "LWORD": (0, 2**64 - 1),
 }
+# 位元寬度(位移/旋轉/NOT 依運算元宣告型別);無號型別的 NOT 需遮罩
+BIT_WIDTH = {"BYTE": 8, "WORD": 16, "DWORD": 32, "LWORD": 64, "SINT": 8, "USINT": 8, "INT": 16, "UINT": 16,
+             "DINT": 32, "UDINT": 32, "LINT": 64, "ULINT": 64}
+_UNSIGNED = {"BYTE", "WORD", "DWORD", "LWORD", "USINT", "UINT", "UDINT", "ULINT"}
 MAX_LOOP = 100000
 
 
@@ -353,12 +357,91 @@ FUNCS = {
     "FLOOR": lambda x: int(math.floor(x)), "CEIL": lambda x: int(math.ceil(x)),
     "REAL_TO_DINT": lambda x: rnd(x), "DINT_TO_BOOL": bool, "BOOL_TO_DINT": int,
     "WORD_TO_INT": int, "INT_TO_WORD": lambda x: x & 0xFFFF,
-    "SHL": lambda x, n: x << n, "SHR": lambda x, n: x >> n,
-    "ROL": lambda x, n: ((x << n) | (x >> (16 - n))) & 0xFFFF,
-    "ROR": lambda x, n: ((x >> n) | (x << (16 - n))) & 0xFFFF,
-    "LEN": len, "CONCAT": lambda a, b: a + b,
-    "LEFT": lambda s, n: s[:n], "RIGHT": lambda s, n: s[len(s) - n:] if n else "",
+    "SHL": None, "SHR": None, "ROL": None, "ROR": None,  # 依運算元型別寬度,見 VirtualPLC._shift
+    "LEN": len, "CONCAT": lambda *a: "".join(_to_str(x) for x in a),
+    "LEFT": lambda s, n: s[:max(n, 0)], "RIGHT": lambda s, n: s[len(s) - n:] if n > 0 else "",
+    "MID": lambda s, n, p: _str_pos(s, p) and s[p - 1:p - 1 + max(n, 0)],
+    "INSERT": lambda s, t, p: _str_pos(s, p, 0) and s[:p] + t + s[p:],
+    "DELETE": lambda s, n, p: _str_pos(s, p) and s[:p - 1] + s[p - 1 + max(n, 0):],
+    "REPLACE": lambda s, t, n, p: _str_pos(s, p) and s[:p - 1] + t + s[p - 1 + max(n, 0):],
+    "FIND": lambda s, t: s.find(t) + 1 if t else 0,
+    "MUX": lambda k, *v: _mux(k, v), "MOVE": lambda x: x,
+    "EXPT": lambda a, b: float(a) ** b, "ATAN2": math.atan2,
+    "ADD_TIME": lambda a, b: a + b, "SUB_TIME": lambda a, b: a - b,
+    "MUL_TIME": lambda a, b: rnd(a * b), "DIV_TIME": lambda a, b: _binop("/", a, b) if isinstance(b, int) else rnd(a / b),
+    "ADD": lambda *a: _fold("+", a), "MUL": lambda *a: _fold("*", a),
+    "SUB": lambda a, b: a - b, "DIV": lambda a, b: _binop("/", a, b), "MOD": lambda a, b: _binop("MOD", a, b),
+    "AND": lambda *a: _fold("AND", a), "OR": lambda *a: _fold("OR", a), "XOR": lambda *a: _fold("XOR", a),
+    "GT": lambda *a: _chain_cmp(">", a), "GE": lambda *a: _chain_cmp(">=", a),
+    "EQ": lambda *a: _chain_cmp("=", a), "LE": lambda *a: _chain_cmp("<=", a),
+    "LT": lambda *a: _chain_cmp("<", a), "NE": lambda a, b: a != b,
 }
+
+
+def _to_str(x):
+    """ST 風格字串轉換:BOOL → 'TRUE'/'FALSE'(非 Python 的 'True')。"""
+    if isinstance(x, bool):
+        return "TRUE" if x else "FALSE"
+    return str(x)
+
+
+def _str_pos(s, p, lo=1):
+    """字串函式位置參數 P 檢查:MID/DELETE/REPLACE 為 1..LEN(空字串允許 1),INSERT 為 0..LEN。
+    IEC 規定超出範圍為錯誤,各廠牌處理不一,模擬時明確報錯而非默默回傳。"""
+    hi = max(len(s), 1) if lo == 1 else len(s)
+    if not lo <= p <= hi:
+        raise STError(f"string position P={p} out of range {lo}..{hi} for '{s}'")
+    return True
+
+
+def _mux(k, vals):
+    if not isinstance(k, int) or isinstance(k, bool) or not 0 <= k < len(vals):
+        raise STError(f"MUX selector K={k} out of range 0..{len(vals) - 1}")
+    return vals[k]
+
+
+def _binop(op, a, b):
+    return VirtualPLC.binop(op, a, b)
+
+
+def _fold(op, args):
+    if len(args) < 2:
+        raise TypeError("needs at least 2 arguments")
+    v = args[0]
+    for x in args[1:]:
+        v = _binop(op, v, x)
+    return v
+
+
+def _chain_cmp(op, args):
+    """GT(a, b, c) = (a > b) AND (b > c)(IEC 可延伸比較函式)。"""
+    if len(args) < 2:
+        raise TypeError("needs at least 2 arguments")
+    return all(_binop(op, a, b) for a, b in zip(args, args[1:]))
+
+
+def _str_to_num(x, real=False):
+    t = str(x).strip().replace("_", "")
+    try:
+        if "#" in t and not real:
+            b, d = t.split("#", 1)
+            return int(d, int(b))
+        return float(t) if real else int(float(t)) if ("." in t or "e" in t.lower()) else int(t)
+    except ValueError:
+        raise STError(f"cannot convert string '{x}' to a number") from None
+
+
+def _to_bcd(x):
+    if not isinstance(x, int) or x < 0:
+        raise STError(f"BCD conversion needs a non-negative integer, got {x}")
+    return int(str(x), 16)
+
+
+def _from_bcd(x):
+    digits = f"{int(x):x}"
+    if any(c > "9" for c in digits):
+        raise STError(f"invalid BCD value 16#{int(x):X} (digit > 9)")
+    return int(digits)
 
 
 def _make_conv(dst):
@@ -384,7 +467,24 @@ def _build_conversions():
         for dst in names:
             if src != dst and not (src == "TIME" and dst == "BOOL") and not (src == "BOOL" and dst == "TIME"):
                 out[f"{src}_TO_{dst}"] = _make_conv(dst)
-    out.update({f"{t}_TO_STRING": str for t in names})
+    out.update({f"{t}_TO_STRING": _to_str for t in names})
+    for dst in names + ["STRING"]:
+        conv = _make_conv(dst) if dst != "STRING" else _to_str
+        out[f"TO_{dst}"] = conv  # CODESYS / TwinCAT 通用轉換 TO_INT(x)、TO_REAL(x)……
+    for dst in INT_RANGES:
+        c = _make_conv(dst)
+        out[f"STRING_TO_{dst}"] = lambda x, c=c: c(_str_to_num(x))
+        out[f"TRUNC_{dst}"] = out[f"REAL_TRUNC_{dst}"] = out[f"LREAL_TRUNC_{dst}"] = \
+            lambda x, c=c: c(int(x))  # 型別化 TRUNC(往零截斷)
+        out[f"{dst}_TO_BCD"] = lambda x: _to_bcd(int(x))
+        out[f"BCD_TO_{dst}"] = lambda x, c=c: c(_from_bcd(x))
+        for bit in ("BYTE", "WORD", "DWORD", "LWORD"):  # IEC 第 3 版型別化寫法
+            cb = _make_conv(bit)
+            out[f"{dst}_TO_BCD_{bit}"] = lambda x, cb=cb: cb(_to_bcd(int(x)))
+            out[f"{bit}_BCD_TO_{dst}"] = lambda x, c=c: c(_from_bcd(x))
+    for dst in ("REAL", "LREAL"):
+        out[f"STRING_TO_{dst}"] = lambda x: _str_to_num(x, real=True)
+    out["STRING_TO_BOOL"] = lambda x: str(x).strip().upper() in ("TRUE", "1")
     return out
 
 
@@ -482,12 +582,12 @@ class VirtualPLC:
                     init = d["init"][1] if d["init"] else []
                     if len(init) > size:
                         raise STError(f"array {d['name']}: too many initial values")
-                    vals = [self.wrap(t, self.eval(x)) for x in init]
+                    vals = [self._cap(n, self.wrap(t, self.eval(x))) for x in init]
                     self.arrays[n] = dims
                     self.vars[n] = vals + [default(t)] * (size - len(vals))
                 else:
                     self._scalar_init(d["name"], d["init"])
-                    self.vars[n] = self.wrap(t, self.eval(d["init"])) if d["init"] else default(t)
+                    self.vars[n] = self._cap(n, self.wrap(t, self.eval(d["init"]))) if d["init"] else default(t)
         finally:
             if saved is not None:
                 self._set_scope(saved)
@@ -1086,10 +1186,10 @@ class VirtualPLC:
                 raise STError(f"cannot assign whole array {target[1]}; use {target[1]}[i]")
             if self.section[n] == "input":
                 pass  # allowed for testing; real PLCs forbid it (see validator, M4)
-            self.vars[n] = self.wrap(self.types[n], value)
+            self.vars[n] = self._cap(n, self.wrap(self.types[n], value))
         elif target[0] == "index":
             n, ix = self._chain(target)
-            self.vars[n][self._elem(n, ix)] = self.wrap(self.types[n], value)
+            self.vars[n][self._elem(n, ix)] = self._cap(n, self.wrap(self.types[n], value))
         else:
             r = self._sa_resolve(target)
             if r:
@@ -1160,20 +1260,98 @@ class VirtualPLC:
             return self.fbs[e[1][1].lower()].v[e[2].upper()]
         if k == "not":
             v = self.eval(e[1])
-            return (not v) if isinstance(v, bool) else ~v
+            if isinstance(v, bool):
+                return not v
+            t = self._etype(e[1])
+            return ~v & ((1 << BIT_WIDTH[t]) - 1) if t in _UNSIGNED else ~v
         if k == "neg":
             return -self.eval(e[1])
         if k == "func":
             uf = self.ufuncs.get(e[1].lower())
             if uf:
                 return self.call_function(uf, e[2])
-            f = FUNCS.get(e[1].upper())
+            name = e[1].upper()
+            if name in ("SHL", "SHR", "ROL", "ROR"):
+                return self._shift(name, e[2])
+            f = FUNCS.get(name)
             if not f:
                 raise STError(f"unknown function {e[1]}")
-            return f(*[self.eval(a[2]) for a in e[2]])
+            vals = [self.eval(a[2]) for a in e[2]]
+            try:
+                return f(*vals)
+            except TypeError:
+                raise STError(f"wrong number or type of arguments for {name}({len(vals)} given)") from None
+            except (ValueError, OverflowError, ZeroDivisionError) as x:
+                raise STError(f"{name}: {x}") from None
         if k == "bin":
             return self.binop(e[1], self.eval(e[2]), self.eval(e[3]))
         raise STError(f"bad expression {e}")
+
+    def _cap(self, n, v):
+        """STRING(n) 宣告的長度上限:超過的部分截斷(與 CODESYS / TIA 相同)。"""
+        d = self.meta.get(n) if isinstance(v, str) else None
+        lim = d.get("strlen") if d else None
+        return v[:lim] if lim else v
+
+    def _etype(self, e):
+        """運算式的宣告型別(只用於位元寬度:變數、陣列元素、STRUCT 欄位、轉換函式、位移/位元運算);未知傳回 None。
+        未具型別的整數字面值傳回 None(位移時依數值大小取 16/32/64 位元)。"""
+        k = e[0]
+        try:
+            if k in ("var", "member", "index"):
+                b = e
+                while b[0] == "index":
+                    b = b[1]
+                p = self._path(b)
+                if p is not None and p in self.types:
+                    return self.types[p]
+                if k != "var":
+                    r = self._sa_resolve(e if k == "member" else b)
+                    return self.types.get(r[0]) if r else None
+                return None
+            if k in ("not", "neg"):
+                return self._etype(e[1])
+            if k == "bin" and e[1] in ("AND", "OR", "XOR"):
+                ts = [self._etype(e[2]), self._etype(e[3])]
+                ts = [t for t in ts if t in BIT_WIDTH]
+                return max(ts, key=BIT_WIDTH.get) if ts else None
+            if k == "func":
+                n = e[1].upper()
+                if n in ("SHL", "SHR", "ROL", "ROR", "MOVE") and e[2]:
+                    return self._etype(e[2][0][2])
+                if "_TO_" in n or n.startswith("TO_"):
+                    return n.rsplit("_TO_", 1)[-1] if "_TO_" in n else n[3:]
+                uf = self.ufuncs.get(e[1].lower())
+                return uf["type"] if uf else None
+        except STError:
+            return None
+        return None
+
+    def _shift(self, name, args):
+        """SHL/SHR/ROL/ROR 依第一個運算元的宣告型別寬度運算(BYTE 8、WORD 16、DWORD 32、LWORD 64);
+        n 取 MOD 寬度(旋轉)或超過寬度得 0(位移)。未具型別字面值依數值取 16/32/64 位元。"""
+        if len(args) != 2:
+            raise STError(f"{name} needs 2 arguments (IN, N), {len(args)} given")
+        x, n = self.eval(args[0][2]), self.eval(args[1][2])
+        if isinstance(x, bool) or not isinstance(x, int) or not isinstance(n, int) or isinstance(n, bool):
+            raise STError(f"{name} needs integer/bit-string arguments")
+        if n < 0:
+            raise STError(f"{name}: shift count N={n} must not be negative")
+        t = self._etype(args[0][2])
+        w = BIT_WIDTH.get(t) or (16 if 0 <= x <= 0xFFFF else 32 if -2**31 <= x <= 2**32 - 1 else 64)
+        mask = (1 << w) - 1
+        u = x & mask
+        if name == "SHL":
+            r = (u << n) & mask if n < w else 0
+        elif name == "SHR":
+            if t in _UNSIGNED or t is None and x >= 0:
+                r = u >> n
+            else:  # 有號整數:算術右移(CODESYS/TwinCAT 行為)
+                return x >> n
+        else:
+            n %= w
+            r = ((u << n) | (u >> (w - n))) & mask if name == "ROL" else ((u >> n) | (u << (w - n))) & mask
+        return wrap(t, r) if t in BIT_WIDTH and t not in _UNSIGNED else r
 
     @staticmethod
     def binop(op, a, b):

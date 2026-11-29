@@ -11,7 +11,10 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
 ## 目前狀態
-M1 完成:純標準庫 ST 解譯器(`plc_st/`)。無外部相依。
+v1.0 衝刺中(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。M1–M43、UI1–UI8 已完成:ST 解譯器 / 虛擬 PLC、
+靜態檢查器與廠牌方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生、情境測試、Web UI,
+以及 PLCopen XML、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出。
+標準函式庫覆蓋率 97/112(87%,`docs/stdlib_coverage.md`);單元測試 596 項通過。核心不需外部套件(PLCopen XSD 驗證需 lxml)。
 
 ## 使用
 ```python

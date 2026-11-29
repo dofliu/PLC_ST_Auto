@@ -9,7 +9,7 @@
 ### 階段 A 標準函式庫與正確性稽核(預計 11/28–11/30)
 - [x] A1 `docs/stdlib_coverage.md`:對照 IEC 61131-3 第 3 版標準函式/標準 FB 表逐項標示(2026-11-28;`tools/stdlib_probe.py` 自動探測 112 項:OK 60 / 結果錯誤 7 / 未支援 45 = 53%)
 - [ ] A2 補齊缺口(拆兩次):
-  - [ ] A2a 依型別寬度的 SHL/SHR/ROL/ROR 與 AND/OR/XOR/NOT(含中間值)、`BOOL_TO_STRING`、MUX、MOVE、EXPT、MID/FIND/INSERT/DELETE/REPLACE、多引數 CONCAT、`STRING(n)`、`STRING_TO_*`、BCD、`TRUNC_xxx`、CODESYS `TO_xxx`、函式形式 ADD/GT/AND…
+  - [x] A2a 依型別寬度的 SHL/SHR/ROL/ROR 與 AND/OR/XOR/NOT(含中間值)、`BOOL_TO_STRING`、MUX、MOVE、EXPT、MID/FIND/INSERT/DELETE/REPLACE、多引數 CONCAT、`STRING(n)`、`STRING_TO_*`、BCD、`TRUNC_xxx`、CODESYS `TO_xxx`、函式形式 ADD/GT/AND…(2026-11-29;覆蓋率 60 → 97/112 = 87%,WRONG 7 → 0;`tests/test_a2a.py` 31 項、`tests/ui_a2a.js` 11 項、`docs/test_report_A2a.md`)
   - [ ] A2b TIME/TOD/DATE/DT/LTIME 常數、型別與運算函式、型別化計數器 `CTU_DINT` 等
   - 每個函式至少一個邊界值測試,檢查器與方言警告同步更新;`tests/test_stdlib_probe.py` 的 `BASELINE_OK` 隨之調高
 - [ ] A3 GitHub Actions CI(unittest + PLCopen XSD 驗證;無法啟動就略過、改自我審查);README「目前狀態」改為實際狀態
@@ -32,7 +32,7 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:A2a(依型別寬度的位元運算修正 + 常用缺漏函式)。
+**下一步**:A2b(TOD/DATE/DT/LTIME 常數與型別、時間日期運算函式、型別化計數器 `CTU_DINT`、`LTON`;另可順帶 CHAR/WSTRING、具型別字面值寬度 `BYTE#16#81`)。完成後覆蓋率應 ≥ 95%,再做 A3 CI。
 
 ## 已完成里程碑
 - M1 ST 解譯核心:lexer/parser/interpreter、掃描週期、TON/TOF/CTU/R_TRIG/F_TRIG ✅

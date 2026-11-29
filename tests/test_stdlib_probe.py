@@ -6,7 +6,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import stdlib_probe  # noqa: E402
 
-BASELINE_OK = 60  # 2026-11-28 A1 盤點;A2 完成後調高
+BASELINE_OK = 97  # A1 盤點 60;A2a(2026-11-29)後 97;A2b 完成後再調高
 
 
 class TestStdlibProbe(unittest.TestCase):
