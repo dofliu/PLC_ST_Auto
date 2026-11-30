@@ -13,12 +13,20 @@ KEYWORDS = {
     "FUNCTION_BLOCK", "END_FUNCTION_BLOCK", "RETURN", "TYPE", "END_TYPE", "STRUCT", "END_STRUCT",
 }
 
-_TIME_UNITS = {"d": 86400000, "h": 3600000, "m": 60000, "s": 1000, "ms": 1}
+_TIME_UNITS = {"d": 86400000, "h": 3600000, "m": 60000, "s": 1000, "ms": 1, "us": 0.001, "ns": 0.000001}
+DAY_MS = 86400000
+# 日期時間型別別名 → 標準短名(型別名稱與字面值前綴共用)
+TYPE_ALIASES = {"TIME_OF_DAY": "TOD", "DATE_AND_TIME": "DT"}
+_TBODY = r"(?:-?\d+(?:\.\d+)?(?:ms|us|ns|d|h|m|s)_?)+"
 _TOKEN = re.compile(r"""
     (?P<ws>\s+)
   | (?P<bcomment>\(\*.*?\*\))
   | (?P<lcomment>//[^\n]*)
-  | (?P<time>[Tt](?:[Ii][Mm][Ee])?\#(?:-?\d+(?:\.\d+)?(?:ms|d|h|m|s))+)
+  | (?P<dt>(?i:DATE_AND_TIME|DT)\#\d{4}-\d{1,2}-\d{1,2}-\d{1,2}:\d{1,2}(?::\d{1,2}(?:\.\d+)?)?)
+  | (?P<tod>(?i:TIME_OF_DAY|TOD)\#\d{1,2}:\d{1,2}(?::\d{1,2}(?:\.\d+)?)?)
+  | (?P<date>(?i:DATE|D)\#\d{4}-\d{1,2}-\d{1,2})
+  | (?P<ltime>(?i:LTIME|LT)\#""" + _TBODY + r""")
+  | (?P<time>(?i:TIME|T)\#""" + _TBODY + r""")
   | (?P<typed>(?:SINT|USINT|UINT|UDINT|ULINT|DINT|LINT|INT|LREAL|REAL|BOOL|BYTE|WORD|DWORD|LWORD)\#
       (?:TRUE|FALSE|(?:2|8|16)\#[0-9A-Fa-f_]+|-?\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(?![A-Za-z_0-9]))
   | (?P<based>(?:2|8|16)\#[0-9A-Fa-f][0-9A-Fa-f_]*)
@@ -26,17 +34,53 @@ _TOKEN = re.compile(r"""
   | (?P<int>\d[\d_]*)
   | (?P<addr>%[A-Za-z]{1,2}\d+(?:\.\d+)*)
   | (?P<str>'(?:\$.|[^'$])*')
+  | (?P<wstr>"(?:\$.|[^"$])*")
   | (?P<id>[A-Za-z_][A-Za-z_0-9]*)
   | (?P<op>:=|=>|<>|<=|>=|\*\*|\.\.|[-+*/=<>():;,.\[\]])
 """, re.X | re.S)
 
 
 def parse_time(text):
-    body = text.split("#", 1)[1]
+    body = text.split("#", 1)[1].replace("_", "")
+    sign = -1 if body.startswith("-") else 1  # T#-22h30m:負號作用於整個時間(IEC),不是只有第一段
+    body = body.lstrip("-")
     total = 0.0
-    for num, unit in re.findall(r"(-?\d+(?:\.\d+)?)(ms|d|h|m|s)", body):
+    for num, unit in re.findall(r"(-?\d+(?:\.\d+)?)(ms|us|ns|d|h|m|s)", body, re.I):
+        unit = unit.lower()
         total += float(num) * _TIME_UNITS[unit]
-    return int(round(total))
+    return sign * int(round(total))
+
+
+def _tod_ms(text, line=0):
+    """hh:mm[:ss[.fff]] → 當日毫秒。"""
+    parts = text.split(":")
+    h, m = int(parts[0]), int(parts[1])
+    sec = float(parts[2]) if len(parts) > 2 else 0.0
+    if not (0 <= h < 24 and 0 <= m < 60 and 0 <= sec < 60):
+        raise STError(f"line {line}: invalid time of day {text}")
+    return h * 3600000 + m * 60000 + int(round(sec * 1000))
+
+
+def _date_ms(text, line=0):
+    """yyyy-mm-dd → 1970-01-01 起算的毫秒(UTC,整日)。"""
+    import datetime
+    try:
+        y, mo, d = (int(x) for x in text.split("-"))
+        days = datetime.date(y, mo, d).toordinal() - datetime.date(1970, 1, 1).toordinal()
+    except ValueError:
+        raise STError(f"line {line}: invalid date {text}") from None
+    return days * DAY_MS
+
+
+def parse_datetime(kind, text, line=0):
+    """D# / TOD# / DT# 字面值 → 毫秒整數(DATE、DT 自 1970-01-01 起算;TOD 自午夜起算)。"""
+    body = text.split("#", 1)[1]
+    if kind == "date":
+        return _date_ms(body, line)
+    if kind == "tod":
+        return _tod_ms(body, line)
+    m = re.fullmatch(r"(\d+-\d+-\d+)-(.+)", body)
+    return _date_ms(m.group(1), line) + _tod_ms(m.group(2), line)
 
 
 def _based(text):
@@ -55,7 +99,7 @@ def _num(text, real=False):
     return int(t)
 
 
-_ESC = {"$": "$", "'": "'", "L": "\n", "N": "\n", "P": "\f", "R": "\r", "T": "\t"}
+_ESC = {"$": "$", "'": "'", '"': '"', "L": "\n", "N": "\n", "P": "\f", "R": "\r", "T": "\t"}
 
 
 def _unescape(body, line=0):
@@ -108,6 +152,12 @@ def tokenize(src):
                 toks.append(("num", _num(val, real=prefix.upper() in ("REAL", "LREAL")), line))
         elif kind == "time":
             toks.append(("time", parse_time(text), line))
+        elif kind == "ltime":
+            toks.append(("dtlit", ("LTIME", parse_time(text)), line))
+        elif kind in ("date", "tod", "dt"):
+            toks.append(("dtlit", (kind.upper(), parse_datetime(kind, text, line)), line))
+        elif kind == "wstr":
+            toks.append(("str", _unescape(text[1:-1], line), line))
         elif kind == "str":
             toks.append(("str", _unescape(text[1:-1], line), line))
         elif kind == "op":

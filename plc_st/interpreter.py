@@ -1,7 +1,7 @@
 """Tree-walking ST interpreter with scan-cycle semantics and standard FBs."""
 import math
 import re
-from .lexer import STError
+from .lexer import STError, DAY_MS
 from .parser import parse
 from .memory import LocatedVars, ProcessImage
 from .profiles import get_profile
@@ -16,6 +16,11 @@ INT_RANGES = {
 BIT_WIDTH = {"BYTE": 8, "WORD": 16, "DWORD": 32, "LWORD": 64, "SINT": 8, "USINT": 8, "INT": 16, "UINT": 16,
              "DINT": 32, "UDINT": 32, "LINT": 64, "ULINT": 64}
 _UNSIGNED = {"BYTE", "WORD", "DWORD", "LWORD", "USINT", "UINT", "UDINT", "ULINT"}
+# 時間/日期型別皆以毫秒整數表示:TIME/LTIME 為時間長度、TOD 為午夜起算、DATE/DT 為 1970-01-01 起算(UTC)。
+# LTIME 的解析度在模擬中同為 1 ms(實機為 ns)。
+TIME_TYPES = {"TIME", "LTIME", "TOD", "DATE", "DT"}
+STR_TYPES = {"STRING", "WSTRING", "CHAR"}
+SCALAR_TYPES = {"BOOL", "REAL", "LREAL"} | TIME_TYPES | STR_TYPES
 MAX_LOOP = 100000
 
 
@@ -57,15 +62,56 @@ def wrap(tname, v, overflow="wrap"):
         return v
     if tname in ("REAL", "LREAL"):
         return float(v)
-    if tname == "TIME":
+    if tname in ("TIME", "LTIME", "DT"):
         return rnd(v)
-    if tname == "STRING":
+    if tname == "TOD":  # 超過 24 h 回繞(午夜起算)
+        return rnd(v) % DAY_MS
+    if tname == "DATE":  # 只保留整日
+        v = rnd(v)
+        return v - v % DAY_MS
+    if tname in ("STRING", "WSTRING"):
         return str(v)
+    if tname == "CHAR":
+        return str(v)[:1]
     return v
 
 
 def default(tname):
-    return {"BOOL": False, "REAL": 0.0, "LREAL": 0.0, "STRING": ""}.get(tname, 0)
+    return {"BOOL": False, "REAL": 0.0, "LREAL": 0.0, "STRING": "", "WSTRING": "", "CHAR": ""}.get(tname, 0)
+
+
+def time_literal(text):
+    """外部給值(CLI --set、情境 JSON、UI 強制)用的時間日期常數文字 → 毫秒;純數字視為毫秒。"""
+    from .lexer import tokenize
+    t = text.strip()
+    if re.fullmatch(r"-?\d+", t):
+        return int(t)
+    toks = tokenize(t)
+    if len(toks) != 2 or toks[0][0] not in ("time", "dtlit"):
+        raise STError(f"'{text}' is not a time/date literal (e.g. T#5s, TOD#08:00:00, D#2026-11-30)")
+    return toks[0][1] if toks[0][0] == "time" else toks[0][1][1]
+
+
+def fmt_time(t, v):
+    """時間/日期值 → IEC 字面值字串(TIME_TO_STRING 等;與 CODESYS 輸出格式相同)。"""
+    import datetime
+    if t in ("TIME", "LTIME"):
+        sign, v = ("-", -v) if v < 0 else ("", v)
+        parts = []
+        for unit, ms in (("d", 86400000), ("h", 3600000), ("m", 60000), ("s", 1000), ("ms", 1)):
+            q, v = divmod(v, ms)
+            if q:
+                parts.append(f"{q}{unit}")
+        return f"{'T' if t == 'TIME' else 'LTIME'}#{sign}{''.join(parts) or '0ms'}"
+    day, ms = divmod(v, DAY_MS)
+    h, r = divmod(ms, 3600000)
+    m, r = divmod(r, 60000)
+    sec, frac = divmod(r, 1000)
+    tod = f"{h:02d}:{m:02d}:{sec:02d}" + (f".{frac:03d}" if frac else "")
+    if t == "TOD":
+        return f"TOD#{tod}"
+    date = (datetime.date(1970, 1, 1) + datetime.timedelta(days=day)).isoformat()
+    return f"D#{date}" if t == "DATE" else f"DT#{date}-{tod}"
 
 
 _BASE_RE = re.compile(r"[.\[]")
@@ -257,7 +303,7 @@ class CTU(FB):
         v = self.v
         if v["R"]:
             v["CV"] = 0
-        elif v["CU"] and not self.prev and v["CV"] < 32767:
+        elif v["CU"] and not self.prev and v["CV"] < INT_RANGES[self.outputs_t["CV"]][1]:
             v["CV"] += 1
         self.prev = v["CU"]
         v["Q"] = v["CV"] >= v["PV"]
@@ -275,7 +321,7 @@ class CTD(FB):
         v = self.v
         if v["LD"]:
             v["CV"] = v["PV"]
-        elif v["CD"] and not self.prev and v["CV"] > -32768:
+        elif v["CD"] and not self.prev and v["CV"] > INT_RANGES[self.outputs_t["CV"]][0]:
             v["CV"] -= 1
         self.prev = v["CD"]
         v["Q"] = v["CV"] <= 0
@@ -296,9 +342,10 @@ class CTUD(FB):
         elif v["LD"]:
             v["CV"] = v["PV"]
         else:
-            if v["CU"] and not self.pu and v["CV"] < 32767:
+            lo, hi = INT_RANGES[self.outputs_t["CV"]]
+            if v["CU"] and not self.pu and v["CV"] < hi:
                 v["CV"] += 1
-            elif v["CD"] and not self.pd and v["CV"] > -32768:
+            elif v["CD"] and not self.pd and v["CV"] > lo:
                 v["CV"] -= 1
         self.pu, self.pd = v["CU"], v["CD"]
         v["QU"] = v["CV"] >= v["PV"]
@@ -342,7 +389,21 @@ class SR(FB):
         v["Q1"] = v["SET1"] or (v["Q1"] and not v["RESET"])
 
 
+def _typed_fb(base, name, **types):
+    """型別化變體:LTON(PT/ET 為 LTIME)、CTU_DINT(PV/CV 為 DINT)……,行為與原 FB 相同。"""
+    it = {k: types.get(k, t) for k, t in base.inputs_t.items()}
+    ot = {k: types.get(k, t) for k, t in base.outputs_t.items()}
+    return type(name, (base,), {"inputs_t": it, "outputs_t": ot})
+
+
 FB_TYPES = {c.__name__: c for c in (TON, TOF, TP, CTU, CTD, CTUD, R_TRIG, F_TRIG, RS, SR)}
+for _b in (TON, TOF, TP):  # CODESYS LTON / IEC 第 3 版 TON_LTIME
+    for _n in (f"L{_b.__name__}", f"{_b.__name__}_LTIME"):
+        FB_TYPES[_n] = _typed_fb(_b, _n, PT="LTIME", ET="LTIME")
+for _b in (CTU, CTD, CTUD):  # IEC 第 3 版型別化計數器 CTU_DINT / CTU_LINT / CTU_UDINT / CTU_ULINT
+    for _t in ("DINT", "LINT", "UDINT", "ULINT"):
+        _n = f"{_b.__name__}_{_t}"
+        FB_TYPES[_n] = _typed_fb(_b, _n, PV=_t, CV=_t)
 
 FUNCS = {
     "ABS": abs, "SQRT": math.sqrt, "SIN": math.sin, "COS": math.cos, "TAN": math.tan,
@@ -368,6 +429,13 @@ FUNCS = {
     "MUX": lambda k, *v: _mux(k, v), "MOVE": lambda x: x,
     "EXPT": lambda a, b: float(a) ** b, "ATAN2": math.atan2,
     "ADD_TIME": lambda a, b: a + b, "SUB_TIME": lambda a, b: a - b,
+    "ADD_LTIME": lambda a, b: a + b, "SUB_LTIME": lambda a, b: a - b,
+    "ADD_TOD_TIME": lambda a, b: (a + b) % DAY_MS, "SUB_TOD_TIME": lambda a, b: (a - b) % DAY_MS,
+    "ADD_DT_TIME": lambda a, b: a + b, "SUB_DT_TIME": lambda a, b: a - b,
+    "SUB_TOD_TOD": lambda a, b: a - b, "SUB_DATE_DATE": lambda a, b: a - b, "SUB_DT_DT": lambda a, b: a - b,
+    "CONCAT_DATE_TOD": lambda d, t: d - d % DAY_MS + t % DAY_MS,
+    "DT_TO_TOD": lambda x: x % DAY_MS, "DT_TO_DATE": lambda x: x - x % DAY_MS,
+    "DATE_AND_TIME_TO_TIME_OF_DAY": lambda x: x % DAY_MS, "DATE_AND_TIME_TO_DATE": lambda x: x - x % DAY_MS,
     "MUL_TIME": lambda a, b: rnd(a * b), "DIV_TIME": lambda a, b: _binop("/", a, b) if isinstance(b, int) else rnd(a / b),
     "ADD": lambda *a: _fold("+", a), "MUL": lambda *a: _fold("*", a),
     "SUB": lambda a, b: a - b, "DIV": lambda a, b: _binop("/", a, b), "MOD": lambda a, b: _binop("MOD", a, b),
@@ -453,23 +521,28 @@ def _make_conv(dst):
         return float
     if dst == "BOOL":
         return bool
-    if dst == "TIME":
-        return lambda x: rnd(x)
+    if dst in TIME_TYPES:
+        return lambda x: wrap(dst, x)
     return None
 
 
 def _build_conversions():
-    """標準 *_TO_* 轉換函式(整數型別、REAL/LREAL、BOOL、TIME)。TIME 以毫秒整數表示。
+    """標準 *_TO_* 轉換函式(整數型別、REAL/LREAL、BOOL、TIME/LTIME/TOD/DATE/DT)。時間日期以毫秒整數表示。
     已在 FUNCS 明確定義者不覆蓋。"""
-    names = list(INT_RANGES) + ["REAL", "LREAL", "BOOL", "TIME"]
+    names = list(INT_RANGES) + ["REAL", "LREAL", "BOOL"] + sorted(TIME_TYPES)
     out = {}
     for src in names:
         for dst in names:
-            if src != dst and not (src == "TIME" and dst == "BOOL") and not (src == "BOOL" and dst == "TIME"):
-                out[f"{src}_TO_{dst}"] = _make_conv(dst)
+            if src == dst or "BOOL" in (src, dst) and TIME_TYPES & {src, dst}:
+                continue
+            if src in TIME_TYPES and dst in TIME_TYPES and {src, dst} not in ({"TIME", "LTIME"}, {"DT", "TOD"}, {"DT", "DATE"}):
+                continue  # 無意義的轉換(例 TOD_TO_DATE)不提供
+            out[f"{src}_TO_{dst}"] = _make_conv(dst)
     out.update({f"{t}_TO_STRING": _to_str for t in names})
-    for dst in names + ["STRING"]:
-        conv = _make_conv(dst) if dst != "STRING" else _to_str
+    out.update({f"{t}_TO_STRING": lambda x, t=t: fmt_time(t, x) for t in TIME_TYPES})
+    out["TIME_OF_DAY_TO_STRING"], out["DATE_AND_TIME_TO_STRING"] = out["TOD_TO_STRING"], out["DT_TO_STRING"]
+    for dst in names + ["STRING", "WSTRING"]:
+        conv = _make_conv(dst) if dst not in ("STRING", "WSTRING") else _to_str
         out[f"TO_{dst}"] = conv  # CODESYS / TwinCAT 通用轉換 TO_INT(x)、TO_REAL(x)……
     for dst in INT_RANGES:
         c = _make_conv(dst)
@@ -564,7 +637,7 @@ class VirtualPLC:
                 if t.lower() in self.structs:
                     self._flatten(d["name"], t, d["init"], d["section"])
                     continue
-                if t not in INT_RANGES and t not in ("BOOL", "REAL", "LREAL", "TIME", "STRING"):
+                if t not in INT_RANGES and t not in SCALAR_TYPES:
                     raise STError(f"unknown type {t} for {d['name']}")
                 if t not in self.profile.types:
                     raise STError(f"type {t} of {d['name']} not supported on profile {self.profile.name}")
@@ -617,7 +690,7 @@ class VirtualPLC:
             if ft.lower() in self.structs:
                 self._flatten(key, ft, fi, section, stack + (tname.lower(),))
                 continue
-            if ft not in INT_RANGES and ft not in ("BOOL", "REAL", "LREAL", "TIME", "STRING"):
+            if ft not in INT_RANGES and ft not in SCALAR_TYPES:
                 raise STError(f"unknown type {ft} for field {key}")
             if ft not in self.profile.types:
                 raise STError(f"type {ft} of {key} not supported on profile {self.profile.name}")
@@ -640,7 +713,7 @@ class VirtualPLC:
         ft = f["type"]
         if ft.lower() in self.structs:
             raise STError(f"field {key}: ARRAY OF STRUCT inside STRUCT is not supported")
-        if ft not in INT_RANGES and ft not in ("BOOL", "REAL", "LREAL", "TIME", "STRING"):
+        if ft not in INT_RANGES and ft not in SCALAR_TYPES:
             raise STError(f"unknown type {ft} for field {key}")
         if ft not in self.profile.types:
             raise STError(f"type {ft} of {key} not supported on profile {self.profile.name}")
@@ -982,6 +1055,8 @@ class VirtualPLC:
         n, idx = self._split_index(name)
         if n not in self.vars:
             raise STError(f"unknown variable {name}")
+        if isinstance(value, str) and self.types.get(n) in TIME_TYPES:
+            value = time_literal(value)
         if (self.meta.get(n.split(".")[0]) or {}).get("const"):
             raise STError(f"{name} is CONSTANT and cannot be forced")
         if idx is not None:
@@ -1233,6 +1308,8 @@ class VirtualPLC:
         k = e[0]
         if k in ("num", "time", "bool", "str"):
             return e[1]
+        if k == "dtlit":
+            return e[2]
         if k == "var":
             n = e[1].lower()
             if n in self.arrays:
@@ -1277,6 +1354,10 @@ class VirtualPLC:
             if not f:
                 raise STError(f"unknown function {e[1]}")
             vals = [self.eval(a[2]) for a in e[2]]
+            if name in ("TO_STRING", "TO_WSTRING", "ANY_TO_STRING") and len(vals) == 1:
+                t = self._etype(e[2][0][2])
+                if t in TIME_TYPES:  # 通用轉換依引數型別輸出 T#1s500ms / TOD#12:00:00 ……
+                    return fmt_time(t, vals[0])
             try:
                 return f(*vals)
             except TypeError:
@@ -1297,6 +1378,10 @@ class VirtualPLC:
         """運算式的宣告型別(只用於位元寬度:變數、陣列元素、STRUCT 欄位、轉換函式、位移/位元運算);未知傳回 None。
         未具型別的整數字面值傳回 None(位移時依數值大小取 16/32/64 位元)。"""
         k = e[0]
+        if k == "time":
+            return "TIME"
+        if k == "dtlit":
+            return e[1]
         try:
             if k in ("var", "member", "index"):
                 b = e

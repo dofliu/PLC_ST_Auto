@@ -1,6 +1,6 @@
 """Recursive-descent ST parser producing tuple ASTs."""
 import re
-from .lexer import tokenize, STError
+from .lexer import tokenize, STError, TYPE_ALIASES
 
 SECTIONS = {"VAR": "local", "VAR_INPUT": "input", "VAR_OUTPUT": "output", "VAR_IN_OUT": "inout", "VAR_TEMP": "temp",
             "VAR_GLOBAL": "global", "VAR_EXTERNAL": "external"}
@@ -111,8 +111,8 @@ class Parser:
     def type_name(self):
         """型別名稱;STRING(n) / STRING[n](CODESYS / TIA 寫法)另傳回長度上限 n(整數常數),其餘為 None。"""
         k, v, ln = self.expect("id")
-        t = v.upper()
-        if t == "STRING" and (self.is_("op", "(") or self.is_("op", "[")):
+        t = TYPE_ALIASES.get(v.upper(), v.upper())
+        if t in ("STRING", "WSTRING") and (self.is_("op", "(") or self.is_("op", "[")):
             close = ")" if self.next()[1] == "(" else "]"
             k, n, ln = self.next()
             if k != "num" or not isinstance(n, int) or n < 1:
@@ -430,6 +430,8 @@ class Parser:
             return ("num", v)
         if k == "time":
             return ("time", v)
+        if k == "dtlit":  # ("dtlit", 型別, 毫秒):LTIME / TOD / DATE / DT 字面值
+            return ("dtlit", v[0], v[1])
         if k == "str":
             return ("str", v)
         if k == "kw" and v in ("TRUE", "FALSE"):

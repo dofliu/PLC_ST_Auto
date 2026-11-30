@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from .dialect import dialect_issues
-from .interpreter import FB_TYPES, FUNCS, INT_RANGES
+from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES
 from .lexer import STError
 from .parser import parse, parse_addr
 from .profiles import get_profile
@@ -144,6 +144,11 @@ def _init_range_issues(name, tname, init, ln):
     return out
 
 
+_ALIAS = {"TIME_OF_DAY": "TOD", "DATE_AND_TIME": "DT", "WSTRING": "STRING"}
+_TIME_FUNCS = {"ADD_TIME": "TIME", "SUB_TIME": "TIME", "MUL_TIME": "TIME", "DIV_TIME": "TIME",
+               "ADD_LTIME": "LTIME", "SUB_LTIME": "LTIME", "ADD_TOD_TIME": "TOD", "SUB_TOD_TIME": "TOD",
+               "ADD_DT_TIME": "DT", "SUB_DT_TIME": "DT", "SUB_TOD_TOD": "TIME", "SUB_DATE_DATE": "TIME",
+               "SUB_DT_DT": "TIME", "CONCAT_DATE_TOD": "DT"}
 _STR_FUNCS = {"CONCAT", "LEFT", "RIGHT", "MID", "INSERT", "DELETE", "REPLACE", "TO_STRING"}
 _BOOL_FUNCS = {"GT", "GE", "EQ", "LE", "LT", "NE"}
 
@@ -161,9 +166,10 @@ def _builtin_type(name, argt):
     dst = name.rsplit("_TO_", 1)[1] if "_TO_" in name else name[3:] if name.startswith("TO_") else None
     if dst and dst.startswith("BCD_"):
         dst = dst[4:]
-    if dst in INT_RANGES or dst in ("REAL", "LREAL", "BOOL", "TIME"):
+    dst = _ALIAS.get(dst, dst)
+    if dst in INT_RANGES or dst in ("REAL", "LREAL", "BOOL") or dst in TIME_TYPES:
         return dst
-    return None
+    return _TIME_FUNCS.get(name)
 
 
 def _kind(t):
@@ -171,7 +177,11 @@ def _kind(t):
         return "bool"
     if t in _NUM:
         return "num"
-    return t  # TIME / STRING / FB name / None (unknown)
+    if t in ("TIME", "LTIME"):
+        return "time"  # TIME ⇄ LTIME 可互相指定(CODESYS 隱含轉換)
+    if t in ("WSTRING", "CHAR"):
+        return "STRING"
+    return t  # TOD / DATE / DT / STRING / FB name / None (unknown)
 
 
 def check(src, profile="iec"):
@@ -285,7 +295,7 @@ def check(src, profile="iec"):
                     issues.append(i)
             if ft.lower() in structs:
                 struct_types(ft, owner, stack + (t.lower(),))
-            elif ft not in INT_RANGES and ft not in ("BOOL", "REAL", "LREAL", "TIME", "STRING"):
+            elif ft not in INT_RANGES and ft not in SCALAR_TYPES:
                 issues.append(Issue("error", 0, f"unknown type {ft} in STRUCT {sd['name']}"))
             elif ft not in prof.types:
                 issues.append(Issue("error", 0, f"type {ft} of {owner}.{f['name']} not supported by profile {prof.name}"))
@@ -316,6 +326,8 @@ def check(src, profile="iec"):
             return "BOOL"
         if k == "time":
             return "TIME"
+        if k == "dtlit":
+            return e[1]
         if k == "str":
             return "STRING"
         if k == "var":
@@ -395,6 +407,16 @@ def check(src, profile="iec"):
             if op in ("+", "-", "*", "/", "MOD", "**"):
                 if "BOOL" in (a, b):
                     err(ln, f"arithmetic {op} on BOOL")
+                dts = {"TOD", "DATE", "DT"}
+                if op == "-" and a == b and a in dts:
+                    return "TIME"  # TOD - TOD、DATE - DATE、DT - DT = 時間差
+                if a in dts or b in dts:
+                    d, o = (a, b) if a in dts else (b, a)
+                    if op == "+" and a in dts and b in dts or op not in ("+", "-") or a not in dts or \
+                            d == "DATE" or (o is not None and _kind(o) != "time"):
+                        err(ln, f"operator {op} not allowed between {a} and {b}; use ADD_TOD_TIME / SUB_DT_TIME …")
+                        return None
+                    return d
                 return "REAL" if "REAL" in (a, b) or "LREAL" in (a, b) else (a or b)
             return None
         if k == "func":

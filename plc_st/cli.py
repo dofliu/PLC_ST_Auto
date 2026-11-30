@@ -20,7 +20,13 @@ def parse_value(s):
     try:
         return int(s)
     except ValueError:
+        pass
+    try:
         return float(s)
+    except ValueError:
+        if "#" in s:  # T#5s / TOD#08:00:00 / D#2026-11-30:由虛擬 PLC 依變數型別解析
+            return s
+        raise
 
 
 def parse_assign(s, with_cycle=False):

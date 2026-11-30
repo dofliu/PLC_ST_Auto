@@ -1,0 +1,10 @@
+{
+  "name": "A2b 日期時間範例",
+  "steps": [
+    {"name": "上班 08:00 起算 1h30m", "cycles": 1,
+     "expect": {"now_tod": "TOD#09:30:00", "stamp": "DT#2026-11-30-09:30:00", "elapsed": "T#1h30m", "msg": "TOD#09:30:00"}},
+    {"name": "改成 23:00 上班 → 跨午夜回繞", "set": {"start_tod": "TOD#23:00:00"}, "cycles": 1,
+     "expect": {"now_tod": "TOD#00:30:00", "elapsed": "T#-22h30m"}},
+    {"name": "LTON 1500ms 到時", "ms": 1500, "expect": {"delay.Q": true, "pulses.CV": 1}}
+  ]
+}
