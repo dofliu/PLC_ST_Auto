@@ -1,4 +1,4 @@
-# IEC 61131-3 標準函式 / 標準 FB 覆蓋率(A1 2026-11-28 盤點;A2a 2026-11-29 更新)
+# IEC 61131-3 標準函式 / 標準 FB 覆蓋率(A1 2026-11-28 盤點;A2a 2026-11-29、A2b 2026-11-30 更新)
 
 對照 IEC 61131-3 第 3 版(2013)表 22–37(型別轉換、數值、算術、位移、位元邏輯、選擇、比較、字串、時間日期函式)
 與表 43–46(雙穩態、邊緣偵測、計數器、計時器標準 FB),逐項在虛擬 PLC 執行一次並跑靜態檢查器。
@@ -22,12 +22,12 @@
 | 選擇 | 5 | 5 | 0 | 0 |
 | 比較 | 5 | 5 | 0 | 0 |
 | 字串 | 11 | 11 | 0 | 0 |
-| 時間日期 | 17 | 6 | 0 | 11 |
-| 基本型別 | 6 | 4 | 0 | 2 |
-| 標準 FB | 13 | 11 | 0 | 2 |
-| **合計** | **112** | **97** | **0** | **15** |
+| 時間日期 | 17 | 17 | 0 | 0 |
+| 基本型別 | 6 | 6 | 0 | 0 |
+| 標準 FB | 13 | 13 | 0 | 0 |
+| **合計** | **112** | **112** | **0** | **0** |
 
-目前覆蓋率:**97/112 = 87%**(A1 盤點時 60/112 = 53%;v1.0 目標 ≥ 95%)。
+目前覆蓋率:**112/112 = 100%**(A1 盤點時 60/112 = 53%;A2a 後 97/112 = 87%;v1.0 目標 ≥ 95% 已達成)。
 
 ## A2a 修正內容(2026-11-29)
 
@@ -54,14 +54,43 @@
   例如 `i := MID(s, 1, 1)` 會報型別不符;引數個數錯誤於執行時明確報錯。
 - 方言:新增的標準函式名稱(`MUX`、`FIND`、`ADD`……)用作變數名稱時提示改名。
 
-### 仍未支援(留給 A2b)
+## A2b 修正內容(2026-11-30,回歸測試 `tests/test_a2b.py`)
+
+### 時間日期型別與常數
+- 型別 `LTIME`、`TOD`(別名 `TIME_OF_DAY`)、`DATE`、`DT`(別名 `DATE_AND_TIME`);常數 `LTIME#`/`LT#`、`TOD#hh:mm[:ss[.fff]]`、
+  `D#`/`DATE#yyyy-mm-dd`、`DT#yyyy-mm-dd-hh:mm:ss[.fff]`(前綴不分大小寫);`T#1h_30m` 底線分隔、`us`/`ns` 單位。
+- 內部表示:皆為毫秒整數 —— TIME/LTIME 為時間長度、TOD 為午夜起算、DATE/DT 為 1970-01-01 00:00 起算(UTC)。
+  指派到 TOD 時超過 24 h 回繞;指派到 DATE 時只保留整日。**LTIME 模擬解析度為 1 ms**(實機為 ns,1.5 µs 以下的差異不會呈現)。
+- 不合法的日期 / 時刻常數(`TOD#24:00:00`、`D#2023-02-29`)解析時即報錯。
+
+### 時間日期函式
+`ADD_TOD_TIME` `SUB_TOD_TIME`(午夜回繞)、`ADD_DT_TIME` `SUB_DT_TIME`、`SUB_TOD_TOD` `SUB_DATE_DATE` `SUB_DT_DT`(結果可為負)、
+`CONCAT_DATE_TOD`、`DT_TO_TOD` `DT_TO_DATE`(含長名 `DATE_AND_TIME_TO_TIME_OF_DAY` / `DATE_AND_TIME_TO_DATE`)、
+`ADD_LTIME` `SUB_LTIME`、`TIME_TO_LTIME` / `LTIME_TO_TIME`、`TOD_TO_DINT` / `DINT_TO_TIME` 等整數互轉、`TO_TOD` / `TO_DATE`……
+- **`TIME_TO_STRING` 原本輸出毫秒數字(`'1500'`),已修正為 CODESYS 格式 `'T#1s500ms'`**;`TOD_TO_STRING` → `'TOD#07:05:09.050'`、
+  `DATE_TO_STRING` → `'D#2026-11-30'`、`DT_TO_STRING` → `'DT#2026-11-30-08:00:00'`;通用 `TO_STRING(x)` 依引數宣告型別輸出相同格式。
+
+### 型別化標準 FB 與字串型別
+- `CTU_DINT` `CTU_LINT` `CTU_UDINT` `CTU_ULINT`(CTD / CTUD 同):PV/CV 為對應型別,計數上下限依型別範圍(原 CTU 仍在 32767 停止)。
+- `LTON` `LTOF` `LTP`(CODESYS)與 `TON_LTIME` `TOF_LTIME` `TP_LTIME`(IEC 第 3 版):PT/ET 為 LTIME。
+- `WSTRING`(雙引號字串 `"..."`,`$"` 跳脫,可用 `WSTRING(n)`)、`CHAR`(只保留第一個字元)。模擬時 WSTRING 與 STRING 同為 Unicode 字串。
+
+### 檢查器 / 方言 / profile / 匯出
+- 檢查器:`TIME`→`TOD`、`DATE`→`DT` 等不同型別互相指定報型別不符;`TIME` ⇄ `LTIME` 允許;`TOD - TOD` / `DATE - DATE` / `DT - DT` 推斷為 TIME;
+  `TOD ± TIME`、`DT ± TIME` 推斷為 TOD / DT;`DATE + TIME`、`TOD + TOD` 報錯並建議改用函式;時間日期函式回傳型別推斷。
+- profile:Rockwell 無 TIME/LTIME/TOD/DATE/DT/WSTRING/CHAR;S7-1200 無 LTIME、DT(用 DTL);MELSEC iQ-F 無日期時間型別與 CHAR;
+  Sysmac 無 LTIME(其 TIME 已是 64 位元 ns)與 CHAR。**以上為依手冊整理的近似,待實機確認。**
+- 方言:Rockwell 對 `TOD#` / `D#` / `DT#` / `LTIME#` 常數警告;`LTON` / `CTU_DINT` 等沿用基本 FB 的 Logix 對應建議。
+- 匯出:PLCopen 輸出 `<TOD/>` `<DATE/>` `<DT/>` `<wstring/>`(別名正規化,TC6 XSD 通過),TC6 v2.01 沒有 LTIME,以
+  `<derived name="LTIME"/>` 輸出;Sysmac 對映為 `TIME_OF_DAY` / `DATE_AND_TIME`;L5X / GX Works3 遇到沒有對應的型別明確拒絕並說明原因。
+  匯出器的字串遮罩也認得雙引號字串(`"x;y"` 不會被切斷)。
+
+### 仍未支援(列入 v1.1 backlog)
 | 項目 | 備註 |
 |---|---|
-| `TOD#` / `TIME_OF_DAY#` / `D#` / `DATE#` / `DT#` / `DATE_AND_TIME#` / `LTIME#` 常數與 `TOD`/`DATE`/`DT`/`LTIME` 型別 | 排程、班別控制 |
-| `ADD_TOD_TIME` `SUB_TOD_TOD` `SUB_DATE_DATE` `ADD_DT_TIME` `SUB_DT_DT` `CONCAT_DATE_TOD` `DT_TO_TOD` `DT_TO_DATE` | 時間日期運算 |
-| 型別化計數器 `CTU_DINT` / `CTD_UDINT` ……、`LTON` / `TON_LTIME` | 第 3 版 |
-| `CHAR`、`WSTRING` | 較少見 |
-| 具型別字面值的寬度(`BYTE#16#81` 目前視為未具型別整數) | lexer 尚未保留型別前綴 |
+| 具型別字面值的寬度(`ROL(BYTE#16#81, 1)` 目前依數值取 16 位元) | lexer 尚未保留型別前綴;宣告變數不受影響 |
+| `LTOD` / `LDATE` / `LDT`、`SPLIT_DT` / `CONCAT_DT` 等第 3 版延伸 | 少見 |
+| 實機時鐘(`RTC`、CODESYS `SysTimeRtcGet`、Siemens `RD_SYS_T`) | 虛擬 PLC 沒有牆上時鐘,可用情境測試強制給值 |
 
 ### 已支援、已確認正確
 `*_TO_*` 整數/實數/BOOL/TIME 互轉(含溢位繞回與捨入)、`TRUNC`、`*_TO_STRING`、全部數值函式(ABS…ATAN)、
@@ -155,22 +184,22 @@
 | 時間日期 | ADD_TIME / SUB_TIME | OK |  |
 | 時間日期 | MUL_TIME / DIV_TIME | OK |  |
 | 時間日期 | TIME 比較 | OK |  |
-| 時間日期 | TOD# 常數 | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | TIME_OF_DAY# 常數 | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | D# 常數 | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | DT# 常數 | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | ADD_TOD_TIME | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | SUB_TOD_TOD | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | SUB_DATE_DATE | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | ADD_DT_TIME | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | CONCAT_DATE_TOD | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | DT_TO_TOD / DT_TO_DATE | MISSING | STError: line 5: unexpected character '#' |
-| 時間日期 | LTIME# 常數 | MISSING | STError: line 5: unexpected character '#' |
+| 時間日期 | TOD# 常數 | OK |  |
+| 時間日期 | TIME_OF_DAY# 常數 | OK |  |
+| 時間日期 | D# 常數 | OK |  |
+| 時間日期 | DT# 常數 | OK |  |
+| 時間日期 | ADD_TOD_TIME | OK |  |
+| 時間日期 | SUB_TOD_TOD | OK |  |
+| 時間日期 | SUB_DATE_DATE | OK |  |
+| 時間日期 | ADD_DT_TIME | OK |  |
+| 時間日期 | CONCAT_DATE_TOD | OK |  |
+| 時間日期 | DT_TO_TOD / DT_TO_DATE | OK |  |
+| 時間日期 | LTIME# 常數 | OK |  |
 | 基本型別 | LREAL / LINT | OK |  |
 | 基本型別 | USINT / UDINT / ULINT | OK |  |
 | 基本型別 | LWORD | OK |  |
-| 基本型別 | CHAR | MISSING | STError: unknown type CHAR for c |
-| 基本型別 | WSTRING | MISSING | STError: line 5: unexpected character '"' |
+| 基本型別 | CHAR | OK |  |
+| 基本型別 | WSTRING | OK |  |
 | 基本型別 | REAL 32 位元精度 | OK | IEC REAL 為 32 位元;兩邊皆轉為 REAL 時相等 |
 | 標準 FB | TON | OK |  |
 | 標準 FB | TOF | OK |  |
@@ -178,10 +207,10 @@
 | 標準 FB | CTU | OK |  |
 | 標準 FB | CTD | OK |  |
 | 標準 FB | CTUD | OK |  |
-| 標準 FB | CTU_DINT / CTU_UDINT(型別化) | MISSING | STError: unknown type CTU_DINT for c |
+| 標準 FB | CTU_DINT / CTU_UDINT(型別化) | OK |  |
 | 標準 FB | R_TRIG | OK |  |
 | 標準 FB | F_TRIG | OK |  |
 | 標準 FB | SR | OK |  |
 | 標準 FB | RS | OK |  |
 | 標準 FB | TON 經過時間 ET | OK |  |
-| 標準 FB | LTON / TON_LTIME(第 3 版) | MISSING | STError: unknown type LTON for t |
+| 標準 FB | LTON / TON_LTIME(第 3 版) | OK |  |

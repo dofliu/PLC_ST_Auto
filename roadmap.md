@@ -8,9 +8,9 @@
 
 ### 階段 A 標準函式庫與正確性稽核(預計 11/28–11/30)
 - [x] A1 `docs/stdlib_coverage.md`:對照 IEC 61131-3 第 3 版標準函式/標準 FB 表逐項標示(2026-11-28;`tools/stdlib_probe.py` 自動探測 112 項:OK 60 / 結果錯誤 7 / 未支援 45 = 53%)
-- [ ] A2 補齊缺口(拆兩次):
+- [x] A2 補齊缺口(拆兩次):
   - [x] A2a 依型別寬度的 SHL/SHR/ROL/ROR 與 AND/OR/XOR/NOT(含中間值)、`BOOL_TO_STRING`、MUX、MOVE、EXPT、MID/FIND/INSERT/DELETE/REPLACE、多引數 CONCAT、`STRING(n)`、`STRING_TO_*`、BCD、`TRUNC_xxx`、CODESYS `TO_xxx`、函式形式 ADD/GT/AND…(2026-11-29;覆蓋率 60 → 97/112 = 87%,WRONG 7 → 0;`tests/test_a2a.py` 31 項、`tests/ui_a2a.js` 11 項、`docs/test_report_A2a.md`)
-  - [ ] A2b TIME/TOD/DATE/DT/LTIME 常數、型別與運算函式、型別化計數器 `CTU_DINT` 等
+  - [x] A2b TIME/LTIME/TOD/DATE/DT 常數、型別與運算函式(`ADD_TOD_TIME`、`SUB_DT_DT`、`CONCAT_DATE_TOD`、`DT_TO_TOD`…)、`TIME_TO_STRING` 改為 `T#1s500ms` 格式(原輸出毫秒數字)、`T#-22h30m` 負號作用於整個時間(原只作用於第一段)、型別化計數器 `CTU_DINT`/`CTD_UDINT`…、`LTON`/`TON_LTIME`、`WSTRING`/`CHAR`;profile/方言/匯出(PLCopen TOD/DATE/DT、Sysmac 型別名稱、L5X/GX 明確拒絕)、情境與 `--set` 可寫 `TOD#08:00:00`、I/O 面板 IEC 格式顯示(2026-11-30;覆蓋率 97 → **112/112 = 100%**;`tests/test_a2b.py` 32 項、`tests/ui_a2b.js` 11 項、`docs/test_report_A2b.md`;profile 型別差異**待實機**)
   - 每個函式至少一個邊界值測試,檢查器與方言警告同步更新;`tests/test_stdlib_probe.py` 的 `BASELINE_OK` 隨之調高
 - [ ] A3 GitHub Actions CI(unittest + PLCopen XSD 驗證;無法啟動就略過、改自我審查);README「目前狀態」改為實際狀態
 - 完成目標:常用標準函式與 FB 覆蓋率 ≥ 95%,ROL/ROR 等寬度錯誤修正並有回歸測試
@@ -32,7 +32,7 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:A2b(TOD/DATE/DT/LTIME 常數與型別、時間日期運算函式、型別化計數器 `CTU_DINT`、`LTON`;另可順帶 CHAR/WSTRING、具型別字面值寬度 `BYTE#16#81`)。完成後覆蓋率應 ≥ 95%,再做 A3 CI。
+**下一步**:A3 GitHub Actions CI(unittest + PLCopen XSD 驗證,需安裝 lxml;無法啟動就略過、改自我審查)+ README「目前狀態」改為實際狀態;完成後進入階段 B(B1 嘗試建置 matiec / rusty)。
 
 ## 已完成里程碑
 - M1 ST 解譯核心:lexer/parser/interpreter、掃描週期、TON/TOF/CTU/R_TRIG/F_TRIG ✅

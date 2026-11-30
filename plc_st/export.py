@@ -40,13 +40,13 @@ def _blocks(nocom, masked, i0, i1):
         last = b.end()
     return blocks, last
 _BASE = {"BOOL", "SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT",
-         "BYTE", "WORD", "DWORD", "LWORD", "REAL", "LREAL", "TIME", "STRING"}
+         "BYTE", "WORD", "DWORD", "LWORD", "REAL", "LREAL", "TIME", "STRING", "TOD", "DATE", "DT"}
 _SECTION = {"VAR": "localVars", "VAR_INPUT": "inputVars", "VAR_OUTPUT": "outputVars", "VAR_IN_OUT": "inOutVars",
             "VAR_TEMP": "tempVars", "VAR_EXTERNAL": "externalVars", "VAR_GLOBAL": "globalVars"}
 
 
 # 字串需認得 IEC 跳脫($' 是字串內的單引號),否則遮罩會提早結束,字串後半被當成程式碼改寫
-_LIT = re.compile(r"'(?:\$.|[^'$])*'|\(\*.*?\*\)|//[^\n]*", re.S)
+_LIT = re.compile(r"'(?:\$.|[^'$])*'|\"(?:\$.|[^\"$])*\"|\(\*.*?\*\)|//[^\n]*", re.S)
 
 
 def _sub_code(pattern, repl, text, flags=0):
@@ -233,7 +233,7 @@ def _tc6_type(t):
     m = _STRN.match(t)
     if m:
         return f'<string length="{m.group(1)}"/>'
-    u = t.upper()
+    u = {"TIME_OF_DAY": "TOD", "DATE_AND_TIME": "DT"}.get(t.upper(), t.upper())
     if u in ("STRING", "WSTRING"):
         return f"<{u.lower()}/>"
     return f"<{u}/>" if u in _BASE else f"<derived name={quoteattr(t)}/>"
@@ -1060,7 +1060,8 @@ def to_gxworks(src, project="PLC_ST_Auto"):
 
 
 _OMRON_TYPE = {"SINT": "SINT", "USINT": "USINT", "BYTE": "BYTE", "WORD": "WORD", "DWORD": "DWORD",
-               "LINT": "LINT", "ULINT": "ULINT", "TIME": "TIME", "STRING": "STRING"}
+               "LINT": "LINT", "ULINT": "ULINT", "TIME": "TIME", "STRING": "STRING",
+               "TOD": "TIME_OF_DAY", "DT": "DATE_AND_TIME", "DATE": "DATE", "WSTRING": "WSTRING"}
 _OMRON_CLASS = {"VAR": "Internal", "VAR_INPUT": "Input", "VAR_OUTPUT": "Output", "VAR_IN_OUT": "In Out"}
 
 
@@ -1112,8 +1113,22 @@ _GLOBAL_REASON = {
 }
 
 
+# 各格式沒有對應的日期時間 / 字元型別(TC6 v2.01 無 LTIME,以 derived 輸出,匯入端需支援 LTIME)
+_NO_TYPES = {
+    "l5x": ("TOD", "TIME_OF_DAY", "DATE", "DT", "DATE_AND_TIME", "LTIME", "WSTRING", "CHAR"),
+    "gxworks": ("TOD", "TIME_OF_DAY", "DATE", "DT", "DATE_AND_TIME", "LTIME", "CHAR"),
+    "sysmac": ("LTIME", "CHAR"),
+}
+
+
 def export(src, fmt):
     masked = _views(src)[1]
+    if fmt in _NO_TYPES:
+        m = re.search(r":\s*(?:ARRAY\s*\[[^\]]*\]\s*OF\s*)?(" + "|".join(_NO_TYPES[fmt]) + r")\b", masked, re.I)
+        if m:
+            raise STError(f"export {fmt}: 型別 {m.group(1).upper()} 在此平台沒有對應"
+                          "(Logix / GX Works3 沒有 TOD/DATE/DT/LTIME;Sysmac 的 TIME 已是 64 位元 ns,沒有 LTIME),"
+                          "請改用 TIME 或 DINT 毫秒,或改用 plcopen / scl / st")
     if fmt in _GLOBAL_REASON and _GLOBALS.search(masked):
         raise STError(f"export {fmt}: 含 VAR_GLOBAL / VAR_EXTERNAL,此格式尚未支援({_GLOBAL_REASON[fmt]};"
                       "請改用 plcopen(CODESYS / TwinCAT 匯入為 GVL)或 st)")

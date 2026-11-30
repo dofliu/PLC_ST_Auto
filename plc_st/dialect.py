@@ -9,6 +9,7 @@ from .lexer import tokenize
 
 _IEC_NAMES = set(FUNCS) | {n.upper() for n in FB_TYPES} | {
     "INT", "DINT", "REAL", "BOOL", "TIME", "STRING", "BYTE", "WORD", "DWORD",
+    "LTIME", "TOD", "DATE", "DT", "WSTRING", "CHAR",
 }
 # identifiers a given platform rejects or treats specially (extra to _IEC_NAMES)
 _RESERVED = {
@@ -29,6 +30,16 @@ _LOGIX_EQUIV = {
     "RS": "write the latch as boolean logic, e.g. q := NOT reset1 AND (set OR q)",
     "SR": "write the latch as boolean logic, e.g. q := set1 OR (NOT reset AND q)",
 }
+
+
+def _logix_equiv(fb):
+    """型別化變體(LTON、TON_LTIME、CTU_DINT…)沿用基本 FB 的 Logix 對應建議。"""
+    base = re.sub(r"_(LTIME|DINT|LINT|UDINT|ULINT)$", "", fb)
+    if base not in _LOGIX_EQUIV and base.startswith("L") and base[1:] in _LOGIX_EQUIV:
+        base = base[1:]
+    return _LOGIX_EQUIV.get(base, "no direct equivalent; rewrite with Logix instructions")
+
+
 # how each platform handles IEC direct addresses (AT %I/%Q/%M) and VAR_TEMP
 _ADDR_HINT = {
     "rockwell": "Logix has no direct addresses; make the tag an alias of the module point (e.g. Local:1:I.Data.0)",
@@ -110,10 +121,13 @@ def dialect_issues(src, profile):
             elif k == "id" and not after_colon:
                 names.append((v, ln))
             elif k == "id" and fam == "rockwell" and v.upper() in fb_names:
-                warn(ln, f"Logix has no IEC {v.upper()} block; {_LOGIX_EQUIV[v.upper()]}")
+                warn(ln, f"Logix has no IEC {v.upper()} block; {_logix_equiv(v.upper())}")
         if fam == "rockwell":
             if k == "time":
                 warn(ln, "Logix has no T# literal; use DINT milliseconds")
+            elif k == "dtlit":
+                warn(ln, f"Logix has no {v[0]} type or literal; use DINT milliseconds or the wall-clock "
+                         "GSV WallClockTime object")
             elif k == "op" and v == "**":
                 warn(ln, "Logix uses XPY(a, b) instead of **")
     return out

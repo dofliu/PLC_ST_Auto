@@ -6,7 +6,7 @@
 import json
 import math
 
-from .interpreter import VirtualPLC, STError
+from .interpreter import VirtualPLC, STError, time_literal
 
 
 def _load(spec):
@@ -65,7 +65,13 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None):
                     got = plc.get(n)
                 except (STError, KeyError):
                     raise STError(f"step {label}: unknown variable {n}")
-                checks.append({"var": n, "expected": want, "actual": got, "pass": _same(got, want)})
+                cmp = want
+                if isinstance(want, str) and "#" in want and isinstance(got, int) and not isinstance(got, bool):
+                    try:  # 期望值可寫成 T#1s / TOD#09:30:00 / D#2026-11-30(時間日期以毫秒比對)
+                        cmp = time_literal(want)
+                    except STError:
+                        pass
+                checks.append({"var": n, "expected": want, "actual": got, "pass": _same(got, cmp)})
         except STError as e:
             raise _at(e, i)
         out.append({"index": i, "step": label, "cycles": cycles, "t_ms": total * scan_ms,
