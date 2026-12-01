@@ -1,0 +1,63 @@
+"""A3:CI 設定與範例批次檢查腳本(tools/ci_examples.py)。"""
+import glob
+import os
+import subprocess
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+
+import ci_examples  # noqa: E402
+
+try:
+    import lxml  # noqa: F401
+    HAVE_LXML = True
+except ImportError:
+    HAVE_LXML = False
+
+
+class CiWorkflow(unittest.TestCase):
+    def setUp(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "ci.yml"), encoding="utf-8") as f:
+            self.yml = f.read()
+
+    def test_runs_unittest_xsd_and_examples(self):
+        self.assertIn("python -m unittest discover -s tests", self.yml)
+        self.assertIn("lxml", self.yml)  # 沒有 lxml 時 XSD 測試會被略過
+        self.assertIn("python tools/ci_examples.py", self.yml)
+
+    def test_ui_scripts_referenced_exist(self):
+        for line in self.yml.splitlines():
+            line = line.strip()
+            if line.startswith("node tests/"):
+                self.assertTrue(os.path.exists(os.path.join(ROOT, line.split()[1])), line)
+
+    def test_no_tabs(self):  # YAML 不允許 tab 縮排
+        self.assertNotIn("\t", self.yml)
+
+
+class CiExamples(unittest.TestCase):
+    def test_every_scenario_has_program(self):
+        pairs = list(ci_examples.scenario_pairs())
+        n = len(glob.glob(os.path.join(ROOT, "examples", "*scenario.json")))
+        self.assertEqual(len(pairs), n)
+        self.assertGreaterEqual(n, 3)
+        for st, sc in pairs:
+            self.assertTrue(os.path.exists(st), sc)
+
+    def test_script_passes_without_xsd(self):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "ci_examples.py"), "--no-xsd"],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("失敗 0", r.stdout)
+
+    @unittest.skipUnless(HAVE_LXML, "lxml not installed")
+    def test_script_passes_with_xsd(self):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "ci_examples.py")],
+                           capture_output=True, text=True, encoding="utf-8")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

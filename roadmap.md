@@ -12,7 +12,7 @@
   - [x] A2a 依型別寬度的 SHL/SHR/ROL/ROR 與 AND/OR/XOR/NOT(含中間值)、`BOOL_TO_STRING`、MUX、MOVE、EXPT、MID/FIND/INSERT/DELETE/REPLACE、多引數 CONCAT、`STRING(n)`、`STRING_TO_*`、BCD、`TRUNC_xxx`、CODESYS `TO_xxx`、函式形式 ADD/GT/AND…(2026-11-29;覆蓋率 60 → 97/112 = 87%,WRONG 7 → 0;`tests/test_a2a.py` 31 項、`tests/ui_a2a.js` 11 項、`docs/test_report_A2a.md`)
   - [x] A2b TIME/LTIME/TOD/DATE/DT 常數、型別與運算函式(`ADD_TOD_TIME`、`SUB_DT_DT`、`CONCAT_DATE_TOD`、`DT_TO_TOD`…)、`TIME_TO_STRING` 改為 `T#1s500ms` 格式(原輸出毫秒數字)、`T#-22h30m` 負號作用於整個時間(原只作用於第一段)、型別化計數器 `CTU_DINT`/`CTD_UDINT`…、`LTON`/`TON_LTIME`、`WSTRING`/`CHAR`;profile/方言/匯出(PLCopen TOD/DATE/DT、Sysmac 型別名稱、L5X/GX 明確拒絕)、情境與 `--set` 可寫 `TOD#08:00:00`、I/O 面板 IEC 格式顯示(2026-11-30;覆蓋率 97 → **112/112 = 100%**;`tests/test_a2b.py` 32 項、`tests/ui_a2b.js` 11 項、`docs/test_report_A2b.md`;profile 型別差異**待實機**)
   - 每個函式至少一個邊界值測試,檢查器與方言警告同步更新;`tests/test_stdlib_probe.py` 的 `BASELINE_OK` 隨之調高
-- [ ] A3 GitHub Actions CI(unittest + PLCopen XSD 驗證;無法啟動就略過、改自我審查);README「目前狀態」改為實際狀態
+- [x] A3 GitHub Actions CI(unittest + PLCopen XSD 驗證;無法啟動就略過、改自我審查);README「目前狀態」改為實際狀態(2026-12-01;`.github/workflows/ci.yml`:Python 3.10/3.12 單元測試 + `tools/ci_examples.py`(23 範例 check + TC6 XSD、3 情境)+ stdlib 探測 + UI E2E(a2a/a2b);本機 3.10/3.11 皆 634 項通過;`tests/test_a3_ci.py` 6 項、`docs/test_report_A3.md`)
 - 完成目標:常用標準函式與 FB 覆蓋率 ≥ 95%,ROL/ROR 等寬度錯誤修正並有回歸測試
 
 ### 階段 B 獨立參考實作交叉驗證(預計 12/1–12/3,替代目前無法進行的實機驗證)
@@ -32,7 +32,7 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:A3 GitHub Actions CI(unittest + PLCopen XSD 驗證,需安裝 lxml;無法啟動就略過、改自我審查)+ README「目前狀態」改為實際狀態;完成後進入階段 B(B1 嘗試建置 matiec / rusty)。
+**下一步**:階段 A 完成(3/3)。進入階段 B:B1 嘗試在雲端建置 matiec(iec2c → C → gcc)或 rusty;一次排程建不起來就記錄原因,改用手算期望值對照表。
 
 ## 已完成里程碑
 - M1 ST 解譯核心:lexer/parser/interpreter、掃描週期、TON/TOF/CTU/R_TRIG/F_TRIG ✅
