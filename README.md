@@ -12,14 +12,15 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-01)
-v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)已完成,下一步為階段 B 交叉驗證(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+## 目前狀態(2026-12-02)
+v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)已完成,階段 B 交叉驗證進行中(2/3)(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
 - 已完成:M1–M43、UI1–UI8、A1–A3。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 634 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、UI E2E。
-- 尚未完成:獨立參考實作交叉驗證(階段 B)、實務工控題庫(階段 C)、打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
+- 測試:單元測試 643 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、UI E2E,
+  以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,目前 13 支程式)。
+- 尚未完成:交叉驗證擴充到 ≥ 40 支(B3)、實務工控題庫(階段 C)、打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml)。
 
 ## 使用
