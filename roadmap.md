@@ -16,8 +16,8 @@
 - 完成目標:常用標準函式與 FB 覆蓋率 ≥ 95%,ROL/ROR 等寬度錯誤修正並有回歸測試
 
 ### 階段 B 獨立參考實作交叉驗證(預計 12/1–12/3,替代目前無法進行的實機驗證)
-- [ ] B1 嘗試在雲端建置 matiec(iec2c → C → gcc)或 rusty;一次排程內建不起來就記錄原因,改用手算期望值對照表
-- [ ] B2 `tests/differential/`:同一支 ST + 同一組輸入序列,逐掃描週期比對虛擬 PLC 與參考實作輸出
+- [x] B1 嘗試在雲端建置 matiec(iec2c → C → gcc)或 rusty;一次排程內建不起來就記錄原因,改用手算期望值對照表(2026-12-02;`tools/build_matiec.sh` 建置成功,固定 commit `dd35fae`,約 30 秒;`docs/test_report_B1.md`)
+- [x] B2 `tests/differential/`:同一支 ST + 同一組輸入序列,逐掃描週期比對虛擬 PLC 與參考實作輸出(2026-12-02;`runner.py` + 第一批 13 支、`tests/test_differential.py` 9 項、CI `differential` job;抓到並修正 B-F1 標準 FB 未知參數靜默接受(CTU `RESET`)、B-F2 CTUD 同時上升緣;已知差異 KD1–KD5 見 `docs/differential_report.md`,**待實機**)
 - [ ] B3 ≥ 40 支程式(四則運算、溢位、型別轉換、計時器、計數器、邊緣偵測、字串、陣列、STRUCT、自訂 FB)結果一致;不一致逐一判定並寫入 `docs/differential_report.md`
 
 ### 階段 C 實務工控題庫(預計 12/4–12/8)
@@ -32,7 +32,7 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:階段 A 完成(3/3)。進入階段 B:B1 嘗試在雲端建置 matiec(iec2c → C → gcc)或 rusty;一次排程建不起來就記錄原因,改用手算期望值對照表。
+**下一步**:階段 B 2/3。B3 擴充交叉驗證到 ≥ 40 支(字串、陣列、STRUCT、自訂 FUNCTION/FB、TIME 運算、FOR/WHILE/CASE、更多溢位/轉換),不一致逐一判定寫入 `docs/differential_report.md`。
 
 ## 已完成里程碑
 - M1 ST 解譯核心:lexer/parser/interpreter、掃描週期、TON/TOF/CTU/R_TRIG/F_TRIG ✅

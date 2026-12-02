@@ -343,9 +343,12 @@ class CTUD(FB):
             v["CV"] = v["PV"]
         else:
             lo, hi = INT_RANGES[self.outputs_t["CV"]]
-            if v["CU"] and not self.pu and v["CV"] < hi:
+            cu, cd = v["CU"] and not self.pu, v["CD"] and not self.pd
+            if cu and cd:
+                pass  # IEC:IF NOT (CU AND CD) — 同一次呼叫兩個上升緣互相抵銷,CV 不變
+            elif cu and v["CV"] < hi:
                 v["CV"] += 1
-            elif v["CD"] and not self.pd and v["CV"] > lo:
+            elif cd and v["CV"] > lo:
                 v["CV"] -= 1
         self.pu, self.pd = v["CU"], v["CD"]
         v["QU"] = v["CV"] >= v["PV"]
@@ -1295,10 +1298,19 @@ class VirtualPLC:
                 outs.append((name, e))
             elif isinstance(fb, UserFB) and name and name.lower() in fb.sc["arrays"]:
                 self._copy_array_in(fb.sc, name.lower(), e, fb.d["name"])
+            elif isinstance(fb, FB):
+                # 標準 FB:未知參數報錯(舊版靜默新增欄位,例:CTU 的 CODESYS 寫法 RESET 實際沒有作用),
+                # 並依輸入型別截斷(例:PV := 70000 → INT)
+                t = fb.inputs_t.get((name or "").upper())
+                if t is None:
+                    raise STError(f"{type(fb).__name__} has no input {name}")
+                fb.v[name.upper()] = self.wrap(t, self.eval(e))
             else:
                 fb.v[name.upper()] = self.eval(e)
         fb.call(self.scan_ms)
         for name, e in outs:
+            if isinstance(fb, FB) and (name or "").upper() not in fb.outputs_t:
+                raise STError(f"{type(fb).__name__} has no output {name}")
             self.assign(e, fb.v[name.upper()])
         if isinstance(fb, UserFB):
             ins = [d["name"].lower() for d in fb.d["decls"] if d["section"] in ("input", "inout")]

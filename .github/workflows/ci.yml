@@ -36,6 +36,26 @@ jobs:
       - name: 標準函式庫覆蓋率
         run: python tools/stdlib_probe.py --summary
 
+  differential:
+    name: 交叉驗證(虛擬 PLC vs matiec)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 安裝建置工具
+        run: sudo apt-get update && sudo apt-get install -y autoconf automake bison flex
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/plc_st/matiec
+          key: matiec-${{ runner.os }}-${{ hashFiles('tools/build_matiec.sh') }}
+      - name: 建置 matiec
+        run: tools/build_matiec.sh
+      - name: 交叉驗證
+        run: python -m unittest tests.test_differential -v
+
   ui-e2e:
     name: UI E2E (Playwright)
     runs-on: ubuntu-latest
