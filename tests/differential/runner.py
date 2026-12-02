@@ -98,6 +98,7 @@ extern %(T)s_data__ RES0__INST0;
 #include <math.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
 int iec_lib_snprintf(char *s, size_t n, const char *f, ...) { va_list a; va_start(a, f); int r = vsnprintf(s, n, f, a); va_end(a); return r; }
 double iec_lib_strtod(const char *p, char **e) { return strtod(p, e); }
 float iec_lib_strtof(const char *p, char **e) { return strtof(p, e); }
