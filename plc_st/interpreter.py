@@ -1,5 +1,6 @@
 """Tree-walking ST interpreter with scan-cycle semantics and standard FBs."""
 import math
+import struct
 import re
 from .lexer import STError, DAY_MS
 from .parser import parse
@@ -44,6 +45,20 @@ def rnd(x):
     return int(x)
 
 
+def to_real32(v):
+    """REAL 是 IEEE 754 單精度:儲存時捨入到 float32(B3 交叉驗證:原本以 Python 雙精度儲存,
+    與 PLC / matiec 的 REAL 精度不同,例 SIN(-3.14159)、累加 0.1)。超出範圍為 ±inf。"""
+    v = float(v)
+    try:
+        return _F32.unpack(_F32.pack(v))[0]
+    except OverflowError:
+        return math.copysign(math.inf, v)
+
+
+_F32 = struct.Struct("<f")
+_CMP_OPS = frozenset(("=", "<>", "<", ">", "<=", ">="))
+
+
 def wrap(tname, v, overflow="wrap"):
     """Coerce value to declared type; overflow: wrap | saturate | fault."""
     if tname == "BOOL":
@@ -60,7 +75,9 @@ def wrap(tname, v, overflow="wrap"):
         if lo < 0 and v > hi:
             v -= 1 << bits
         return v
-    if tname in ("REAL", "LREAL"):
+    if tname == "REAL":
+        return to_real32(v)
+    if tname == "LREAL":
         return float(v)
     if tname in ("TIME", "LTIME", "DT"):
         return rnd(v)
@@ -233,11 +250,13 @@ class TON(FB):
     def call(self, dt):
         v = self.v
         if v["IN"]:
-            if self.prev:  # 上升緣那次 ET=0,之後每次呼叫才累加經過時間
+            if not self.prev:  # 上升緣那次 ET=0,之後每次呼叫才累加經過時間
+                self.el, v["Q"] = 0, False
+            elif not v["Q"]:
                 self.el = min(self.el + dt, v["PT"])
-            else:
-                self.el = 0
-            v["Q"] = self.el >= v["PT"]
+            # Q 一旦成立就保持到 IN 變 FALSE、ET 停在當時的 PT(matiec / CODESYS 標準庫實作;
+            # B3 交叉驗證:原本每次重算 Q = ET >= PT,執行中把 PT 調大會讓 Q 掉回 FALSE)
+            v["Q"] = v["Q"] or self.el >= v["PT"]
         else:
             self.el, v["Q"] = 0, False
         v["ET"] = self.el
@@ -374,22 +393,24 @@ class F_TRIG(R_TRIG):
         self.prev = self.v["CLK"]
 
 
+# RS / SR 參數名:IEC 61131-3 為 RS(S, R1)、SR(S1, R);CODESYS 為 RS(SET, RESET1)、SR(SET1, RESET)。
+# 兩套名稱都接受(B3 交叉驗證:原本只有 CODESYS 名稱,B-F1 之後 IEC 寫法 SR(S1 := …) 會被拒絕)。
 class RS(FB):
-    inputs_t = {"SET": "BOOL", "RESET1": "BOOL"}
+    inputs_t = {"S": "BOOL", "R1": "BOOL", "SET": "BOOL", "RESET1": "BOOL"}
     outputs_t = {"Q1": "BOOL"}
 
     def call(self, dt):
         v = self.v
-        v["Q1"] = (v["SET"] or v["Q1"]) and not v["RESET1"]
+        v["Q1"] = (v["S"] or v["SET"] or v["Q1"]) and not (v["R1"] or v["RESET1"])
 
 
 class SR(FB):
-    inputs_t = {"SET1": "BOOL", "RESET": "BOOL"}
+    inputs_t = {"S1": "BOOL", "R": "BOOL", "SET1": "BOOL", "RESET": "BOOL"}
     outputs_t = {"Q1": "BOOL"}
 
     def call(self, dt):
         v = self.v
-        v["Q1"] = v["SET1"] or (v["Q1"] and not v["RESET"])
+        v["Q1"] = v["S1"] or v["SET1"] or (v["Q1"] and not (v["R"] or v["RESET"]))
 
 
 def _typed_fb(base, name, **types):
@@ -1377,7 +1398,13 @@ class VirtualPLC:
             except (ValueError, OverflowError, ZeroDivisionError) as x:
                 raise STError(f"{name}: {x}") from None
         if k == "bin":
-            return self.binop(e[1], self.eval(e[2]), self.eval(e[3]))
+            a, b = self.eval(e[2]), self.eval(e[3])
+            if e[1] in _CMP_OPS and isinstance(a, float) and isinstance(b, float):
+                # REAL 與字面值 / 未具型別運算式比較時以 REAL(單精度)比較:r = 0.1 為 TRUE(IEC 字面值取對方型別)
+                ta, tb = self._etype(e[2]), self._etype(e[3])
+                if "REAL" in (ta, tb) and "LREAL" not in (ta, tb):
+                    a, b = to_real32(a), to_real32(b)
+            return self.binop(e[1], a, b)
         raise STError(f"bad expression {e}")
 
     def _cap(self, n, v):

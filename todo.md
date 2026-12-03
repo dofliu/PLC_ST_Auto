@@ -18,7 +18,7 @@
 ### 階段 B 獨立參考實作交叉驗證(預計 12/1–12/3,替代目前無法進行的實機驗證)
 - [x] B1 嘗試在雲端建置 matiec(iec2c → C → gcc)或 rusty;一次排程內建不起來就記錄原因,改用手算期望值對照表(2026-12-02;`tools/build_matiec.sh` 建置成功,固定 commit `dd35fae`,約 30 秒;`docs/test_report_B1.md`)
 - [x] B2 `tests/differential/`:同一支 ST + 同一組輸入序列,逐掃描週期比對虛擬 PLC 與參考實作輸出(2026-12-02;`runner.py` + 第一批 13 支、`tests/test_differential.py` 9 項、CI `differential` job;抓到並修正 B-F1 標準 FB 未知參數靜默接受(CTU `RESET`)、B-F2 CTUD 同時上升緣;已知差異 KD1–KD5 見 `docs/differential_report.md`,**待實機**)
-- [ ] B3 ≥ 40 支程式(四則運算、溢位、型別轉換、計時器、計數器、邊緣偵測、字串、陣列、STRUCT、自訂 FB)結果一致;不一致逐一判定並寫入 `docs/differential_report.md`
+- [x] B3 ≥ 40 支程式(四則運算、溢位、型別轉換、計時器、計數器、邊緣偵測、字串、陣列、STRUCT、自訂 FB)結果一致;不一致逐一判定並寫入 `docs/differential_report.md`(2026-12-03;共 **47 支**:40 支完全一致、7 支含已判定差異;新增 `cases_more.py` 34 支;修正 B-F3 SR/RS 的 IEC 參數名 `S1/R`、`S/R1` 被拒絕、B-F4 TON 執行中調大 PT 使 Q 掉回、B-F5 REAL 改為 IEEE 單精度儲存;新增已知差異 KD6 `DINT_TO_TIME` 秒 vs 毫秒、KD7 TIME 解析度、KD9 整數中間值寬度(**待實機**);matiec 缺陷 M-D1 `TIME * 負數`;`tests/test_b3.py` 11 項、`docs/test_report_B3.md`)
 
 ### 階段 C 實務工控題庫(預計 12/4–12/8)
 - [ ] C1 `tests/benchmark/` 架構 + 前 10 題(需求文字、點位表 CSV、情境 JSON 含互鎖/安全逐週期檢查、參考解 .st)
@@ -32,7 +32,7 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:階段 B 2/3。B3 擴充交叉驗證到 ≥ 40 支(字串、陣列、STRUCT、自訂 FUNCTION/FB、TIME 運算、FOR/WHILE/CASE、更多溢位/轉換),不一致逐一判定寫入 `docs/differential_report.md`。
+**下一步**:階段 B 完成(3/3),進入階段 C。C1 建立 `tests/benchmark/` 架構(題目目錄格式、載入器、check + 情境 + 匯出的批次驗證)與前 10 題(馬達啟停、正逆轉互鎖、星三角、交通號誌、水塔液位、輸送帶分揀、停車場計數、警報確認與閃爍、手動/自動切換、緊急停止與復歸)。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。

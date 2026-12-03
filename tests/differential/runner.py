@@ -60,12 +60,14 @@ def _c_path(plc, name):
         dims = plc.arrays.get(base.lower())
         if not dims or len(dims) != 1:
             raise ValueError(f"只支援一維陣列元素:{name}")
-        return f"INST0.{base.upper()}.value.table[{i - dims[0][0]}]"
+        # matiec:基本型別陣列元素包成 __IEC_xxx_t(需 .value);STRUCT 元素不包
+        suffix = ".value" if plc.types.get(base.lower()) else ""
+        return f"INST0.{base.upper()}.value.table[{i - dims[0][0]}]{suffix}"
     parts = name.upper().split(".")
     if len(parts) > 1 and parts[0].lower() in plc.fbs:  # FB 實例成員:INST0.T.Q.value
         return "INST0." + ".".join(parts) + ".value"
-    if len(parts) > 1:  # STRUCT 欄位:INST0.S.value.F
-        return f"INST0.{parts[0]}.value." + ".".join(parts[1:])
+    if len(parts) > 1:  # STRUCT 欄位:INST0.S.value.B.X.value(巢狀 STRUCT 欄位不包,基本型別葉節點包 .value)
+        return f"INST0.{parts[0]}.value." + ".".join(parts[1:]) + ".value"
     return f"INST0.{parts[0]}.value"
 
 
