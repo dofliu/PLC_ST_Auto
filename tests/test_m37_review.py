@@ -49,7 +49,8 @@ class RealPrecisionTest(unittest.TestCase):
     def test_unshared_real_unchanged(self):
         p = VirtualPLC(prog(" r AT %MD0 : REAL;\n x : REAL;", "r := 0.1; x := 0.1;"))
         p.scan(1)
-        self.assertEqual(p.get("x"), 0.1)  # 沒有重疊的變數行為不變
+        # B3 起所有 REAL 都以 IEEE 單精度儲存(與 PLC / matiec 相同),沒有重疊的變數也一樣
+        self.assertEqual(p.get("x"), p.get("r"))
 
 
 class ArrayOverlapTest(unittest.TestCase):

@@ -1,7 +1,7 @@
 # 交叉驗證報告:虛擬 PLC vs matiec
 
 > 階段 B(v1.0 衝刺)。以開源 IEC 61131-3 編譯器 **matiec**(beremiz/matiec,OpenPLC 使用;固定 commit `dd35fae`,2026-11-15)
-> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-02(B1 + B2 第一批)。
+> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-03(B3:共 47 支程式)。
 
 ## 方法
 - `tools/build_matiec.sh`:clone + autotools 建置 `iec2c`(雲端約 30 秒;需 bison、flex)。
@@ -11,7 +11,11 @@
 - `tests/test_differential.py`:matiec 不存在時略過;CI 有獨立 job 建置 matiec(快取)後執行。
 - 案例可宣告 `expect_diff`(已知差異):該變數允許不一致,但差異**必須仍存在**,任何一方行為改變都會讓測試失敗、提醒更新本報告。
 
-## 結果(第一批 13 支程式)
+## 結果
+
+**總計 47 支程式**:40 支完全一致、7 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+
+### 第一批(B2,13 支,`tests/differential/cases_basic.py`)
 | 案例 | 內容 | 結果 |
 |---|---|---|
 | arith_int_overflow | INT + − × / MOD、溢位環繞、−32768 / −1 | 一致 |
@@ -28,11 +32,52 @@
 | ctd_ctud_nonneg | CTD、CTUD、F_TRIG(CV 不為負) | 一致(修正 B-F2 後) |
 | ctd_ctud_f_trig | CTD/CTUD 遞減到負數、F_TRIG 首次掃描 | 已知差異 KD1、KD2 |
 
+### 第二批(B3,34 支,`tests/differential/cases_more.py`)
+| 案例 | 內容 | 結果 |
+|---|---|---|
+| string_basic | CONCAT、LEN、LEFT、RIGHT、MID(含空字串) | 一致 |
+| string_find_edit | FIND、INSERT、DELETE、REPLACE | 一致 |
+| string_compare_conv | 字串 = < >、INT_TO_STRING、STRING_TO_INT | 一致 |
+| string_build_loop | FOR 迴圈中累接字串 | 一致 |
+| array_sum_max | 環形緩衝、總和、最大值、平均 | 一致 |
+| array_bubble_sort | 泡沫排序(巢狀 FOR + EXIT) | 一致 |
+| array_shift_register | BOOL 陣列移位暫存器、FOR BY -1 | 一致 |
+| array_2d_init | 二維陣列初值、`n(v)` 重複初值 | 一致 |
+| struct_fields | STRUCT 欄位讀寫與累加 | 一致 |
+| struct_copy_nested | 巢狀 STRUCT、整體複製(深拷貝) | 一致 |
+| array_of_struct | ARRAY OF STRUCT 停車格 | 一致 |
+| user_function | 自訂 FUNCTION(類比換算)、RETURN | 一致 |
+| user_fb_debounce | 自訂 FB 兩個實例各自保留狀態 | 一致 |
+| user_fb_in_out_timer | 自訂 FB 的 VAR_IN_OUT、FB 內 TON | 一致 |
+| user_fb_state_machine | 星三角 CASE 狀態機 + TON | 一致 |
+| time_arith | TIME 加減乘、比較 | 一致,另 1 項 matiec 缺陷 M-D1 |
+| time_conversions | DINT_TO_TIME、TIME_TO_DINT、TIME / n、DIV | 已知差異 KD6 |
+| time_div_mul_ms | TIME / 4、* 3、DIV、MAX − MIN | 一致 |
+| time_resolution_ms | T#7ms / 4 | 已知差異 KD7 |
+| timer_et_pt_change | TON 執行中改 PT(調小、調大) | 一致(修正 B-F4 後) |
+| while_repeat_gcd | WHILE(輾轉相除)、REPEAT(階乘) | 一致 |
+| case_ranges | CASE 多值、範圍、負範圍、ELSE | 一致 |
+| for_by_exit_continue | FOR BY −3、EXIT | 一致 |
+| sint_lint_overflow | SINT 溢位、−(−128)、LINT 乘除 | 一致 |
+| int_word_casts | INT⇄WORD/UINT/DWORD/BYTE 位元型態轉換 | 一致 |
+| bool_int_real_casts | BOOL_TO_INT、INT_TO_BOOL、LREAL_TO_REAL/LINT、REAL_TO_UINT | 一致 |
+| real_special | SIN、COS、LN、LOG、EXP、ATAN | 一致(修正 B-F5 後) |
+| int_div_real_mix | 整數除法截斷、REAL 除法、MOD | 一致 |
+| int_intermediate_width | INT_TO_DINT(INT × INT) 中間值溢位 | 已知差異 KD9 |
+| sr_rs_bistable | SR(S1, R)、RS(S, R1) 置位/復位優先 | 一致(修正 B-F3 後) |
+| bool_logic_xor | XOR 鏈、AND/OR/NOT 優先序、BOOL 比較 | 一致 |
+| r_trig_counter_pulse | R_TRIG/F_TRIG 計數與交替切換 | 一致 |
+| ton_chain_traffic | 三段 TON 交通號誌循環 | 一致 |
+| ctu_ctd_beyond_pv | CTU 超過 PV、CTD 低於 0 | 已知差異 KD1 |
+
 ## 交叉驗證發現並已修正的虛擬 PLC 缺陷
 | 編號 | 缺陷 | 判定 | 修正 |
 |---|---|---|---|
 | B-F1 | 標準 FB 呼叫未知參數被靜默接受(例:CODESYS 寫法 `CTU(RESET := r)`,IEC 名稱是 `R`;VPLC 多塞一個欄位、重置**完全沒作用**),未知輸出 `=>` 拋 KeyError | VPLC 錯(matiec 編譯期報錯;檢查器原本就會報) | 執行期報 `CTU has no input RESET` / `has no output`;輸入值依型別截斷(`PV := 70000` → INT) |
 | B-F2 | CTUD 同一次呼叫 CU、CD 同時上升緣時 CV + 1 | VPLC 錯(IEC 文字 `IF NOT (CU AND CD)`,兩者抵銷) | 同時上升緣 CV 不變 |
+| B-F3 | SR / RS 只接受 CODESYS 參數名(`SET1`/`RESET`、`SET`/`RESET1`);IEC 標準名 `SR(S1, R)`、`RS(S, R1)` 在 B-F1 之後執行期被拒絕(`SR has no input S1`) | VPLC 錯(IEC 61131-3 表 43 名稱) | 兩套名稱都接受,檢查器同步 |
+| B-F4 | TON:Q 成立後 IN 仍為 TRUE 時把 PT 調大,Q 掉回 FALSE、ET 從舊 PT 繼續累加 | VPLC 錯(matiec 與 CODESYS 標準庫:Q 成立後保持到 IN 變 FALSE,ET 停在當時的 PT) | Q 成立後鎖住、不再累加 |
+| B-F5 | REAL 以 Python 雙精度儲存(`SIN(-3.14159)` 得 −2.65e−6,matiec −2.54e−6;REAL 累加 0.1 一千次得 99.99999999999859,實機單精度約 99.99905) | VPLC 錯(IEC REAL 為 32 位元) | REAL 儲存時捨入為 IEEE 單精度(超出範圍為 ±inf);REAL 與字面值比較以單精度比較(`r = 0.1` 仍為 TRUE,同 CODESYS);LREAL 不變 |
 
 ## 已知差異(未修改,待實機判定)
 | 編號 | 差異 | 說明 |
@@ -42,6 +87,22 @@
 | KD3 | REAL_TO_INT 剛好 .5 | VPLC 遠離零捨入(2.5 → 3、−2.5 → −3);matiec 銀行家捨入(2.5 → 2)。非 .5 值一致。**待實機**:CODESYS / Siemens / Omron 的捨入方式 |
 | KD4 | `WORD + 常數` | matiec 依 IEC 嚴格型別拒絕(ADD 只接受 ANY_NUM);VPLC 與 CODESYS 允許。不影響執行結果,僅可攜性;案例改用 OR |
 | KD5 | STRING 最大長度 | matiec 預設 126 字元(`STR_MAX_LEN`),VPLC 依宣告 / 254。字串案例將避開超長字串(B3) |
+| KD6 | `DINT_TO_TIME` / `TIME_TO_DINT` 單位 | matiec 以**秒**為單位(`DINT_TO_TIME(1000)` = 1000 s);VPLC 依 CODESYS / TwinCAT / Siemens 以**毫秒**。IEC 第 3 版未定義整數⇄TIME 轉換,屬實作定義。**待實機**:確認目標廠牌單位(LLM 產生程式常用 `DINT_TO_TIME(ms)`) |
+| KD7 | TIME 解析度 | VPLC 為 1 ms(同 CODESYS `TIME`、Siemens `TIME`),`T#7ms / 4` = `T#1ms`;matiec 以奈秒保存得 1.75 ms。需要次毫秒請用 LTIME |
+| KD9 | 整數中間結果寬度 | `INT_TO_DINT(a * b)`(a、b 為 INT,300 × 300):matiec / Siemens 依 IEC 型別規則在 INT 回繞(24464);VPLC 中間值不回繞、指定時才截斷(90000,同 CODESYS 在 32 位元暫存器運算)。單純 `r := a * b` 兩者一致。**待實機**:Siemens S7-1500 / Omron 中間值行為 |
 
-## 後續(B3)
-擴充到 ≥ 40 支:字串函式、陣列、STRUCT、自訂 FUNCTION / FB、TIME 運算、更多溢位與型別轉換、FOR/WHILE/CASE。
+## 參考實作(matiec)自身缺陷
+| 編號 | 缺陷 | 說明 |
+|---|---|---|
+| M-D1 | `TIME * 負整數` 結果錯誤 | `T#3s * -2` matiec 得 −8.147 s(timespec 正規化錯誤),VPLC −6 s 正確;案例以 expect_diff 標記 |
+| M-D2 | 保留字較多 | matiec 把 `EQ`/`LT`/`GT`/`EN`/`ADD`/`STEP` 等當保留字,不能當變數名;案例已改名。VPLC 接受(CODESYS 也接受 `step`、`lt` 等),不影響執行結果 |
+| M-D3 | 嚴格型別 | `DINT + INT`、`DINT * INT` 不做隱式擴展(IEC 嚴格);VPLC 與 CODESYS 允許。案例改用 `INT_TO_DINT`,同 KD4 |
+| M-D4 | FB 內部變數 | matiec 允許從外部讀取 FB 的 `VAR`(如 `acc.t.Q`);VPLC 只開放輸入/輸出(IEC 封裝)。案例改由 FB 輸出 |
+
+## 執行方式
+```bash
+bash tools/build_matiec.sh             # 一次,約 30 秒(需 bison、flex、gcc)
+python -m unittest tests.test_differential   # 47 支逐週期比對,約 25 秒
+```
+新增案例:在 `tests/differential/cases_more.py` 加一個 dict(格式見 `runner.py` 開頭說明)。
+注意 matiec 保留字(M-D2)與嚴格型別(M-D3)。

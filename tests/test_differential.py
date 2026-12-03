@@ -1,4 +1,4 @@
-"""B2 交叉驗證:虛擬 PLC vs matiec(獨立參考實作)逐掃描週期比對。
+"""B2/B3 交叉驗證:虛擬 PLC vs matiec(獨立參考實作)逐掃描週期比對。
 matiec 未建置時略過(建置:tools/build_matiec.sh)。"""
 import os
 import sys
@@ -6,7 +6,10 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "differential"))
 import runner  # noqa: E402
-from cases_basic import CASES  # noqa: E402
+from cases_basic import CASES as BASIC  # noqa: E402
+from cases_more import CASES as MORE  # noqa: E402
+
+CASES = BASIC + MORE
 
 from plc_st.interpreter import VirtualPLC, STError  # noqa: E402
 
@@ -36,11 +39,12 @@ class RunnerOffline(unittest.TestCase):
     def test_c_path(self):
         plc = VirtualPLC("PROGRAM p VAR t : TON; a : ARRAY[2..5] OF INT; x : INT; END_VAR END_PROGRAM")
         self.assertEqual(runner._c_path(plc, "t.Q"), "INST0.T.Q.value")
-        self.assertEqual(runner._c_path(plc, "a[3]"), "INST0.A.value.table[1]")
+        self.assertEqual(runner._c_path(plc, "a[3]"), "INST0.A.value.table[1].value")
         self.assertEqual(runner._c_path(plc, "x"), "INST0.X.value")
 
     def test_count_cases(self):
-        self.assertGreaterEqual(len(CASES), 12)
+        self.assertGreaterEqual(len(CASES), 40)  # B3 完成目標
+        self.assertEqual(len({c["name"] for c in CASES}), len(CASES))
 
 
 class StdFbParams(unittest.TestCase):
