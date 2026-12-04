@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+run,BOOL,IN,,"TRUE=正常循環,FALSE=夜間閃黃"
+ns_red,BOOL,OUT,,南北紅燈
+ns_yellow,BOOL,OUT,,南北黃燈
+ns_green,BOOL,OUT,,南北綠燈
+ew_red,BOOL,OUT,,東西紅燈
+ew_yellow,BOOL,OUT,,東西黃燈
+ew_green,BOOL,OUT,,東西綠燈
+phase,INT,OUT,,"目前步驟 1-6,夜間 0"

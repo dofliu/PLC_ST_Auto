@@ -1,0 +1,519 @@
+{
+ "scan_ms": 100,
+ "invariants": [
+  {
+   "name": "停機時推桿不得動作",
+   "expr": "NOT (pusher AND NOT run)"
+  },
+  {
+   "name": "輸送帶跟隨 run",
+   "expr": "conveyor = run"
+  },
+  {
+   "name": "計數不為負",
+   "expr": "metal_count >= 0 AND plain_count >= 0"
+  }
+ ],
+ "steps": [
+  {
+   "name": "停止中感測器不處理",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 2,
+   "expect": {
+    "conveyor": false,
+    "metal_count": 0
+   }
+  },
+  {
+   "name": "放開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "運轉",
+   "set": {
+    "run": true
+   },
+   "cycles": 2,
+   "expect": {
+    "conveyor": true,
+    "pusher": false
+   }
+  },
+  {
+   "name": "入口工件 1(金屬)",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1
+  },
+  {
+   "name": "入口離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "入口工件 2(一般)",
+   "set": {
+    "pe_entry": true,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "入口離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "入口工件 3(一般)",
+   "set": {
+    "pe_entry": true,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "入口離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "入口工件 4(金屬)",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1
+  },
+  {
+   "name": "入口離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "入口工件 5(金屬)",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1
+  },
+  {
+   "name": "入口離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "分揀口工件 1",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 1,
+   "expect": {
+    "pusher": true,
+    "metal_count": 1,
+    "plain_count": 0
+   }
+  },
+  {
+   "name": "分揀口離開(推桿保持 0.5 秒內)",
+   "set": {
+    "pe_divert": false
+   },
+   "cycles": 2,
+   "expect": {
+    "pusher": true
+   }
+  },
+  {
+   "name": "等推桿收回",
+   "ms": 600,
+   "expect": {
+    "pusher": false
+   }
+  },
+  {
+   "name": "分揀口工件 2",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 1,
+   "expect": {
+    "pusher": false,
+    "metal_count": 1,
+    "plain_count": 1
+   }
+  },
+  {
+   "name": "分揀口離開",
+   "set": {
+    "pe_divert": false
+   },
+   "cycles": 2,
+   "expect": {
+    "pusher": false
+   }
+  },
+  {
+   "name": "等推桿收回",
+   "ms": 600,
+   "expect": {
+    "pusher": false
+   }
+  },
+  {
+   "name": "分揀口工件 3",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 1,
+   "expect": {
+    "pusher": false,
+    "metal_count": 1,
+    "plain_count": 2
+   }
+  },
+  {
+   "name": "分揀口離開",
+   "set": {
+    "pe_divert": false
+   },
+   "cycles": 2,
+   "expect": {
+    "pusher": false
+   }
+  },
+  {
+   "name": "等推桿收回",
+   "ms": 600,
+   "expect": {
+    "pusher": false
+   }
+  },
+  {
+   "name": "分揀口工件 4",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 1,
+   "expect": {
+    "pusher": true,
+    "metal_count": 2,
+    "plain_count": 2
+   }
+  },
+  {
+   "name": "分揀口離開(推桿保持 0.5 秒內)",
+   "set": {
+    "pe_divert": false
+   },
+   "cycles": 2,
+   "expect": {
+    "pusher": true
+   }
+  },
+  {
+   "name": "等推桿收回",
+   "ms": 600,
+   "expect": {
+    "pusher": false
+   }
+  },
+  {
+   "name": "分揀口工件 5",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 1,
+   "expect": {
+    "pusher": true,
+    "metal_count": 3,
+    "plain_count": 2
+   }
+  },
+  {
+   "name": "分揀口離開(推桿保持 0.5 秒內)",
+   "set": {
+    "pe_divert": false
+   },
+   "cycles": 2,
+   "expect": {
+    "pusher": true
+   }
+  },
+  {
+   "name": "等推桿收回",
+   "ms": 600,
+   "expect": {
+    "pusher": false
+   }
+  },
+  {
+   "name": "空佇列分揀口觸發→異常",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": true,
+    "pusher": false,
+    "plain_count": 2,
+    "metal_count": 3
+   }
+  },
+  {
+   "name": "放開",
+   "set": {
+    "pe_divert": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "復歸",
+   "set": {
+    "reset": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false,
+    "metal_count": 0,
+    "plain_count": 0
+   }
+  },
+  {
+   "name": "放開復歸",
+   "set": {
+    "reset": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 1",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 2",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 3",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 4",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 5",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 6",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 7",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 8",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": false
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "連續入口 9",
+   "set": {
+    "pe_entry": true,
+    "metal": true
+   },
+   "cycles": 1,
+   "expect": {
+    "overflow": true
+   }
+  },
+  {
+   "name": "離開",
+   "set": {
+    "pe_entry": false,
+    "metal": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "金屬件到分揀口",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 1,
+   "expect": {
+    "pusher": true,
+    "metal_count": 1
+   }
+  },
+  {
+   "name": "推桿動作中停機→推桿立即收回",
+   "set": {
+    "run": false,
+    "pe_divert": false
+   },
+   "cycles": 1,
+   "expect": {
+    "pusher": false,
+    "conveyor": false
+   }
+  },
+  {
+   "name": "停機中分揀口訊號不處理",
+   "set": {
+    "pe_divert": true
+   },
+   "cycles": 2,
+   "expect": {
+    "metal_count": 1,
+    "pusher": false
+   }
+  }
+ ]
+}

@@ -1,0 +1,183 @@
+{
+ "scan_ms": 100,
+ "invariants": [
+  {
+   "name": "蜂鳴器 = 有未確認警報",
+   "expr": "horn = (unacked1 OR unacked2)"
+  },
+  {
+   "name": "已確認且有異常時燈恆亮",
+   "expr": "unacked1 OR unacked2 OR lamp_test OR lamp = (alm1 OR alm2)"
+  },
+  {
+   "name": "測試燈",
+   "expr": "NOT lamp_test OR lamp"
+  }
+ ],
+ "steps": [
+  {
+   "name": "正常",
+   "cycles": 3,
+   "expect": {
+    "horn": false,
+    "lamp": false
+   }
+  },
+  {
+   "name": "警報 1 發生",
+   "set": {
+    "alm1": true
+   },
+   "expect": {
+    "horn": true,
+    "unacked1": true,
+    "unacked2": false
+   }
+  },
+  {
+   "name": "未確認期間閃爍 3 秒",
+   "ms": 3000,
+   "expect": {
+    "horn": true,
+    "unacked1": true
+   },
+   "observe": {
+    "lamp": [
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "確認",
+   "set": {
+    "ack": true
+   },
+   "expect": {
+    "horn": false,
+    "unacked1": false,
+    "lamp": true
+   }
+  },
+  {
+   "name": "放開確認,異常仍在 → 恆亮",
+   "set": {
+    "ack": false
+   },
+   "ms": 2000,
+   "expect": {
+    "lamp": true,
+    "horn": false
+   },
+   "invariants": [
+    {
+     "name": "恆亮",
+     "expr": "lamp"
+    }
+   ]
+  },
+  {
+   "name": "警報 2 發生",
+   "set": {
+    "alm2": true
+   },
+   "expect": {
+    "horn": true,
+    "unacked2": true,
+    "unacked1": false
+   }
+  },
+  {
+   "name": "警報 2 在確認前消失仍未確認",
+   "set": {
+    "alm2": false
+   },
+   "ms": 1500,
+   "expect": {
+    "horn": true,
+    "unacked2": true
+   },
+   "observe": {
+    "lamp": [
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "確認",
+   "set": {
+    "ack": true
+   },
+   "expect": {
+    "horn": false,
+    "unacked2": false,
+    "lamp": true
+   }
+  },
+  {
+   "name": "放開確認",
+   "set": {
+    "ack": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "警報 1 恢復 → 熄滅",
+   "set": {
+    "alm1": false
+   },
+   "ms": 1000,
+   "expect": {
+    "lamp": false,
+    "horn": false
+   },
+   "invariants": [
+    {
+     "name": "熄滅",
+     "expr": "NOT lamp"
+    }
+   ]
+  },
+  {
+   "name": "警報 1 再次發生需重新確認",
+   "set": {
+    "alm1": true
+   },
+   "expect": {
+    "horn": true,
+    "unacked1": true
+   },
+   "cycles": 1
+  },
+  {
+   "name": "燈號測試",
+   "set": {
+    "lamp_test": true
+   },
+   "ms": 1500,
+   "expect": {
+    "lamp": true
+   },
+   "invariants": [
+    {
+     "name": "測試時恆亮",
+     "expr": "lamp"
+    }
+   ]
+  },
+  {
+   "name": "放開燈號測試、確認、全部恢復",
+   "set": {
+    "lamp_test": false,
+    "ack": true,
+    "alm1": false
+   },
+   "cycles": 2,
+   "expect": {
+    "lamp": false,
+    "horn": false
+   }
+  }
+ ]
+}

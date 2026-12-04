@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+alm1,BOOL,IN,,警報 1(異常 TRUE)
+alm2,BOOL,IN,,警報 2(異常 TRUE)
+ack,BOOL,IN,,確認按鈕
+lamp_test,BOOL,IN,,燈號測試
+horn,BOOL,OUT,,蜂鳴器
+lamp,BOOL,OUT,,警報燈
+unacked1,BOOL,OUT,,警報 1 未確認
+unacked2,BOOL,OUT,,警報 2 未確認

@@ -21,7 +21,7 @@
 - [x] B3 ≥ 40 支程式(四則運算、溢位、型別轉換、計時器、計數器、邊緣偵測、字串、陣列、STRUCT、自訂 FB)結果一致;不一致逐一判定並寫入 `docs/differential_report.md`(2026-12-03;共 **47 支**:40 支完全一致、7 支含已判定差異;新增 `cases_more.py` 34 支;修正 B-F3 SR/RS 的 IEC 參數名 `S1/R`、`S/R1` 被拒絕、B-F4 TON 執行中調大 PT 使 Q 掉回、B-F5 REAL 改為 IEEE 單精度儲存;新增已知差異 KD6 `DINT_TO_TIME` 秒 vs 毫秒、KD7 TIME 解析度、KD9 整數中間值寬度(**待實機**);matiec 缺陷 M-D1 `TIME * 負數`;`tests/test_b3.py` 11 項、`docs/test_report_B3.md`)
 
 ### 階段 C 實務工控題庫(預計 12/4–12/8)
-- [ ] C1 `tests/benchmark/` 架構 + 前 10 題(需求文字、點位表 CSV、情境 JSON 含互鎖/安全逐週期檢查、參考解 .st)
+- [x] C1 `tests/benchmark/` 架構 + 前 10 題(需求文字、點位表 CSV、情境 JSON 含互鎖/安全逐週期檢查、參考解 .st)(2026-12-04;`plc_st/benchmark.py` 載入/驗證 + `python -m plc_st bench`、CI 步驟;情境新增 `invariants`(每掃描週期求值的 ST 布林運算式)與 `observe`(步驟期間須出現的值);BM-01–BM-10 參考解全部通過點位表一致性、check、情境、5/5 廠牌匯出(TC6 XSD);修正既有缺陷:點位表註解含半形逗號未加引號時 `parse_tags` 崩潰(AttributeError)→ 明確錯誤;UI 情境頁顯示「⚠ 名稱 違反 @第 n 週期」、observe 結果、🛡 標記與全域不變式數;`tests/test_c1.py` 20 項(含 7 個故意寫錯的解答必須被抓到)、`tests/ui_c1.js` 11 項、`docs/test_report_C1.md`)
 - [ ] C2 第 11–20 題
 - [ ] C3 第 21–30 題(馬達啟停、正逆轉互鎖、星三角、交通號誌、水塔液位、輸送帶分揀、批次配料、混合槽、停車場計數、三層電梯、警報確認與閃爍、手動/自動切換、溫控回差/PI、SFC 風格步進、緊急停止與復歸……)
 - [ ] C4 30 題全部通過 check + 情境 + ≥3 種廠牌匯出(PLCopen TC6 XSD 通過);併入 `eval`(14 → 44 題)。有 LLM 金鑰才跑真實評測,沒有就跳過(不用 mock 充數)
@@ -32,7 +32,7 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:階段 B 完成(3/3),進入階段 C。C1 建立 `tests/benchmark/` 架構(題目目錄格式、載入器、check + 情境 + 匯出的批次驗證)與前 10 題(馬達啟停、正逆轉互鎖、星三角、交通號誌、水塔液位、輸送帶分揀、停車場計數、警報確認與閃爍、手動/自動切換、緊急停止與復歸)。
+**下一步**:階段 C 1/4。C2 第 11–20 題(建議:批次配料、混合槽、三層電梯、溫控回差/PI、SFC 風格步進、洗車機、自動門、空壓機輪替、儲槽排水、包裝計數);沿用 `tests/benchmark/tasks/` 格式,每題至少 2 條逐週期不變式,並為每題加 1 個「錯誤解必須被抓到」的變異測試。
 
 ## 已完成里程碑
 - M1 ST 解譯核心:lexer/parser/interpreter、掃描週期、TON/TOF/CTU/R_TRIG/F_TRIG ✅

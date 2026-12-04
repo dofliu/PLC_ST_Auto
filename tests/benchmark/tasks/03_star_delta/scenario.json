@@ -1,0 +1,24 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "星形三角形互鎖", "expr": "NOT (km_star AND km_delta)"},
+    {"name": "三角形需主接觸器", "expr": "NOT km_delta OR km_main"},
+    {"name": "星形需主接觸器", "expr": "NOT km_star OR km_main"},
+    {"name": "停止/過載時全部斷開", "expr": "NOT ((stop OR overload) AND (km_main OR km_star OR km_delta))"}
+  ],
+  "steps": [
+    {"name": "待機", "cycles": 2, "expect": {"km_main": false, "km_star": false, "km_delta": false}},
+    {"name": "按啟動", "set": {"start": true}, "expect": {"km_main": true, "km_star": true, "km_delta": false}},
+    {"name": "放開,星形運轉中", "set": {"start": false}, "ms": 4000, "expect": {"km_main": true, "km_star": true, "km_delta": false, "running": false}},
+    {"name": "5 秒後星形斷開(切換空檔)", "ms": 1100, "expect": {"km_main": true, "km_star": false, "km_delta": false}},
+    {"name": "空檔後三角形", "ms": 500, "expect": {"km_main": true, "km_star": false, "km_delta": true, "running": true}},
+    {"name": "三角形持續", "ms": 3000, "expect": {"km_delta": true, "running": true}},
+    {"name": "停止", "set": {"stop": true}, "expect": {"km_main": false, "km_star": false, "km_delta": false, "running": false}},
+    {"name": "停止中按啟動無效", "set": {"start": true}, "cycles": 3, "expect": {"km_main": false}},
+    {"name": "放開停止後重新從星形開始", "set": {"stop": false}, "expect": {"km_main": true, "km_star": true, "km_delta": false}},
+    {"name": "星形中", "set": {"start": false}, "ms": 2000, "expect": {"km_star": true}},
+    {"name": "星形中過載", "set": {"overload": true}, "expect": {"km_main": false, "km_star": false, "km_delta": false}},
+    {"name": "過載中按啟動無效", "set": {"start": true}, "cycles": 3, "expect": {"km_main": false}},
+    {"name": "解除過載與啟動", "set": {"overload": false, "start": false}, "ms": 6000, "expect": {"km_main": false, "km_delta": false}}
+  ]
+}

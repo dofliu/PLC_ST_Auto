@@ -1,0 +1,31 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "液位 > 80% 不得抽水", "expr": "NOT (pump AND level > 800)"},
+    {"name": "感測器故障時泵浦停止", "expr": "NOT (pump AND sensor_fault)"},
+    {"name": "高液位警報時泵浦停止", "expr": "NOT (pump AND alarm_high)"},
+    {"name": "非自動時泵浦停止", "expr": "auto_on OR NOT pump"},
+    {"name": "故障旗標與讀值一致", "expr": "sensor_fault = (level < 0 OR level > 1000)"}
+  ],
+  "steps": [
+    {"name": "手動(auto 關)低液位不抽", "set": {"level": 200}, "cycles": 2, "expect": {"pump": false, "alarm_low": false}},
+    {"name": "自動開、低液位啟動", "set": {"auto_on": true}, "expect": {"pump": true}},
+    {"name": "液位上升至 500 持續抽", "set": {"level": 500}, "cycles": 3, "expect": {"pump": true}},
+    {"name": "800 仍抽(未超過)", "set": {"level": 800}, "expect": {"pump": true}},
+    {"name": "801 停止", "set": {"level": 801}, "expect": {"pump": false}},
+    {"name": "降到 500 不啟動(回差)", "set": {"level": 500}, "cycles": 3, "expect": {"pump": false}},
+    {"name": "300 不啟動", "set": {"level": 300}, "expect": {"pump": false}},
+    {"name": "299 啟動", "set": {"level": 299}, "expect": {"pump": true}},
+    {"name": "低液位警報 100", "set": {"level": 100}, "expect": {"alarm_low": true, "pump": true}},
+    {"name": "回升到 150 警報保持", "set": {"level": 150}, "expect": {"alarm_low": true}},
+    {"name": "151 解除", "set": {"level": 151}, "expect": {"alarm_low": false}},
+    {"name": "感測器故障(負值)", "set": {"level": -5}, "expect": {"sensor_fault": true, "pump": false, "alarm_low": false, "alarm_high": false}},
+    {"name": "感測器故障(超量程)", "set": {"level": 1200}, "cycles": 2, "expect": {"sensor_fault": true, "alarm_high": false, "pump": false}},
+    {"name": "恢復 250 自動再啟動", "set": {"level": 250}, "expect": {"sensor_fault": false, "pump": true}},
+    {"name": "高液位 950 警報並停泵", "set": {"level": 950}, "expect": {"alarm_high": true, "pump": false}},
+    {"name": "故障期間警報保持", "set": {"level": 1500}, "expect": {"sensor_fault": true, "alarm_high": true}},
+    {"name": "降到 900 警報保持", "set": {"level": 900}, "expect": {"alarm_high": true, "sensor_fault": false}},
+    {"name": "899 解除", "set": {"level": 899}, "expect": {"alarm_high": false, "pump": false}},
+    {"name": "自動關閉", "set": {"auto_on": false, "level": 100}, "cycles": 2, "expect": {"pump": false}}
+  ]
+}

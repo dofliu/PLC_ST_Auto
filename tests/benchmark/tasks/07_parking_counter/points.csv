@@ -1,0 +1,10 @@
+name,type,direction,init,comment
+car_in,BOOL,IN,,入口車輛感測器
+car_out,BOOL,IN,,出口車輛感測器
+entry_request,BOOL,IN,,入口取票請求
+reset_count,BOOL,IN,,計數歸零
+gate_open,BOOL,OUT,,入口柵欄開啟
+full_lamp,BOOL,OUT,,滿位燈
+free_spaces,INT,OUT,,剩餘車位
+capacity,INT,CONST,8,總車位數
+occupied,INT,RETAIN,0,在場車輛數(斷電保持)

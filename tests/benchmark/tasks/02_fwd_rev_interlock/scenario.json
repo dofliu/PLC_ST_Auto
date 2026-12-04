@@ -1,0 +1,23 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "正逆轉互鎖", "expr": "NOT (fwd AND rev)"},
+    {"name": "停止優先", "expr": "NOT (stop AND (fwd OR rev))"}
+  ],
+  "steps": [
+    {"name": "上電待機", "cycles": 2, "expect": {"fwd": false, "rev": false, "wait_lamp": false}},
+    {"name": "上電即可正轉", "set": {"fwd_btn": true}, "expect": {"fwd": true, "rev": false}},
+    {"name": "放開自保持", "set": {"fwd_btn": false}, "cycles": 5, "expect": {"fwd": true}},
+    {"name": "正轉中按逆轉無效", "set": {"rev_btn": true}, "cycles": 3, "expect": {"fwd": true, "rev": false}},
+    {"name": "放開逆轉", "set": {"rev_btn": false}, "cycles": 1, "expect": {"fwd": true}},
+    {"name": "停止", "set": {"stop": true}, "expect": {"fwd": false, "rev": false}},
+    {"name": "放開停止,等待中", "set": {"stop": false}, "cycles": 2, "expect": {"wait_lamp": true}},
+    {"name": "等待中按逆轉無效", "set": {"rev_btn": true}, "ms": 1000, "expect": {"rev": false, "fwd": false, "wait_lamp": true}},
+    {"name": "持續按住,2 秒後才啟動逆轉", "ms": 1500, "expect": {"rev": true, "fwd": false, "wait_lamp": false}},
+    {"name": "放開逆轉自保持", "set": {"rev_btn": false}, "cycles": 3, "expect": {"rev": true}},
+    {"name": "停止與正轉同時按", "set": {"stop": true, "fwd_btn": true}, "cycles": 3, "expect": {"fwd": false, "rev": false}},
+    {"name": "放開全部,等 2.5 秒", "set": {"stop": false, "fwd_btn": false}, "ms": 2500, "expect": {"wait_lamp": false}},
+    {"name": "兩方向同時按都不啟動", "set": {"fwd_btn": true, "rev_btn": true}, "cycles": 3, "expect": {"fwd": false, "rev": false}},
+    {"name": "只剩正轉按鈕", "set": {"rev_btn": false}, "expect": {"fwd": true, "rev": false}}
+  ]
+}

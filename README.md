@@ -12,15 +12,16 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-03)
-v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)已完成,階段 B 交叉驗證已完成,接下來是階段 C 實務工控題庫(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+## 目前狀態(2026-12-04)
+v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、階段 B(交叉驗證)已完成;階段 C 實務工控題庫進行中(10/30 題,詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 654 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、UI E2E,
+- 測試:單元測試 674 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、UI E2E,
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,47 支程式:40 支完全一致、7 支為已判定的已知差異)。
-- 尚未完成:實務工控題庫(階段 C)、打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
+- 實務工控題庫:`tests/benchmark/tasks/` 10 題(`python -m plc_st bench`),參考解皆通過點位表一致性、check、逐週期互鎖情境與 5 種廠牌匯出。
+- 尚未完成:題庫第 11–30 題(階段 C)、打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml)。
 
 ## 使用
@@ -67,6 +68,17 @@ python -m plc_st generate "..." --index docs.idx.json --top-k 4
 python -m plc_st test examples/motor.st examples/motor_scenario.json
 ```
 JSON:`steps` 每步 `set` 輸入 → 掃描 `cycles`/`ms` → 比對 `expect`(支援 `t.Q` 這類 FB 成員);不符 exit 1。
+C1 起:頂層或步驟內 `"invariants": [{"name": "正逆轉互鎖", "expr": "NOT (fwd AND rev)"}]` 為 ST 布林運算式,
+**每個掃描週期**都檢查(違反時回報第幾週期);步驟內 `"observe": {"lamp": [true, false]}` 要求該步驟期間變數出現過每個值(閃爍、脈波)。
+
+## 實務工控題庫 (C1)
+```
+python -m plc_st bench              # 驗證全部題目的參考解
+python -m plc_st bench --tasks BM-02,BM-10 -v
+```
+`tests/benchmark/tasks/NN_slug/`:`task.json`、`requirement.md`(需求)、`points.csv`(點位表)、`scenario.json`(含逐週期互鎖/安全條件)、
+`reference.st`(參考解)。驗證:點位表與宣告一致 → check 無 error → 情境通過 → PLCopen(TC6 XSD)/SCL/L5X/GX Works3/Sysmac 匯出,
+PLCopen 必須通過且至少 3 種成功。目前 10 題:馬達啟停、正逆轉互鎖、星三角、交通號誌、水塔液位、輸送帶分揀、停車場計數、警報確認、手動/自動、緊急停止與復歸。
 
 ## 產生時情境驗證 (M9)
 ```

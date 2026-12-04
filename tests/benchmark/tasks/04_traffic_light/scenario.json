@@ -1,0 +1,169 @@
+{
+ "scan_ms": 100,
+ "invariants": [
+  {
+   "name": "兩向不得同時綠/黃(正常模式)",
+   "expr": "phase = 0 OR NOT ((ns_green OR ns_yellow) AND (ew_green OR ew_yellow))"
+  },
+  {
+   "name": "NS 綠或黃時 EW 必為紅",
+   "expr": "NOT (ns_green OR (ns_yellow AND phase <> 0)) OR ew_red"
+  },
+  {
+   "name": "EW 綠或黃時 NS 必為紅",
+   "expr": "NOT (ew_green OR (ew_yellow AND phase <> 0)) OR ns_red"
+  },
+  {
+   "name": "NS 只亮一盞",
+   "expr": "NOT (ns_red AND ns_green) AND NOT (ns_red AND ns_yellow) AND NOT (ns_green AND ns_yellow)"
+  },
+  {
+   "name": "EW 只亮一盞",
+   "expr": "NOT (ew_red AND ew_green) AND NOT (ew_red AND ew_yellow) AND NOT (ew_green AND ew_yellow)"
+  },
+  {
+   "name": "phase 範圍",
+   "expr": "phase >= 0 AND phase <= 6"
+  }
+ ],
+ "steps": [
+  {
+   "name": "啟動:NS 綠",
+   "set": {
+    "run": true
+   },
+   "ms": 2500,
+   "expect": {
+    "phase": 1,
+    "ns_green": true,
+    "ew_red": true,
+    "ns_red": false
+   }
+  },
+  {
+   "name": "NS 黃",
+   "ms": 3500,
+   "expect": {
+    "phase": 2,
+    "ns_yellow": true,
+    "ew_red": true
+   }
+  },
+  {
+   "name": "全紅",
+   "ms": 1600,
+   "expect": {
+    "phase": 3,
+    "ns_red": true,
+    "ew_red": true
+   }
+  },
+  {
+   "name": "EW 綠",
+   "ms": 2900,
+   "expect": {
+    "phase": 4,
+    "ew_green": true,
+    "ns_red": true
+   }
+  },
+  {
+   "name": "EW 黃",
+   "ms": 3700,
+   "expect": {
+    "phase": 5,
+    "ew_yellow": true,
+    "ns_red": true
+   }
+  },
+  {
+   "name": "全紅",
+   "ms": 1600,
+   "expect": {
+    "phase": 6,
+    "ns_red": true,
+    "ew_red": true
+   }
+  },
+  {
+   "name": "回到 NS 綠(第二輪)",
+   "ms": 2700,
+   "expect": {
+    "phase": 1,
+    "ns_green": true
+   }
+  },
+  {
+   "name": "第二輪 EW 綠",
+   "ms": 8500,
+   "expect": {
+    "phase": 4,
+    "ew_green": true
+   }
+  },
+  {
+   "name": "夜間模式",
+   "set": {
+    "run": false
+   },
+   "cycles": 1,
+   "expect": {
+    "phase": 0,
+    "ns_red": false,
+    "ew_red": false,
+    "ns_green": false,
+    "ew_green": false
+   },
+   "invariants": [
+    {
+     "name": "夜間兩向黃燈同步",
+     "expr": "ns_yellow = ew_yellow"
+    },
+    {
+     "name": "夜間無紅綠",
+     "expr": "NOT (ns_red OR ns_green OR ew_red OR ew_green)"
+    }
+   ]
+  },
+  {
+   "name": "夜間持續閃黃",
+   "ms": 4000,
+   "expect": {
+    "phase": 0
+   },
+   "invariants": [
+    {
+     "name": "夜間兩向黃燈同步",
+     "expr": "ns_yellow = ew_yellow"
+    },
+    {
+     "name": "夜間無紅綠",
+     "expr": "NOT (ns_red OR ns_green OR ew_red OR ew_green)"
+    }
+   ],
+   "observe": {
+    "ns_yellow": [
+     true,
+     false
+    ],
+    "ew_yellow": [
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "恢復正常從 NS 綠開始",
+   "set": {
+    "run": true
+   },
+   "ms": 1000,
+   "expect": {
+    "phase": 1,
+    "ns_green": true,
+    "ew_red": true
+   }
+  }
+ ],
+ "_comment": "檢查點取在理想時序各步驟中段,並容許每個步驟最多多 1 個掃描週期(常見的計時器重新觸發寫法)"
+}

@@ -35,6 +35,8 @@ jobs:
         run: python tools/ci_examples.py
       - name: 標準函式庫覆蓋率
         run: python tools/stdlib_probe.py --summary
+      - name: 實務工控題庫參考解(check + 情境含逐週期互鎖 + 多廠牌匯出 + TC6 XSD)
+        run: python -m plc_st bench
 
   differential:
     name: 交叉驗證(虛擬 PLC vs matiec)
@@ -79,6 +81,7 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           node tests/ui_a2a.js "$RUNNER_TEMP/shots/a2a"
           node tests/ui_a2b.js "$RUNNER_TEMP/shots/a2b"
+          node tests/ui_c1.js "$RUNNER_TEMP/shots/c1"
       - name: 上傳截圖
         if: always()
         uses: actions/upload-artifact@v4

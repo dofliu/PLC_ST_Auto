@@ -2,11 +2,20 @@
 
 {"scan_ms": 100, "profile": "iec",
  "steps": [{"name": "start", "set": {"start": true}, "ms": 600, "expect": {"motor": true, "t.Q": true}}]}
-每個 step:(選用 "restart": "warm"|"cold" 模擬斷電再上電,warm 保留 RETAIN 變數)→ set → 掃描 cycles 次(或 ms 毫秒,向上取整,預設 1 週期)→ 比對 expect。"""
+每個 step:(選用 "restart": "warm"|"cold" 模擬斷電再上電,warm 保留 RETAIN 變數)→ set → 掃描 cycles 次(或 ms 毫秒,向上取整,預設 1 週期)→ 比對 expect。
+
+選用 "invariants": [{"name": "正逆轉互鎖", "expr": "NOT (fwd AND rev)"}, ...]:ST 布林運算式,
+**每個掃描週期**結束後都會求值(安全/互鎖條件);step 也可有自己的 "invariants"(只在該步驟期間檢查)。
+違反時該步驟多一筆 check:var 為 "⚠ 名稱",actual 為 False,另有 "cycle"(第幾個掃描週期,1 起算)。
+每個不變式在每個步驟只記錄第一次違反。
+
+step 選用 "observe": {"lamp": [true, false]}:該步驟期間(每個掃描週期結束時取樣)變數必須**出現過**清單中的每個值
+(閃爍、脈波等不易以單一時間點判定的行為);未出現的值記為 var "lamp(observe)"、expected 該值、actual 實際出現過的值清單。"""
 import json
 import math
 
 from .interpreter import VirtualPLC, STError, time_literal
+from .parser import Parser
 
 
 def _load(spec):
@@ -28,6 +37,39 @@ def _same(a, b):
     return a == b and isinstance(a, bool) == isinstance(b, bool)
 
 
+def _invariants(items, where):
+    """[{name, expr}] → [(name, expr_text, ast)];運算式語法錯誤立即報錯。"""
+    out = []
+    if items is None:
+        return out
+    if not isinstance(items, list):
+        raise STError(f"{where}: invariants must be a list")
+    for k, it in enumerate(items):
+        if isinstance(it, str):
+            it = {"expr": it}
+        if not isinstance(it, dict) or not isinstance(it.get("expr"), str) or not it["expr"].strip():
+            raise STError(f"{where}: invariant #{k + 1} needs an 'expr' string")
+        try:
+            p = Parser(it["expr"])
+            ast = p.expr()
+            if p.peek()[0] != "eof":
+                raise STError(f"unexpected {p.peek()[1]!r}")
+        except STError as e:
+            raise STError(f"{where}: invariant {it.get('name') or it['expr']!r}: {e}")
+        out.append((it.get("name") or it["expr"], it["expr"], ast))
+    return out
+
+
+def _holds(plc, ast, label, name):
+    try:
+        v = plc.eval(ast)
+    except (STError, KeyError) as e:
+        raise STError(f"step {label}: invariant {name!r}: {e}")
+    if not isinstance(v, bool):
+        raise STError(f"step {label}: invariant {name!r} is not BOOL (got {v!r})")
+    return v
+
+
 def run_scenario_detail(source, spec, profile=None, scan_ms=None):
     """逐步結果(UI 用)。回傳 list:每步 {index, step, cycles, t_ms, set, checks:[{var, expected, actual, pass}], passed}。
 
@@ -37,6 +79,7 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None):
     if not isinstance(scan_ms, int) or isinstance(scan_ms, bool) or scan_ms <= 0:
         raise STError("scan_ms must be a positive integer")
     plc = VirtualPLC(source, scan_ms=scan_ms, profile=profile or spec.get("profile", "iec"))
+    inv_all = _invariants(spec.get("invariants"), "scenario")
     out, total = [], 0
     for i, st in enumerate(spec["steps"]):
         if not isinstance(st, dict):
@@ -57,9 +100,35 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None):
                 cycles = st.get("cycles", 1)
             if not isinstance(cycles, int) or isinstance(cycles, bool) or cycles < 0:
                 raise STError(f"step {label}: invalid cycles/ms")
-            plc.scan(cycles)
-            total += cycles
+            invs = inv_all + _invariants(st.get("invariants"), f"step {label}")
+            obs = st.get("observe") or {}
+            if not isinstance(obs, dict) or not all(isinstance(v, list) and v for v in obs.values()):
+                raise STError(f"step {label}: observe must map variable names to non-empty lists")
+            got_vals = {n: [] for n in obs}
             checks = []
+            if invs or obs:  # 逐週期檢查安全/互鎖條件、收集 observe 取樣
+                seen = set()
+                for c in range(cycles):
+                    plc.scan(1)
+                    for n in obs:
+                        try:
+                            v = plc.get(n)
+                        except (STError, KeyError):
+                            raise STError(f"step {label}: unknown variable {n}")
+                        if not any(_same(v, x) for x in got_vals[n]):
+                            got_vals[n].append(v)
+                    for name, text, ast in invs:
+                        if name not in seen and not _holds(plc, ast, label, name):
+                            seen.add(name)
+                            checks.append({"var": "⚠ " + name, "expected": True, "actual": False, "pass": False,
+                                           "cycle": total + c + 1, "expr": text})
+                for n, wants in obs.items():
+                    for w in wants:
+                        if not any(_same(v, w) for v in got_vals[n]):
+                            checks.append({"var": f"{n}(observe)", "expected": w, "actual": got_vals[n], "pass": False})
+            else:
+                plc.scan(cycles)
+            total += cycles
             for n, want in (st.get("expect") or {}).items():
                 try:
                     got = plc.get(n)
@@ -87,5 +156,6 @@ def _at(err, i):
 
 def run_scenario(source, spec, profile=None, scan_ms=None):
     """回傳失敗清單(空=全部通過)。每筆: dict(step, var, expected, actual)。"""
-    return [{"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]}
+    return [dict({"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]},
+                 **({"cycle": c["cycle"]} if "cycle" in c else {}))
             for s in run_scenario_detail(source, spec, profile, scan_ms) for c in s["checks"] if not c["pass"]]

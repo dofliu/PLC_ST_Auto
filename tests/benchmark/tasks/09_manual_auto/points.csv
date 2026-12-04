@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+auto_mode,BOOL,IN,,模式選擇(TRUE=自動)
+man_start,BOOL,IN,,手動啟動
+man_stop,BOOL,IN,,手動停止
+press_low,BOOL,IN,,壓力不足開關
+motor_fault,BOOL,IN,,馬達故障
+pump,BOOL,OUT,,泵浦接觸器
+auto_lamp,BOOL,OUT,,自動模式燈
+man_lamp,BOOL,OUT,,手動模式燈

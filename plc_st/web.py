@@ -216,7 +216,8 @@ def _test(p):
         steps = run_scenario_detail(_need(p, "code"), _need(p, "scenario"), profile=p.get("profile") or None)
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
-    fails = [{"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]}
+    fails = [dict({"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]},
+                  **({"cycle": c["cycle"]} if "cycle" in c else {}))
              for s in steps for c in s["checks"] if not c["pass"]]
     return 200, {"passed": not fails, "failures": fails, "steps": steps}
 

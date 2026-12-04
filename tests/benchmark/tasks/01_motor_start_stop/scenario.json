@@ -1,0 +1,28 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "停止按下時馬達不得運轉", "expr": "NOT (motor AND stop)"},
+    {"name": "過載時馬達不得運轉", "expr": "NOT (motor AND overload)"},
+    {"name": "故障燈亮時馬達不得運轉", "expr": "NOT (motor AND fault_lamp)"}
+  ],
+  "steps": [
+    {"name": "上電待機", "cycles": 3, "expect": {"motor": false, "fault_lamp": false}},
+    {"name": "按啟動", "set": {"start": true}, "expect": {"motor": true}},
+    {"name": "放開啟動自保持", "set": {"start": false}, "cycles": 5, "expect": {"motor": true}},
+    {"name": "按停止", "set": {"stop": true}, "expect": {"motor": false}},
+    {"name": "放開停止", "set": {"stop": false}, "cycles": 3, "expect": {"motor": false}},
+    {"name": "啟動停止同時按", "set": {"start": true, "stop": true}, "cycles": 3, "expect": {"motor": false}},
+    {"name": "放開兩者", "set": {"start": false, "stop": false}, "cycles": 2, "expect": {"motor": false}},
+    {"name": "再次啟動", "set": {"start": true}, "cycles": 1},
+    {"name": "放開", "set": {"start": false}, "cycles": 2, "expect": {"motor": true}},
+    {"name": "過載跳脫", "set": {"overload": true}, "expect": {"motor": false, "fault_lamp": true}},
+    {"name": "過載中按復歸無效", "set": {"reset": true}, "cycles": 2, "expect": {"fault_lamp": true}},
+    {"name": "放開復歸、過載解除", "set": {"reset": false, "overload": false}, "cycles": 3, "expect": {"motor": false, "fault_lamp": true}},
+    {"name": "故障中按啟動無效", "set": {"start": true}, "cycles": 2, "expect": {"motor": false}},
+    {"name": "放開啟動", "set": {"start": false}, "cycles": 1},
+    {"name": "復歸", "set": {"reset": true}, "expect": {"fault_lamp": false, "motor": false}},
+    {"name": "放開復歸不會自動啟動", "set": {"reset": false}, "cycles": 3, "expect": {"motor": false}},
+    {"name": "復歸後重新啟動", "set": {"start": true}, "expect": {"motor": true}},
+    {"name": "放開", "set": {"start": false}, "cycles": 2, "expect": {"motor": true}}
+  ]
+}

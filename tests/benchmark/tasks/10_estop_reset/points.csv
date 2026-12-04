@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+estop_ok,BOOL,IN,,緊急停止常閉接點(TRUE=正常)
+door_closed,BOOL,IN,,安全門已關
+reset,BOOL,IN,,安全復歸按鈕
+start,BOOL,IN,,啟動按鈕
+stop,BOOL,IN,,停止按鈕
+safety_ok,BOOL,OUT,,安全迴路正常
+motor,BOOL,OUT,,主軸馬達
+estop_lamp,BOOL,OUT,,緊急停止指示燈

@@ -1,0 +1,7 @@
+name,type,direction,init,comment
+fwd_btn,BOOL,IN,,正轉按鈕
+rev_btn,BOOL,IN,,逆轉按鈕
+stop,BOOL,IN,,停止按鈕
+fwd,BOOL,OUT,,正轉接觸器
+rev,BOOL,OUT,,逆轉接觸器
+wait_lamp,BOOL,OUT,,換向等待指示

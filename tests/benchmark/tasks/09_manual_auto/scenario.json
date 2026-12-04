@@ -1,0 +1,36 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "模式燈恰好一個亮", "expr": "auto_lamp XOR man_lamp"},
+    {"name": "模式燈與選擇一致", "expr": "auto_lamp = auto_mode"},
+    {"name": "故障時泵浦停止", "expr": "NOT (pump AND motor_fault)"}
+  ],
+  "steps": [
+    {"name": "手動待機", "cycles": 2, "expect": {"pump": false, "man_lamp": true, "auto_lamp": false}},
+    {"name": "手動啟動", "set": {"man_start": true}, "expect": {"pump": true}},
+    {"name": "放開自保持", "set": {"man_start": false}, "cycles": 3, "expect": {"pump": true}},
+    {"name": "手動停止優先", "set": {"man_stop": true, "man_start": true}, "cycles": 2, "expect": {"pump": false}},
+    {"name": "放開", "set": {"man_stop": false, "man_start": false}, "cycles": 1, "expect": {"pump": false}},
+    {"name": "手動模式壓力開關無作用", "set": {"press_low": true}, "cycles": 3, "expect": {"pump": false}},
+    {"name": "手動再啟動", "set": {"press_low": false, "man_start": true}, "cycles": 1, "expect": {"pump": true}},
+    {"name": "放開", "set": {"man_start": false}, "cycles": 1, "expect": {"pump": true}},
+    {"name": "切到自動:泵浦先停", "set": {"auto_mode": true}, "cycles": 2, "expect": {"pump": false, "auto_lamp": true}},
+    {"name": "自動模式手動按鈕無效", "set": {"man_start": true}, "cycles": 2, "expect": {"pump": false}},
+    {"name": "放開", "set": {"man_start": false}, "cycles": 1},
+    {"name": "壓力不足啟動", "set": {"press_low": true}, "expect": {"pump": true}},
+    {"name": "壓力不足持續 0.5 秒", "ms": 500, "expect": {"pump": true}},
+    {"name": "壓力恢復但未滿 3 秒", "set": {"press_low": false}, "ms": 1500, "expect": {"pump": true},
+     "invariants": [{"name": "最短運轉時間內不得停機", "expr": "pump"}]},
+    {"name": "滿 3 秒後停止", "ms": 1500, "expect": {"pump": false}},
+    {"name": "壓力不足長時間持續運轉", "set": {"press_low": true}, "ms": 5000, "expect": {"pump": true},
+     "invariants": [{"name": "持續運轉", "expr": "pump"}]},
+    {"name": "壓力恢復(已超過 3 秒)立即停止", "set": {"press_low": false}, "cycles": 1, "expect": {"pump": false}},
+    {"name": "壓力不足再啟動", "set": {"press_low": true}, "cycles": 2, "expect": {"pump": true}},
+    {"name": "馬達故障立即停止", "set": {"motor_fault": true}, "cycles": 2, "expect": {"pump": false}},
+    {"name": "故障解除,自動依壓力恢復", "set": {"motor_fault": false}, "cycles": 2, "expect": {"pump": true}},
+    {"name": "自動運轉中切手動:停止", "set": {"auto_mode": false}, "cycles": 2, "expect": {"pump": false, "man_lamp": true}},
+    {"name": "手動啟動", "set": {"man_start": true}, "cycles": 1, "expect": {"pump": true}},
+    {"name": "放開後故障", "set": {"man_start": false, "motor_fault": true}, "cycles": 1, "expect": {"pump": false}},
+    {"name": "故障解除手動不自動重啟", "set": {"motor_fault": false}, "cycles": 3, "expect": {"pump": false}}
+  ]
+}

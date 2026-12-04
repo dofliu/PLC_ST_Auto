@@ -1,0 +1,35 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "急停時馬達不得運轉", "expr": "NOT (motor AND NOT estop_ok)"},
+    {"name": "開門時馬達不得運轉", "expr": "NOT (motor AND NOT door_closed)"},
+    {"name": "安全未復歸時馬達不得運轉", "expr": "NOT (motor AND NOT safety_ok)"},
+    {"name": "急停時安全狀態為 FALSE", "expr": "estop_ok OR NOT safety_ok"},
+    {"name": "急停時指示燈恆亮", "expr": "estop_ok OR estop_lamp"},
+    {"name": "安全正常時指示燈熄", "expr": "NOT (safety_ok AND estop_lamp)"}
+  ],
+  "steps": [
+    {"name": "上電(安全未復歸)", "set": {"estop_ok": true, "door_closed": true}, "cycles": 2, "expect": {"safety_ok": false, "motor": false}},
+    {"name": "未復歸按啟動無效", "set": {"start": true}, "cycles": 2, "expect": {"motor": false}},
+    {"name": "放開;未復歸指示燈閃爍", "set": {"start": false}, "ms": 2000, "expect": {"safety_ok": false}, "observe": {"estop_lamp": [true, false]}},
+    {"name": "復歸", "set": {"reset": true}, "expect": {"safety_ok": true, "motor": false, "estop_lamp": false}},
+    {"name": "放開復歸不會啟動", "set": {"reset": false}, "cycles": 2, "expect": {"motor": false}},
+    {"name": "啟動", "set": {"start": true}, "expect": {"motor": true}},
+    {"name": "放開自保持", "set": {"start": false}, "cycles": 3, "expect": {"motor": true}},
+    {"name": "緊急停止", "set": {"estop_ok": false}, "expect": {"motor": false, "safety_ok": false, "estop_lamp": true}},
+    {"name": "急停中按住復歸", "set": {"reset": true}, "cycles": 3, "expect": {"safety_ok": false}},
+    {"name": "放開急停但復歸仍按住:不得自動復歸", "set": {"estop_ok": true}, "ms": 1500, "expect": {"safety_ok": false, "motor": false}, "observe": {"estop_lamp": [true, false]}},
+    {"name": "放開復歸", "set": {"reset": false}, "cycles": 1, "expect": {"safety_ok": false}},
+    {"name": "重新按復歸", "set": {"reset": true}, "expect": {"safety_ok": true, "motor": false}},
+    {"name": "放開;不自動啟動", "set": {"reset": false}, "cycles": 3, "expect": {"motor": false}},
+    {"name": "急停時按啟動也不行(先急停)", "set": {"estop_ok": false, "start": true}, "cycles": 2, "expect": {"motor": false}},
+    {"name": "恢復並復歸", "set": {"estop_ok": true, "start": false, "reset": true}, "cycles": 1, "expect": {"safety_ok": true}},
+    {"name": "放開復歸、啟動", "set": {"reset": false, "start": true}, "cycles": 1, "expect": {"motor": true}},
+    {"name": "放開啟動", "set": {"start": false}, "cycles": 1, "expect": {"motor": true}},
+    {"name": "開安全門", "set": {"door_closed": false}, "expect": {"motor": false, "safety_ok": true}},
+    {"name": "開門時按啟動無效", "set": {"start": true}, "cycles": 2, "expect": {"motor": false}},
+    {"name": "關門(啟動已放開)不自動啟動", "set": {"start": false, "door_closed": true}, "cycles": 3, "expect": {"motor": false}},
+    {"name": "再啟動", "set": {"start": true}, "cycles": 1, "expect": {"motor": true}},
+    {"name": "停止", "set": {"start": false, "stop": true}, "cycles": 1, "expect": {"motor": false}}
+  ]
+}
