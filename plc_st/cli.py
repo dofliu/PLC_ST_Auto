@@ -154,6 +154,10 @@ def main(argv=None):
     ev.add_argument("--price", action="append", default=[],
                     help="估算費用:模型=輸入USD/百萬token,輸出USD/百萬token(依官方價目自行填入),可重複")
     ev.add_argument("--out", default="eval_out", help="輸出資料夾(會建立時間戳子資料夾)")
+    bm = sub.add_parser("bench", help="驗證實務工控題庫參考解(tests/benchmark/tasks:點位表、check、情境含逐週期互鎖、多廠牌匯出)")
+    bm.add_argument("--tasks", help="只驗證部分題目,逗號分隔,例:BM-01,BM-03")
+    bm.add_argument("--no-xsd", action="store_true", help="略過 PLCopen TC6 XSD 驗證(未安裝 lxml 時)")
+    bm.add_argument("-v", "--verbose", action="store_true", help="通過的題目也列出未成功的匯出格式")
     sub.add_parser("profiles", help="列出可用的廠牌 profile")
     sv = sub.add_parser("serve", help="啟動 Web UI(僅 127.0.0.1)")
     sv.add_argument("--port", type=int, default=8765)
@@ -219,11 +223,18 @@ def main(argv=None):
             with open(a.scenario, encoding="utf-8") as f:
                 fails = run_scenario(src, f.read(), profile=a.profile)
             for x in fails:
-                print(f"FAIL step {x['step']}: {x['var']} expected {x['expected']!r} got {x['actual']!r}")
+                if "cycle" in x:
+                    print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
+                else:
+                    print(f"FAIL step {x['step']}: {x['var']} expected {x['expected']!r} got {x['actual']!r}")
             print("PASS" if not fails else f"{len(fails)} failure(s)")
             return 1 if fails else 0
         if a.cmd == "generate":
             return gen(a)
+        if a.cmd == "bench":
+            from .benchmark import main_bench
+            ids = [c.strip() for c in a.tasks.split(",")] if a.tasks else None
+            return main_bench(ids, xsd=not a.no_xsd, verbose=a.verbose)
         if a.cmd == "eval":
             from .llm_eval import CASES, main_eval
             if a.repeat < 1:

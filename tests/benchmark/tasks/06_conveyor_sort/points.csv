@@ -1,0 +1,11 @@
+name,type,direction,init,comment
+run,BOOL,IN,,運轉
+pe_entry,BOOL,IN,,入口光電
+metal,BOOL,IN,,金屬感測器(入口)
+pe_divert,BOOL,IN,,分揀口光電
+reset,BOOL,IN,,復歸
+conveyor,BOOL,OUT,,輸送帶馬達
+pusher,BOOL,OUT,,分揀推桿
+metal_count,INT,OUT,,金屬件數
+plain_count,INT,OUT,,一般件數
+overflow,BOOL,OUT,,追蹤異常

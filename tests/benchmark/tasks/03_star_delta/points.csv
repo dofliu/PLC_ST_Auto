@@ -1,0 +1,8 @@
+name,type,direction,init,comment
+start,BOOL,IN,,啟動按鈕
+stop,BOOL,IN,,停止按鈕
+overload,BOOL,IN,,過載熱繼電器(跳脫 TRUE)
+km_main,BOOL,OUT,,主接觸器
+km_star,BOOL,OUT,,星形接觸器
+km_delta,BOOL,OUT,,三角形接觸器
+running,BOOL,OUT,,三角形運轉中

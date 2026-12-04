@@ -32,6 +32,9 @@ def _address(r, d):
 def parse_tags(text):
     rows = []
     for i, r in enumerate(csv.DictReader(io.StringIO(text)), start=2):
+        if None in r:  # 欄位比表頭多(常見:註解含半形逗號未加引號)
+            raise STError(f"tag table line {i}: too many columns; quote fields that contain commas"
+                          f" (extra: {','.join(r[None])!r})")
         r = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
         if not r.get("name"):
             continue
@@ -78,6 +81,7 @@ def preview_tags(text):
     try:
         reader = csv.DictReader(io.StringIO(text))
         for i, r in enumerate(reader, start=2):
+            extra = r.pop(None, None)
             r = {(k or "").strip().lower(): (v or "").strip() if isinstance(v, str) else "" for k, v in r.items()}
             if not any(r.values()):
                 continue
@@ -88,7 +92,9 @@ def preview_tags(text):
             row["address"], aerr = _address(r, d)
             if row["address"] and not aerr:
                 row["section"] = "VAR"
-            if not row["name"]:
+            if extra:
+                row["error"] = f"欄位比表頭多({','.join(extra)!r});含逗號的欄位請加雙引號"
+            elif not row["name"]:
                 row["error"] = "缺少 name"
             elif not IDENT.match(row["name"]):
                 row["error"] = f"name {row['name']!r} 不是合法識別字"

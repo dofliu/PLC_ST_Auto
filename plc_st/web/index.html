@@ -458,7 +458,7 @@ END_PROGRAM</textarea></div></div>
  <div class="card"><h2><svg class="ico"><use href="#i-test"/></svg>情境測試<span class="hint" style="font-weight:400">設定輸入 → 等待 → 比對預期輸出</span></h2>
   <div class="scnbar">
    <div class="seg" role="tablist" aria-label="情境編輯模式"><button type="button" id="scnmode_t" class="on" role="tab" aria-selected="true" onclick="scnMode('table')"><svg class="ico"><use href="#i-table"/></svg>表格</button><button type="button" id="scnmode_j" role="tab" aria-selected="false" onclick="scnMode('json')"><svg class="ico"><use href="#i-code"/></svg>JSON</button></div>
-   <label class="scnms" for="scnscan">掃描週期<input id="scnscan" type="number" min="1" value="100" aria-label="情境掃描週期(ms)">ms</label>
+   <label class="scnms" for="scnscan">掃描週期<input id="scnscan" type="number" min="1" value="100" aria-label="情境掃描週期(ms)">ms</label><span id="scninv" class="hint" hidden></span>
    <button id="tstbtn" onclick="tst()"><svg class="ico"><use href="#i-play"/></svg>執行情境</button>
   </div>
   <div id="scnview_t">
@@ -882,7 +882,8 @@ function parseMap(t){const o={};for(const part of t.split(/[;\n]/)){const x=part
  if(i<1)throw new Error(`「${x}」缺少 =(格式:變數=值)`);const k=x.slice(0,i).trim();if(!/^[A-Za-z_][\w.\[\],]*$/.test(k))throw new Error(`變數名稱 ${k} 不合法`);o[k]=parseV(x.slice(i+1))}return o}
 function scnFromJson(quiet){let j;try{j=JSON.parse($('scn').value)}catch(e){if(!quiet)toast('情境 JSON 格式錯誤:'+e.message,'er',5000);return false}
  if(!j||!Array.isArray(j.steps)){if(!quiet)toast('情境 JSON 需要 steps 陣列','er');return false}
- const{steps,scan_ms,...extra}=j;scn.extra=extra;if(Number.isInteger(scan_ms)&&scan_ms>0)$('scnscan').value=scan_ms;
+ const{steps,scan_ms,...extra}=j;scn.extra=extra;{const iv=Array.isArray(extra.invariants)?extra.invariants:[],e=$('scninv');e.hidden=!iv.length;
+ e.textContent=`🛡 全域不變式 ${iv.length} 條(每個掃描週期檢查)`;e.title=iv.map(x=>typeof x=='string'?x:(x.name?x.name+':':'')+x.expr).join('\n')}if(Number.isInteger(scan_ms)&&scan_ms>0)$('scnscan').value=scan_ms;
  scn.rows=steps.map(st=>{const{name,set,expect,ms,cycles,...rest}=st||{};return{name:name??'',set:fmtMap(set),expect:fmtMap(expect),
   unit:ms!=null?'ms':'cyc',n:ms??cycles??1,rest}});scn.res=null;scnRender();return true}
 function scnToJson(){const steps=[];let bad=0;scn.rows.forEach(r=>{const st={};if(r.name!=='')st.name=r.name;const o={};
@@ -897,9 +898,11 @@ function scnRender(){const tb=$('scnbody');tb.innerHTML=scn.rows.map((r,i)=>{con
  let res='';
  if(rs&&rs.err)res=`<b class="wn"><svg class="ico"><use href="#i-warn"/></svg>錯誤</b> <span class="wn ck">${esc(rs.err)}</span>`;
  else if(rs){res=`<b class="${rs.passed?'ok':'er'}"><svg class="ico"><use href="#${rs.passed?'i-check':'i-x'}"/></svg>${rs.passed?'通過':'失敗'}</b> <span class="hint ck">@${rs.t_ms} ms</span>`+
-  rs.checks.map(c=>`<span class="${c.pass?'ok':'er'} ck" title="預期 ${esc(scV(c.expected))}">${c.pass?'✔':'✘'} ${esc(c.var)}=${esc(scV(c.actual))}${c.pass?'':` (預期 ${esc(scV(c.expected))})`}</span>`).join('')}
+  rs.checks.map(c=>c.expr!=null?`<span class="er ck" title="不變式(每個掃描週期檢查):${esc(c.expr).replace(/"/g,'&quot;')}">✘ ${esc(c.var)} 違反 @第 ${c.cycle} 週期</span>`
+   :/\(observe\)$/.test(c.var)?`<span class="er ck" title="步驟期間必須出現過 ${esc(scV(c.expected))}">✘ ${esc(c.var)} 未出現 ${esc(scV(c.expected))}(出現過 ${esc(c.actual.map(scV).join(', ')||'—')})</span>`
+   :`<span class="${c.pass?'ok':'er'} ck" title="預期 ${esc(scV(c.expected))}">${c.pass?'✔':'✘'} ${esc(c.var)}=${esc(scV(c.actual))}${c.pass?'':` (預期 ${esc(scV(c.expected))})`}</span>`).join('')}
  const f=(k,ph)=>`<input data-i="${i}" data-k="${k}" value="${esc(r[k]).replace(/"/g,'&quot;')}" placeholder="${ph}"${r[k+'Err']?` class="bad" title="${esc(r[k+'Err']).replace(/"/g,'&quot;')}"`:''} aria-label="步驟 ${i+1} ${ph}">`;
- return`<tr class="main ${cls}" data-row="${i}"><td class="c-n">${i+1}${r.rest&&r.rest.restart?`<span class="pwr" title="此步驟先模擬斷電再上電(${r.rest.restart=='warm'?'暖啟動:RETAIN 保留':'冷啟動:全部回初值'});於 JSON 模式以 &quot;restart&quot; 設定">⏻${r.rest.restart=='warm'?'暖':'冷'}</span>`:''}</td><td>${f('name','名稱')}</td><td>${f('set','start=TRUE')}</td>
+ return`<tr class="main ${cls}" data-row="${i}"><td class="c-n">${i+1}${r.rest&&(r.rest.invariants||r.rest.observe)?`<span class="pwr" title="此步驟另有${r.rest.invariants?' 不變式(每週期檢查)':''}${r.rest.observe?' observe(期間須出現的值)':''};於 JSON 模式編輯">🛡</span>`:''}${r.rest&&r.rest.restart?`<span class="pwr" title="此步驟先模擬斷電再上電(${r.rest.restart=='warm'?'暖啟動:RETAIN 保留':'冷啟動:全部回初值'});於 JSON 模式以 &quot;restart&quot; 設定">⏻${r.rest.restart=='warm'?'暖':'冷'}</span>`:''}</td><td>${f('name','名稱')}</td><td>${f('set','start=TRUE')}</td>
  <td class="c-w"><div class="wait"><input data-i="${i}" data-k="n" type="number" min="0" value="${esc(r.n)}" aria-label="步驟 ${i+1} 等待"><select data-i="${i}" data-k="unit" aria-label="步驟 ${i+1} 等待單位"><option value="ms"${r.unit=='ms'?' selected':''}>ms</option><option value="cyc"${r.unit!='ms'?' selected':''}>週期</option></select></div></td>
  <td>${f('expect','motor=TRUE')}</td>
  <td class="c-a"><button class="ghost" type="button" data-act="up" data-i="${i}" title="上移" aria-label="步驟 ${i+1} 上移"${i?'':' disabled'}>↑</button><button class="ghost" type="button" data-act="down" data-i="${i}" title="下移" aria-label="步驟 ${i+1} 下移"${i<scn.rows.length-1?'':' disabled'}>↓</button><button class="ghost" type="button" data-act="del" data-i="${i}" title="刪除" aria-label="刪除步驟 ${i+1}"><svg class="ico"><use href="#i-trash"/></svg></button></td></tr>`+
@@ -932,7 +935,7 @@ async function tst(){if(scn.mode=='table'){const bad=scnToJson();if(bad){scnRend
  const done=busy();try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:$('profile').value})}),j=await r.json();
  if(!r.ok){scn.res=null;if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
  scn.res=j.steps;scnRender();const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length;
- show('tstout',j.passed?`PASS · ${nok}/${j.steps.length} 步驟 · ${nchk} 項檢查`:j.failures.map(f=>`FAIL step ${esc(f.step)}: ${esc(f.var)} expected ${JSON.stringify(f.expected)} got ${JSON.stringify(f.actual)}`).join('\n'),j.passed?'ok':'er');
+ show('tstout',j.passed?`PASS · ${nok}/${j.steps.length} 步驟 · ${nchk} 項檢查`:j.failures.map(f=>f.cycle!=null?`FAIL step ${esc(f.step)}: ${esc(f.var)} 違反 @第 ${f.cycle} 週期`:`FAIL step ${esc(f.step)}: ${esc(f.var)} expected ${JSON.stringify(f.expected)} got ${JSON.stringify(f.actual)}`).join('\n'),j.passed?'ok':'er');
  pill('st_tst',j.passed?`✔ 情境 PASS ${nok}/${j.steps.length}`:`✘ 情境 FAIL ${j.failures.length}`,j.passed?'ok':'er');toast(j.passed?'情境測試全部通過':`情境測試失敗 ${j.failures.length} 項`,j.passed?'ok':'er')}
  catch(e){show('tstout',esc(e.message),'er');pill('st_tst','✘ 情境錯誤','er');toast(e.message,'er')}finally{done()}}
 scnFromJson(true);scnVars();['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{clearTimeout(scn.vt);scn.vt=setTimeout(scnVars,500)}));

@@ -1,0 +1,7 @@
+name,type,direction,init,comment
+start,BOOL,IN,,啟動按鈕(按下 TRUE)
+stop,BOOL,IN,,停止按鈕(按下 TRUE)
+overload,BOOL,IN,,過載熱繼電器(跳脫 TRUE)
+reset,BOOL,IN,,故障復歸按鈕
+motor,BOOL,OUT,,馬達接觸器
+fault_lamp,BOOL,OUT,,過載故障燈

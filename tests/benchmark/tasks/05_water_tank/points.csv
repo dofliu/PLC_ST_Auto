@@ -1,0 +1,7 @@
+name,type,direction,init,comment
+level,INT,IN,,液位 0.1%(0-1000)
+auto_on,BOOL,IN,,自動運轉
+pump,BOOL,OUT,,供水泵浦
+alarm_high,BOOL,OUT,,高液位警報
+alarm_low,BOOL,OUT,,低液位警報
+sensor_fault,BOOL,OUT,,液位計故障
