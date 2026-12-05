@@ -1,0 +1,29 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "吹乾與清水不同時", "expr": "NOT (dryer AND water)"},
+    {"name": "泡沫與清水不同時", "expr": "NOT (soap AND water)"},
+    {"name": "無車刷子不轉", "expr": "NOT (brush AND NOT car_present)"},
+    {"name": "急停全部關閉", "expr": "NOT (estop AND (water OR soap OR brush OR dryer))"}
+  ],
+  "steps": [
+    {"name": "上電待機", "cycles": 2, "expect": {"busy": false, "water": false, "abort_lamp": false}},
+    {"name": "無車按啟動無效", "set": {"start": true}, "cycles": 2, "expect": {"busy": false}},
+    {"name": "車輛進入", "set": {"start": false, "car_present": true}, "cycles": 1, "expect": {"busy": false}},
+    {"name": "啟動 → 預洗", "set": {"start": true}, "expect": {"stage": 1, "water": true, "busy": true}},
+    {"name": "預洗中", "set": {"start": false}, "ms": 2000, "expect": {"water": true, "soap": false}},
+    {"name": "3 秒後泡沫", "ms": 1500, "expect": {"stage": 2, "soap": true, "water": false}},
+    {"name": "4 秒後刷洗", "ms": 4000, "expect": {"stage": 3, "brush": true, "water": true}},
+    {"name": "5 秒後沖洗", "ms": 5000, "expect": {"stage": 4, "brush": false, "water": true}},
+    {"name": "3 秒後吹乾", "ms": 3000, "expect": {"stage": 5, "dryer": true, "water": false}},
+    {"name": "4 秒後完成", "ms": 4500, "expect": {"stage": 0, "busy": false, "dryer": false, "abort_lamp": false}},
+    {"name": "第二台啟動", "set": {"start": true}, "expect": {"stage": 1}},
+    {"name": "進入泡沫階段", "set": {"start": false}, "ms": 3500, "expect": {"stage": 2, "soap": true}},
+    {"name": "車輛中途離開 → 中止", "set": {"car_present": false}, "expect": {"busy": false, "soap": false, "abort_lamp": true}},
+    {"name": "中止燈保持", "cycles": 5, "expect": {"abort_lamp": true, "busy": false}},
+    {"name": "車回來重新啟動 → 中止燈熄", "set": {"car_present": true, "start": true}, "expect": {"stage": 1, "abort_lamp": false}},
+    {"name": "緊急停止", "set": {"start": false, "estop": true}, "expect": {"busy": false, "water": false, "abort_lamp": true}},
+    {"name": "急停中按啟動無效", "set": {"start": true}, "cycles": 2, "expect": {"busy": false}},
+    {"name": "放開急停不得自行啟動", "set": {"estop": false}, "cycles": 3, "expect": {"busy": false, "abort_lamp": true}}
+  ]
+}

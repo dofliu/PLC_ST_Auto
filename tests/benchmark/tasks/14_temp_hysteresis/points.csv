@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+enable,BOOL,IN,,控制致能
+temp,INT,IN,,實際溫度 0.1 °C
+sp,INT,IN,,設定溫度 0.1 °C
+reset,BOOL,IN,,超溫復歸
+heater,BOOL,OUT,,加熱器
+over_temp,BOOL,OUT,,超溫警報(栓鎖)
+ready,BOOL,OUT,,溫度到達
+max_temp,INT,CONST,2000,絕對上限 200.0 °C

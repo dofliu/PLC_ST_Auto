@@ -45,7 +45,7 @@ class InOut(unittest.TestCase):
             VirtualPLC(src).scan()
 
     def test_checker_ok(self):
-        errs = [d for d in check(SRC) if getattr(d, "level", "error") == "error"]
+        errs = [d for d in check(SRC) if d.severity == "error"]  # `step` 只觸發可攜性警告(C2)
         self.assertEqual(errs, [])
 
 

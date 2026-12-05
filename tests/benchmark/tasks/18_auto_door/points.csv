@@ -1,0 +1,7 @@
+name,type,direction,init,comment
+sensor,BOOL,IN,,人體感測器
+open_lim,BOOL,IN,,全開極限
+closed_lim,BOOL,IN,,全關極限
+lock,BOOL,IN,,夜間上鎖
+open_motor,BOOL,OUT,,開門馬達
+close_motor,BOOL,OUT,,關門馬達

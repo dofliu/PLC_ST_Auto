@@ -1,0 +1,13 @@
+name,type,direction,init,comment
+start,BOOL,IN,,啟動按鈕
+stop,BOOL,IN,,停止按鈕
+ls_low,BOOL,IN,,低液位開關(液面高於低液位為 TRUE)
+ls_high,BOOL,IN,,高液位開關
+temp,INT,IN,,溫度 0.1 °C
+inlet,BOOL,OUT,,進液閥
+agitator,BOOL,OUT,,攪拌機
+heater,BOOL,OUT,,加熱器
+drain,BOOL,OUT,,排液閥
+busy,BOOL,OUT,,運轉中
+batch_count,INT,OUT,,已完成批數
+batches,INT,CONST,2,每次啟動的批數

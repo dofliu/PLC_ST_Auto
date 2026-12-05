@@ -1,0 +1,14 @@
+name,type,direction,init,comment
+call1,BOOL,IN,,1 樓呼叫
+call2,BOOL,IN,,2 樓呼叫
+call3,BOOL,IN,,3 樓呼叫
+at1,BOOL,IN,,1 樓位置
+at2,BOOL,IN,,2 樓位置
+at3,BOOL,IN,,3 樓位置
+up,BOOL,OUT,,上行
+down,BOOL,OUT,,下行
+door_open,BOOL,OUT,,開門
+cur_floor,INT,OUT,,目前樓層
+lamp1,BOOL,OUT,,1 樓登記燈
+lamp2,BOOL,OUT,,2 樓登記燈
+lamp3,BOOL,OUT,,3 樓登記燈

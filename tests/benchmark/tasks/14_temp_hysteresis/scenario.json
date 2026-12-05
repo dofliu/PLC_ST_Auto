@@ -1,0 +1,26 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "未致能不加熱", "expr": "NOT (heater AND NOT enable)"},
+    {"name": "超溫不加熱", "expr": "NOT (heater AND over_temp)"},
+    {"name": "上限回差", "expr": "NOT (heater AND temp >= sp + 10)"},
+    {"name": "絕對上限", "expr": "NOT (heater AND temp >= 2000)"}
+  ],
+  "steps": [
+    {"name": "上電未致能", "set": {"sp": 800, "temp": 200}, "cycles": 2, "expect": {"heater": false, "ready": false, "over_temp": false}},
+    {"name": "致能 → 加熱", "set": {"enable": true}, "expect": {"heater": true}},
+    {"name": "升溫進入回差帶仍加熱", "set": {"temp": 795}, "cycles": 2, "expect": {"heater": true, "ready": true}},
+    {"name": "上限前一點", "set": {"temp": 809}, "expect": {"heater": true}},
+    {"name": "到達上限 → 關閉", "set": {"temp": 810}, "expect": {"heater": false}},
+    {"name": "降溫在帶內不啟動", "set": {"temp": 791}, "cycles": 3, "expect": {"heater": false, "ready": true}},
+    {"name": "到達下限 → 開啟", "set": {"temp": 790}, "expect": {"heater": true}},
+    {"name": "降低設定值", "set": {"sp": 700, "temp": 715}, "expect": {"heater": false, "ready": false}},
+    {"name": "超溫", "set": {"temp": 750}, "expect": {"over_temp": true, "heater": false}},
+    {"name": "降溫後仍栓鎖", "set": {"temp": 600}, "cycles": 3, "expect": {"over_temp": true, "heater": false}},
+    {"name": "溫度未低於設定時復歸無效", "set": {"temp": 720, "reset": true}, "cycles": 2, "expect": {"over_temp": true, "heater": false}},
+    {"name": "溫度低於設定時復歸", "set": {"temp": 650}, "expect": {"over_temp": false, "heater": true}},
+    {"name": "高設定值加熱", "set": {"reset": false, "sp": 1980, "temp": 1900}, "expect": {"heater": true}},
+    {"name": "達絕對上限", "set": {"temp": 2000}, "expect": {"over_temp": true, "heater": false}},
+    {"name": "關閉致能並復歸", "set": {"enable": false, "sp": 800, "temp": 300, "reset": true}, "cycles": 2, "expect": {"over_temp": false, "heater": false, "ready": false}}
+  ]
+}

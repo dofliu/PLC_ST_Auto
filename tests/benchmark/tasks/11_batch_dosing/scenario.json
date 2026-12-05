@@ -1,0 +1,28 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "A/B 閥不同時", "expr": "NOT (valve_a AND valve_b)"},
+    {"name": "排料時不加料", "expr": "NOT (discharge AND (valve_a OR valve_b))"},
+    {"name": "停止時全部關閉", "expr": "NOT (stop AND (valve_a OR valve_b OR mixer OR discharge))"},
+    {"name": "A 料不超量", "expr": "NOT (valve_a AND weight >= 300)"},
+    {"name": "B 料不超量", "expr": "NOT (valve_b AND weight >= 500)"}
+  ],
+  "steps": [
+    {"name": "上電待機", "cycles": 2, "expect": {"seq_step": 0, "valve_a": false, "done_lamp": false}},
+    {"name": "槽內有料不得啟動", "set": {"weight": 50, "start": true}, "cycles": 2, "expect": {"seq_step": 0, "valve_a": false}},
+    {"name": "放開並排空", "set": {"start": false, "weight": 0}, "cycles": 1},
+    {"name": "啟動", "set": {"start": true}, "expect": {"seq_step": 1, "valve_a": true}},
+    {"name": "加 A 料中", "set": {"start": false, "weight": 200}, "cycles": 3, "expect": {"valve_a": true, "valve_b": false}},
+    {"name": "A 料到量", "set": {"weight": 300}, "expect": {"seq_step": 2, "valve_a": false, "valve_b": true}},
+    {"name": "加 B 料中", "set": {"weight": 450}, "cycles": 3, "expect": {"valve_b": true}},
+    {"name": "B 料到量", "set": {"weight": 500}, "expect": {"seq_step": 3, "valve_b": false, "mixer": true}},
+    {"name": "攪拌中", "ms": 4000, "expect": {"mixer": true, "discharge": false}},
+    {"name": "攪拌 5 秒後排料", "ms": 1500, "expect": {"seq_step": 4, "mixer": false, "discharge": true}},
+    {"name": "排料中", "set": {"weight": 200}, "cycles": 2, "expect": {"discharge": true}},
+    {"name": "排空 → 完成", "set": {"weight": 3}, "expect": {"seq_step": 5, "discharge": false, "done_lamp": true}},
+    {"name": "完成後再次啟動", "set": {"start": true}, "expect": {"seq_step": 1, "valve_a": true, "done_lamp": false}},
+    {"name": "中途停止", "set": {"start": false, "stop": true, "weight": 100}, "expect": {"seq_step": 0, "valve_a": false}},
+    {"name": "停止中按啟動無效", "set": {"start": true, "weight": 0}, "cycles": 2, "expect": {"seq_step": 0, "valve_a": false}},
+    {"name": "放開停止、啟動仍按著不得自行啟動", "set": {"stop": false}, "cycles": 3, "expect": {"seq_step": 0, "valve_a": false}}
+  ]
+}

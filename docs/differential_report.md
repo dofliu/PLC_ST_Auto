@@ -13,7 +13,8 @@
 
 ## 結果
 
-**總計 47 支程式**:40 支完全一致、7 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+**總計 67 支程式**:60 支完全一致、7 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+其中第三批 20 支為實務工控題庫參考解(C2)。
 
 ### 第一批(B2,13 支,`tests/differential/cases_basic.py`)
 | 案例 | 內容 | 結果 |
@@ -69,6 +70,17 @@
 | r_trig_counter_pulse | R_TRIG/F_TRIG 計數與交替切換 | 一致 |
 | ton_chain_traffic | 三段 TON 交通號誌循環 | 一致 |
 | ctu_ctd_beyond_pv | CTU 超過 PV、CTD 低於 0 | 已知差異 KD1 |
+
+### 第三批(C2,20 支,`tests/differential/cases_bench.py`)
+實務工控題庫 BM-01–BM-20 的參考解,以各題情境 JSON 的輸入時序(`ms` 依掃描週期 100 ms 換算,截斷於 `restart` 步驟)
+逐週期比對點位表所有 OUT 點位,共 2,150 個掃描週期:**20/20 完全一致**(含 TON/TOF/TP、R_TRIG/F_TRIG、CASE 狀態機、REAL PI 運算)。
+
+可攜性發現(虛擬 PLC 接受、matiec 編譯失敗;屬於程式寫法問題而非語意差異):
+| 編號 | 寫法 | matiec | 處理 |
+|---|---|---|---|
+| C-P1 | 變數名 `step`(IEC SFC 關鍵字 STEP;同類 TRANSITION、ACTION、EN/ENO…) | 語法錯誤 | 檢查器發出可攜性警告;題庫改名 `seq_step` |
+| C-P2 | 變數名 `integral`(IEC 第 1 版附錄 FB INTEGRAL,OpenPLC 標準庫內建;同類 DERIVATIVE、PID、RAMP、HYSTERESIS) | 宣告錯誤 | 同上;題庫改名 `i_term` |
+| C-P3 | 變數名 `dt`(DATE_AND_TIME 縮寫) | 宣告錯誤 | 原本就有警告,但題庫參考解漏改;改名 `ts`,並新增「參考解不得有任何檢查警告」測試 |
 
 ## 交叉驗證發現並已修正的虛擬 PLC 缺陷
 | 編號 | 缺陷 | 判定 | 修正 |

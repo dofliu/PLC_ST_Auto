@@ -1,0 +1,26 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "B 伸出時 A 必須動作", "expr": "NOT (yb AND NOT ya)"},
+    {"name": "步驟範圍", "expr": "seq_step >= 0 AND seq_step <= 4"}
+  ],
+  "steps": [
+    {"name": "上電在原點", "set": {"a0": true, "b0": true}, "cycles": 2, "expect": {"seq_step": 0, "ya": false, "yb": false, "fault": false}},
+    {"name": "啟動 → A 伸出", "set": {"start": true}, "expect": {"seq_step": 1, "ya": true, "yb": false}},
+    {"name": "A 伸出到位 → B 伸出", "set": {"start": false, "a0": false, "a1": true}, "expect": {"seq_step": 2, "ya": true, "yb": true}},
+    {"name": "B 伸出到位 → B 縮回", "set": {"b0": false, "b1": true}, "expect": {"seq_step": 3, "ya": true, "yb": false}},
+    {"name": "B 縮回到位 → A 縮回", "set": {"b1": false, "b0": true}, "expect": {"seq_step": 4, "ya": false, "yb": false}},
+    {"name": "A 縮回到位 → 單次結束", "set": {"a1": false, "a0": true}, "cycles": 2, "expect": {"seq_step": 0, "ya": false}},
+    {"name": "連續模式啟動", "set": {"cont": true, "start": true}, "expect": {"seq_step": 1, "ya": true}},
+    {"name": "連續:A 伸出到位", "set": {"start": false, "a0": false, "a1": true}, "expect": {"seq_step": 2}},
+    {"name": "連續:B 伸出到位", "set": {"b0": false, "b1": true}, "expect": {"seq_step": 3}},
+    {"name": "連續:B 縮回到位", "set": {"b1": false, "b0": true}, "expect": {"seq_step": 4}},
+    {"name": "連續:A 縮回到位 → 自動下一循環", "set": {"a1": false, "a0": true}, "expect": {"seq_step": 1, "ya": true}},
+    {"name": "關閉連續,A 缸卡住逾時", "set": {"cont": false, "a0": false}, "ms": 3500, "expect": {"fault": true, "seq_step": 1, "ya": true}},
+    {"name": "故障中按啟動無效", "set": {"start": true}, "cycles": 2, "expect": {"fault": true, "seq_step": 1}},
+    {"name": "復歸", "set": {"start": false, "reset": true}, "expect": {"fault": false, "seq_step": 0, "ya": false, "yb": false}},
+    {"name": "放開復歸,不在原點按啟動無效", "set": {"reset": false, "start": true}, "cycles": 2, "expect": {"seq_step": 0, "ya": false}},
+    {"name": "回原點後再按啟動", "set": {"start": false, "a0": true}, "cycles": 1, "expect": {"seq_step": 0}},
+    {"name": "重新啟動", "set": {"start": true}, "expect": {"seq_step": 1, "fault": false}}
+  ]
+}

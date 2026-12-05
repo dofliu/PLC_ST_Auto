@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+enable,BOOL,IN,,系統致能
+pressure,INT,IN,,儲氣桶壓力 kPa
+fault1,BOOL,IN,,1 號機故障
+fault2,BOOL,IN,,2 號機故障
+c1,BOOL,OUT,,1 號機運轉
+c2,BOOL,OUT,,2 號機運轉
+lead,INT,OUT,1,目前主機編號
+alarm,BOOL,OUT,,兩台皆故障警報

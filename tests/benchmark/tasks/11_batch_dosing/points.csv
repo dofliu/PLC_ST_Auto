@@ -1,0 +1,13 @@
+name,type,direction,init,comment
+start,BOOL,IN,,啟動按鈕
+stop,BOOL,IN,,停止按鈕
+weight,INT,IN,,秤重 0.1 kg
+valve_a,BOOL,OUT,,A 料進料閥
+valve_b,BOOL,OUT,,B 料進料閥
+mixer,BOOL,OUT,,攪拌機
+discharge,BOOL,OUT,,排料閥
+done_lamp,BOOL,OUT,,完成燈
+seq_step,INT,OUT,,目前步驟
+target_a,INT,CONST,300,A 料目標累計重量
+target_b,INT,CONST,500,B 料目標累計重量
+empty_level,INT,CONST,5,排空判定重量

@@ -1,0 +1,10 @@
+name,type,direction,init,comment
+auto,BOOL,IN,,自動模式
+sp,REAL,IN,,設定值
+pv,REAL,IN,,量測值
+man_out,REAL,IN,,手動輸出 %
+out,REAL,OUT,,閥開度 %
+at_limit,BOOL,OUT,,輸出達上下限
+kp,REAL,CONST,2.0,比例增益
+ti,REAL,CONST,5.0,積分時間 s
+ts,REAL,CONST,0.1,取樣時間 s

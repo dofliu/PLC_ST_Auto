@@ -1,0 +1,11 @@
+name,type,direction,init,comment
+start,BOOL,IN,,啟動按鈕
+car_present,BOOL,IN,,車輛到位
+estop,BOOL,IN,,緊急停止(TRUE=按下)
+water,BOOL,OUT,,清水
+soap,BOOL,OUT,,泡沫
+brush,BOOL,OUT,,刷子
+dryer,BOOL,OUT,,吹乾風機
+busy,BOOL,OUT,,洗車中
+abort_lamp,BOOL,OUT,,中止指示燈
+stage,INT,OUT,,目前階段
