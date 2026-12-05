@@ -11,6 +11,15 @@ _IEC_NAMES = set(FUNCS) | {n.upper() for n in FB_TYPES} | {
     "INT", "DINT", "REAL", "BOOL", "TIME", "STRING", "BYTE", "WORD", "DWORD",
     "LTIME", "TOD", "DATE", "DT", "WSTRING", "CHAR",
 }
+# IEC 61131-3 keywords outside plain ST (SFC, configuration, EN/ENO); this tool's lexer accepts them as
+# identifiers, but strict compilers (matiec, CODESYS) reject e.g. `step : INT;`
+_IEC_KEYWORDS = {
+    "STEP", "END_STEP", "INITIAL_STEP", "TRANSITION", "END_TRANSITION", "ACTION", "END_ACTION", "FROM",
+    "CONFIGURATION", "RESOURCE", "TASK", "ON", "WITH", "SINGLE", "INTERVAL", "PRIORITY",
+    "READ_ONLY", "READ_WRITE", "R_EDGE", "F_EDGE", "EN", "ENO",
+}
+# function blocks of IEC 61131-3 1st edition annex, shipped in the matiec/OpenPLC (and Beremiz) standard library
+_ANNEX_FBS = {"INTEGRAL", "DERIVATIVE", "PID", "RAMP", "HYSTERESIS"}
 # identifiers a given platform rejects or treats specially (extra to _IEC_NAMES)
 _RESERVED = {
     "codesys": {"THIS", "SUPER", "POINTER", "REFERENCE", "METHOD", "PROPERTY", "INTERFACE", "ADR", "SIZEOF"},
@@ -110,7 +119,13 @@ def dialect_issues(src, profile):
                 after_colon = True
                 for nm, nl in names:
                     up = nm.upper()
-                    if up in _IEC_NAMES:
+                    if up in _IEC_KEYWORDS:
+                        warn(nl, f"variable {nm} is an IEC 61131-3 keyword (SFC/configuration); "
+                                 f"matiec rejects it and other compilers may, rename it (e.g. {nm.lower()}_no)")
+                    elif up in _ANNEX_FBS:
+                        warn(nl, f"variable {nm} collides with the {up} function block of the OpenPLC/matiec "
+                                 f"standard library; rename it for portability")
+                    elif up in _IEC_NAMES:
                         warn(nl, f"variable {nm} shadows a standard function/type name; rename it for portability")
                     elif up in reserved:
                         warn(nl, f"variable {nm} is reserved on {fam}")

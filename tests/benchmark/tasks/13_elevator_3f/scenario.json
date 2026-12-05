@@ -1,0 +1,27 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "上下行不同時", "expr": "NOT (up AND down)"},
+    {"name": "門開不得運行", "expr": "NOT (door_open AND (up OR down))"},
+    {"name": "3 樓不得上行", "expr": "NOT (up AND at3)"},
+    {"name": "1 樓不得下行", "expr": "NOT (down AND at1)"}
+  ],
+  "steps": [
+    {"name": "上電在 1 樓", "set": {"at1": true}, "cycles": 2, "expect": {"cur_floor": 1, "up": false, "down": false, "door_open": false}},
+    {"name": "1 樓呼叫 → 開門", "set": {"call1": true}, "expect": {"door_open": true, "lamp1": false}},
+    {"name": "3 秒後關門", "set": {"call1": false}, "ms": 3500, "expect": {"door_open": false, "up": false}},
+    {"name": "3 樓呼叫 → 上行", "set": {"call3": true}, "expect": {"up": true, "lamp3": true, "door_open": false}},
+    {"name": "離開 1 樓", "set": {"call3": false, "at1": false}, "cycles": 5, "expect": {"up": true, "cur_floor": 1}},
+    {"name": "經過 2 樓不停", "set": {"at2": true}, "cycles": 1, "expect": {"up": true, "cur_floor": 2, "door_open": false}},
+    {"name": "離開 2 樓", "set": {"at2": false}, "cycles": 3, "expect": {"up": true}},
+    {"name": "到達 3 樓 → 停止開門", "set": {"at3": true}, "expect": {"up": false, "door_open": true, "cur_floor": 3, "lamp3": false}},
+    {"name": "開門中 1、2 樓呼叫", "set": {"call1": true, "call2": true}, "cycles": 2, "expect": {"door_open": true, "down": false, "lamp1": true, "lamp2": true}},
+    {"name": "關門後下行", "set": {"call1": false, "call2": false}, "ms": 3000, "expect": {"down": true, "door_open": false}},
+    {"name": "離開 3 樓", "set": {"at3": false}, "cycles": 3, "expect": {"down": true}},
+    {"name": "到達 2 樓(有登記)停靠", "set": {"at2": true}, "expect": {"down": false, "door_open": true, "lamp2": false, "lamp1": true, "cur_floor": 2}},
+    {"name": "關門後續往 1 樓", "ms": 3500, "expect": {"down": true, "door_open": false}},
+    {"name": "離開 2 樓", "set": {"at2": false}, "cycles": 2, "expect": {"down": true}},
+    {"name": "到達 1 樓", "set": {"at1": true}, "expect": {"down": false, "door_open": true, "lamp1": false, "cur_floor": 1}},
+    {"name": "關門待機", "ms": 3500, "expect": {"up": false, "down": false, "door_open": false}}
+  ]
+}

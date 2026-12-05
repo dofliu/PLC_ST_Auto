@@ -1,0 +1,12 @@
+name,type,direction,init,comment
+start,BOOL,IN,,啟動
+cont,BOOL,IN,,連續運轉選擇
+reset,BOOL,IN,,故障復歸
+a0,BOOL,IN,,A 缸縮回到位
+a1,BOOL,IN,,A 缸伸出到位
+b0,BOOL,IN,,B 缸縮回到位
+b1,BOOL,IN,,B 缸伸出到位
+ya,BOOL,OUT,,A 缸電磁閥
+yb,BOOL,OUT,,B 缸電磁閥
+seq_step,INT,OUT,,目前步驟
+fault,BOOL,OUT,,步驟逾時故障

@@ -1,4 +1,4 @@
-"""B2/B3 交叉驗證:虛擬 PLC vs matiec(獨立參考實作)逐掃描週期比對。
+"""B2/B3/C2 交叉驗證:虛擬 PLC vs matiec(獨立參考實作)逐掃描週期比對。
 matiec 未建置時略過(建置:tools/build_matiec.sh)。"""
 import os
 import sys
@@ -8,8 +8,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "differential"))
 import runner  # noqa: E402
 from cases_basic import CASES as BASIC  # noqa: E402
 from cases_more import CASES as MORE  # noqa: E402
+from cases_bench import CASES as BENCH  # noqa: E402  C2:題庫參考解 + 情境輸入
 
-CASES = BASIC + MORE
+CASES = BASIC + MORE + BENCH
 
 from plc_st.interpreter import VirtualPLC, STError  # noqa: E402
 

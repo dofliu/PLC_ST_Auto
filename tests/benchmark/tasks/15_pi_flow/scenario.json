@@ -1,0 +1,21 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "輸出範圍", "expr": "out >= 0.0 AND out <= 100.0"},
+    {"name": "上下限旗標", "expr": "at_limit = (out <= 0.0 OR out >= 100.0)"},
+    {"name": "手動時輸出=手動值", "expr": "auto OR out = LIMIT(0.0, man_out, 100.0)"}
+  ],
+  "steps": [
+    {"name": "手動", "set": {"sp": 50.0, "pv": 40.0, "man_out": 30.0}, "cycles": 2, "expect": {"out": 30.0, "at_limit": false}},
+    {"name": "手動超過上限", "set": {"man_out": 120.0}, "expect": {"out": 100.0, "at_limit": true}},
+    {"name": "手動 30%、誤差 0", "set": {"man_out": 30.0, "pv": 50.0}, "cycles": 2, "expect": {"out": 30.0}},
+    {"name": "切自動無擾動", "set": {"auto": true}, "cycles": 5, "expect": {"out": 30.0, "at_limit": false}},
+    {"name": "正誤差一個週期 → 比例跳升", "set": {"pv": 45.0}, "cycles": 1, "invariants": [{"name": "約 40%", "expr": "out > 39.9 AND out < 40.5"}]},
+    {"name": "持續大誤差 10 秒 → 飽和", "set": {"pv": 0.0}, "ms": 10000, "expect": {"out": 100.0, "at_limit": true}},
+    {"name": "誤差反向", "set": {"pv": 52.0}, "ms": 1000},
+    {"name": "1 秒內離開飽和", "cycles": 1, "invariants": [{"name": "已離開 100%", "expr": "out < 99.0"}]},
+    {"name": "負誤差 → 下限", "set": {"pv": 100.0}, "ms": 3000, "expect": {"out": 0.0, "at_limit": true}},
+    {"name": "切手動", "set": {"auto": false, "man_out": 45.0}, "expect": {"out": 45.0, "at_limit": false}},
+    {"name": "手動負值限為 0", "set": {"man_out": -5.0}, "expect": {"out": 0.0, "at_limit": true}}
+  ]
+}

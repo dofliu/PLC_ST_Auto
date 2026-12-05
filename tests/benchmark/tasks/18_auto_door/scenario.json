@@ -1,0 +1,30 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "開關門不同時", "expr": "NOT (open_motor AND close_motor)"},
+    {"name": "有人不得關門", "expr": "NOT (close_motor AND sensor)"},
+    {"name": "全開不再開", "expr": "NOT (open_motor AND open_lim)"},
+    {"name": "全關不再關", "expr": "NOT (close_motor AND closed_lim)"}
+  ],
+  "steps": [
+    {"name": "上電門關", "set": {"closed_lim": true}, "cycles": 2, "expect": {"open_motor": false, "close_motor": false}},
+    {"name": "有人 → 開門", "set": {"sensor": true}, "expect": {"open_motor": true, "close_motor": false}},
+    {"name": "開門中", "set": {"closed_lim": false}, "cycles": 5, "expect": {"open_motor": true}},
+    {"name": "全開停止", "set": {"open_lim": true}, "expect": {"open_motor": false, "close_motor": false}},
+    {"name": "人離開 2 秒仍保持", "set": {"sensor": false}, "ms": 2000, "expect": {"close_motor": false}},
+    {"name": "人又出現", "set": {"sensor": true}, "cycles": 2, "expect": {"close_motor": false}},
+    {"name": "人離開重新計時 2.5 秒仍保持", "set": {"sensor": false}, "ms": 2500, "expect": {"close_motor": false}},
+    {"name": "滿 3 秒關門", "ms": 1000, "expect": {"close_motor": true, "open_motor": false}},
+    {"name": "關門中", "set": {"open_lim": false}, "cycles": 5, "expect": {"close_motor": true}},
+    {"name": "關門中有人 → 反向開門", "set": {"sensor": true}, "expect": {"close_motor": false, "open_motor": true}},
+    {"name": "再度全開", "set": {"open_lim": true}, "expect": {"open_motor": false}},
+    {"name": "人離開 3 秒後關門", "set": {"sensor": false}, "ms": 3500, "expect": {"close_motor": true}},
+    {"name": "關門中", "set": {"open_lim": false}, "cycles": 3, "expect": {"close_motor": true}},
+    {"name": "全關停止", "set": {"closed_lim": true}, "expect": {"close_motor": false, "open_motor": false}},
+    {"name": "上鎖時有人不開門", "set": {"lock": true, "sensor": true}, "cycles": 3, "expect": {"open_motor": false, "close_motor": false}},
+    {"name": "上鎖中門被推開 → 自動關門", "set": {"sensor": false, "closed_lim": false}, "cycles": 2, "expect": {"close_motor": true}},
+    {"name": "上鎖關門中有人 → 仍須反向開門", "set": {"sensor": true}, "expect": {"close_motor": false, "open_motor": true}},
+    {"name": "全開", "set": {"open_lim": true}, "expect": {"open_motor": false}},
+    {"name": "上鎖時人離開立即關門", "set": {"sensor": false}, "cycles": 2, "expect": {"close_motor": true}}
+  ]
+}

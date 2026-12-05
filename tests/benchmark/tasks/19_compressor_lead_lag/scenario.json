@@ -1,0 +1,28 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "1 號故障不運轉", "expr": "NOT (c1 AND fault1)"},
+    {"name": "2 號故障不運轉", "expr": "NOT (c2 AND fault2)"},
+    {"name": "未致能全停", "expr": "NOT ((c1 OR c2) AND NOT enable)"},
+    {"name": "高壓全停", "expr": "NOT ((c1 OR c2) AND pressure >= 700)"},
+    {"name": "主機編號", "expr": "lead = 1 OR lead = 2"}
+  ],
+  "steps": [
+    {"name": "上電未致能", "set": {"pressure": 580}, "cycles": 2, "expect": {"c1": false, "c2": false, "lead": 1}},
+    {"name": "致能 → 主機 1 啟動", "set": {"enable": true}, "expect": {"c1": true, "c2": false}},
+    {"name": "壓力續降 → 副機啟動", "set": {"pressure": 550}, "expect": {"c1": true, "c2": true}},
+    {"name": "壓力回升 620 副機保持", "set": {"pressure": 620}, "cycles": 2, "expect": {"c1": true, "c2": true}},
+    {"name": "壓力 650 副機停", "set": {"pressure": 650}, "expect": {"c1": true, "c2": false}},
+    {"name": "壓力 690 主機保持", "set": {"pressure": 690}, "cycles": 2, "expect": {"c1": true}},
+    {"name": "壓力 700 → 全停並輪替", "set": {"pressure": 700}, "expect": {"c1": false, "c2": false, "lead": 2}},
+    {"name": "回差區不啟動", "set": {"pressure": 640}, "cycles": 3, "expect": {"c1": false, "c2": false}},
+    {"name": "壓力 600 → 新主機 2 啟動", "set": {"pressure": 600}, "expect": {"c2": true, "c1": false, "lead": 2}},
+    {"name": "壓力 540 → 副機 1 啟動", "set": {"pressure": 540}, "expect": {"c1": true, "c2": true}},
+    {"name": "主機 2 故障 → 1 號接手", "set": {"fault2": true}, "expect": {"c2": false, "c1": true, "lead": 1, "alarm": false}},
+    {"name": "壓力到達,2 號故障不輪替", "set": {"pressure": 720}, "expect": {"c1": false, "c2": false, "lead": 1}},
+    {"name": "壓力下降 1 號啟動", "set": {"pressure": 590}, "expect": {"c1": true, "c2": false}},
+    {"name": "兩台都故障", "set": {"fault1": true}, "expect": {"c1": false, "c2": false, "alarm": true}},
+    {"name": "故障排除", "set": {"fault1": false, "fault2": false}, "cycles": 2, "expect": {"alarm": false, "lead": 1, "c1": true}},
+    {"name": "停止致能 → 全停並輪替", "set": {"enable": false}, "expect": {"c1": false, "c2": false, "lead": 2}}
+  ]
+}

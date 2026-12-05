@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+product,BOOL,IN,,產品光電
+box_ready,BOOL,IN,,空箱到位
+reset,BOOL,IN,,計數歸零
+conveyor,BOOL,OUT,,輸送帶
+pusher,BOOL,OUT,,推箱推桿
+count,INT,OUT,,本箱件數
+per_box,INT,CONST,6,每箱件數
+boxes,INT,RETAIN,0,總箱數(斷電保持)

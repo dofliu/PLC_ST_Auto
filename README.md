@@ -13,15 +13,15 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
 ## 目前狀態(2026-12-04)
-v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、階段 B(交叉驗證)已完成;階段 C 實務工控題庫進行中(10/30 題,詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、階段 B(交叉驗證)已完成;階段 C 實務工控題庫進行中(20/30 題,詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C2。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
 - 測試:單元測試 674 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、UI E2E,
-  以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,47 支程式:40 支完全一致、7 支為已判定的已知差異)。
-- 實務工控題庫:`tests/benchmark/tasks/` 10 題(`python -m plc_st bench`),參考解皆通過點位表一致性、check、逐週期互鎖情境與 5 種廠牌匯出。
-- 尚未完成:題庫第 11–30 題(階段 C)、打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
+  以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,67 支程式(含題庫參考解 20 支):60 支完全一致、7 支為已判定的已知差異)。
+- 實務工控題庫:`tests/benchmark/tasks/` 20 題(`python -m plc_st bench`),參考解皆通過點位表一致性、check、逐週期互鎖情境與 5 種廠牌匯出,並與 matiec 逐週期一致。
+- 尚未完成:題庫第 21–30 題與併入 eval(階段 C)、打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml)。
 
 ## 使用

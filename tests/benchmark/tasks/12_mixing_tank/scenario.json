@@ -1,0 +1,33 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "進排液不同時", "expr": "NOT (inlet AND drain)"},
+    {"name": "高液位不進液", "expr": "NOT (inlet AND ls_high)"},
+    {"name": "加熱器須浸液", "expr": "NOT heater OR ls_low"},
+    {"name": "加熱須攪拌", "expr": "NOT heater OR agitator"},
+    {"name": "停止時全部關閉", "expr": "NOT (stop AND (inlet OR agitator OR heater OR drain))"}
+  ],
+  "steps": [
+    {"name": "上電待機", "cycles": 2, "expect": {"busy": false, "inlet": false, "batch_count": 0}},
+    {"name": "啟動 → 進液", "set": {"start": true}, "expect": {"busy": true, "inlet": true}},
+    {"name": "進液中", "set": {"start": false, "ls_low": true}, "cycles": 3, "expect": {"inlet": true, "heater": false}},
+    {"name": "高液位 → 加熱攪拌", "set": {"ls_high": true, "temp": 250}, "expect": {"inlet": false, "agitator": true, "heater": true}},
+    {"name": "加熱中", "ms": 3000, "expect": {"heater": true, "drain": false}},
+    {"name": "溫度到達但攪拌未滿 5 秒", "set": {"temp": 610}, "ms": 1000, "expect": {"heater": false, "agitator": true, "drain": false}},
+    {"name": "溫度回落再加熱", "set": {"temp": 595}, "cycles": 1, "expect": {"heater": true}},
+    {"name": "溫度到達且攪拌滿 5 秒 → 排液", "set": {"temp": 605}, "ms": 1500, "expect": {"drain": true, "agitator": false, "heater": false}},
+    {"name": "排液中液位下降", "set": {"ls_high": false}, "cycles": 3, "expect": {"drain": true, "inlet": false}},
+    {"name": "低液位消失,延遲排空中", "set": {"ls_low": false}, "ms": 1000, "expect": {"drain": true, "batch_count": 0}},
+    {"name": "排空 → 第 2 批進液", "ms": 1500, "expect": {"drain": false, "inlet": true, "batch_count": 1}},
+    {"name": "第 2 批進液", "set": {"ls_low": true, "temp": 300}, "cycles": 2, "expect": {"inlet": true}},
+    {"name": "第 2 批高液位", "set": {"ls_high": true}, "expect": {"heater": true, "agitator": true}},
+    {"name": "加熱中液位異常下降 → 停止加熱", "set": {"ls_high": false, "ls_low": false}, "cycles": 2, "expect": {"heater": false, "agitator": true}},
+    {"name": "液位恢復", "set": {"ls_high": true, "ls_low": true}, "cycles": 1, "expect": {"heater": true}},
+    {"name": "升溫並攪拌滿 5 秒 → 排液", "set": {"temp": 650}, "ms": 5500, "expect": {"drain": true}},
+    {"name": "排空 2 批完成 → 停止", "set": {"ls_high": false, "ls_low": false}, "ms": 2500, "expect": {"drain": false, "inlet": false, "busy": false, "batch_count": 2}},
+    {"name": "完成後保持待機", "cycles": 3, "expect": {"busy": false, "inlet": false}},
+    {"name": "再次啟動,批數歸零", "set": {"start": true}, "expect": {"inlet": true, "batch_count": 0, "busy": true}},
+    {"name": "停止", "set": {"start": false, "stop": true}, "expect": {"inlet": false, "busy": false}},
+    {"name": "放開停止不得自行啟動", "set": {"stop": false}, "cycles": 3, "expect": {"busy": false, "inlet": false}}
+  ]
+}
