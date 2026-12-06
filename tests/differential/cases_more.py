@@ -219,6 +219,16 @@ END_PROGRAM""",
          cycles=[{"t1": 250, "k": 3}, {"t1": 3000, "k": -2}, {"t1": 0, "k": 10}],
          observe=["a", "b", "c", "longer"],
          expect_diff={"c": "M-D1 matiec 缺陷:TIME × 負整數結果錯誤(T#3s * -2 得 -8.147s;VPLC -6s 正確)"}),
+    dict(name="time_literal_case",  # C4:LLM 常寫大寫單位 T#5S(IEC 合法,matiec 接受;C4 前 VPLC 誤判語法錯誤)
+         st="""PROGRAM main
+VAR_INPUT go : BOOL; END_VAR
+VAR_OUTPUT a : TIME; b : TIME; c : TIME; d : TIME; q : BOOL; END_VAR
+VAR t : TON; END_VAR
+a := T#5S; b := TIME#1H2M; c := T#5_000MS + T#1.5S; d := t#2m30S;
+t(IN := go, PT := T#300MS); q := t.Q;
+END_PROGRAM""",
+         cycles=[{"go": False}, {"go": True}, {"go": True}, {"go": True}, {"go": True}, {"go": False}],
+         observe=["a", "b", "c", "d", "q"]),
     dict(name="time_conversions",
          st="""PROGRAM main
 VAR_INPUT d : DINT; r : REAL; END_VAR

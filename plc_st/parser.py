@@ -5,6 +5,7 @@ from .lexer import tokenize, STError, TYPE_ALIASES
 SECTIONS = {"VAR": "local", "VAR_INPUT": "input", "VAR_OUTPUT": "output", "VAR_IN_OUT": "inout", "VAR_TEMP": "temp",
             "VAR_GLOBAL": "global", "VAR_EXTERNAL": "external"}
 _QUALS = ("RETAIN", "CONSTANT", "NON_RETAIN", "PERSISTENT")
+_BAD_SECTIONS = {"VAR_" + q: q for q in _QUALS}  # LLM 常見誤寫 VAR_CONSTANT → VAR CONSTANT
 _ADDR = re.compile(r"%([IQM])([XBWDL]?)(\d+)(?:\.(\d+))?$")
 _ADDR_BITS = {"X": 1, "B": 8, "W": 16, "D": 32, "L": 64}
 
@@ -191,7 +192,15 @@ class Parser:
         const, retain = "CONSTANT" in quals, bool(quals & {"RETAIN", "PERSISTENT"})
         out = []
         while not self.accept("kw", "END_VAR"):
-            ln = self.peek()[2]
+            k0, v0, ln = self.peek()
+            # 常見 LLM 錯誤給出可修正的訊息(原本是下一行的「expected :, got 'IF'」,修正迴圈常改不對)
+            nk, nv = self.t[self.i + 1][:2] if self.i + 1 < len(self.t) else (None, None)
+            is_decl = (nk == "op" and nv in (":", ",")) or (nk == "id" and str(nv).upper() == "AT")
+            if k0 == "id" and v0.upper().startswith("END_") and not is_decl:  # end_pos : INT 仍是合法名稱
+                raise STError(f"line {ln}: {v0} is not valid; every VAR / VAR_INPUT / VAR CONSTANT ... "
+                              f"section must end with END_VAR")
+            if k0 in ("kw", "eof"):
+                raise STError(f"line {ln}: expected a variable name or END_VAR, got {v0!r} (missing END_VAR?)")
             names = [self.expect("id")[1]]
             while self.accept("op", ","):
                 names.append(self.expect("id")[1])
@@ -292,7 +301,13 @@ class Parser:
                 self.next()
                 self.accept("op", ";")
                 return ("exit",)
+            if v in SECTIONS:  # LLM 常把宣告寫在程式碼中間
+                raise STError(f"line {ln}: unexpected keyword {v}: variable declarations are not allowed inside "
+                              f"the code body; move this {v} ... END_VAR block before the first statement")
             raise STError(f"line {ln}: unexpected keyword {v}")
+        if k == "id" and v.upper() in _BAD_SECTIONS:  # VAR_CONSTANT / VAR_RETAIN 不是 IEC 區段名稱
+            raise STError(f"line {ln}: {v} is not a valid section; write VAR {_BAD_SECTIONS[v.upper()]} ... END_VAR "
+                          f"(qualifier separated by a space) before the first statement")
         target = self.designator()
         if self.accept("op", ":="):
             e = self.expr()
@@ -302,7 +317,11 @@ class Parser:
             args = self.call_args()
             self.expect("op", ";")
             return ("call", target, args, ln)
-        raise STError(f"line {ln}: expected := or ( after {target}")
+        name = target[1] if target[0] == "var" else None
+        if name and name.upper() == "BEGIN":  # Siemens SCL 的 FB/OB 原始檔寫法,IEC ST 沒有
+            raise STError(f"line {ln}: BEGIN is Siemens SCL source syntax, not IEC 61131-3 ST; remove it "
+                          f"(statements follow the last END_VAR directly)")
+        raise STError(f"line {ln}: expected := or ( after {name or target}")
 
     def designator(self):
         name = self.expect("id")[1]

@@ -21,7 +21,7 @@ from .checker import check
 from .export import export, validate_plcopen
 from .lexer import STError
 from .parser import parse
-from .scenario import run_scenario
+from .scenario import run_scenario_detail
 from .tags import parse_tags
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -99,18 +99,28 @@ def points_mismatch(src, points):
 def validate_source(task, src, xsd=True):
     """以題目的點位表/情境/匯出規則驗證一支 ST(參考解或 LLM 產出)。
 
-    回傳 {"points": [...], "check": [...], "scenario": [...], "export": {fmt: "ok"|錯誤}, "passed": bool}。"""
+    回傳 {"points": [...], "check": [...], "scenario": [...], "invariants": [...](scenario 中逐週期不變式違反),
+          "late_only": bool(診斷:情境失敗全部只是晚 1 個掃描週期;不影響 passed),
+          "export": {fmt: "ok"|錯誤}, "export_ok": int, "passed": bool}。"""
     res = {"points": [], "check": [], "scenario": [], "export": {}}
     try:
         res["points"] = points_mismatch(src, task.points)
     except STError as e:
         res["points"] = [f"parse: {e}"]
     res["check"] = [str(i) for i in check(src) if i.severity == "error"]
+    res["invariants"] = []  # 逐週期安全/互鎖條件違反(情境失敗的子集,評測時單獨統計)
+    res["late_only"] = False  # 診斷(不影響 passed):情境失敗全部是 expect「晚 1 個掃描週期才達到」
     try:
-        res["scenario"] = [
-            f"{f['step']}: {f['var']} 期望 {f['expected']!r} 實際 {f['actual']!r}"
-            + (f"(第 {f['cycle']} 週期)" if "cycle" in f else "")
-            for f in run_scenario(src, task.scenario)]
+        fails = [(s["step"], c) for s in run_scenario_detail(src, task.scenario, probe_late=True)
+                 for c in s["checks"] if not c["pass"]]
+        for step, f in fails:
+            msg = (f"{step}: {f['var']} 期望 {f['expected']!r} 實際 {f['actual']!r}"
+                   + (f"(第 {f['cycle']} 週期)" if "cycle" in f else "")
+                   + (" [晚 1 週期即符合]" if f.get("late_ok") else ""))
+            res["scenario"].append(msg)
+            if "cycle" in f:
+                res["invariants"].append(msg)
+        res["late_only"] = bool(fails) and all(f.get("late_ok") for _, f in fails)
     except STError as e:
         res["scenario"] = [f"執行錯誤: {e}"]
     for fmt in task.exports:

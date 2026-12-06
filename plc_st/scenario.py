@@ -70,9 +70,11 @@ def _holds(plc, ast, label, name):
     return v
 
 
-def run_scenario_detail(source, spec, profile=None, scan_ms=None):
+def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=False):
     """逐步結果(UI 用)。回傳 list:每步 {index, step, cycles, t_ms, set, checks:[{var, expected, actual, pass}], passed}。
 
+    probe_late=True(評測診斷用,不影響判定):expect 不符時複製 PLC、以相同輸入多掃描 1 週期再比對,
+    該 check 多一個 "late_ok"(True = 只是晚 1 個掃描週期才達到期望值)。
     執行期錯誤時拋出 STError,其 `step_index` 屬性為出錯步驟(0 起算;建立 PLC 階段為 None)。"""
     spec = _load(spec)
     scan_ms = scan_ms or spec.get("scan_ms", 10)
@@ -140,13 +142,27 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None):
                         cmp = time_literal(want)
                     except STError:
                         pass
-                checks.append({"var": n, "expected": want, "actual": got, "pass": _same(got, cmp)})
+                chk = {"var": n, "expected": want, "actual": got, "pass": _same(got, cmp)}
+                if probe_late and not chk["pass"]:
+                    chk["late_ok"] = _late_ok(plc, n, cmp)
+                checks.append(chk)
         except STError as e:
             raise _at(e, i)
         out.append({"index": i, "step": label, "cycles": cycles, "t_ms": total * scan_ms,
                     "set": dict(st.get("set") or {}), "checks": checks,
                     "passed": all(c["pass"] for c in checks)})
     return out
+
+
+def _late_ok(plc, name, want):
+    """複製 PLC 多掃描 1 週期(輸入不變)後是否等於期望值;原 PLC 不受影響。"""
+    import copy
+    try:
+        twin = copy.deepcopy(plc)
+        twin.scan(1)
+        return _same(twin.get(name), want)
+    except Exception:  # noqa: BLE001 — 診斷用,失敗就視為不是「只晚 1 週期」
+        return False
 
 
 def _at(err, i):

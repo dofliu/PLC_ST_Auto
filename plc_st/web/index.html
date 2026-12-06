@@ -651,6 +651,7 @@ ed.ta.addEventListener('keydown',e=>{const ta=ed.ta,mod=e.ctrlKey||e.metaKey;
  if(e.key=='Enter'&&!mod&&!e.shiftKey&&!e.altKey){const v=ta.value,a=v.lastIndexOf('\n',ta.selectionStart-1)+1,ind=v.slice(a).match(/^[ \t]*/)[0],
   prev=v.slice(a,ta.selectionStart).trim().toUpperCase(),more=/^(IF|ELSIF|ELSE|CASE|FOR|WHILE|REPEAT|VAR\w*|STRUCT|TYPE|PROGRAM|FUNCTION\w*)\b/.test(prev)||/\b(THEN|DO|OF|ELSE)$/.test(prev);
   if(ind||more){e.preventDefault();edEdit('\n'+ind+(more&&!/^END_/.test(prev)?'    ':''),ta.selectionStart,ta.selectionEnd)}}});
+function chkPill(l){const ne=l.filter(i=>i.severity=='error').length,nw=l.length-ne;pill('st_chk',`${ne?'✘':'✔'} 檢查 ${ne} 錯 / ${nw} 警告`,ne?'er':nw?'wn':'ok')}  // 產生的每一輪也同步狀態列
 function drawerInfo(l){const ne=l.filter(i=>i.severity=='error').length,nw=l.length-ne;const d=$('drawerinfo');d.textContent=l.length?`${ne} 錯誤 · ${nw} 警告`:'';d.className=ne?'er':'wn'}
 function tagAddressing(){const v=$('tagaddr').value;return v=='auto'?(/siemens/i.test($('profile').value)?'s7':'iec'):v}
 function tagFmtUI(){$('tagslotsw').hidden=$('tagfmt').value!='logix'}
@@ -673,7 +674,7 @@ function genBody(){return{requirement:$('req').value,tags_csv:$('tags').value,pr
 function genLive(info,tl,pend){const k=tl.length;renderTL({...info,timeline:tl},pend?(k?`第 ${k} 輪修正中…`:'初稿產生中…'):'');
  $('genst').textContent=pend?` ${k?`第 ${k} 輪修正中`:'初稿產生中'}…(已完成 ${k} 輪)`:'';pill('st_llm',pend?`⟳ LLM 產生中 ${k}/${(info.max_rounds??0)+1}`:'LLM:'+$('prov').value+($('model').value?'·'+$('model').value:''),pend?'wn':'');
  const li=$('gentl').querySelector('li.pend')||$('gentl').querySelector('li:last-child');if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'})}  // 進行中列保持在畫面內
-function genFinish(j){$('code').value=j.code;renderTL(j);$('genst').textContent=` 完成(修正 ${j.rounds} 輪,RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok')}
+function genFinish(j){$('code').value=j.code;renderTL(j);chkPill(j.issues);$('genst').textContent=` 完成(修正 ${j.rounds} 輪,RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok')}
 async function genStream(body,sig,info,tl){const r=await fetch('/api/generate/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:sig});
  if(r.status==404||!r.body)return null;  // 舊伺服器:改用一次性 API
  if(!r.ok){let m=r.status;try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}
@@ -681,7 +682,7 @@ async function genStream(body,sig,info,tl){const r=await fetch('/api/generate/st
  for(;;){const{value,done}=await rd.read();if(value)buf+=dec.decode(value,{stream:true});if(done)buf+=dec.decode();
   let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;const ev=JSON.parse(line);
    if(ev.type=='start'){Object.assign(info,ev);genLive(info,tl,true)}
-   else if(ev.type=='round'){tl.push(ev);$('code').value=ev.code;setMarks(ev.issues);drawerInfo(ev.issues);{const h=$('chkout').hidden;show('chkout',issuesHtml(ev.issues));$('chkout').hidden=h}genLive(info,tl,ev.more)}
+   else if(ev.type=='round'){tl.push(ev);$('code').value=ev.code;setMarks(ev.issues);drawerInfo(ev.issues);chkPill(ev.issues);{const h=$('chkout').hidden;show('chkout',issuesHtml(ev.issues));$('chkout').hidden=h}genLive(info,tl,ev.more)}
    else if(ev.type=='done'){ev.timeline=tl;fin=ev}
    else if(ev.type=='error')throw new Error(ev.error)}
   if(done)break}
@@ -690,7 +691,7 @@ async function gen(){if(genCtl)return;const done=busy();genCtl=new AbortControll
  const info={provider:$('prov').value,model:$('model').value,max_rounds:+$('rounds').value},tl=[];genLive(info,tl,true);$('genout').hidden=true;
  try{const body=genBody();let j=await genStream(body,genCtl.signal,info,tl);if(!j)j=await api('/api/generate',body);genFinish(j)}
  catch(e){if(e.name=='AbortError'){renderTL({...info,timeline:tl,stopped:true});$('genst').textContent=` 已停止(保留 ${tl.length} 輪,${tl.length?'編輯器為最後一輪程式碼':'未產生程式碼'})`;toast('已停止產生','wn')}
-  else{if(tl.length)renderTL({...info,timeline:tl});$('genst').textContent='';show('genout',esc(e.message),'er');toast('產生失敗:'+e.message,'er',5000)}}
+  else{renderTL({...info,timeline:tl,failed:true});$('genst').textContent='';show('genout',esc(e.message),'er');toast('產生失敗:'+e.message,'er',5000)}}
  finally{genCtl=null;$('genstop').hidden=true;llmPill();done()}}
 function genStop(){if(genCtl)genCtl.abort()}
 async function ragAdd(){const fs=[...$('ragfile').files];if(!fs.length){$('ragst').textContent=' 請先選檔案';toast('請先選擇要加入的文件','wn');return}
@@ -717,8 +718,8 @@ $('tags').addEventListener('input',()=>{clearTimeout(tagT);tagT=setTimeout(tagPr
 let genTL=[];
 function renderTL(j,pend){genTL=j.timeline||[];const n=genTL.length,tot=genTL.reduce((a,t)=>a+t.ms,0),last=genTL[n-1];
  const pli=pend?`<li class="pend last" aria-busy="true"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${esc(pend)}</b><span class="hint">等待 LLM 回應</span></div></div></li>`:'';
- if(!n&&!pend){$('gentl').innerHTML='';$('gendiff').hidden=true;return}
- const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:!n?'':last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
+ if(!n&&!pend&&!j.failed){$('gentl').innerHTML='';$('gendiff').hidden=true;return}
+ const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:j.failed?`<span class="badge no">✘ 產生失敗(${n?`第 ${n} 輪修正`:'初稿'}未完成)</span>`:!n?'':last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
  $('gentl').innerHTML=`<div class="tlhead"><span class="badge">${esc(j.provider||'')}${j.model?' · '+esc(j.model):''}</span><span>${n} 輪 · 共 ${tot} ms</span>${fin}</div><ol class="tl">`+genTL.map((t,k)=>{
   const st=t.errors?'er':t.warnings?'wn':'ok',errs=t.issues.filter(i=>i.severity=='error'),more=errs.length>3?`<div class="tlmsg">…另 ${errs.length-3} 個</div>`:'';
   return `<li class="${st}${k==n-1&&!pend?' last':''}" data-k="${k}"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${t.round?'第 '+t.round+' 輪修正':'初稿'}</b><span class="badge ${t.errors?'no':t.warnings?'wn':'ok'}">${t.errors?'✘ '+t.errors+' 錯':'✔ 通過'}${t.warnings?' · '+t.warnings+' 警告':''}</span><span class="hint">${t.ms} ms · ${t.code.split('\n').filter(Boolean).length} 行</span><span class="tlact">${k?`<button type="button" class="ghost" onclick="tlDiff(${k})" title="與上一輪比較">差異</button>`:''}<button type="button" class="ghost" onclick="tlApply(${k})" title="把這一輪的程式碼放進編輯器">套用</button></span></div>`
@@ -739,7 +740,7 @@ function tlDiff(k){const d=lineDiff(genTL[k-1].code,genTL[k].code),add=d.filter(
  $('gendiffh').innerHTML=`差異:${k==1?'初稿':'第 '+(k-1)+' 輪'} → 第 ${k} 輪 <span class="add">+${add}</span><span class="del">−${del}</span>`;
  $('gendiffb').innerHTML=diffHtml(d);$('gendiff').hidden=false;
  document.querySelectorAll('#gentl li').forEach(li=>li.classList.toggle('sel',+li.dataset.k==k))}
-function tlApply(k){const t=genTL[k];$('code').value=t.code;setMarks(t.issues);drawerInfo(t.issues);toast(`已套用${t.round?'第 '+t.round+' 輪':'初稿'}程式碼`,'info')}
+function tlApply(k){const t=genTL[k];$('code').value=t.code;setMarks(t.issues);drawerInfo(t.issues);chkPill(t.issues);toast(`已套用${t.round?'第 '+t.round+' 輪':'初稿'}程式碼`,'info')}
 let lastWave=null;
 // ---- UI4 模擬儀表板 ----
 const sim={id:null,key:'',run:false,busy:false,pend:{},meta:[],cols:[],rows:[],mode:'stop'};

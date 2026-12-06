@@ -17,7 +17,8 @@ _TIME_UNITS = {"d": 86400000, "h": 3600000, "m": 60000, "s": 1000, "ms": 1, "us"
 DAY_MS = 86400000
 # 日期時間型別別名 → 標準短名(型別名稱與字面值前綴共用)
 TYPE_ALIASES = {"TIME_OF_DAY": "TOD", "DATE_AND_TIME": "DT"}
-_TBODY = r"(?:-?\d+(?:\.\d+)?(?:ms|us|ns|d|h|m|s)_?)+"
+# 持續時間本體:單位大小寫皆可(IEC 61131-3:T#5S = T#5s)、數字可含底線分隔(T#1_500ms)
+_TBODY = r"(?:-?\d[\d_]*(?:\.\d[\d_]*)?(?i:ms|us|ns|d|h|m|s)_?)+"
 _TOKEN = re.compile(r"""
     (?P<ws>\s+)
   | (?P<bcomment>\(\*.*?\*\))

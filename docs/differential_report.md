@@ -1,7 +1,7 @@
 # 交叉驗證報告:虛擬 PLC vs matiec
 
 > 階段 B(v1.0 衝刺)。以開源 IEC 61131-3 編譯器 **matiec**(beremiz/matiec,OpenPLC 使用;固定 commit `dd35fae`,2026-11-15)
-> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-06(C3:共 77 支程式)。
+> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-06(C4:共 78 支程式)。
 
 ## 方法
 - `tools/build_matiec.sh`:clone + autotools 建置 `iec2c`(雲端約 30 秒;需 bison、flex)。
@@ -13,7 +13,7 @@
 
 ## 結果
 
-**總計 77 支程式**:68 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+**總計 78 支程式**:69 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
 其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支)。
 
 ### 第一批(B2,13 支,`tests/differential/cases_basic.py`)
@@ -33,7 +33,7 @@
 | ctd_ctud_nonneg | CTD、CTUD、F_TRIG(CV 不為負) | 一致(修正 B-F2 後) |
 | ctd_ctud_f_trig | CTD/CTUD 遞減到負數、F_TRIG 首次掃描 | 已知差異 KD1、KD2 |
 
-### 第二批(B3,34 支,`tests/differential/cases_more.py`)
+### 第二批(B3,34 支 + C4 1 支,`tests/differential/cases_more.py`)
 | 案例 | 內容 | 結果 |
 |---|---|---|
 | string_basic | CONCAT、LEN、LEFT、RIGHT、MID(含空字串) | 一致 |
@@ -52,6 +52,7 @@
 | user_fb_in_out_timer | 自訂 FB 的 VAR_IN_OUT、FB 內 TON | 一致 |
 | user_fb_state_machine | 星三角 CASE 狀態機 + TON | 一致 |
 | time_arith | TIME 加減乘、比較 | 一致,另 1 項 matiec 缺陷 M-D1 |
+| time_literal_case | 大寫單位 `T#5S`、`TIME#1H2M`、`T#5_000MS`、`T#1.5S`、TON `PT := T#300MS`(C4 新增) | 一致(修正 C4-F1 後;修正前 VPLC 誤判為語法錯誤) |
 | time_conversions | DINT_TO_TIME、TIME_TO_DINT、TIME / n、DIV | 已知差異 KD6 |
 | time_div_mul_ms | TIME / 4、* 3、DIV、MAX − MIN | 一致 |
 | time_resolution_ms | T#7ms / 4 | 已知差異 KD7 |
@@ -112,6 +113,7 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 | B-F3 | SR / RS 只接受 CODESYS 參數名(`SET1`/`RESET`、`SET`/`RESET1`);IEC 標準名 `SR(S1, R)`、`RS(S, R1)` 在 B-F1 之後執行期被拒絕(`SR has no input S1`) | VPLC 錯(IEC 61131-3 表 43 名稱) | 兩套名稱都接受,檢查器同步 |
 | B-F4 | TON:Q 成立後 IN 仍為 TRUE 時把 PT 調大,Q 掉回 FALSE、ET 從舊 PT 繼續累加 | VPLC 錯(matiec 與 CODESYS 標準庫:Q 成立後保持到 IN 變 FALSE,ET 停在當時的 PT) | Q 成立後鎖住、不再累加 |
 | B-F5 | REAL 以 Python 雙精度儲存(`SIN(-3.14159)` 得 −2.65e−6,matiec −2.54e−6;REAL 累加 0.1 一千次得 99.99999999999859,實機單精度約 99.99905) | VPLC 錯(IEC REAL 為 32 位元) | REAL 儲存時捨入為 IEEE 單精度(超出範圍為 ±inf);REAL 與字面值比較以單精度比較(`r = 0.1` 仍為 TRUE,同 CODESYS);LREAL 不變 |
+| C4-F1 | 持續時間單位只接受小寫(`T#5S`、`T#100MS`、`TIME#1H2M` 報「unexpected character '#'」)、數字不可含底線(`T#5_000ms`)。C4 真實 LLM 評測中 gpt-4.1-mini 有 7 題(TC-02、BM-03/10/12/16/24/28)第 0 輪因此被判語法錯誤,其中 BM-12/16/28 用完 2 輪修正仍卡在此錯誤(BM-16 第 1 輪還被誤導改成未宣告變數 `T0S`) | VPLC 錯(IEC 61131-3 單位大小寫皆可;matiec 接受全部寫法) | lexer 單位不分大小寫、數字可含 `_`;新增交叉驗證案例 `time_literal_case`(零差異) |
 
 ## 已知差異(未修改,待實機判定)
 | 編號 | 差異 | 說明 |
@@ -137,7 +139,7 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 ## 執行方式
 ```bash
 bash tools/build_matiec.sh             # 一次,約 30 秒(需 bison、flex、gcc)
-python -m unittest tests.test_differential   # 77 支逐週期比對 + M-D5 修正版比對,約 75 秒
+python -m unittest tests.test_differential   # 78 支逐週期比對 + M-D5 修正版比對,約 75 秒
 ```
 新增案例:在 `tests/differential/cases_more.py` 加一個 dict(格式見 `runner.py` 開頭說明)。
 注意 matiec 保留字(M-D2)與嚴格型別(M-D3)。
