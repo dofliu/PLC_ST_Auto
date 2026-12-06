@@ -29,6 +29,21 @@
     {"name": "第 2 件", "set": {"product": true}, "expect": {"count": 2}},
     {"name": "斷電再上電(暖)總箱數保持", "restart": "warm", "set": {"product": false, "box_ready": true}, "cycles": 2, "expect": {"boxes": 1, "conveyor": true}},
     {"name": "歸零", "set": {"reset": true}, "expect": {"count": 0, "boxes": 0}},
-    {"name": "放開歸零", "set": {"reset": false}, "cycles": 1, "expect": {"conveyor": true}}
+    {"name": "放開歸零", "set": {"reset": false}, "cycles": 1, "expect": {"conveyor": true}},
+    {"name": "再裝一箱:第 1 件", "set": {"product": true}, "expect": {"count": 1}},
+    {"name": "再裝一箱:第 1 件離開", "set": {"product": false}, "cycles": 1},
+    {"name": "再裝一箱:第 2 件", "set": {"product": true}, "expect": {"count": 2}},
+    {"name": "再裝一箱:第 2 件離開", "set": {"product": false}, "cycles": 1},
+    {"name": "再裝一箱:第 3 件", "set": {"product": true}, "expect": {"count": 3}},
+    {"name": "再裝一箱:第 3 件離開", "set": {"product": false}, "cycles": 1},
+    {"name": "再裝一箱:第 4 件", "set": {"product": true}, "expect": {"count": 4}},
+    {"name": "再裝一箱:第 4 件離開", "set": {"product": false}, "cycles": 1},
+    {"name": "再裝一箱:第 5 件", "set": {"product": true}, "expect": {"count": 5}},
+    {"name": "再裝一箱:第 5 件離開", "set": {"product": false}, "cycles": 1},
+    {"name": "再裝一箱:第 6 件", "set": {"product": true}, "expect": {"count": 6, "pusher": true, "conveyor": false}},
+    {"name": "再裝一箱:第 6 件離開", "set": {"product": false}, "cycles": 1},
+    {"name": "推箱中按重置(短按 1 週期)", "set": {"reset": true}, "cycles": 1, "expect": {"count": 0, "boxes": 0, "pusher": true}},
+    {"name": "放開重置,推箱中有產品通過不計", "set": {"reset": false, "product": true}, "cycles": 1, "expect": {"count": 0, "pusher": true}},
+    {"name": "推桿脈衝結束後總箱數仍為 0", "set": {"product": false}, "ms": 1500, "expect": {"boxes": 0, "count": 0, "pusher": false}, "invariants": [{"name": "重置後不再計入", "expr": "boxes = 0"}]}
   ]
 }

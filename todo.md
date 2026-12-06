@@ -23,6 +23,7 @@
 ### 階段 C 實務工控題庫(預計 12/4–12/8)
 - [x] C1 `tests/benchmark/` 架構 + 前 10 題(需求文字、點位表 CSV、情境 JSON 含互鎖/安全逐週期檢查、參考解 .st)(2026-12-04;`plc_st/benchmark.py` 載入/驗證 + `python -m plc_st bench`、CI 步驟;情境新增 `invariants`(每掃描週期求值的 ST 布林運算式)與 `observe`(步驟期間須出現的值);BM-01–BM-10 參考解全部通過點位表一致性、check、情境、5/5 廠牌匯出(TC6 XSD);修正既有缺陷:點位表註解含半形逗號未加引號時 `parse_tags` 崩潰(AttributeError)→ 明確錯誤;UI 情境頁顯示「⚠ 名稱 違反 @第 n 週期」、observe 結果、🛡 標記與全域不變式數;`tests/test_c1.py` 20 項(含 7 個故意寫錯的解答必須被抓到)、`tests/ui_c1.js` 11 項、`docs/test_report_C1.md`)
 - [x] C2 第 11–20 題(2026-12-05;BM-11 批次配料、BM-12 混合槽、BM-13 三層電梯、BM-14 溫控回差+超溫栓鎖、BM-15 PI 抗飽和、BM-16 SFC 氣壓缸步進、BM-17 洗車機、BM-18 自動門防夾、BM-19 空壓機輪替、BM-20 包裝計數;20/20 通過 check + 情境 + 5/5 匯出;題庫參考解併入 matiec 交叉驗證 `cases_bench.py`(67 支,題庫 20/20 一致);發現並修正可攜性缺陷 C-P1–C-P3:`step`/`integral` 等 IEC 關鍵字與 OpenPLC 標準庫 FB 名稱當變數 matiec 編譯失敗卻無警告 → 檢查器新增警告;`tests/test_c2.py` 15 項(10 個變異解全被抓出)、`tests/ui_c2.js` 9 項、`docs/test_report_C2.md`)
+  - [x] C2b PR #69 審查修正(2026-12-06):BM-11 重量跳過 B 目標時 B 閥多開一週期 → 閥門以重量把關;BM-20 推箱中 reset 脈衝結束後箱數又變 1 → `box_pending`;兩題情境補邊界步驟、3 個回歸變異測試(`docs/test_report_C2.md` C2b)
 - [ ] C3 第 21–30 題(馬達啟停、正逆轉互鎖、星三角、交通號誌、水塔液位、輸送帶分揀、批次配料、混合槽、停車場計數、三層電梯、警報確認與閃爍、手動/自動切換、溫控回差/PI、SFC 風格步進、緊急停止與復歸……)
 - [ ] C4 30 題全部通過 check + 情境 + ≥3 種廠牌匯出(PLCopen TC6 XSD 通過);併入 `eval`(14 → 44 題)。有 LLM 金鑰才跑真實評測,沒有就跳過(不用 mock 充數)
 

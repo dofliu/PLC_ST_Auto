@@ -52,8 +52,9 @@ ELSE
   END_CASE;
 END_IF;
 
-valve_a := seq_step = 1;
-valve_b := seq_step = 2;
+(* 閥門輸出再以重量把關:兩次掃描之間重量跳過目標時(例如 A 料進太快直接超過 B 目標)也不會多開一個週期 *)
+valve_a := seq_step = 1 AND weight < target_a;
+valve_b := seq_step = 2 AND weight < target_b;
 mixer := seq_step = 3;
 discharge := seq_step = 4;
 done_lamp := seq_step = 5;
