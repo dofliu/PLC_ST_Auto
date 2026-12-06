@@ -1,0 +1,57 @@
+{
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "xfade": 0.6,
+ "scenes": [
+  {
+   "file": "scene01_open.html",
+   "duration": 7,
+   "transition": "fade"
+  },
+  {
+   "file": "scene02_input.html",
+   "duration": 7,
+   "transition": "smoothleft"
+  },
+  {
+   "file": "scene03_generate.html",
+   "duration": 8,
+   "transition": "circleopen"
+  },
+  {
+   "file": "scene04_check.html",
+   "duration": 8,
+   "transition": "smoothup"
+  },
+  {
+   "file": "scene05_vplc.html",
+   "duration": 8,
+   "transition": "fade"
+  },
+  {
+   "file": "scene06_scenario.html",
+   "duration": 8,
+   "transition": "fadeblack"
+  },
+  {
+   "file": "scene07_reference.html",
+   "duration": 8,
+   "transition": "circleopen"
+  },
+  {
+   "file": "scene08_export.html",
+   "duration": 7,
+   "transition": "smoothleft"
+  },
+  {
+   "file": "scene09_quality.html",
+   "duration": 7,
+   "transition": "fade"
+  },
+  {
+   "file": "scene10_cta.html",
+   "duration": 7
+  }
+ ]
+}

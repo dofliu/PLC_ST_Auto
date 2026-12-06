@@ -1,0 +1,16 @@
+[
+  {
+    "source": "03_stream_done.png",
+    "file": "asset_01.png",
+    "width": 1920,
+    "height": 1200,
+    "shape": "wide"
+  },
+  {
+    "source": "01_dual_sim_test.png",
+    "file": "asset_02.png",
+    "width": 1920,
+    "height": 1080,
+    "shape": "wide"
+  }
+]
