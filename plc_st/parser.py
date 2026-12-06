@@ -194,7 +194,9 @@ class Parser:
         while not self.accept("kw", "END_VAR"):
             k0, v0, ln = self.peek()
             # 常見 LLM 錯誤給出可修正的訊息(原本是下一行的「expected :, got 'IF'」,修正迴圈常改不對)
-            if k0 == "id" and v0.upper().startswith("END_"):
+            nk, nv = self.t[self.i + 1][:2] if self.i + 1 < len(self.t) else (None, None)
+            is_decl = (nk == "op" and nv in (":", ",")) or (nk == "id" and str(nv).upper() == "AT")
+            if k0 == "id" and v0.upper().startswith("END_") and not is_decl:  # end_pos : INT 仍是合法名稱
                 raise STError(f"line {ln}: {v0} is not valid; every VAR / VAR_INPUT / VAR CONSTANT ... "
                               f"section must end with END_VAR")
             if k0 in ("kw", "eof"):

@@ -25,7 +25,7 @@
 - [x] C2 第 11–20 題(2026-12-05;BM-11 批次配料、BM-12 混合槽、BM-13 三層電梯、BM-14 溫控回差+超溫栓鎖、BM-15 PI 抗飽和、BM-16 SFC 氣壓缸步進、BM-17 洗車機、BM-18 自動門防夾、BM-19 空壓機輪替、BM-20 包裝計數;20/20 通過 check + 情境 + 5/5 匯出;題庫參考解併入 matiec 交叉驗證 `cases_bench.py`(67 支,題庫 20/20 一致);發現並修正可攜性缺陷 C-P1–C-P3:`step`/`integral` 等 IEC 關鍵字與 OpenPLC 標準庫 FB 名稱當變數 matiec 編譯失敗卻無警告 → 檢查器新增警告;`tests/test_c2.py` 15 項(10 個變異解全被抓出)、`tests/ui_c2.js` 9 項、`docs/test_report_C2.md`)
   - [x] C2b PR #69 審查修正(2026-12-06):BM-11 重量跳過 B 目標時 B 閥多開一週期 → 閥門以重量把關;BM-20 推箱中 reset 脈衝結束後箱數又變 1 → `box_pending`;兩題情境補邊界步驟、3 個回歸變異測試(`docs/test_report_C2.md` C2b)
 - [x] C3 第 21–30 題(2026-12-06;BM-21 集水井雙泵交替、BM-22 秤重分級、BM-23 三色塔燈、BM-24 二段速輸送帶、BM-25 收捲張力、BM-26 加藥定比、BM-27 CIP 清洗(暫停式累計計時)、BM-28 旋轉分度台、BM-29 照明時段(TOD 跨午夜)、BM-30 運轉時數累計(RETAIN);30/30 通過 check + 情境 + ≥3 種匯出(29 題 5/5、BM-29 TOD 3/3,L5X/GX 明確拒絕);matiec 交叉驗證 77 支(題庫 30 支:28 完全一致、BM-27/30 差異經修正版 matiec 證明全部來自 **matiec 缺陷 M-D5**「TIME 加總剛好整秒未正規化,`T#500ms + T#500ms >= T#1s` 為 FALSE」,OpenPLC 同樣受影響);交叉驗證工具支援 TOD 字串輸入、比對 RETAIN 點位、`matiec_fix` 修正版比對;`f_edge` 警告訊息改為 edge-detection qualifier;`tests/test_c3.py` 19 項(13 個變異解全被抓出)、`tests/ui_c3.js` 12 項、`docs/test_report_C3.md`)
-- [ ] C4 30 題全部通過 check + 情境 + ≥3 種廠牌匯出(PLCopen TC6 XSD 通過);併入 `eval`(14 → 44 題)。有 LLM 金鑰才跑真實評測,沒有就跳過(不用 mock 充數)
+- [x] C4 30 題全部通過 check + 情境 + ≥3 種廠牌匯出(PLCopen TC6 XSD 通過);併入 `eval`(14 → 44 題)(2026-12-06;`eval --suite all|tc|bench`,題庫為盲測(情境與逐週期安全不變式不放進 prompt、不回饋),報告新增分組通過率、題庫未通過分類(含安全不變式、「僅晚 1 週期」診斷);API 失敗記為 ERROR 並顯示服務端說明(`LLMError`)。**真實評測**(OpenAI,每題 1 次):gpt-5-mini **31/44**(TC 11/14、BM 20/30)、gpt-4.1-mini **18/44**(TC 9/14、BM 9/30;三次執行 21/25/18,單次誤差約 ±4 題),見 `docs/eval_report_20261206_openai.md`;Gemini 金鑰 HTTP 402 額度用完未跑。評測發現並修正工具缺陷:**C4-F1** `T#5S` 等大寫時間單位被誤判語法錯誤(IEC 合法、matiec 接受;修正前 gpt-4.1-mini 7 題被誤判、修正輪還被誤導成 `T0S`)、C4-F2–F5 `END_CONSTANT`/缺 END_VAR/程式中段 VAR/`VAR_CONSTANT`/SCL `BEGIN` 錯誤訊息改為可修正的說明;UI:產生失敗時時間軸卡在「進行中」、狀態列檢查數不隨產生更新;`tests/test_c4.py` 31 項、`tests/ui_c4.js` 11 項(本機假 LLM 端點)、交叉驗證 78 支、單元 744 項、`docs/test_report_C4.md`)
 
 ### 階段 D v1.0 發布收尾(預計 12/9–12/11)
 - [ ] D1 `pyproject.toml`(`pip install .` → `plc-st` 指令)、Dockerfile(serve)
@@ -33,13 +33,13 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:階段 C 3/4。C4 題庫併入 `eval`(14 → 44 題):`llm_eval` 新增題庫案例(需求 + 點位表 → 產生 → `validate_source` 評分:點位、check、情境含不變式、匯出),`eval --suite bench|all`、結果報告格式沿用;30 題 ≥3 種匯出已由 `test_c3.py` 確認。**2026-12-06 偵測到雲端環境已設定 `GEMINI_API_KEY`、`OPENAI_API_KEY`(`ANTHROPIC_API_KEY` 仍無)**:C4 先以單題確認可連線,再對 44 題跑真實評測(gemini / gpt 各 1 次,控制費用),與 `docs/eval_report_20261109_haiku_vs_sonnet.md` 比較;連不上或額度不足就記錄原因並跳過,不用 mock 充數。
+**下一步**:階段 C 完成(4/4),進入階段 D。D1 `pyproject.toml`(`pip install .` → `plc-st` 指令,`plc_st/web`、`plc_st/schemas` 等資料檔要打包;題庫 `tests/benchmark/tasks/` 目前在套件外,安裝版 `eval --suite bench` 會沒有題目 → 考慮搬進 `plc_st/benchmark_tasks/` 或以 package data 一併安裝)、Dockerfile(`serve` 需改聽 0.0.0.0 選項,目前僅 127.0.0.1)。之後 D2 操作手冊、D3 實機驗證清單、D4 全專案回歸與 v1.0.0 tag。C4 評測發現、可在 D 階段順手修的小缺陷:① 語法錯誤一次只回報第一個,修正迴圈每輪只能修一個(gpt-5-mini BM-19 同時有巢狀註解、`VAR_CONSTANT`、`VAR_RETAIN`,2 輪用完)→ 對已知 LLM 常見錯誤寫法整份掃描一次列出;② 巢狀註解 `(* (* *) *)` 維持報錯(matiec 預設與多數 PLC 不支援),但訊息 `expected := or ( after still` 應改為「不支援巢狀註解」。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。
-- 2026-12-06 起雲端環境有 `GEMINI_API_KEY`、`OPENAI_API_KEY`(長度正常,尚未實際呼叫確認);`ANTHROPIC_API_KEY` 仍**沒有**。若某次排程偵測到 Anthropic 金鑰已設定,
-  就在 M31 完成後重跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --repeat 3`,
-  並與 `docs/eval_report_20261109_haiku_vs_sonnet.md` 比較。
+- 2026-12-06 雲端環境金鑰實測:`OPENAI_API_KEY` **可用**(C4 已跑 gpt-5-mini / gpt-4.1-mini);`GEMINI_API_KEY` 有效但 **HTTP 402「prepayment credits are depleted」**(需使用者到 Google AI Studio 加值後才能跑 Gemini);`ANTHROPIC_API_KEY` 仍**沒有**。若某次排程偵測到 Anthropic 金鑰已設定,
+  就跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite bench --repeat 3`(30 題題庫才拉得出差距),
+  並與 `docs/eval_report_20261109_haiku_vs_sonnet.md`、`docs/eval_report_20261206_openai.md` 比較。
 - **暫緩(需要使用者)**:Haiku `unknown variable stop` 的 4 個 .st 檔;Studio 5000 / TIA Portal 等實機匯入確認。
 - 建議順序:依上方「📌 v1.0 衝刺計畫」。每次一個 ≤2h 里程碑,做完測試、截圖、報告、PR、合併、雲端紀錄。
 

@@ -614,11 +614,11 @@ def report_md(results, prices=None):
         keys = ["points_match", "check_clean", "scenario_pass", "safety_invariants", "plcopen_xsd",
                 f"exports_ge_{MIN_EXPORTS}"]
         o += ["", "### 實務題庫未通過項目(次數)", "",
-              "> 一題可能同時有多項不通過;「執行例外」= 產生的程式無法在虛擬 PLC 執行或無法擷取程式碼。"
+              "> 一題可能同時有多項不通過;「執行例外/ERROR」= 產生的程式無法在虛擬 PLC 執行、無法擷取程式碼,或 API 呼叫失敗(ERROR)。"
               "「安全不變式」= 情境中逐週期檢查的互鎖/安全條件被違反(最需要注意)。"
               "「僅晚 1 週期」= 診斷:情境不符全部只是比期望晚 1 個掃描週期(同輸入多掃 1 次即符合),仍判 FAIL。", "",
               "| 模型 | 點位不一致 | check error | 情境不符 | 其中僅晚 1 週期 | 安全不變式 | PLCopen XSD | 匯出 <"
-              + str(MIN_EXPORTS) + " | 執行例外 |", "|---|---|---|---|---|---|---|---|---|"]
+              + str(MIN_EXPORTS) + " | 執行例外/ERROR |", "|---|---|---|---|---|---|---|---|---|"]
         for r in results:
             rs = [x for x in r["runs"] if x.get("suite") == "bench"]
             cnt = [sum(1 for x in rs if x.get("checks") and not x["checks"].get(k, True)) for k in keys]

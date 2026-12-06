@@ -308,6 +308,16 @@ class EvalFoundCheckerDefects(unittest.TestCase):
         bad = "PROGRAM P\nVAR\n  a : INT;\nEND_VAR\na\nEND_PROGRAM\n"
         self.assertIn("expected := or ( after a", [i for i in check(bad) if i.severity == "error"][0].msg)
 
+    def test_identifiers_starting_with_end_are_still_legal(self):
+        from plc_st.checker import check
+        from plc_st.interpreter import VirtualPLC
+        src = ("PROGRAM P\nVAR\n  end_pos : INT;\n  end_a, end_b : BOOL;\n  end_x AT %MW10 : INT;\nEND_VAR\n"
+               "end_pos := 1; end_a := TRUE;\nEND_PROGRAM\n")
+        self.assertEqual([str(i) for i in check(src) if i.severity == "error"], [])
+        plc = VirtualPLC(src)
+        plc.scan(1)
+        self.assertEqual(plc.get("end_pos"), 1)
+
     def test_missing_end_var_message(self):
         from plc_st.checker import check
         for nxt in ("IF x > 1 THEN x := 0; END_IF;", "VAR_OUTPUT\n  y : INT;\nEND_VAR"):

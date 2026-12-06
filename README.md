@@ -12,16 +12,17 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-04)
-v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、階段 B(交叉驗證)已完成;階段 C 實務工控題庫進行中(30/30 題完成,待併入 eval;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C2。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+## 目前狀態(2026-12-06)
+v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成;下一步為階段 D 打包發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 674 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、UI E2E,
-  以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,77 支程式(含題庫參考解 30 支):68 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
+- 測試:單元測試 744 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E,
+  以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,78 支程式(含題庫參考解 30 支):69 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`tests/benchmark/tasks/` 30 題(`python -m plc_st bench`),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
-- 尚未完成:題庫併入 eval(階段 C4)、打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
+- LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
+- 尚未完成:打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml)。
 
 ## 使用
@@ -86,13 +87,19 @@ python -m plc_st generate @req.txt --scenario examples/motor_scenario.json --pro
 ```
 靜態檢查通過後在虛擬 PLC 跑情境,不符的步驟會回饋 LLM 修正(受 `--max-rounds` 限制)。
 
-## LLM 評測 (M30)
+## LLM 評測 (M30、C4)
 ```
 python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --repeat 3
+python -m plc_st eval --provider openai --model gpt-5-mini --suite bench      # 只跑 30 題實務題庫
 ```
-14 個案例(工控原語、點位表、RAG、方言、TC6 XSD、多廠牌匯出、情境修正、防溢位、安全假設、Web API),
-判定條件固定寫在 `plc_st/llm_eval.py`。輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、
-耗時、token;加 `--price 模型=輸入,輸出` 可估算費用)與每次產生的 `.st`。`--cases TC-01,TC-04` 可只跑部分案例。
+共 44 題(`--suite all`,預設):
+- `tc` 14 個功能案例 TC-01–TC-14(工控原語、點位表、RAG、方言、TC6 XSD、多廠牌匯出、情境修正、防溢位、安全假設、Web API),判定條件固定寫在 `plc_st/llm_eval.py`。
+- `bench` 30 題實務工控題庫 BM-01–BM-30(C4):LLM 收到需求文字 + 點位表,只以靜態檢查錯誤回饋修正;情境(含逐週期互鎖/安全不變式)為**盲測**。
+  判定與參考解相同:點位一致、check 無 error、情境通過、無安全不變式違反、PLCopen TC6 XSD 通過、≥3 種廠牌匯出。
+
+輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、耗時、token、分組通過率、題庫未通過項目分類;
+加 `--price 模型=輸入,輸出` 可估算費用)與每一輪產生的 `.st`。`--cases TC-01,BM-04` 可只跑部分案例。
+API 呼叫失敗(網路、額度用完、HTTP 錯誤)記為 **ERROR**,不算模型 FAIL,並顯示服務端錯誤說明。
 
 ## 注意:「無警告」不等於相容
 `check` 的廠牌方言檢查(`plc_st/dialect.py`)是保守的啟發式規則,只涵蓋少數已知差異。
