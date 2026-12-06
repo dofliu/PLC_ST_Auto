@@ -8,7 +8,7 @@ from unittest import mock
 from plc_st import llm_eval
 from plc_st.cli import main
 from plc_st.llm import get_provider
-from plc_st.llm_eval import CASES, main_eval, report_md, run_case, run_eval
+from plc_st.llm_eval import CASES, main_eval, report_md, run_case, run_eval, select_cases
 
 GOLD = os.path.join(os.path.dirname(__file__), "llm_eval_golden")
 
@@ -60,8 +60,9 @@ def by_id(cid):
 
 class CasesAreSatisfiable(unittest.TestCase):
     def test_all_14_cases_pass_with_reference_solutions(self):
-        self.assertEqual([c.id for c in CASES], [f"TC-{i:02d}" for i in range(1, 15)])
-        for c in CASES:
+        tc = select_cases("tc")
+        self.assertEqual([c.id for c in tc], [f"TC-{i:02d}" for i in range(1, 15)])
+        for c in tc:
             with self.subTest(case=c.id):
                 p = Golden()
                 p.current = c.id

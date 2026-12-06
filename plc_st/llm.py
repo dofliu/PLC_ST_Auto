@@ -3,6 +3,7 @@ transport 可注入(測試用):transport(url, headers, payload) -> dict"""
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 
 from .checker import check, Issue
@@ -18,14 +19,36 @@ DEFAULT_MODELS = {
 KEY_ENV = {"gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "claude": "ANTHROPIC_API_KEY"}
 
 
+class LLMError(STError):
+    """LLM 服務呼叫失敗(網路、HTTP 4xx/5xx、額度用完、回應格式不符)。屬於環境/服務問題,
+    不是產生的程式有錯;評測(llm_eval)據此把結果記為 ERROR 而不是 FAIL。"""
+
+
+def _http_error_detail(e):
+    """從 HTTPError 回應本文取出服務端的錯誤說明(OpenAI / Gemini / Claude 皆為 {"error": {"message": ...}})。"""
+    try:
+        body = e.read().decode("utf-8", "replace")
+    except Exception:  # noqa: BLE001
+        return ""
+    try:
+        err = json.loads(body).get("error")
+        msg = err.get("message", "") if isinstance(err, dict) else str(err or "")
+    except (ValueError, AttributeError):
+        msg = body
+    return " ".join(msg.split())[:200]
+
+
 def http_post_json(url, headers, payload, timeout=120):
     req = urllib.request.Request(url, json.dumps(payload).encode("utf-8"),
                                  {"Content-Type": "application/json", **headers})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
-    except Exception as e:  # URLError / HTTPError / JSON
-        raise STError(f"LLM request failed: {e}")
+    except urllib.error.HTTPError as e:
+        detail = _http_error_detail(e)
+        raise LLMError(f"LLM request failed: HTTP {e.code} {e.reason}" + (f" — {detail}" if detail else ""))
+    except Exception as e:  # URLError / timeout / JSON
+        raise LLMError(f"LLM request failed: {e}")
 
 
 class Provider:
@@ -54,7 +77,7 @@ class OpenAI(Provider):
         try:
             return d["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
-            raise STError(f"unexpected OpenAI response: {str(d)[:200]}")
+            raise LLMError(f"unexpected OpenAI response: {str(d)[:200]}")
 
 
 class Claude(Provider):
@@ -68,7 +91,7 @@ class Claude(Provider):
         try:
             return "".join(b.get("text", "") for b in d["content"])
         except (KeyError, TypeError, AttributeError):
-            raise STError(f"unexpected Claude response: {str(d)[:200]}")
+            raise LLMError(f"unexpected Claude response: {str(d)[:200]}")
 
 
 class Gemini(Provider):
@@ -83,7 +106,7 @@ class Gemini(Provider):
         try:
             return "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"])
         except (KeyError, IndexError, TypeError):
-            raise STError(f"unexpected Gemini response: {str(d)[:200]}")
+            raise LLMError(f"unexpected Gemini response: {str(d)[:200]}")
 
 
 class Ollama(Provider):
@@ -97,7 +120,7 @@ class Ollama(Provider):
         try:
             return d["message"]["content"]
         except (KeyError, TypeError):
-            raise STError(f"unexpected Ollama response: {str(d)[:200]}")
+            raise LLMError(f"unexpected Ollama response: {str(d)[:200]}")
 
 
 class Mock(Provider):

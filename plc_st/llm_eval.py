@@ -1,6 +1,14 @@
 """LLM 產生 ST 的評測套件(由使用者 2026-11-09 的 run_claude_eval.py 整合而來)。
 
     python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --repeat 3
+    python -m plc_st eval --suite bench --provider gemini --model gemini-2.5-flash     # 只跑 30 題實務題庫
+
+兩組案例(`--suite all|tc|bench`,預設 all = 44 題):
+- tc    TC-01–TC-14:工控原語、點位表、RAG、方言、TC6 XSD、多廠牌匯出、情境修正、防溢位、安全假設、Web API。
+- bench BM-01–BM-30:`tests/benchmark/tasks/` 實務工控題庫(C1–C3)。LLM 收到需求文字 + 點位表(與 Web UI 相同的
+        `tags_to_var_blocks` 宣告),只以靜態檢查錯誤回饋修正;情境(含逐週期互鎖/安全不變式)是**盲測**,不回饋給 LLM。
+        判定 = `benchmark.validate_source`(與參考解相同的標準):點位一致、check 無 error、情境通過、
+        無不變式違反、PLCopen TC6 XSD 通過、至少 MIN_EXPORTS 種廠牌匯出成功。
 
 每個案例:LLM 產生(含 check / 情境自動修正)→ 虛擬 PLC 行為驗證 → 結果與每輪錯誤寫入 results.json,
 多模型時另產生對照報告 report.md。案例的判定條件在看到產生的程式之前就寫死在這裡,不依產出調整。
@@ -21,21 +29,23 @@ import time
 import traceback
 
 from . import web
+from .benchmark import MIN_EXPORTS, load_tasks, validate_source
 from .export import export, validate_plcopen
 from .interpreter import VirtualPLC
 from .lexer import STError
-from .llm import generate_checked
+from .llm import LLMError, generate_checked
 from .rag import VectorStore
 from .scenario import run_scenario
 from .tags import tags_to_var_blocks
 
 
 class Case:
-    def __init__(self, cid, title, fn):
-        self.id, self.title, self.fn = cid, title, fn
+    def __init__(self, cid, title, fn, suite="tc"):
+        self.id, self.title, self.fn, self.suite = cid, title, fn, suite
 
 
 CASES = []
+SUITES = ("tc", "bench")
 
 
 def case(cid, title):
@@ -43,6 +53,17 @@ def case(cid, title):
         CASES.append(Case(cid, title, fn))
         return fn
     return deco
+
+
+def select_cases(suite="all", case_ids=None):
+    """依 suite(all|tc|bench)與案例編號篩選。"""
+    if suite not in ("all",) + SUITES:
+        raise STError(f"unknown suite {suite!r}; choose all|tc|bench")
+    sel = [c for c in CASES if suite == "all" or c.suite == suite]
+    if case_ids:
+        want = {i.upper() for i in case_ids}
+        sel = [c for c in sel if c.id.upper() in want]
+    return sel
 
 
 def _errors(issues):
@@ -381,6 +402,51 @@ def tc14(gen):
     return gen.web("冷卻水塔啟停：start 啟動 pump，stop 停止。")
 
 
+# ---------------------------------------------------------------- 實務工控題庫(BM-01–BM-30)
+
+def _xsd_available():
+    try:
+        import lxml.etree  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def _bench_case(task):
+    def fn(gen):
+        tags_text = tags_to_var_blocks(task.points)
+        code, issues, rounds = gen(task.requirement, tags_text=tags_text)
+        xsd = _xsd_available()
+        r = validate_source(task, code, xsd=xsd)
+        checks = {
+            "points_match": not r["points"],
+            "check_clean": not r["check"],
+            "scenario_pass": not r["scenario"],
+            "safety_invariants": not r["invariants"],
+            "plcopen_xsd": r["export"].get("plcopen") == "ok",
+            f"exports_ge_{MIN_EXPORTS}": r["export_ok"] >= MIN_EXPORTS,
+        }
+        info = {"points": r["points"][:10], "scenario": r["scenario"][:10], "invariants": r["invariants"][:5],
+                "export": {f: v for f, v in r["export"].items() if v != "ok"}, "export_ok": r["export_ok"],
+                "late_only": r["late_only"]}
+        if not xsd:
+            info["xsd_skipped"] = "lxml not installed"
+        return code, issues, rounds, checks, info
+    return fn
+
+
+def _load_bench_cases():
+    try:
+        tasks = load_tasks()
+    except (STError, OSError, ValueError):  # 題庫不在(例:只安裝套件)或格式錯 → 只有 tc 案例
+        return
+    for t in tasks:
+        CASES.append(Case(t.id, t.title, _bench_case(t), suite="bench"))
+
+
+_load_bench_cases()
+
+
 # ---------------------------------------------------------------- runner
 
 class _Usage:
@@ -441,6 +507,8 @@ def run_case(c, provider, max_rounds=2, vendor="iec"):
         res.update(code=code, rounds=rounds, final_errors=errs,
                    warnings=[str(i) for i in issues if i.severity != "error"], checks=checks, info=info,
                    status="PASS" if not errs and all(checks.values()) else "FAIL")
+    except LLMError as e:  # API 呼叫失敗(網路、額度、HTTP 錯誤)是環境問題,不算模型 FAIL
+        res.update(status="ERROR", error=f"LLMError: {e}")
     except STError as e:  # 產生的程式在虛擬 PLC 上無法執行(缺點位、語法等)屬於 FAIL
         res.update(status="FAIL", error=f"STError: {e}")
     except Exception as e:  # noqa: BLE001 — 評測不中斷,記錄後續看
@@ -459,9 +527,9 @@ class _Issue:
         return f"{self.severity}: line {self.line}: {self.msg}"
 
 
-def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=print):
+def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=print, suite="all"):
     """對單一 provider/model 執行所選案例 repeat 次。回傳 summary dict(含每次結果)。"""
-    cases = [c for c in CASES if not case_ids or c.id in case_ids]
+    cases = select_cases(suite, case_ids)
     usage = _Usage(provider)
     runs = []
     for r in range(1, repeat + 1):
@@ -469,7 +537,7 @@ def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=
             before = usage.snap()
             res = run_case(c, provider, max_rounds)
             after = usage.snap()
-            res.update(run=r, api_calls=after[0] - before[0], input_tokens=after[1] - before[1],
+            res.update(suite=c.suite, run=r, api_calls=after[0] - before[0], input_tokens=after[1] - before[1],
                        output_tokens=after[2] - before[2])
             runs.append(res)
             log(f"[{provider.model}] run {r}/{repeat} {c.id} {res['status']} "
@@ -486,7 +554,7 @@ def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=
                         with open(os.path.join(d, f"{base}_round{rl['round']}.st"), "w", encoding="utf-8") as f:
                             f.write(rl["code"])
     return {"provider": provider.name, "model": provider.model, "repeat": repeat, "max_rounds": max_rounds,
-            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
+            "suite": suite, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
 
 
 def _safe(s):
@@ -499,6 +567,7 @@ def summarize(result):
     ok = [r for r in runs if r["status"] == "PASS"]
     return {
         "model": result["model"], "runs": n, "pass": len(ok),
+        "errors": sum(1 for r in runs if r["status"] == "ERROR"),
         "pass_rate": len(ok) / n if n else 0.0,
         "first_try_pass": sum(1 for r in ok if r.get("first_try")),
         "avg_rounds": sum(r.get("rounds", 0) or 0 for r in runs) / n if n else 0.0,
@@ -519,14 +588,45 @@ def report_md(results, prices=None):
          "> 判定條件寫在 `plc_st/llm_eval.py`,在看到任何產出之前就固定;PASS = 最終無靜態檢查 error 且所有行為檢查通過。",
          "> 「一次正確」= 第 0 輪就沒有 error(未經修正)。LLM 每次輸出不同,通過率請以重複次數解讀。", "",
          "## 總覽", "",
-         "| 模型 | 通過 | 通過率 | 一次正確 | 平均修正輪數 | 平均秒數 | API 呼叫 | 輸入 token | 輸出 token | 估計費用 |",
-         "|---|---|---|---|---|---|---|---|---|---|"]
+         "> ERROR = API 呼叫失敗(網路、額度、HTTP 錯誤)等環境問題,不是模型產生的程式有錯;通過率分母仍含 ERROR,請另看該欄。",
+         "",
+         "| 模型 | 通過 | 通過率 | 一次正確 | 平均修正輪數 | 平均秒數 | API 呼叫 | 輸入 token | 輸出 token | 估計費用 | ERROR |",
+         "|---|---|---|---|---|---|---|---|---|---|---|"]
     for s in sums:
         p = prices.get(s["model"])
         cost = f"${(s['input_tokens'] * p[0] + s['output_tokens'] * p[1]) / 1e6:.4f}" if p else "—"
         o.append(f"| `{s['model']}` | {s['pass']}/{s['runs']} | {s['pass_rate']:.0%} | {s['first_try_pass']}/{s['runs']} "
                  f"| {s['avg_rounds']:.2f} | {s['avg_seconds']:.1f} | {s['api_calls']} | {s['input_tokens']:,} "
-                 f"| {s['output_tokens']:,} | {cost} |")
+                 f"| {s['output_tokens']:,} | {cost} | {s['errors']} |")
+    suites = [su for su in SUITES if any(x.get("suite", "tc") == su for r in results for x in r["runs"])]
+    if len(suites) > 1 or "bench" in suites:
+        names = {"tc": "TC 功能案例", "bench": "BM 實務題庫"}
+        o += ["", "## 分組", "", "| 模型 | " + " | ".join(f"{names[su]} 通過" for su in suites) + " |",
+              "|---|" + "---|" * len(suites)]
+        for r in results:
+            cells = []
+            for su in suites:
+                rs = [x for x in r["runs"] if x.get("suite", "tc") == su]
+                p = sum(x["status"] == "PASS" for x in rs)
+                cells.append(f"{p}/{len(rs)} ({p / len(rs):.0%})" if rs else "—")
+            o.append(f"| `{r['model']}` | " + " | ".join(cells) + " |")
+    if "bench" in suites:
+        keys = ["points_match", "check_clean", "scenario_pass", "safety_invariants", "plcopen_xsd",
+                f"exports_ge_{MIN_EXPORTS}"]
+        o += ["", "### 實務題庫未通過項目(次數)", "",
+              "> 一題可能同時有多項不通過;「執行例外」= 產生的程式無法在虛擬 PLC 執行或無法擷取程式碼。"
+              "「安全不變式」= 情境中逐週期檢查的互鎖/安全條件被違反(最需要注意)。"
+              "「僅晚 1 週期」= 診斷:情境不符全部只是比期望晚 1 個掃描週期(同輸入多掃 1 次即符合),仍判 FAIL。", "",
+              "| 模型 | 點位不一致 | check error | 情境不符 | 其中僅晚 1 週期 | 安全不變式 | PLCopen XSD | 匯出 <"
+              + str(MIN_EXPORTS) + " | 執行例外 |", "|---|---|---|---|---|---|---|---|---|"]
+        for r in results:
+            rs = [x for x in r["runs"] if x.get("suite") == "bench"]
+            cnt = [sum(1 for x in rs if x.get("checks") and not x["checks"].get(k, True)) for k in keys]
+            late = sum(1 for x in rs if x.get("checks") and not x["checks"].get("scenario_pass", True)
+                       and (x.get("info") or {}).get("late_only"))
+            cnt.insert(3, late)
+            exc = sum(1 for x in rs if not x.get("checks"))
+            o.append(f"| `{r['model']}` | " + " | ".join(str(c) for c in cnt) + f" | {exc} |")
     o += ["", "## 各案例", "", "| 案例 | " + " | ".join(f"`{s['model']}`" for s in sums) + " |",
           "|---|" + "---|" * len(sums)]
     for c in CASES:
@@ -554,6 +654,14 @@ def report_md(results, prices=None):
             bad = [k for k, v in (x.get("checks") or {}).items() if not v]
             if bad:
                 o.append(f"- 未通過的行為檢查:{', '.join(bad)}")
+            inf = x.get("info") or {}
+            inv = inf.get("invariants") if isinstance(inf.get("invariants"), list) else []
+            lists = {"點位": inf.get("points"), "安全不變式": inv,
+                     "情境": [m for m in inf.get("scenario") or [] if m not in inv]
+                     if isinstance(inf.get("scenario"), list) else []}
+            for label, items in lists.items():
+                for m in (items or [])[:3]:
+                    o.append(f"- {label}:{m}")
             for e in x.get("final_errors", []):
                 o.append(f"- 最終錯誤:`{e}`")
             for l in fixed:
@@ -565,7 +673,7 @@ def report_md(results, prices=None):
 
 
 def main_eval(provider_name, models, repeat=1, case_ids=None, max_rounds=2, out="eval_out", prices=None, log=print,
-              provider_factory=None):
+              provider_factory=None, suite="all"):
     """CLI 進入點。provider_factory(model) 可注入(測試用)。回傳 (results, report_path)。"""
     from .llm import get_provider
     out_dir = os.path.join(out, time.strftime("%Y%m%d_%H%M%S"))
@@ -573,7 +681,7 @@ def main_eval(provider_name, models, repeat=1, case_ids=None, max_rounds=2, out=
     results = []
     for m in models or [None]:
         prov = provider_factory(m) if provider_factory else get_provider(provider_name, **({"model": m} if m else {}))
-        res = run_eval(prov, repeat, case_ids, max_rounds, out_dir, log)
+        res = run_eval(prov, repeat, case_ids, max_rounds, out_dir, log, suite)
         results.append(res)
         with open(os.path.join(out_dir, f"results_{_safe(prov.model)}.json"), "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=1)

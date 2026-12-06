@@ -1,0 +1,47 @@
+[
+ {
+  "name": "C4UI-01 402 錯誤顯示 HTTP 狀態碼與原因",
+  "pass": true,
+  "detail": "LLMError: LLM request failed: HTTP 402 Payment Required — Your prepayment credits are depleted. Please go to the billing page to top up."
+ },
+ {
+  "name": "C4UI-02 顯示服務端說明(額度用完),使用者知道要去加值",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "C4UI-03 錯誤訊息不含 API 金鑰",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "C4UI-04 失敗後產生鈕恢復、停止鈕隱藏",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "C4UI-04b 產生流程不再停在「初稿產生中/進行中」,標示產生失敗",
+  "pass": true,
+  "detail": "openai · gpt-test 0 輪 · 共 0 ms ✘ 產生失敗(初稿未完成)"
+ },
+ {
+  "name": "C4UI-05 503 非 JSON 回應顯示本文摘要",
+  "pass": true,
+  "detail": "LLMError: LLM request failed: HTTP 503 Service Unavailable — <html><body>upstream busy, retry later</body></html>"
+ },
+ {
+  "name": "C4UI-05b 修正輪中斷:保留初稿 1 輪、標示第 1 輪修正未完成、無進行中列",
+  "pass": true,
+  "detail": "openai · gpt-test 1 輪 · 共 2 ms ✘ 產生失敗(第 1 輪修正未完成) 初稿 ✘ 1 錯 2 ms · 11 行 套用 line 10: undeclared variable ghost"
+ },
+ {
+  "name": "C4UI-06 服務恢復後同一設定產生成功、錯誤區塊清除",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "C4UI-07 無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

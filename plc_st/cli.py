@@ -145,11 +145,14 @@ def main(argv=None):
     e.add_argument("--format", default="plcopen")
     e.add_argument("-o", "--output")
     e.add_argument("--validate", action="store_true", help="plcopen:以 TC6 XSD 驗證(需 lxml),失敗 exit 1")
-    ev = sub.add_parser("eval", help="LLM 產生 ST 評測(14 案例,可多模型對照、重複執行),輸出 results JSON + report.md")
+    ev = sub.add_parser("eval", help="LLM 產生 ST 評測(14 功能案例 + 30 題實務題庫 = 44 題,可多模型對照、重複執行),"
+                                     "輸出 results JSON + report.md")
     ev.add_argument("--provider", default="claude", help="gemini|openai|claude|ollama|mock(離線示範)")
     ev.add_argument("--model", action="append", help="可重複指定以對照多個模型,例:--model claude-haiku-5-5 --model claude-sonnet-5-5")
     ev.add_argument("--repeat", type=int, default=1, help="每個案例重複次數(LLM 輸出不固定,建議 ≥3)")
-    ev.add_argument("--cases", help="只跑部分案例,逗號分隔,例:TC-01,TC-04")
+    ev.add_argument("--suite", default="all", choices=["all", "tc", "bench"],
+                    help="all=44 題(預設);tc=TC-01–TC-14 功能案例;bench=BM-01–BM-30 實務題庫")
+    ev.add_argument("--cases", help="只跑部分案例,逗號分隔,例:TC-01,TC-04,BM-03")
     ev.add_argument("--max-rounds", type=int, default=2)
     ev.add_argument("--price", action="append", default=[],
                     help="估算費用:模型=輸入USD/百萬token,輸出USD/百萬token(依官方價目自行填入),可重複")
@@ -236,20 +239,22 @@ def main(argv=None):
             ids = [c.strip() for c in a.tasks.split(",")] if a.tasks else None
             return main_bench(ids, xsd=not a.no_xsd, verbose=a.verbose)
         if a.cmd == "eval":
-            from .llm_eval import CASES, main_eval
+            from .llm_eval import main_eval, select_cases
             if a.repeat < 1:
                 raise STError("--repeat must be >= 1")
             ids = [c.strip().upper() for c in a.cases.split(",")] if a.cases else None
-            unknown = set(ids or []) - {c.id for c in CASES}
+            unknown = set(ids or []) - {c.id for c in select_cases(a.suite)}
             if unknown:
-                raise STError(f"unknown case(s): {', '.join(sorted(unknown))}")
+                raise STError(f"unknown case(s) in suite {a.suite}: {', '.join(sorted(unknown))}")
+            if not select_cases(a.suite, ids):
+                raise STError(f"no cases selected (suite {a.suite}); benchmark tasks missing?")
             prices = {}
             for item in a.price:
                 m, _, v = item.partition("=")
                 pin, _, pout = v.partition(",")
                 prices[m] = (float(pin), float(pout))
             results, path = main_eval(a.provider, a.model, a.repeat, ids, a.max_rounds, a.out, prices,
-                                      log=lambda s: print(s, file=sys.stderr))
+                                      log=lambda s: print(s, file=sys.stderr), suite=a.suite)
             for r in results:
                 ok = sum(x["status"] == "PASS" for x in r["runs"])
                 print(f"{r['model']}: {ok}/{len(r['runs'])} PASS")
