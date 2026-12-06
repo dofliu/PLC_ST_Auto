@@ -1,0 +1,10 @@
+name,type,direction,init,comment
+ls_low,BOOL,IN,,低液位浮球(高於低點 TRUE)
+ls_high,BOOL,IN,,高液位浮球
+ls_hh,BOOL,IN,,高高液位浮球
+ol1,BOOL,IN,,1 號泵熱過載
+ol2,BOOL,IN,,2 號泵熱過載
+p1,BOOL,OUT,,1 號泵運轉
+p2,BOOL,OUT,,2 號泵運轉
+next_pump,INT,OUT,1,下一個抽水週期的主泵編號
+hh_alarm,BOOL,OUT,,高高液位警報

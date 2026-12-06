@@ -1,7 +1,7 @@
 # 交叉驗證報告:虛擬 PLC vs matiec
 
 > 階段 B(v1.0 衝刺)。以開源 IEC 61131-3 編譯器 **matiec**(beremiz/matiec,OpenPLC 使用;固定 commit `dd35fae`,2026-11-15)
-> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-03(B3:共 47 支程式)。
+> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-06(C3:共 77 支程式)。
 
 ## 方法
 - `tools/build_matiec.sh`:clone + autotools 建置 `iec2c`(雲端約 30 秒;需 bison、flex)。
@@ -13,8 +13,8 @@
 
 ## 結果
 
-**總計 67 支程式**:60 支完全一致、7 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
-其中第三批 20 支為實務工控題庫參考解(C2)。
+**總計 77 支程式**:68 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支)。
 
 ### 第一批(B2,13 支,`tests/differential/cases_basic.py`)
 | 案例 | 內容 | 結果 |
@@ -82,6 +82,28 @@
 | C-P2 | 變數名 `integral`(IEC 第 1 版附錄 FB INTEGRAL,OpenPLC 標準庫內建;同類 DERIVATIVE、PID、RAMP、HYSTERESIS) | 宣告錯誤 | 同上;題庫改名 `i_term` |
 | C-P3 | 變數名 `dt`(DATE_AND_TIME 縮寫) | 宣告錯誤 | 原本就有警告,但題庫參考解漏改;改名 `ts`,並新增「參考解不得有任何檢查警告」測試 |
 
+### 第三批續(C3,10 支,BM-21–BM-30)
+同一套轉換;C3 起觀察變數另含點位表的 RETAIN 點位(BM-07 `occupied`、BM-20 `boxes`、BM-30 `total_s`/`svc_s`/`starts`,舊題重跑仍一致)。
+BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.py` 改為先轉成毫秒再寫入 matiec 的 timespec。
+
+| 題號 | 週期數 | 結果 |
+|---|---|---|
+| BM-21 集水井雙泵交替 | 29 | 一致 |
+| BM-22 秤重分級 | 107 | 一致 |
+| BM-23 三色塔燈 | 258 | 一致 |
+| BM-24 二段速輸送帶 | 122 | 一致 |
+| BM-25 收捲張力 | 273 | 一致 |
+| BM-26 加藥定比 | 219 | 一致 |
+| BM-27 CIP 清洗 | 390 | **matiec 缺陷 M-D5**:鹼洗有效時間 `c_acc + c_t.ET` 剛好 5 s 時 matiec 判定未滿,晚一個掃描週期換階段;以修正後的 matiec 比對完全一致 |
+| BM-28 旋轉分度台 | 288 | 一致 |
+| BM-29 照明時段(TOD) | 5,131 | 一致(含跨午夜、30 分鐘 TOF) |
+| BM-30 運轉時數累計 | 304 | **matiec 缺陷 M-D5**:未滿 1 秒累計 `frac` 剛好 `T#1s` 時不進位,秒數晚一個週期;以修正後的 matiec 比對完全一致 |
+
+- **驗證方式**:`runner.MATIEC_FIXES["M-D5"]` 把 matiec 標頭 `__normalize_timespec` 的 `>`/`<` 改成 `>=`/`<=`(只複製到暫存工作目錄,不改建置結果),
+  `compare(case, fixed=True)` 必須**零差異**(`test_matiec_defect_explains_all_diffs`),證明差異全部來自該缺陷;原版 matiec 以 `expect_diff` 標記且差異必須仍存在。
+- **可攜性發現 C-P4**:初版參考解把 R_TRIG 實例取名 `f_edge`,matiec 編譯失敗(`R_EDGE`/`F_EDGE` 是 IEC 邊緣偵測修飾關鍵字)。檢查器原本就會警告
+  (`test_references_have_no_warnings` 也會擋下),改名 `fault_trig`/`pulse_trig`;警告訊息改為「edge-detection qualifier」並建議 `f_edge_trig`(原本誤寫成 SFC/configuration、建議 `_no`)。
+
 ## 交叉驗證發現並已修正的虛擬 PLC 缺陷
 | 編號 | 缺陷 | 判定 | 修正 |
 |---|---|---|---|
@@ -110,11 +132,12 @@
 | M-D2 | 保留字較多 | matiec 把 `EQ`/`LT`/`GT`/`EN`/`ADD`/`STEP` 等當保留字,不能當變數名;案例已改名。VPLC 接受(CODESYS 也接受 `step`、`lt` 等),不影響執行結果 |
 | M-D3 | 嚴格型別 | `DINT + INT`、`DINT * INT` 不做隱式擴展(IEC 嚴格);VPLC 與 CODESYS 允許。案例改用 `INT_TO_DINT`,同 KD4 |
 | M-D4 | FB 內部變數 | matiec 允許從外部讀取 FB 的 `VAR`(如 `acc.t.Q`);VPLC 只開放輸入/輸出(IEC 封裝)。案例改由 FB 輸出 |
+| M-D5 | TIME 加總剛好整秒未正規化 | `lib/C/iec_std_lib.h` 的 `__normalize_timespec` 以 `tv_nsec > 1000000000` 判斷進位,剛好 1e9 ns 時不進位;`__time_cmp` 先比秒,於是 `T#500ms + T#500ms >= T#1s` 為 **FALSE**、`= T#1s` 也為 FALSE(VPLC 為 TRUE,正確;`T#1500ms - T#500ms` 則正常)。**OpenPLC 執行期同樣受影響**:以 TIME 加總累計計時(暫停式計時、運轉時數)在整秒邊界會晚一個掃描週期。案例 BM-27、BM-30 以 `matiec_fix` 標記,最小重現見 `test_md5_time_normalization`。修正只需把兩個比較改成 `>=`/`<=`(可考慮回報上游 beremiz/matiec,待使用者決定) |
 
 ## 執行方式
 ```bash
 bash tools/build_matiec.sh             # 一次,約 30 秒(需 bison、flex、gcc)
-python -m unittest tests.test_differential   # 47 支逐週期比對,約 25 秒
+python -m unittest tests.test_differential   # 77 支逐週期比對 + M-D5 修正版比對,約 75 秒
 ```
 新增案例:在 `tests/differential/cases_more.py` 加一個 dict(格式見 `runner.py` 開頭說明)。
 注意 matiec 保留字(M-D2)與嚴格型別(M-D3)。

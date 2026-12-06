@@ -1,0 +1,32 @@
+{
+  "scan_ms": 1000,
+  "invariants": [
+    {"name": "夜間燈由時段決定", "expr": "light_night = (rtc_tod >= TOD#18:00:00 OR rtc_tod < TOD#06:00:00)"},
+    {"name": "白天夜間燈不亮", "expr": "NOT (light_night AND rtc_tod >= TOD#06:00:00 AND rtc_tod < TOD#18:00:00)"}
+  ],
+  "steps": [
+    {"name": "05:59:59 夜間燈亮", "set": {"rtc_tod": "TOD#05:59:59", "workday": true}, "cycles": 2, "expect": {"light_night": true, "light_main": false}},
+    {"name": "06:00:00 夜間燈熄", "set": {"rtc_tod": "TOD#06:00:00"}, "expect": {"light_night": false}},
+    {"name": "07:00 天色暗 70 秒(上班前)", "set": {"rtc_tod": "TOD#07:00:00", "lux_low": true}, "ms": 70000, "expect": {"light_main": false}},
+    {"name": "07:29:59 未到時段", "set": {"rtc_tod": "TOD#07:29:59"}, "expect": {"light_main": false}},
+    {"name": "07:30:00 → 主照明亮(照度不足已成立)", "set": {"rtc_tod": "TOD#07:30:00"}, "expect": {"light_main": true}},
+    {"name": "10:00 雲散天亮 30 秒仍亮", "set": {"rtc_tod": "TOD#10:00:00", "lux_low": false}, "ms": 30000, "expect": {"light_main": true}},
+    {"name": "天亮滿 60 秒 → 熄滅", "ms": 32000, "expect": {"light_main": false}},
+    {"name": "雲影 40 秒不開燈", "set": {"lux_low": true}, "ms": 40000, "expect": {"light_main": false}, "invariants": [{"name": "未滿 60 秒不開", "expr": "NOT light_main"}]},
+    {"name": "雲散 20 秒", "set": {"lux_low": false}, "ms": 20000, "expect": {"light_main": false}},
+    {"name": "再暗 61 秒 → 亮(重新計時)", "set": {"lux_low": true}, "ms": 50000, "expect": {"light_main": false}},
+    {"name": "暗滿 60 秒", "ms": 12000, "expect": {"light_main": true}},
+    {"name": "17:59:59 仍亮", "set": {"rtc_tod": "TOD#17:59:59"}, "expect": {"light_main": true, "light_night": false}},
+    {"name": "18:00:00 主照明熄、夜間燈亮", "set": {"rtc_tod": "TOD#18:00:00"}, "expect": {"light_main": false, "light_night": true}},
+    {"name": "23:59:59 夜間燈亮", "set": {"rtc_tod": "TOD#23:59:59"}, "expect": {"light_night": true}},
+    {"name": "00:00:00 跨午夜仍亮", "set": {"rtc_tod": "TOD#00:00:00"}, "expect": {"light_night": true, "light_main": false}},
+    {"name": "非工作日 10:00 暗也不亮", "set": {"rtc_tod": "TOD#10:00:00", "workday": false}, "cycles": 3, "expect": {"light_main": false, "light_night": false}},
+    {"name": "按手動延長 → 亮", "set": {"manual": true}, "expect": {"light_main": true}},
+    {"name": "放開,20 分鐘後仍亮", "set": {"manual": false}, "ms": 1200000, "expect": {"light_main": true}},
+    {"name": "再按一次(重新計 30 分鐘)", "set": {"manual": true}, "expect": {"light_main": true}},
+    {"name": "放開,再過 29 分鐘仍亮", "set": {"manual": false}, "ms": 1740000, "expect": {"light_main": true}, "invariants": [{"name": "手動延長期間恆亮", "expr": "light_main"}]},
+    {"name": "滿 30 分鐘 → 熄", "ms": 62000, "expect": {"light_main": false}},
+    {"name": "深夜 22:00 手動也可開", "set": {"rtc_tod": "TOD#22:00:00", "manual": true}, "expect": {"light_main": true, "light_night": true}},
+    {"name": "按住按鈕不放:只算一次,30 分鐘後熄", "ms": 1860000, "expect": {"light_main": false}}
+  ]
+}

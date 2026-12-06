@@ -1,0 +1,11 @@
+name,type,direction,init,comment
+start,BOOL,IN,,開始連續循環
+stop,BOOL,IN,,循環停止
+index_sw,BOOL,IN,,分度定位開關(到工位 TRUE)
+clamped,BOOL,IN,,夾緊到位
+reset,BOOL,IN,,故障復歸
+motor,BOOL,OUT,,分度馬達
+clamp,BOOL,OUT,,夾緊閥
+drill,BOOL,OUT,,鑽頭
+station,INT,OUT,,目前工位 0–7
+fault,BOOL,OUT,,逾時故障

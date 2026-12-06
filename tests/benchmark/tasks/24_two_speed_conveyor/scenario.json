@@ -1,0 +1,28 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "高低速互鎖", "expr": "NOT (k_low AND k_high)"},
+    {"name": "停止/過載全斷", "expr": "NOT ((k_low OR k_high) AND (stop OR ol))"},
+    {"name": "接觸器接通必在運轉程序中", "expr": "NOT (k_low OR k_high) OR running"}
+  ],
+  "steps": [
+    {"name": "上電停止", "cycles": 2, "expect": {"k_low": false, "k_high": false, "running": false}},
+    {"name": "已選高速時起動 → 仍先低速", "set": {"high_sel": true, "start": true}, "cycles": 2, "expect": {"k_low": true, "k_high": false, "running": true}},
+    {"name": "放開起動,低速未滿 2 秒", "set": {"start": false}, "ms": 1500, "expect": {"k_low": true, "k_high": false}, "invariants": [{"name": "未滿 2 秒不得高速", "expr": "NOT k_high"}]},
+    {"name": "低速滿 2 秒 → 換速空檔", "ms": 600, "expect": {"k_low": false, "k_high": false, "running": true}},
+    {"name": "空檔 300 ms 後接通高速", "ms": 400, "expect": {"k_high": true, "k_low": false}},
+    {"name": "高速運轉", "ms": 2000, "expect": {"k_high": true}},
+    {"name": "放開高速選擇 → 空檔(兩者皆斷)", "set": {"high_sel": false}, "cycles": 2, "expect": {"k_low": false, "k_high": false, "running": true}},
+    {"name": "空檔後切回低速", "ms": 400, "expect": {"k_low": true, "k_high": false}},
+    {"name": "再選高速:須重新低速滿 2 秒", "set": {"high_sel": true}, "ms": 1500, "expect": {"k_low": true, "k_high": false}},
+    {"name": "低→高空檔中放開高速選擇", "set": {"high_sel": true}, "ms": 700, "expect": {"k_low": false, "k_high": false}},
+    {"name": "空檔中放開 → 空檔結束改回低速", "set": {"high_sel": false}, "ms": 500, "expect": {"k_low": true, "k_high": false}},
+    {"name": "過載 → 立即全停", "set": {"ol": true}, "expect": {"k_low": false, "k_high": false, "running": false}},
+    {"name": "過載排除不自行起動", "set": {"ol": false}, "cycles": 3, "expect": {"running": false, "k_low": false}},
+    {"name": "再起動 → 低速", "set": {"start": true}, "expect": {"k_low": true}},
+    {"name": "低速 → 高速", "set": {"start": false, "high_sel": true}, "ms": 3000, "expect": {"k_high": true}},
+    {"name": "高速中按停止 → 全停", "set": {"stop": true}, "expect": {"k_high": false, "k_low": false, "running": false}},
+    {"name": "停止按住時按起動無效", "set": {"start": true}, "cycles": 2, "expect": {"running": false}},
+    {"name": "放開停止、起動仍按著 → 低速起動", "set": {"stop": false}, "cycles": 2, "expect": {"k_low": true, "k_high": false}}
+  ]
+}

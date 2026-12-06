@@ -1,0 +1,8 @@
+name,type,direction,init,comment
+start,BOOL,IN,,起動按鈕
+stop,BOOL,IN,,停止按鈕
+high_sel,BOOL,IN,,高速選擇開關
+ol,BOOL,IN,,過載
+k_low,BOOL,OUT,,低速接觸器
+k_high,BOOL,OUT,,高速接觸器
+running,BOOL,OUT,,運轉中(含換速空檔)

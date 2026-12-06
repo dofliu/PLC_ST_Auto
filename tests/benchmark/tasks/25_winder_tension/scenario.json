@@ -1,0 +1,29 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "速度範圍", "expr": "speed >= 0 AND speed <= 1000"},
+    {"name": "運轉最低速", "expr": "NOT motor OR speed >= 100"},
+    {"name": "停止速度為 0", "expr": "motor OR speed = 0"},
+    {"name": "斷線不運轉", "expr": "NOT (motor AND break_alarm)"}
+  ],
+  "steps": [
+    {"name": "停止", "set": {"tension": 500}, "cycles": 2, "expect": {"motor": false, "speed": 0}},
+    {"name": "起動 → 起動速度 300", "set": {"run": true}, "expect": {"motor": true, "speed": 300}},
+    {"name": "張力正常(不感帶)速度不變", "cycles": 5, "expect": {"speed": 300}},
+    {"name": "張力過高 600 → 每週期減 10", "set": {"tension": 600}, "cycles": 5, "expect": {"speed": 250}},
+    {"name": "上邊界 550 不調整", "set": {"tension": 550}, "cycles": 5, "expect": {"speed": 250}},
+    {"name": "下邊界 450 不調整", "set": {"tension": 450}, "cycles": 5, "expect": {"speed": 250}},
+    {"name": "張力過低 400 → 每週期加 10", "set": {"tension": 400}, "cycles": 3, "expect": {"speed": 280}},
+    {"name": "持續過低 → 上限 1000", "cycles": 100, "expect": {"speed": 1000}},
+    {"name": "持續過高 → 下限 100", "set": {"tension": 700}, "cycles": 120, "expect": {"speed": 100, "motor": true}},
+    {"name": "張力掉到 30 未滿 1 秒不報警", "set": {"tension": 30}, "ms": 600, "expect": {"break_alarm": false, "motor": true}},
+    {"name": "張力短暫恢復", "set": {"tension": 500}, "cycles": 1, "expect": {"break_alarm": false}},
+    {"name": "再掉 0.8 秒仍不報警(重新計時)", "set": {"tension": 20}, "ms": 800, "expect": {"break_alarm": false, "motor": true}},
+    {"name": "持續滿 1 秒 → 斷線警報、停機", "ms": 400, "expect": {"break_alarm": true, "motor": false, "speed": 0}},
+    {"name": "重新穿線張力恢復,警報仍栓鎖", "set": {"tension": 500}, "cycles": 3, "expect": {"break_alarm": true, "motor": false}},
+    {"name": "運轉中按復歸無效", "set": {"reset": true}, "cycles": 2, "expect": {"break_alarm": true, "motor": false}},
+    {"name": "停止運轉後復歸", "set": {"run": false}, "cycles": 1, "expect": {"break_alarm": false, "motor": false, "speed": 0}},
+    {"name": "放開復歸、再起動 → 300", "set": {"reset": false, "run": true}, "expect": {"motor": true, "speed": 300}},
+    {"name": "停機速度歸 0", "set": {"run": false}, "expect": {"motor": false, "speed": 0}}
+  ]
+}

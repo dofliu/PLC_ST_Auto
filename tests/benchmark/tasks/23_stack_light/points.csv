@@ -1,0 +1,9 @@
+name,type,direction,init,comment
+running,BOOL,IN,,設備運轉中
+warning,BOOL,IN,,警告(例如缺料)
+fault,BOOL,IN,,故障
+ack,BOOL,IN,,確認/消音按鈕
+green,BOOL,OUT,,綠燈
+yellow,BOOL,OUT,,黃燈
+red,BOOL,OUT,,紅燈
+buzzer,BOOL,OUT,,蜂鳴器

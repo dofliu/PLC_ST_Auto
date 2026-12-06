@@ -1,0 +1,7 @@
+name,type,direction,init,comment
+rtc_tod,TOD,IN,,即時時鐘目前時間
+workday,BOOL,IN,,今天是工作日
+lux_low,BOOL,IN,,光感:照度不足
+manual,BOOL,IN,,手動延長按鈕
+light_main,BOOL,OUT,,主照明
+light_night,BOOL,OUT,,夜間安全燈

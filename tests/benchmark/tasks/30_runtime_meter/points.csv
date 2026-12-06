@@ -1,0 +1,10 @@
+name,type,direction,init,comment
+running,BOOL,IN,,設備運轉回授
+svc_ack,BOOL,IN,,保養完成確認
+svc_interval,DINT,IN,,保養間隔 秒(HMI 設定)
+run_h,DINT,OUT,,總運轉小時(捨去)
+svc_due,BOOL,OUT,,保養到期
+svc_left,DINT,OUT,,距保養剩餘秒數
+total_s,DINT,RETAIN,0,總運轉秒數(斷電保持)
+svc_s,DINT,RETAIN,0,保養後運轉秒數(斷電保持)
+starts,DINT,RETAIN,0,啟動次數(斷電保持)

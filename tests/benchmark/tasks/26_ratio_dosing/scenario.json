@@ -1,0 +1,560 @@
+{
+ "scan_ms": 100,
+ "invariants": [
+  {
+   "name": "未致能不加藥",
+   "expr": "NOT (dose AND NOT enable)"
+  },
+  {
+   "name": "低液位不加藥",
+   "expr": "NOT (dose AND low_alarm)"
+  },
+  {
+   "name": "不超量加藥",
+   "expr": "strokes * 40 <= water_l"
+  }
+ ],
+ "steps": [
+  {
+   "name": "上電",
+   "cycles": 2,
+   "expect": {
+    "water_l": 0,
+    "strokes": 0,
+    "dose": false,
+    "low_alarm": false
+   }
+  },
+  {
+   "name": "致能加藥",
+   "set": {
+    "enable": true
+   },
+   "cycles": 1
+  },
+  {
+   "name": "脈衝 1",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 10,
+    "strokes": 0,
+    "dose": false
+   }
+  },
+  {
+   "name": "脈衝 1 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 2",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 20
+   }
+  },
+  {
+   "name": "脈衝 2 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 3",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 30,
+    "strokes": 0
+   }
+  },
+  {
+   "name": "脈衝 3 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "第 4 個脈衝上升緣 → 衝程",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 1,
+   "expect": {
+    "water_l": 40,
+    "strokes": 1,
+    "dose": true
+   }
+  },
+  {
+   "name": "衝程 200 ms 後結束",
+   "cycles": 2,
+   "expect": {
+    "dose": false,
+    "strokes": 1
+   }
+  },
+  {
+   "name": "脈衝 4 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 5",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 50
+   }
+  },
+  {
+   "name": "脈衝 5 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 6",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 60,
+    "strokes": 1
+   }
+  },
+  {
+   "name": "脈衝 6 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "停止致能(比例計數歸零)",
+   "set": {
+    "enable": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "未致能脈衝 1",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 70,
+    "strokes": 1
+   }
+  },
+  {
+   "name": "未致能脈衝 1 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "未致能脈衝 2",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 80,
+    "strokes": 1
+   }
+  },
+  {
+   "name": "未致能脈衝 2 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "未致能脈衝 3",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 90,
+    "strokes": 1,
+    "dose": false
+   }
+  },
+  {
+   "name": "未致能脈衝 3 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "恢復致能",
+   "set": {
+    "enable": true
+   },
+   "cycles": 1
+  },
+  {
+   "name": "恢復後脈衝 1",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 100,
+    "strokes": 1
+   }
+  },
+  {
+   "name": "恢復後脈衝 1 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "恢復後脈衝 2",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 1
+   }
+  },
+  {
+   "name": "恢復後脈衝 2 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "恢復後脈衝 3",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 1,
+    "dose": false
+   }
+  },
+  {
+   "name": "恢復後脈衝 3 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "恢復後脈衝 4 → 衝程",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "water_l": 130,
+    "strokes": 2
+   }
+  },
+  {
+   "name": "恢復後脈衝 4 → 衝程 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "藥槽液面晃動 1 秒(未滿 2 秒)",
+   "set": {
+    "tank_low": true
+   },
+   "ms": 1000,
+   "expect": {
+    "low_alarm": false
+   }
+  },
+  {
+   "name": "晃動中脈衝 1",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "low_alarm": false
+   }
+  },
+  {
+   "name": "晃動中脈衝 1 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "液面恢復",
+   "set": {
+    "tank_low": false
+   },
+   "cycles": 2,
+   "expect": {
+    "low_alarm": false
+   }
+  },
+  {
+   "name": "脈衝 2",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 2 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 3",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 3 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "脈衝 4 → 衝程(晃動期間照常計數)",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 3,
+    "water_l": 170
+   }
+  },
+  {
+   "name": "脈衝 4 → 衝程(晃動期間照常計數) 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "藥槽低液位持續 2 秒 → 警報",
+   "set": {
+    "tank_low": true
+   },
+   "ms": 2500,
+   "expect": {
+    "low_alarm": true,
+    "dose": false
+   }
+  },
+  {
+   "name": "低液位中脈衝 1",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 3,
+    "low_alarm": true
+   }
+  },
+  {
+   "name": "低液位中脈衝 1 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "低液位中脈衝 2",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 3,
+    "low_alarm": true
+   }
+  },
+  {
+   "name": "低液位中脈衝 2 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "低液位中脈衝 3",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 3,
+    "low_alarm": true
+   }
+  },
+  {
+   "name": "低液位中脈衝 3 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "低液位中脈衝 4",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 3,
+    "low_alarm": true
+   }
+  },
+  {
+   "name": "低液位中脈衝 4 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "低液位中脈衝 5",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 3,
+    "low_alarm": true
+   }
+  },
+  {
+   "name": "低液位中脈衝 5 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "補藥 → 警報立即解除",
+   "set": {
+    "tank_low": false
+   },
+   "expect": {
+    "low_alarm": false,
+    "water_l": 220,
+    "strokes": 3
+   }
+  },
+  {
+   "name": "補藥後脈衝 1",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3
+  },
+  {
+   "name": "補藥後脈衝 1 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "補藥後脈衝 2",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3
+  },
+  {
+   "name": "補藥後脈衝 2 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "補藥後脈衝 3",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 3
+   }
+  },
+  {
+   "name": "補藥後脈衝 3 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "補藥後脈衝 4 → 衝程",
+   "set": {
+    "flow_pulse": true
+   },
+   "cycles": 3,
+   "expect": {
+    "strokes": 4,
+    "water_l": 260
+   }
+  },
+  {
+   "name": "補藥後脈衝 4 → 衝程 結束",
+   "set": {
+    "flow_pulse": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "流量計長時間停在高電位只算一次",
+   "set": {
+    "flow_pulse": true
+   },
+   "ms": 2000,
+   "expect": {
+    "water_l": 270
+   }
+  }
+ ]
+}

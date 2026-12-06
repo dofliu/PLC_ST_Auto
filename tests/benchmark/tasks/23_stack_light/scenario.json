@@ -1,0 +1,28 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "燈號互斥", "expr": "NOT (green AND yellow) AND NOT (green AND red) AND NOT (yellow AND red)"},
+    {"name": "故障時無綠黃燈", "expr": "NOT (fault AND (green OR yellow))"},
+    {"name": "無故障不響", "expr": "NOT (buzzer AND NOT fault)"}
+  ],
+  "steps": [
+    {"name": "閒置 → 黃燈恆亮", "ms": 1500, "expect": {"yellow": true, "green": false, "red": false, "buzzer": false}, "invariants": [{"name": "閒置黃燈恆亮", "expr": "yellow"}]},
+    {"name": "運轉 → 綠燈", "set": {"running": true}, "expect": {"green": true, "yellow": false}},
+    {"name": "警告 → 黃燈閃爍、不響", "set": {"warning": true}, "ms": 2000, "expect": {"green": false, "buzzer": false}, "observe": {"yellow": [true, false]}},
+    {"name": "警告解除 → 綠燈", "set": {"warning": false}, "expect": {"green": true, "yellow": false}},
+    {"name": "故障 → 紅燈閃爍 + 蜂鳴", "set": {"fault": true}, "ms": 2000, "expect": {"buzzer": true, "green": false}, "observe": {"red": [true, false]}},
+    {"name": "確認 → 消音", "set": {"ack": true}, "expect": {"buzzer": false, "red": true}},
+    {"name": "放開確認:紅燈恆亮", "set": {"ack": false}, "ms": 2000, "expect": {"red": true, "buzzer": false}, "invariants": [{"name": "確認後恆亮", "expr": "red"}]},
+    {"name": "故障消失 → 回到綠燈", "set": {"fault": false}, "expect": {"red": false, "green": true}},
+    {"name": "再次故障,未確認 9 秒仍響", "set": {"fault": true}, "ms": 9000, "expect": {"buzzer": true}},
+    {"name": "滿 10 秒自動靜音", "ms": 1500, "expect": {"buzzer": false}},
+    {"name": "靜音後紅燈仍閃爍", "ms": 2000, "expect": {"buzzer": false}, "observe": {"red": [true, false]}, "invariants": [{"name": "靜音後不再響", "expr": "NOT buzzer"}]},
+    {"name": "靜音後仍可確認 → 恆亮", "set": {"ack": true}, "expect": {"red": true}},
+    {"name": "故障中又有警告:故障優先", "set": {"ack": false, "warning": true}, "ms": 2000, "expect": {"red": true}, "invariants": [{"name": "故障優先", "expr": "red AND NOT yellow"}]},
+    {"name": "故障消失、警告仍在 → 黃燈閃爍", "set": {"fault": false}, "ms": 2000, "observe": {"yellow": [true, false]}},
+    {"name": "全部清除、停機 → 黃燈恆亮", "set": {"warning": false, "running": false}, "expect": {"yellow": true, "green": false}},
+    {"name": "閒置中故障也要警報", "set": {"fault": true}, "ms": 1000, "expect": {"buzzer": true, "yellow": false}, "observe": {"red": [true, false]}},
+    {"name": "未確認就故障消失 → 停響", "set": {"fault": false}, "expect": {"buzzer": false, "red": false, "yellow": true}},
+    {"name": "故障再發生 → 重新響", "set": {"fault": true}, "expect": {"buzzer": true}}
+  ]
+}

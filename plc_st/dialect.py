@@ -120,8 +120,11 @@ def dialect_issues(src, profile):
                 for nm, nl in names:
                     up = nm.upper()
                     if up in _IEC_KEYWORDS:
-                        warn(nl, f"variable {nm} is an IEC 61131-3 keyword (SFC/configuration); "
-                                 f"matiec rejects it and other compilers may, rename it (e.g. {nm.lower()}_no)")
+                        edge = up in ("R_EDGE", "F_EDGE")  # C3:LLM 常把邊緣偵測實例取名 r_edge / f_edge
+                        warn(nl, f"variable {nm} is an IEC 61131-3 keyword "
+                                 f"({'edge-detection qualifier' if edge else 'SFC/configuration'}); "
+                                 f"matiec rejects it and other compilers may, rename it "
+                                 f"(e.g. {nm.lower()}{'_trig' if edge else '_no'})")
                     elif up in _ANNEX_FBS:
                         warn(nl, f"variable {nm} collides with the {up} function block of the OpenPLC/matiec "
                                  f"standard library; rename it for portability")

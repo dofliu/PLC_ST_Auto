@@ -1,0 +1,12 @@
+name,type,direction,init,comment
+start,BOOL,IN,,開始清洗
+abort,BOOL,IN,,中止
+temp,INT,IN,,回流溫度 °C
+pump,BOOL,OUT,,循環泵
+v_water,BOOL,OUT,,清水閥
+v_caustic,BOOL,OUT,,鹼液閥
+v_acid,BOOL,OUT,,酸液閥
+v_drain,BOOL,OUT,,排液閥
+heater,BOOL,OUT,,加熱器
+phase,INT,OUT,,目前階段
+done,BOOL,OUT,,清洗完成

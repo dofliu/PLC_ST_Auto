@@ -1,0 +1,13 @@
+name,type,direction,init,comment
+at_scale,BOOL,IN,,產品到秤台光電
+weight,INT,IN,,秤重值 g
+run,BOOL,IN,,線路運轉
+reset_cnt,BOOL,IN,,計數歸零
+gate_ok,BOOL,OUT,,合格分流閘
+gate_reject,BOOL,OUT,,剔除分流閘
+n_ok,INT,OUT,,合格件數
+n_under,INT,OUT,,過輕件數
+n_over,INT,OUT,,過重件數
+last_class,INT,OUT,,最近判定 0 無/1 合格/2 過輕/3 過重
+lo_limit,INT,CONST,480,合格下限 g
+hi_limit,INT,CONST,520,合格上限 g
