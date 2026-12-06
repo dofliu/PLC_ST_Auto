@@ -80,12 +80,15 @@ const stub = http.createServer((req, res) => {
   await pg.waitForFunction("document.getElementById('genout').textContent.includes('HTTP 402')", null, { timeout: 15000 });
   const tl1 = await pg.innerText('#gentl');
   ok('C4UI-05b 修正輪中斷:保留初稿 1 輪、標示第 1 輪修正未完成、無進行中列', (await pg.locator('#gentl li[data-k]').count()) === 1 && tl1.includes('產生失敗(第 1 輪修正未完成)') && (await pg.locator('#gentl li.pend').count()) === 0 && (await pg.inputValue('#code')).includes('ghost := TRUE;'), tl1.replace(/\n/g, ' ').slice(0, 140));
-  await shot('03_api_fail_during_repair.png', true);
+  ok('C4UI-05c 狀態列「檢查」與最後一輪一致(1 錯),不是之前的舊狀態', (await pg.innerText('#st_chk')).includes('1 錯'), await pg.innerText('#st_chk'));
+  await pg.evaluate(() => document.getElementById('gentl').scrollIntoView({ block: 'center' }));
+  await shot('03_api_fail_during_repair.png');
 
   // ---- 4. 同一設定、服務恢復後正常產生 ----
   mode = 'ok';
   await pg.click('#genbtn');
   await pg.waitForFunction("document.getElementById('genst').textContent.includes('完成(')", null, { timeout: 15000 });
+  ok('C4UI-06b 產生完成後狀態列「檢查」為 0 錯', (await pg.innerText('#st_chk')).includes('0 錯'), await pg.innerText('#st_chk'));
   ok('C4UI-06 服務恢復後同一設定產生成功、錯誤區塊清除', (await pg.inputValue('#code')).includes('motor := (start OR motor) AND NOT stop;') && (await pg.isHidden('#genout') || !(await pg.innerText('#genout')).includes('HTTP')));
   await shot('04_api_recovered.png');
 

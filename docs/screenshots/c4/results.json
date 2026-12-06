@@ -32,7 +32,17 @@
  {
   "name": "C4UI-05b 修正輪中斷:保留初稿 1 輪、標示第 1 輪修正未完成、無進行中列",
   "pass": true,
-  "detail": "openai · gpt-test 1 輪 · 共 2 ms ✘ 產生失敗(第 1 輪修正未完成) 初稿 ✘ 1 錯 2 ms · 11 行 套用 line 10: undeclared variable ghost"
+  "detail": "openai · gpt-test 1 輪 · 共 1 ms ✘ 產生失敗(第 1 輪修正未完成) 初稿 ✘ 1 錯 1 ms · 11 行 套用 line 10: undeclared variable ghost"
+ },
+ {
+  "name": "C4UI-05c 狀態列「檢查」與最後一輪一致(1 錯),不是之前的舊狀態",
+  "pass": true,
+  "detail": "✘ 檢查 1 錯 / 0 警告"
+ },
+ {
+  "name": "C4UI-06b 產生完成後狀態列「檢查」為 0 錯",
+  "pass": true,
+  "detail": "✔ 檢查 0 錯 / 0 警告"
  },
  {
   "name": "C4UI-06 服務恢復後同一設定產生成功、錯誤區塊清除",
