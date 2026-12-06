@@ -1,0 +1,615 @@
+{
+ "scan_ms": 100,
+ "invariants": [
+  {
+   "name": "轉動時不夾緊",
+   "expr": "NOT (motor AND clamp)"
+  },
+  {
+   "name": "鑽頭須夾緊到位",
+   "expr": "NOT drill OR clamped"
+  },
+  {
+   "name": "故障時停止動作",
+   "expr": "NOT (fault AND (motor OR drill))"
+  },
+  {
+   "name": "工位範圍",
+   "expr": "station >= 0 AND station <= 7"
+  }
+ ],
+ "steps": [
+  {
+   "name": "待機在工位",
+   "set": {
+    "index_sw": true
+   },
+   "cycles": 2,
+   "expect": {
+    "motor": false,
+    "station": 0,
+    "fault": false
+   }
+  },
+  {
+   "name": "開始 → 轉位",
+   "set": {
+    "start": true
+   },
+   "expect": {
+    "motor": true,
+    "clamp": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "工位 1:離開定位開關",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 5,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 1:到位 → 同週期停馬達",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 1
+   }
+  },
+  {
+   "name": "工位 1:夾緊中",
+   "cycles": 3,
+   "expect": {
+    "clamp": true,
+    "drill": false,
+    "motor": false
+   }
+  },
+  {
+   "name": "工位 1:夾緊到位 → 加工",
+   "set": {
+    "clamped": true
+   },
+   "cycles": 3,
+   "expect": {
+    "drill": true,
+    "clamp": true
+   }
+  },
+  {
+   "name": "工位 1:加工 1 秒結束 → 鬆開",
+   "ms": 1300,
+   "expect": {
+    "drill": false,
+    "clamp": false
+   }
+  },
+  {
+   "name": "工位 1:鬆開到位",
+   "set": {
+    "clamped": false
+   },
+   "cycles": 2,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 2:離開定位開關",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 5,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 2:到位 → 同週期停馬達",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 2
+   }
+  },
+  {
+   "name": "工位 2:夾緊中",
+   "cycles": 3,
+   "expect": {
+    "clamp": true,
+    "drill": false,
+    "motor": false
+   }
+  },
+  {
+   "name": "工位 2:夾緊到位 → 加工",
+   "set": {
+    "clamped": true
+   },
+   "cycles": 3,
+   "expect": {
+    "drill": true,
+    "clamp": true
+   }
+  },
+  {
+   "name": "工位 2:加工 1 秒結束 → 鬆開",
+   "ms": 1300,
+   "expect": {
+    "drill": false,
+    "clamp": false
+   }
+  },
+  {
+   "name": "工位 2:鬆開到位",
+   "set": {
+    "clamped": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "下一工位轉位中按停止",
+   "set": {
+    "stop": true
+   },
+   "cycles": 2,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "放開停止",
+   "set": {
+    "stop": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "工位 3:離開定位開關",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 5,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 3:到位 → 同週期停馬達",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 3
+   }
+  },
+  {
+   "name": "工位 3:夾緊中",
+   "cycles": 3,
+   "expect": {
+    "clamp": true,
+    "drill": false,
+    "motor": false
+   }
+  },
+  {
+   "name": "工位 3:夾緊到位 → 加工",
+   "set": {
+    "clamped": true
+   },
+   "cycles": 3,
+   "expect": {
+    "drill": true,
+    "clamp": true
+   }
+  },
+  {
+   "name": "工位 3:加工 1 秒結束 → 鬆開",
+   "ms": 1300,
+   "expect": {
+    "drill": false,
+    "clamp": false
+   }
+  },
+  {
+   "name": "工位 3:鬆開到位",
+   "set": {
+    "clamped": false
+   },
+   "cycles": 2,
+   "expect": {
+    "motor": false,
+    "clamp": false,
+    "station": 3
+   }
+  },
+  {
+   "name": "停在待機",
+   "cycles": 5,
+   "expect": {
+    "motor": false,
+    "station": 3
+   }
+  },
+  {
+   "name": "再開始",
+   "set": {
+    "start": true
+   },
+   "expect": {
+    "motor": true
+   },
+   "cycles": 2
+  },
+  {
+   "name": "離開工位",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "定位開關故障:3 秒內找不到工位 → 故障",
+   "ms": 3200,
+   "expect": {
+    "fault": true,
+    "motor": false
+   }
+  },
+  {
+   "name": "故障中按開始無效",
+   "set": {
+    "start": true
+   },
+   "cycles": 2,
+   "expect": {
+    "motor": false,
+    "fault": true
+   }
+  },
+  {
+   "name": "復歸 → 待機、工位保持",
+   "set": {
+    "start": false,
+    "reset": true,
+    "index_sw": true
+   },
+   "expect": {
+    "fault": false,
+    "motor": false,
+    "station": 3
+   }
+  },
+  {
+   "name": "放開復歸",
+   "set": {
+    "reset": false
+   },
+   "cycles": 2,
+   "expect": {
+    "fault": false
+   }
+  },
+  {
+   "name": "重新開始",
+   "set": {
+    "start": true
+   },
+   "expect": {
+    "motor": true
+   },
+   "cycles": 2
+  },
+  {
+   "name": "離開工位",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 3
+  },
+  {
+   "name": "到第 4 工位",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 4
+   }
+  },
+  {
+   "name": "夾緊到位訊號沒來,2 秒逾時 → 故障",
+   "ms": 2500,
+   "expect": {
+    "fault": true,
+    "drill": false,
+    "motor": false,
+    "clamp": true
+   },
+   "invariants": [
+    {
+     "name": "未夾緊不加工",
+     "expr": "NOT drill"
+    }
+   ]
+  },
+  {
+   "name": "故障期間夾緊閥保持",
+   "ms": 1000,
+   "expect": {
+    "clamp": true,
+    "fault": true
+   }
+  },
+  {
+   "name": "復歸 → 鬆開夾緊",
+   "set": {
+    "reset": true
+   },
+   "expect": {
+    "fault": false,
+    "clamp": false,
+    "station": 4
+   }
+  },
+  {
+   "name": "放開復歸、跑到第 7 工位",
+   "set": {
+    "reset": false
+   },
+   "cycles": 1
+  },
+  {
+   "name": "開始",
+   "set": {
+    "start": true
+   },
+   "expect": {
+    "motor": true
+   },
+   "cycles": 2
+  },
+  {
+   "name": "工位 5:離開定位開關",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 5,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 5:到位 → 同週期停馬達",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 5
+   }
+  },
+  {
+   "name": "工位 5:夾緊中",
+   "cycles": 3,
+   "expect": {
+    "clamp": true,
+    "drill": false,
+    "motor": false
+   }
+  },
+  {
+   "name": "工位 5:夾緊到位 → 加工",
+   "set": {
+    "clamped": true
+   },
+   "cycles": 3,
+   "expect": {
+    "drill": true,
+    "clamp": true
+   }
+  },
+  {
+   "name": "工位 5:加工 1 秒結束 → 鬆開",
+   "ms": 1300,
+   "expect": {
+    "drill": false,
+    "clamp": false
+   }
+  },
+  {
+   "name": "工位 5:鬆開到位",
+   "set": {
+    "clamped": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "工位 6:離開定位開關",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 5,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 6:到位 → 同週期停馬達",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 6
+   }
+  },
+  {
+   "name": "工位 6:夾緊中",
+   "cycles": 3,
+   "expect": {
+    "clamp": true,
+    "drill": false,
+    "motor": false
+   }
+  },
+  {
+   "name": "工位 6:夾緊到位 → 加工",
+   "set": {
+    "clamped": true
+   },
+   "cycles": 3,
+   "expect": {
+    "drill": true,
+    "clamp": true
+   }
+  },
+  {
+   "name": "工位 6:加工 1 秒結束 → 鬆開",
+   "ms": 1300,
+   "expect": {
+    "drill": false,
+    "clamp": false
+   }
+  },
+  {
+   "name": "工位 6:鬆開到位",
+   "set": {
+    "clamped": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "工位 7:離開定位開關",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 5,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 7:到位 → 同週期停馬達",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 7
+   }
+  },
+  {
+   "name": "工位 7:夾緊中",
+   "cycles": 3,
+   "expect": {
+    "clamp": true,
+    "drill": false,
+    "motor": false
+   }
+  },
+  {
+   "name": "工位 7:夾緊到位 → 加工",
+   "set": {
+    "clamped": true
+   },
+   "cycles": 3,
+   "expect": {
+    "drill": true,
+    "clamp": true
+   }
+  },
+  {
+   "name": "工位 7:加工 1 秒結束 → 鬆開",
+   "ms": 1300,
+   "expect": {
+    "drill": false,
+    "clamp": false
+   }
+  },
+  {
+   "name": "工位 7:鬆開到位",
+   "set": {
+    "clamped": false
+   },
+   "cycles": 2
+  },
+  {
+   "name": "工位 0:離開定位開關",
+   "set": {
+    "start": false,
+    "index_sw": false
+   },
+   "cycles": 5,
+   "expect": {
+    "motor": true
+   }
+  },
+  {
+   "name": "工位 0:到位 → 同週期停馬達",
+   "set": {
+    "index_sw": true
+   },
+   "expect": {
+    "motor": false,
+    "station": 0
+   }
+  },
+  {
+   "name": "工位 0:夾緊中",
+   "cycles": 3,
+   "expect": {
+    "clamp": true,
+    "drill": false,
+    "motor": false
+   }
+  },
+  {
+   "name": "工位 0:夾緊到位 → 加工",
+   "set": {
+    "clamped": true
+   },
+   "cycles": 3,
+   "expect": {
+    "drill": true,
+    "clamp": true
+   }
+  },
+  {
+   "name": "工位 0:加工 1 秒結束 → 鬆開",
+   "ms": 1300,
+   "expect": {
+    "drill": false,
+    "clamp": false
+   }
+  },
+  {
+   "name": "工位 0:鬆開到位",
+   "set": {
+    "clamped": false
+   },
+   "cycles": 2,
+   "expect": {
+    "motor": true,
+    "station": 0
+   }
+  }
+ ]
+}

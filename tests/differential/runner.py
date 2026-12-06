@@ -11,6 +11,8 @@ matiec(beremiz/matiec,OpenPLC 使用)把 ST 編譯成 C;這裡自動產生 CONFI
     scan_ms  掃描週期(預設 10)
     tol      REAL 相對誤差(預設 1e-6)
     expect_diff  已知差異 {變數: 說明};這些變數允許(且必須)出現不一致,見 docs/differential_report.md
+    matiec_fix   已知 matiec 缺陷編號(例 "M-D5");`compare(case, fixed=True)` 以修正後的 matiec 標頭編譯,
+                 必須完全一致 → 證明差異全部來自該缺陷(見 MATIEC_FIXES)
 """
 import os
 import re
@@ -23,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from plc_st.interpreter import VirtualPLC, TIME_TYPES  # noqa: E402
+from plc_st.interpreter import VirtualPLC, TIME_TYPES, time_literal  # noqa: E402
 
 INT_TYPES = {"SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT",
              "BYTE", "WORD", "DWORD", "LWORD"}
@@ -35,6 +37,15 @@ def matiec_home():
         if d and os.path.isfile(os.path.join(d, "iec2c")) and os.path.isdir(os.path.join(d, "lib", "C")):
             return d
     return None
+
+
+# matiec 自身缺陷的最小修正(只用於證明「差異全部來自該缺陷」,預設比對仍用原版 matiec)
+MATIEC_FIXES = {
+    # M-D5:__normalize_timespec 以 `>` 判斷,tv_nsec 剛好 1e9 時不進位;T#500ms + T#500ms 得 {0 s, 1e9 ns},
+    # 而 __time_cmp 先比秒 → 比 T#1s 小(OpenPLC 執行期同樣受影響)
+    "M-D5": ("iec_std_lib.h", [("ts->tv_nsec < -1000000000 ||", "ts->tv_nsec <= -1000000000 ||"),
+                               ("ts->tv_nsec > 1000000000 ||", "ts->tv_nsec >= 1000000000 ||")]),
+}
 
 
 def available():
@@ -76,6 +87,8 @@ def _c_literal(typ, v):
     if typ == "BOOL":
         return "1" if v else "0"
     if typ in TIME_TYPES:
+        if isinstance(v, str):  # 情境可寫 T#1s / TOD#08:00:00(C3:BM-29 照明時段)
+            v = time_literal(v)
         ns = int(round(float(v) * 1_000_000))
         return f"(IEC_TIMESPEC){{{ns // 1_000_000_000}, {ns % 1_000_000_000}}}"
     if typ in ("REAL", "LREAL"):
@@ -145,8 +158,8 @@ def _parse_line(line):
     raise ValueError(line)
 
 
-def run_matiec(case, workdir=None):
-    """以 matiec 執行案例,回傳 list[dict](每週期觀察值)。"""
+def run_matiec(case, workdir=None, fixed=False):
+    """以 matiec 執行案例,回傳 list[dict](每週期觀察值)。fixed=True 時套用 case["matiec_fix"] 的標頭修正。"""
     home = matiec_home()
     if home is None:
         raise MatiecError("找不到 matiec(先執行 tools/build_matiec.sh)")
@@ -187,6 +200,16 @@ END_CONFIGURATION
             f.write(src)
         with open(os.path.join(tmp, "harness.c"), "w") as f:
             f.write(harness)
+        if fixed:  # 修正版標頭放在工作目錄,#include "..." 會先找到它
+            header, repl = MATIEC_FIXES[case["matiec_fix"]]
+            with open(os.path.join(home, "lib", "C", header)) as f:
+                text = f.read()
+            for a, b in repl:
+                if a not in text:
+                    raise MatiecError(f"{case['matiec_fix']}: 找不到要修正的程式碼 {a!r}(matiec 版本不同?)")
+                text = text.replace(a, b)
+            with open(os.path.join(tmp, header), "w") as f:
+                f.write(text)
         r = subprocess.run([os.path.join(home, "iec2c"), "-I", os.path.join(home, "lib"), "prog.st"],
                            cwd=tmp, capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
@@ -241,9 +264,9 @@ def _same(a, b, tol):
     return a == b
 
 
-def compare(case):
+def compare(case, fixed=False):
     """回傳不一致清單 [(週期, 變數, 虛擬PLC值, matiec值)];空清單表示一致。"""
-    ref, got = run_matiec(case), run_vplc(case)
+    ref, got = run_matiec(case, fixed=fixed), run_vplc(case)
     tol = case.get("tol", 1e-6)
     diffs = []
     for k, (r, g) in enumerate(zip(ref, got)):

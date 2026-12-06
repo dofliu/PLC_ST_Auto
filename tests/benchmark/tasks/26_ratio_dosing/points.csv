@@ -1,0 +1,10 @@
+name,type,direction,init,comment
+enable,BOOL,IN,,加藥致能
+flow_pulse,BOOL,IN,,主管流量計脈衝(每脈衝 10 L)
+tank_low,BOOL,IN,,藥槽低液位開關
+dose,BOOL,OUT,,加藥泵衝程
+water_l,DINT,OUT,,累計水量 L
+strokes,DINT,OUT,,累計加藥衝程數
+low_alarm,BOOL,OUT,,藥槽低液位警報
+ratio,INT,CONST,4,每幾個流量脈衝加藥一次
+litre_per_pulse,DINT,CONST,10,每脈衝水量 L

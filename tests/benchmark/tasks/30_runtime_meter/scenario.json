@@ -1,0 +1,251 @@
+{
+ "scan_ms": 100,
+ "invariants": [
+  {
+   "name": "保養秒數不超過總秒數",
+   "expr": "svc_s <= total_s"
+  },
+  {
+   "name": "保養到期一致",
+   "expr": "svc_due = (svc_interval > 0 AND svc_s >= svc_interval)"
+  },
+  {
+   "name": "剩餘秒數非負",
+   "expr": "svc_left >= 0"
+  }
+ ],
+ "steps": [
+  {
+   "name": "上電",
+   "set": {
+    "svc_interval": 20
+   },
+   "cycles": 2,
+   "expect": {
+    "total_s": 0,
+    "starts": 0,
+    "svc_due": false,
+    "svc_left": 20,
+    "run_h": 0
+   }
+  },
+  {
+   "name": "運轉 5.2 秒",
+   "set": {
+    "running": true
+   },
+   "cycles": 52,
+   "expect": {
+    "total_s": 5,
+    "svc_s": 5,
+    "starts": 1,
+    "svc_left": 15
+   }
+  },
+  {
+   "name": "停機 3 秒",
+   "set": {
+    "running": false
+   },
+   "ms": 3000,
+   "expect": {
+    "total_s": 5
+   }
+  },
+  {
+   "name": "短運轉 1(1.5 秒)",
+   "set": {
+    "running": true
+   },
+   "cycles": 15
+  },
+  {
+   "name": "短運轉 1 停",
+   "set": {
+    "running": false
+   },
+   "cycles": 10
+  },
+  {
+   "name": "短運轉 2(1.5 秒)",
+   "set": {
+    "running": true
+   },
+   "cycles": 15
+  },
+  {
+   "name": "短運轉 2 停",
+   "set": {
+    "running": false
+   },
+   "cycles": 10
+  },
+  {
+   "name": "短運轉 3(1.5 秒)",
+   "set": {
+    "running": true
+   },
+   "cycles": 15
+  },
+  {
+   "name": "短運轉 3 停",
+   "set": {
+    "running": false
+   },
+   "cycles": 10
+  },
+  {
+   "name": "短運轉 4(1.5 秒)",
+   "set": {
+    "running": true
+   },
+   "cycles": 15
+  },
+  {
+   "name": "短運轉 4 停",
+   "set": {
+    "running": false
+   },
+   "cycles": 10
+  },
+  {
+   "name": "短運轉 5(1.5 秒)",
+   "set": {
+    "running": true
+   },
+   "cycles": 15
+  },
+  {
+   "name": "短運轉 5 停",
+   "set": {
+    "running": false
+   },
+   "cycles": 10,
+   "expect": {
+    "total_s": 12,
+    "svc_s": 12,
+    "starts": 6
+   }
+  },
+  {
+   "name": "運轉到保養間隔",
+   "set": {
+    "running": true
+   },
+   "cycles": 90,
+   "expect": {
+    "total_s": 21,
+    "svc_due": true,
+    "svc_left": 0,
+    "starts": 7
+   }
+  },
+  {
+   "name": "停機",
+   "set": {
+    "running": false
+   },
+   "cycles": 2,
+   "expect": {
+    "svc_due": true
+   }
+  },
+  {
+   "name": "保養確認",
+   "set": {
+    "svc_ack": true
+   },
+   "expect": {
+    "svc_s": 0,
+    "total_s": 21,
+    "svc_due": false,
+    "svc_left": 20
+   }
+  },
+  {
+   "name": "放開確認",
+   "set": {
+    "svc_ack": false
+   },
+   "cycles": 2,
+   "expect": {
+    "svc_s": 0
+   }
+  },
+  {
+   "name": "斷電再上電(暖):累計保持",
+   "restart": "warm",
+   "set": {
+    "svc_interval": 20
+   },
+   "cycles": 2,
+   "expect": {
+    "total_s": 21,
+    "starts": 7,
+    "svc_s": 0,
+    "svc_left": 20
+   }
+  },
+  {
+   "name": "預設歷史值 1 小時 59 分 55 秒",
+   "set": {
+    "total_s": 7195
+   },
+   "expect": {
+    "run_h": 1
+   }
+  },
+  {
+   "name": "再運轉 5.5 秒 → 2 小時",
+   "set": {
+    "running": true
+   },
+   "cycles": 55,
+   "expect": {
+    "total_s": 7200,
+    "run_h": 2,
+    "starts": 8,
+    "svc_s": 5
+   }
+  },
+  {
+   "name": "連續運轉 70 秒(超過計時器 PT)",
+   "cycles": 700,
+   "expect": {
+    "total_s": 7270,
+    "svc_s": 75
+   },
+   "invariants": [
+    {
+     "name": "長時間運轉持續累計",
+     "expr": "total_s >= 7200"
+    }
+   ]
+  },
+  {
+   "name": "保養間隔 0 → 不提醒",
+   "set": {
+    "svc_interval": 0,
+    "running": false
+   },
+   "cycles": 2,
+   "expect": {
+    "svc_due": false,
+    "svc_left": 0
+   }
+  },
+  {
+   "name": "冷啟動:全部歸零",
+   "restart": "cold",
+   "set": {
+    "svc_interval": 20
+   },
+   "cycles": 1,
+   "expect": {
+    "total_s": 0,
+    "svc_s": 0,
+    "starts": 0
+   }
+  }
+ ]
+}

@@ -1,0 +1,33 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "酸鹼不同時", "expr": "NOT (v_caustic AND v_acid)"},
+    {"name": "化學品須循環", "expr": "NOT (v_caustic OR v_acid) OR pump"},
+    {"name": "化學品不混清水", "expr": "NOT ((v_caustic OR v_acid) AND v_water)"},
+    {"name": "排液時泵停", "expr": "NOT (v_drain AND pump)"},
+    {"name": "加熱只在鹼洗", "expr": "NOT heater OR v_caustic"}
+  ],
+  "steps": [
+    {"name": "待機", "set": {"temp": 40}, "cycles": 2, "expect": {"phase": 0, "pump": false, "done": false}},
+    {"name": "開始 → 預沖洗", "set": {"start": true}, "expect": {"phase": 1, "pump": true, "v_water": true}},
+    {"name": "預沖洗中", "set": {"start": false}, "ms": 2500, "expect": {"phase": 1}},
+    {"name": "3 秒 → 鹼洗、低溫加熱", "ms": 700, "expect": {"phase": 2, "v_caustic": true, "v_water": false, "heater": true}},
+    {"name": "溫度不足 3 秒:不計時", "ms": 3000, "expect": {"phase": 2}},
+    {"name": "回溫 72 °C 累計 3 秒(仍加熱)", "set": {"temp": 72}, "ms": 3000, "expect": {"phase": 2, "heater": true}},
+    {"name": "降溫 65 °C 暫停 2 秒", "set": {"temp": 65}, "ms": 2000, "expect": {"phase": 2, "heater": true}},
+    {"name": "回溫 80 °C 再 1.5 秒(累計 4.5 秒)", "set": {"temp": 80}, "ms": 1500, "expect": {"phase": 2, "heater": false}},
+    {"name": "累計滿 5 秒 → 中間沖洗", "ms": 800, "expect": {"phase": 3, "v_caustic": false, "v_water": true, "heater": false}},
+    {"name": "中間沖洗 3 秒 → 酸洗", "ms": 3200, "expect": {"phase": 4, "v_acid": true, "v_water": false}},
+    {"name": "酸洗 4 秒 → 最終沖洗", "ms": 4200, "expect": {"phase": 5, "v_acid": false, "v_water": true}},
+    {"name": "最終沖洗 3 秒 → 完成", "ms": 3200, "expect": {"phase": 6, "done": true, "pump": false, "v_water": false}},
+    {"name": "完成後再開始", "set": {"start": true}, "expect": {"phase": 1, "done": false, "pump": true}},
+    {"name": "進入鹼洗", "set": {"start": false, "temp": 80}, "ms": 3500, "expect": {"phase": 2}},
+    {"name": "鹼洗中中止 → 排液", "set": {"abort": true}, "expect": {"phase": 9, "v_drain": true, "pump": false, "v_caustic": false, "heater": false}},
+    {"name": "排液中", "set": {"abort": false}, "ms": 1500, "expect": {"phase": 9, "v_drain": true}},
+    {"name": "排液 2 秒 → 待機", "ms": 700, "expect": {"phase": 0, "v_drain": false}},
+    {"name": "待機時中止無作用", "set": {"abort": true}, "cycles": 2, "expect": {"phase": 0, "v_drain": false}},
+    {"name": "新一輪:鹼洗計時從 0 開始", "set": {"abort": false, "start": true}, "cycles": 1, "expect": {"phase": 1}},
+    {"name": "新一輪鹼洗 4 秒未完成", "set": {"start": false, "temp": 80}, "ms": 7200, "expect": {"phase": 2}},
+    {"name": "新一輪鹼洗滿 5 秒", "ms": 1200, "expect": {"phase": 3}}
+  ]
+}

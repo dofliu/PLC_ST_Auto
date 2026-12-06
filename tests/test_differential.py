@@ -27,6 +27,23 @@ class Differential(unittest.TestCase):
                 if known:  # 已知差異必須仍然存在,否則表示有一方行為改變,要更新報告
                     self.assertTrue({d[1] for d in diffs} & set(known), f"{case['name']}: 已知差異消失")
 
+    def test_matiec_defect_explains_all_diffs(self):
+        """C3:標記 matiec_fix 的案例,用修正該缺陷後的 matiec 比對必須完全一致(差異全部來自 matiec 缺陷)。"""
+        fixed = [c for c in CASES if c.get("matiec_fix")]
+        self.assertTrue(fixed)
+        for case in fixed:
+            with self.subTest(case=case["name"]):
+                self.assertEqual(runner.compare(case, fixed=True), [], f"{case['name']}: 修正 {case['matiec_fix']} 後仍不一致")
+
+    def test_md5_time_normalization(self):
+        """M-D5 最小重現:T#500ms + T#500ms >= T#1s 在 matiec 為 FALSE(VPLC 為 TRUE,正確)。"""
+        case = dict(name="md5", scan_ms=10, cycles=[{}], observe=["sum_ok", "diff_ok"], matiec_fix="M-D5",
+                    st="PROGRAM p VAR_OUTPUT sum_ok : BOOL; diff_ok : BOOL; END_VAR "
+                       "sum_ok := T#500ms + T#500ms >= T#1s; diff_ok := T#1500ms - T#500ms >= T#1s; END_PROGRAM")
+        self.assertEqual(runner.run_vplc(case), [{"sum_ok": True, "diff_ok": True}])
+        self.assertEqual(runner.run_matiec(case), [{"sum_ok": 0, "diff_ok": 1}])
+        self.assertEqual(runner.run_matiec(case, fixed=True), [{"sum_ok": 1, "diff_ok": 1}])
+
 
 class RunnerOffline(unittest.TestCase):
     """不需要 matiec 的部分:案例本身能在虛擬 PLC 執行、C 存取式產生正確。"""

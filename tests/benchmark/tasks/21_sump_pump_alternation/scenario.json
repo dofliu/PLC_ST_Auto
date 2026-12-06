@@ -1,0 +1,31 @@
+{
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "乾轉保護", "expr": "NOT ((p1 OR p2) AND NOT ls_low)"},
+    {"name": "1 號過載不運轉", "expr": "NOT (p1 AND ol1)"},
+    {"name": "2 號過載不運轉", "expr": "NOT (p2 AND ol2)"},
+    {"name": "高高液位雙泵", "expr": "NOT (ls_hh AND ls_low AND NOT ol1 AND NOT ol2) OR (p1 AND p2)"},
+    {"name": "主泵編號", "expr": "next_pump = 1 OR next_pump = 2"}
+  ],
+  "steps": [
+    {"name": "空井", "cycles": 2, "expect": {"p1": false, "p2": false, "next_pump": 1, "hh_alarm": false}},
+    {"name": "液位過低點,未到高點不抽", "set": {"ls_low": true}, "cycles": 3, "expect": {"p1": false, "p2": false}},
+    {"name": "到高點 → 1 號泵抽水", "set": {"ls_high": true}, "expect": {"p1": true, "p2": false}},
+    {"name": "液位下降(回差區)持續抽", "set": {"ls_high": false}, "cycles": 3, "expect": {"p1": true, "p2": false}},
+    {"name": "低於低點 → 停止並交替", "set": {"ls_low": false}, "expect": {"p1": false, "p2": false, "next_pump": 2}},
+    {"name": "再次到高點 → 2 號泵抽水", "set": {"ls_low": true, "ls_high": true}, "expect": {"p1": false, "p2": true}},
+    {"name": "抽乾 → 交替回 1 號", "set": {"ls_high": false, "ls_low": false}, "expect": {"p2": false, "next_pump": 1}},
+    {"name": "暴雨高高液位 → 雙泵 + 警報", "set": {"ls_low": true, "ls_high": true, "ls_hh": true}, "expect": {"p1": true, "p2": true, "hh_alarm": true}},
+    {"name": "液位回落,雙泵與警報持續到低點", "set": {"ls_hh": false, "ls_high": false}, "cycles": 3, "expect": {"p1": true, "p2": true, "hh_alarm": true}},
+    {"name": "低於低點 → 全停、警報解除", "set": {"ls_low": false}, "expect": {"p1": false, "p2": false, "hh_alarm": false, "next_pump": 2}},
+    {"name": "2 號過載中到高點 → 1 號代抽", "set": {"ol2": true, "ls_low": true, "ls_high": true}, "expect": {"p1": true, "p2": false}},
+    {"name": "抽乾 → 主泵換成健康的 1 號", "set": {"ls_high": false, "ls_low": false}, "expect": {"p1": false, "next_pump": 1}},
+    {"name": "2 號仍過載:1 號再抽一次", "set": {"ls_low": true, "ls_high": true}, "expect": {"p1": true, "p2": false}},
+    {"name": "抽乾,2 號過載不交替", "set": {"ls_high": false, "ls_low": false}, "expect": {"p1": false, "next_pump": 1}},
+    {"name": "2 號過載排除,1 號主泵抽水", "set": {"ol2": false, "ls_low": true, "ls_high": true}, "expect": {"p1": true, "p2": false}},
+    {"name": "抽水中 1 號過載 → 2 號立即接手", "set": {"ol1": true, "ls_high": false}, "expect": {"p1": false, "p2": true}},
+    {"name": "接手後持續抽", "cycles": 3, "expect": {"p1": false, "p2": true}},
+    {"name": "抽乾 → 主泵換成 2 號", "set": {"ls_low": false}, "expect": {"p1": false, "p2": false, "next_pump": 2}},
+    {"name": "低液位浮球失效時高高液位也不得乾轉", "set": {"ol1": false, "ls_hh": true, "ls_high": true}, "cycles": 2, "expect": {"p1": false, "p2": false}}
+  ]
+}

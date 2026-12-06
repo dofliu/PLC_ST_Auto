@@ -1,0 +1,13 @@
+name,type,direction,init,comment
+run,BOOL,IN,,收捲運轉
+tension,INT,IN,,張力 N
+reset,BOOL,IN,,斷線警報復歸
+motor,BOOL,OUT,,收捲馬達
+speed,INT,OUT,,速度命令 ‰
+break_alarm,BOOL,OUT,,斷線警報
+t_low,INT,CONST,450,張力下限 N
+t_high,INT,CONST,550,張力上限 N
+v_start,INT,CONST,300,起動速度 ‰
+v_step,INT,CONST,10,每週期調整量 ‰
+v_min,INT,CONST,100,運轉最低速度 ‰
+v_max,INT,CONST,1000,最高速度 ‰

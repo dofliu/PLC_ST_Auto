@@ -1,0 +1,1 @@
+{"id": "BM-29", "title": "照明時段控制(TOD 跨午夜 + 照度延時 + 手動延長可重新計時)", "tags": ["TOD", "時段比較", "跨午夜", "TOF", "TON", "R_TRIG"], "exports": ["plcopen", "scl", "sysmac"]}

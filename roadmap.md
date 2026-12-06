@@ -24,7 +24,7 @@
 - [x] C1 `tests/benchmark/` 架構 + 前 10 題(需求文字、點位表 CSV、情境 JSON 含互鎖/安全逐週期檢查、參考解 .st)(2026-12-04;`plc_st/benchmark.py` 載入/驗證 + `python -m plc_st bench`、CI 步驟;情境新增 `invariants`(每掃描週期求值的 ST 布林運算式)與 `observe`(步驟期間須出現的值);BM-01–BM-10 參考解全部通過點位表一致性、check、情境、5/5 廠牌匯出(TC6 XSD);修正既有缺陷:點位表註解含半形逗號未加引號時 `parse_tags` 崩潰(AttributeError)→ 明確錯誤;UI 情境頁顯示「⚠ 名稱 違反 @第 n 週期」、observe 結果、🛡 標記與全域不變式數;`tests/test_c1.py` 20 項(含 7 個故意寫錯的解答必須被抓到)、`tests/ui_c1.js` 11 項、`docs/test_report_C1.md`)
 - [x] C2 第 11–20 題(2026-12-05;BM-11 批次配料、BM-12 混合槽、BM-13 三層電梯、BM-14 溫控回差+超溫栓鎖、BM-15 PI 抗飽和、BM-16 SFC 氣壓缸步進、BM-17 洗車機、BM-18 自動門防夾、BM-19 空壓機輪替、BM-20 包裝計數;20/20 通過 check + 情境 + 5/5 匯出;題庫參考解併入 matiec 交叉驗證 `cases_bench.py`(67 支,題庫 20/20 一致);發現並修正可攜性缺陷 C-P1–C-P3:`step`/`integral` 等 IEC 關鍵字與 OpenPLC 標準庫 FB 名稱當變數 matiec 編譯失敗卻無警告 → 檢查器新增警告;`tests/test_c2.py` 15 項(10 個變異解全被抓出)、`tests/ui_c2.js` 9 項、`docs/test_report_C2.md`)
   - [x] C2b PR #69 審查修正(2026-12-06):BM-11 重量跳過 B 目標時 B 閥多開一週期 → 閥門以重量把關;BM-20 推箱中 reset 脈衝結束後箱數又變 1 → `box_pending`;兩題情境補邊界步驟、3 個回歸變異測試(`docs/test_report_C2.md` C2b)
-- [ ] C3 第 21–30 題(馬達啟停、正逆轉互鎖、星三角、交通號誌、水塔液位、輸送帶分揀、批次配料、混合槽、停車場計數、三層電梯、警報確認與閃爍、手動/自動切換、溫控回差/PI、SFC 風格步進、緊急停止與復歸……)
+- [x] C3 第 21–30 題(2026-12-06;BM-21 集水井雙泵交替、BM-22 秤重分級、BM-23 三色塔燈、BM-24 二段速輸送帶、BM-25 收捲張力、BM-26 加藥定比、BM-27 CIP 清洗(暫停式累計計時)、BM-28 旋轉分度台、BM-29 照明時段(TOD 跨午夜)、BM-30 運轉時數累計(RETAIN);30/30 通過 check + 情境 + ≥3 種匯出(29 題 5/5、BM-29 TOD 3/3,L5X/GX 明確拒絕);matiec 交叉驗證 77 支(題庫 30 支:28 完全一致、BM-27/30 差異經修正版 matiec 證明全部來自 **matiec 缺陷 M-D5**「TIME 加總剛好整秒未正規化,`T#500ms + T#500ms >= T#1s` 為 FALSE」,OpenPLC 同樣受影響);交叉驗證工具支援 TOD 字串輸入、比對 RETAIN 點位、`matiec_fix` 修正版比對;`f_edge` 警告訊息改為 edge-detection qualifier;`tests/test_c3.py` 19 項(13 個變異解全被抓出)、`tests/ui_c3.js` 12 項、`docs/test_report_C3.md`)
 - [ ] C4 30 題全部通過 check + 情境 + ≥3 種廠牌匯出(PLCopen TC6 XSD 通過);併入 `eval`(14 → 44 題)。有 LLM 金鑰才跑真實評測,沒有就跳過(不用 mock 充數)
 
 ### 階段 D v1.0 發布收尾(預計 12/9–12/11)
@@ -33,7 +33,7 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:階段 C 2/4。C3 第 21–30 題(建議:儲槽排水泵交替、物料計重分級、三色塔燈/蜂鳴器、二段速輸送帶、捲線張力(回差)、加藥定比、CIP 清洗順序、旋轉台分度、照明定時(TOD)、設備運轉時數累計(RETAIN));沿用格式,每題 ≥2 條不變式 + 1 個變異測試,參考解自動進入 matiec 交叉驗證。
+**下一步**:階段 C 3/4。C4 題庫併入 `eval`(14 → 44 題):`llm_eval` 新增題庫案例(需求 + 點位表 → 產生 → `validate_source` 評分:點位、check、情境含不變式、匯出),`eval --suite bench|all`、結果報告格式沿用;30 題 ≥3 種匯出已由 `test_c3.py` 確認。**2026-12-06 偵測到雲端環境已設定 `GEMINI_API_KEY`、`OPENAI_API_KEY`(`ANTHROPIC_API_KEY` 仍無)**:C4 先以單題確認可連線,再對 44 題跑真實評測(gemini / gpt 各 1 次,控制費用),與 `docs/eval_report_20261109_haiku_vs_sonnet.md` 比較;連不上或額度不足就記錄原因並跳過,不用 mock 充數。
 
 ## 已完成里程碑
 - M1 ST 解譯核心:lexer/parser/interpreter、掃描週期、TON/TOF/CTU/R_TRIG/F_TRIG ✅
