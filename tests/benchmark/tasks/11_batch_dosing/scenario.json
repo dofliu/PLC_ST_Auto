@@ -21,6 +21,8 @@
     {"name": "排料中", "set": {"weight": 200}, "cycles": 2, "expect": {"discharge": true}},
     {"name": "排空 → 完成", "set": {"weight": 3}, "expect": {"seq_step": 5, "discharge": false, "done_lamp": true}},
     {"name": "完成後再次啟動", "set": {"start": true}, "expect": {"seq_step": 1, "valve_a": true, "done_lamp": false}},
+    {"name": "加 A 料時重量跳過 B 目標:B 閥不得開", "set": {"weight": 520}, "expect": {"valve_a": false, "valve_b": false}, "invariants": [{"name": "B 閥未開", "expr": "NOT valve_b"}]},
+    {"name": "直接進入攪拌", "cycles": 1, "expect": {"seq_step": 3, "mixer": true, "valve_b": false}},
     {"name": "中途停止", "set": {"start": false, "stop": true, "weight": 100}, "expect": {"seq_step": 0, "valve_a": false}},
     {"name": "停止中按啟動無效", "set": {"start": true, "weight": 0}, "cycles": 2, "expect": {"seq_step": 0, "valve_a": false}},
     {"name": "放開停止、啟動仍按著不得自行啟動", "set": {"stop": false}, "cycles": 3, "expect": {"seq_step": 0, "valve_a": false}}

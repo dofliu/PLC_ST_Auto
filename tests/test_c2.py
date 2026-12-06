@@ -75,6 +75,18 @@ class TestC2Mutants(unittest.TestCase):
     def test_bm11_level_start(self):  # 用準位而非上升緣:放開停止後自行啟動
         self.fails("BM-11", "IF start_edge.Q AND weight", "IF start AND weight", "不得自行啟動")
 
+    def test_bm11_b_valve_when_target_already_reached(self):  # PR #69 審查:重量跳過 B 目標時 B 閥多開一週期
+        self.fails("BM-11", "valve_a := seq_step = 1 AND weight < target_a;\nvalve_b := seq_step = 2 AND weight < target_b;",
+                   "valve_a := seq_step = 1;\nvalve_b := seq_step = 2;", "B 料不超量")
+
+    def test_bm20_reset_during_push_recounts_box(self):  # PR #69 審查:推箱中 reset,脈衝結束後箱數又變 1
+        self.fails("BM-20", "  IF box_pending THEN\n    boxes := boxes + 1;\n  END_IF;", "  boxes := boxes + 1;",
+                   "重置後不再計入")
+
+    def test_bm20_product_during_push_not_counted_after_reset(self):  # 重置清掉 count 後推箱期間的產品不得計數
+        self.fails("BM-20", "ELSIF p_edge.Q AND count < per_box AND NOT pusher THEN",
+                   "ELSIF p_edge.Q AND count < per_box THEN", "推箱中有產品通過不計")
+
     def test_bm12_heater_without_level(self):  # 加熱器未檢查低液位
         self.fails("BM-12", "heater := seq_step = 2 AND temp < 600 AND ls_low;", "heater := seq_step = 2 AND temp < 600;", "加熱器須浸液")
 
@@ -103,7 +115,7 @@ class TestC2Mutants(unittest.TestCase):
                    "    IF FALSE THEN\n      lead := 2;", "新主機 2 啟動")
 
     def test_bm20_level_count(self):  # 遮光期間每週期都計數
-        self.fails("BM-20", "ELSIF p_edge.Q AND count < per_box THEN", "ELSIF product AND count < per_box THEN",
+        self.fails("BM-20", "ELSIF p_edge.Q AND count < per_box AND NOT pusher THEN", "ELSIF product AND count < per_box AND NOT pusher THEN",
                    "只算 1 件")
 
 
