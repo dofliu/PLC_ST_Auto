@@ -33,13 +33,41 @@
 - [ ] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)
 - [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
 
-**下一步**:階段 D 2/4。D3 `docs/hardware_validation_checklist.md`:`grep -n 待實機 todo.md docs/*.md` 彙整所有待實機項目(M33–M43 各廠牌匯入、M37 位元對應、M38/M39 標籤表、A2b profile 型別、B 階段已知差異 KD1–KD9)為可勾選清單,每項寫廠牌/軟體版本欄、匯入步驟、預期結果、對應範例檔(`examples/*.st` 或題庫 BM-xx);完成後拿掉 `tests/test_d2.py` 對此檔的路徑例外,並確認手冊第 9.1 節連結。之後 D4 全專案回歸 + `plc_st/__init__.py` 版本改 1.0.0 + tag v1.0.0 + GitHub Release(附 wheel/sdist:CI `package` job 的 `dist` artifact 或本機 `python -m build`)。C4 評測發現、可在 D 階段順手修的小缺陷:① 語法錯誤一次只回報第一個,修正迴圈每輪只能修一個(gpt-5-mini BM-19 同時有巢狀註解、`VAR_CONSTANT`、`VAR_RETAIN`,2 輪用完)→ 對已知 LLM 常見錯誤寫法整份掃描一次列出;② 巢狀註解 `(* (* *) *)` 維持報錯(matiec 預設與多數 PLC 不支援),但訊息 `expected := or ( after still` 應改為「不支援巢狀註解」。③ D2-F2 的 `END_IF without ';'` 只是警告,不會回饋 LLM 修正(修正迴圈只送 error)→ 可考慮產生後自動補分號,或把這類可攜性警告也放進修正 prompt。
+### 📥 使用者實測建議(2026-12-07 納入;U 編號 = 建議編號)
+**排序原則**:P0 是實測踩到的缺陷,v1.0 前修;P1 只在不延誤 D3/D4 的前提下做,來不及就整批移到 v1.1;P2 直接進 v1.1 backlog。D3/D4 最晚 12/11 完成,12/12 只做收尾。
+預定順序:**12/8 D2b → 12/9 D3 → 12/10 D2c → 12/11 D4**。
+- [ ] **D2b P0 修正 + 測試隔離**(預計 12/8)
+  - [ ] U1 LLM 回應被截斷:Claude `max_tokens` 寫死 4096(`plc_st/llm.py`),使用者實測 24 點位地熱電廠聯鎖(約 212 行 ST)輸出到一半被截斷,
+    只報 `no ST code found in LLM response`,看不出原因;調到 8192 後第 0 輪就通過。→ 預設 8192,開放 CLI `--max-tokens`、UI 設定、`eval` 傳遞;
+    偵測截斷:Claude `stop_reason == "max_tokens"`、OpenAI `finish_reason == "length"`、Gemini `finishReason == "MAX_TOKENS"`、Ollama `done_reason == "length"`
+    → `LLMError`「LLM 回應因達到 max_tokens 上限被截斷,請調高上限或精簡規格」;`extract_st` 看到 `PROGRAM` 開頭卻沒有 `END_PROGRAM` 時也提示可能截斷。
+    每家各一個截斷回應的單元測試(假 transport),UI 錯誤訊息 E2E。
+  - [ ] U2 點位表有解析錯誤時阻止「產生 ST」:預覽已顯示「✕ 1 處錯誤」(例:comment 含 `重量(公克,450~550g)`)仍可送出,送出後才報錯
+    → 按下時攔截、提示並捲到錯誤列;`tags.py` 多欄錯誤訊息指出是哪個欄位多了逗號、示範用雙引號包住。
+  - [ ] U5 測試環境隔離(使用者 Windows 環境:已設 `OPENAI_API_KEY`、已裝 `pypdf`):`test_embed.test_errors` 清除所有 LLM/embedding 金鑰環境變數;
+    `read_pdf` 目前只在 pypdf **拋例外**時回退 stdlib,pypdf 回傳空字串時不回退 → 空結果也回退;在「已裝 pypdf + 已設金鑰」環境實測兩個測試。
+- [ ] **D2c P1 準確率與成本透明**(預計 12/10;若 D3 延誤就移到 v1.1)
+  - [ ] U4 依 Profile 把方言禁忌注入 system prompt:實測 `--profile rockwell` 時 Claude 仍用 IEC `R_TRIG` 觸發方言警告 → 由 `profiles.py`/`dialect.py`
+    產生各廠牌規則(Rockwell:無 TIME/`T#`、IEC FB 改 TONR/TOFR/OSRI/CTUD;S7-1200:無 64 位元整數、LTIME/DT;Mitsubishi/Omron 型別限制…),
+    放進 `build_prompt()`;單元測試驗證 prompt 內容,有金鑰時以題庫 `--profile rockwell` 比較方言警告數。
+  - [ ] U3a 產生流程時間軸顯示每輪與總計 input/output tokens(重用 `llm_eval._Usage`),可填單價估算費用(同 `eval --price`)。
+  - [ ] U3b 「文件」頁一鍵「載入範例廠內 SOP」(隨套件附範例文件),降低 RAG 入門門檻;手冊第 10 節同步。
+- [ ] U8 Claude 44 題基準(`claude-sonnet-5-5`、`claude-haiku-5-5`,`--suite all --repeat 3`)作為 v1.0 發布頁多模型對照:雲端排程環境**沒有 `ANTHROPIC_API_KEY`**,
+  排程無法執行 → 需使用者在本機執行
+  `plc-st eval --provider claude --model claude-sonnet-5-5 --model claude-haiku-5-5 --suite all --repeat 3`,把 `eval_out/<時間>/report.md` 放到 `docs/`;
+  或在雲端環境設定金鑰,排程偵測到就自動跑(見排程備忘)。不以 mock 結果代替。
+- 使用者回報的 RAG 實驗(未經排程重現,引用時須註明「使用者實測」):6 組 RAG vs 無 RAG(Claude Sonnet 5.5),通過率 2/3 → 3/3、一次正確率 0% → 66.7%、
+  三案總耗時 225.97 s → 77.26 s(−65.8%)、估算費用 $0.5956 → $0.2260(−62.1%,主要是修正輪重寫整支程式的輸出 token 減少),本機 TF-IDF 檢索 < 2 ms。
+  U3a 完成後可在 UI 直接看到這類差異;可作為 v1.0 發布說明中 RAG 價值的依據。
+
+**下一步**:階段 D 2/4。**先做 D2b**(使用者實測 P0:U1 max_tokens 截斷與明確錯誤、U2 點位表錯誤時阻止產生、U5 測試環境隔離 + `read_pdf` 空結果回退,見上方「📥 使用者實測建議」),之後 D3 `docs/hardware_validation_checklist.md`:`grep -n 待實機 todo.md docs/*.md` 彙整所有待實機項目(M33–M43 各廠牌匯入、M37 位元對應、M38/M39 標籤表、A2b profile 型別、B 階段已知差異 KD1–KD9)為可勾選清單,每項寫廠牌/軟體版本欄、匯入步驟、預期結果、對應範例檔(`examples/*.st` 或題庫 BM-xx);完成後拿掉 `tests/test_d2.py` 對此檔的路徑例外,並確認手冊第 9.1 節連結。之後 D4 全專案回歸 + `plc_st/__init__.py` 版本改 1.0.0 + tag v1.0.0 + GitHub Release(附 wheel/sdist:CI `package` job 的 `dist` artifact 或本機 `python -m build`)。C4 評測發現、可在 D 階段順手修的小缺陷:① 語法錯誤一次只回報第一個,修正迴圈每輪只能修一個(gpt-5-mini BM-19 同時有巢狀註解、`VAR_CONSTANT`、`VAR_RETAIN`,2 輪用完)→ 對已知 LLM 常見錯誤寫法整份掃描一次列出;② 巢狀註解 `(* (* *) *)` 維持報錯(matiec 預設與多數 PLC 不支援),但訊息 `expected := or ( after still` 應改為「不支援巢狀註解」。③ D2-F2 的 `END_IF without ';'` 只是警告,不會回饋 LLM 修正(修正迴圈只送 error)→ 可考慮產生後自動補分號,或把這類可攜性警告也放進修正 prompt。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。
 - 2026-12-06 雲端環境金鑰實測:`OPENAI_API_KEY` **可用**(C4 已跑 gpt-5-mini / gpt-4.1-mini);`GEMINI_API_KEY` 有效但 **HTTP 402「prepayment credits are depleted」**(需使用者到 Google AI Studio 加值後才能跑 Gemini);`ANTHROPIC_API_KEY` 仍**沒有**。若某次排程偵測到 Anthropic 金鑰已設定,
-  就跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite bench --repeat 3`(30 題題庫才拉得出差距),
+  就跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all --repeat 3`(44 題;使用者建議 U8,作為 v1.0 發布頁的多模型對照),
   並與 `docs/eval_report_20261109_haiku_vs_sonnet.md`、`docs/eval_report_20261206_openai.md` 比較。
+- 2026-12-07 使用者提供實測建議 U1–U8(見衝刺計畫「📥 使用者實測建議」):P0 在 D2b 修,P1 在 D2c(不得延誤 D3/D4),P2 進 v1.1。
 - **暫緩(需要使用者)**:Haiku `unknown variable stop` 的 4 個 .st 檔;Studio 5000 / TIA Portal 等實機匯入確認。
 - 建議順序:依上方「📌 v1.0 衝刺計畫」。每次一個 ≤2h 里程碑,做完測試、截圖、報告、PR、合併、雲端紀錄。
 
@@ -247,6 +275,9 @@
 - [x] 點位表匯出時依廠牌換算 IEC 位址 word 編號並可選 Logix Alias 列(M39)
 
 ## v1.1 backlog(v1.0 凍結期間不做,除非題庫/交叉驗證需要)
+- [ ] **U6(使用者建議 P2)波形訊號篩選/釘選**:19–24 個 I/O(分揀產線、地熱電廠)時波形要上下捲動,無法同屏對照最上方輸入與最下方輸出 → 波形上方訊號勾選/釘選列,只顯示關注的 5–8 條並排檢視(記住選擇)
+- [ ] **U7(使用者建議 P2)安全假設檢核卡**:把程式中的 `(* Assumptions: ... *)`/假設註解抽出,在產生結果區顯示「⚠️ 現場電氣/接線假設確認」(停止鈕 NO/NC、換相死區…),逐項勾選確認後才建議匯出
+- [ ] U3/U4 若 v1.0 前來不及:時間軸 token/費用、範例 SOP 一鍵載入、Profile 方言規則注入 prompt(見 v1.0 衝刺計畫「📥 使用者實測建議」)
 - [ ] GX Works3 標籤陣列型別改為 MELSEC 寫法 `Word [Signed](0..9)`(待實機確認後)
 - [ ] GX Works3 / Sysmac 自訂 FUNCTION / FUNCTION_BLOCK 匯出
 - [ ] 自訂 FUNCTION → L5X(提升為 AOI 並把運算式內呼叫拆成暫存實例)
