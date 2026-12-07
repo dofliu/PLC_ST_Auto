@@ -5,7 +5,7 @@
 
 兩組案例(`--suite all|tc|bench`,預設 all = 44 題):
 - tc    TC-01–TC-14:工控原語、點位表、RAG、方言、TC6 XSD、多廠牌匯出、情境修正、防溢位、安全假設、Web API。
-- bench BM-01–BM-30:`tests/benchmark/tasks/` 實務工控題庫(C1–C3)。LLM 收到需求文字 + 點位表(與 Web UI 相同的
+- bench BM-01–BM-30:`plc_st/benchmark_tasks/` 實務工控題庫(C1–C3)。LLM 收到需求文字 + 點位表(與 Web UI 相同的
         `tags_to_var_blocks` 宣告),只以靜態檢查錯誤回饋修正;情境(含逐週期互鎖/安全不變式)是**盲測**,不回饋給 LLM。
         判定 = `benchmark.validate_source`(與參考解相同的標準):點位一致、check 無 error、情境通過、
         無不變式違反、PLCopen TC6 XSD 通過、至少 MIN_EXPORTS 種廠牌匯出成功。

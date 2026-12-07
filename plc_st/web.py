@@ -1,10 +1,11 @@
-"""python -m plc_st serve [--port 8765]:stdlib http.server Web UI + JSON API(僅綁 127.0.0.1)。
+"""python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};GET /api/profiles、/。
+POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};GET /api/profiles、/api/version、/。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
 import json
 import os
+import platform
 import re
 import secrets
 import tempfile
@@ -12,6 +13,7 @@ import time
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import __version__
 from .checker import check
 from .interpreter import VirtualPLC, STError
 from .llm import get_provider, generate_checked
@@ -267,6 +269,8 @@ def export_status(code):
 def handle(method, path, payload, state):
     """回傳 (http_status, json_obj)。"""
     try:
+        if method == "GET" and path == "/api/version":
+            return 200, {"version": __version__, "python": platform.python_version()}
         if method == "GET" and path == "/api/profiles":
             return 200, [{"name": p.name, "overflow": p.overflow, "note": p.note} for p in PROFILES.values()]
         if method != "POST":

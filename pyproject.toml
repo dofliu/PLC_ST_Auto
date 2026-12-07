@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "plc-st-auto"
+dynamic = ["version"]
+description = "PLC Structured Text (IEC 61131-3): LLM + RAG generation, static checking, virtual PLC simulation, scenario tests and multi-vendor export (PLCopen XML, TIA SCL, Studio 5000 L5X, GX Works3, Sysmac)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "JuiHung Liu" }]
+keywords = ["plc", "iec-61131-3", "structured-text", "plcopen", "soft-plc", "llm", "code-generation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Environment :: Web Environment",
+    "Intended Audience :: Manufacturing",
+    "Intended Audience :: Education",
+    "Natural Language :: Chinese (Traditional)",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Code Generators",
+    "Topic :: Software Development :: Compilers",
+    "Topic :: Scientific/Engineering :: Interface Engine/Protocol Translator",
+]
+# 核心只用標準函式庫;LLM / 向量嵌入都走 urllib。PLCopen TC6 XSD 驗證需要 lxml:pip install ".[xsd]"
+dependencies = []
+
+[project.optional-dependencies]
+xsd = ["lxml>=4.9"]
+
+[project.scripts]
+plc-st = "plc_st.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/dofliu/PLC_ST_Auto"
+Issues = "https://github.com/dofliu/PLC_ST_Auto/issues"
+
+[tool.setuptools]
+packages = ["plc_st"]
+# 資料檔只依下方 package-data 明確列出(web/、schemas/、benchmark_tasks/ 不是 Python 套件)
+include-package-data = false
+
+[tool.setuptools.package-data]
+# Web UI、PLCopen TC6 XSD、30 題實務工控題庫(plc-st bench / eval --suite bench 需要)
+plc_st = [
+    "web/*.html",
+    "schemas/*.xsd",
+    "schemas/*.md",
+    "benchmark_tasks/*/*.json",
+    "benchmark_tasks/*/*.md",
+    "benchmark_tasks/*/*.csv",
+    "benchmark_tasks/*/*.st",
+]
+
+[tool.setuptools.dynamic]
+version = { attr = "plc_st.__version__" }

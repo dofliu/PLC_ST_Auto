@@ -1,9 +1,12 @@
 """python -m plc_st run file.st --cycles N --set x=1 --at 3:y=0 --trace out.csv
-python -m plc_st tags points.csv   # 輸出 VAR 宣告"""
+python -m plc_st tags points.csv   # 輸出 VAR 宣告
+`pip install .` 後同樣的指令可用 `plc-st run …`(pyproject.toml 的 console script)。"""
 import argparse
 import csv
+import os
 import sys
 
+from . import __version__
 from .checker import check
 from .llm import get_provider, generate_checked
 from .rag import VectorStore
@@ -93,8 +96,19 @@ def gen(args):
     return 1 if any(i.severity == "error" for i in issues) else 0
 
 
+NON_LOCAL_WARNING = ("警告:Web UI 沒有登入驗證,任何連得到此位址的人都能使用;若伺服器環境變數設有 LLM API 金鑰,"
+                     "他人也能用它呼叫 LLM。請只在信任的網路使用,Docker 建議 -p 127.0.0.1:8765:8765。")
+
+
+def _prog():
+    """`pip install .` 後的指令名為 plc-st;原始碼執行時為 python -m plc_st。"""
+    name = os.path.basename(sys.argv[0] or "")
+    return "plc-st" if name.startswith("plc-st") else "python -m plc_st"
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="plc_st")
+    p = argparse.ArgumentParser(prog=_prog(), description="PLC Structured Text(IEC 61131-3)產生、檢查、模擬、情境測試與多廠牌匯出")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="在虛擬 PLC 執行 ST 並輸出每週期 trace(CSV)")
     r.add_argument("file")
@@ -157,13 +171,15 @@ def main(argv=None):
     ev.add_argument("--price", action="append", default=[],
                     help="估算費用:模型=輸入USD/百萬token,輸出USD/百萬token(依官方價目自行填入),可重複")
     ev.add_argument("--out", default="eval_out", help="輸出資料夾(會建立時間戳子資料夾)")
-    bm = sub.add_parser("bench", help="驗證實務工控題庫參考解(tests/benchmark/tasks:點位表、check、情境含逐週期互鎖、多廠牌匯出)")
+    bm = sub.add_parser("bench", help="驗證實務工控題庫參考解(plc_st/benchmark_tasks:點位表、check、情境含逐週期互鎖、多廠牌匯出)")
     bm.add_argument("--tasks", help="只驗證部分題目,逗號分隔,例:BM-01,BM-03")
     bm.add_argument("--no-xsd", action="store_true", help="略過 PLCopen TC6 XSD 驗證(未安裝 lxml 時)")
     bm.add_argument("-v", "--verbose", action="store_true", help="通過的題目也列出未成功的匯出格式")
     sub.add_parser("profiles", help="列出可用的廠牌 profile")
-    sv = sub.add_parser("serve", help="啟動 Web UI(僅 127.0.0.1)")
+    sv = sub.add_parser("serve", help="啟動 Web UI(預設僅 127.0.0.1)")
     sv.add_argument("--port", type=int, default=8765)
+    sv.add_argument("--host", default="127.0.0.1",
+                    help="綁定位址(預設 127.0.0.1 僅本機);Docker 容器內用 0.0.0.0。Web UI 沒有登入驗證,勿對不信任的網路開放")
     a = p.parse_args(argv)
     try:
         if a.cmd == "profiles":
@@ -172,8 +188,13 @@ def main(argv=None):
             return 0
         if a.cmd == "serve":
             from .web import make_server
-            srv = make_server(port=a.port)
-            print(f"serving on http://127.0.0.1:{a.port}")
+            srv = make_server(host=a.host, port=a.port)
+            port = srv.server_address[1]
+            if a.host in ("127.0.0.1", "localhost"):
+                print(f"serving on http://127.0.0.1:{port}", flush=True)
+            else:
+                print(f"serving on http://{a.host}:{port}(本機瀏覽器請開 http://127.0.0.1:{port})", flush=True)
+                print(NON_LOCAL_WARNING, file=sys.stderr, flush=True)
             try:
                 srv.serve_forever()
             except KeyboardInterrupt:
