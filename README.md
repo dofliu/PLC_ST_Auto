@@ -12,18 +12,40 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-06)
-v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成;下一步為階段 D 打包發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+## 目前狀態(2026-12-07)
+v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包完成
+(`pip install .` → `plc-st` 指令、Docker 映像),接著是操作手冊、實機驗證清單與 v1.0.0 發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 744 項通過(Python 3.10–3.12);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E,
+- 測試:單元測試 766 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,78 支程式(含題庫參考解 30 支):69 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
-- 實務工控題庫:`tests/benchmark/tasks/` 30 題(`python -m plc_st bench`),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
+- 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
-- 尚未完成:打包發布(階段 D);各廠牌實機匯入**尚未驗證**。
-- 核心不需外部套件(PLCopen XSD 驗證需 lxml)。
+- 尚未完成:操作手冊、實機驗證清單、v1.0.0 發布(階段 D2–D4);各廠牌實機匯入**尚未驗證**。
+- 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
+
+## 安裝
+需要 Python 3.10 以上。
+```
+pip install ".[xsd]"          # 在 repo 根目錄;[xsd] 會裝 lxml(PLCopen TC6 XSD 驗證),不需要可只寫 pip install .
+plc-st --version
+plc-st check examples/motor.st
+plc-st serve                  # Web UI:http://127.0.0.1:8765
+```
+安裝後 `plc-st <指令>` 與 `python -m plc_st <指令>` 完全相同(下文範例兩種寫法通用)。Web UI、PLCopen XSD 與 30 題實務題庫都隨套件安裝。
+
+Docker(只跑 Web UI,不用裝 Python):
+```
+docker build -t plc-st .
+docker run --rm -p 127.0.0.1:8765:8765 plc-st                    # 開 http://127.0.0.1:8765
+docker run --rm -p 127.0.0.1:8765:8765 -e OPENAI_API_KEY plc-st  # 伺服器端 LLM 金鑰(UI 沒填 API Key 時使用)
+docker run --rm -v "$PWD:/work" --user "$(id -u):$(id -g)" plc-st plc-st check /work/main.st   # 指令列
+```
+容器內附 `/opt/plc-st/examples`。連主機上的 Ollama:加 `--add-host=host.docker.internal:host-gateway`,UI 的 Base URL 填 `http://host.docker.internal:11434`。
+**Web UI 沒有登入驗證**:`-p` 請綁 `127.0.0.1`,不要直接對外開放(伺服器設了 API 金鑰時,連得到的人都能用它呼叫 LLM)。
+安裝驗證:`python tools/check_install.py --bin <venv>/bin/plc-st`(在 repo 外執行安裝版 13 項)或 `--url http://127.0.0.1:8765`(執行中的服務)。
 
 ## 使用
 ```python
@@ -77,7 +99,7 @@ C1 起:頂層或步驟內 `"invariants": [{"name": "正逆轉互鎖", "expr": "N
 python -m plc_st bench              # 驗證全部題目的參考解
 python -m plc_st bench --tasks BM-02,BM-10 -v
 ```
-`tests/benchmark/tasks/NN_slug/`:`task.json`、`requirement.md`(需求)、`points.csv`(點位表)、`scenario.json`(含逐週期互鎖/安全條件)、
+`plc_st/benchmark_tasks/NN_slug/`(D1 前在 `tests/benchmark/tasks/`):`task.json`、`requirement.md`(需求)、`points.csv`(點位表)、`scenario.json`(含逐週期互鎖/安全條件)、
 `reference.st`(參考解)。驗證:點位表與宣告一致 → check 無 error → 情境通過 → PLCopen(TC6 XSD)/SCL/L5X/GX Works3/Sysmac 匯出,
 PLCopen 必須通過且至少 3 種成功。目前 30 題:馬達啟停、正逆轉互鎖、星三角、交通號誌、水塔液位、輸送帶分揀、停車場計數、警報確認、手動/自動、緊急停止與復歸(C1);批次配料、混合槽、三層電梯、溫控回差、PI 流量、SFC 氣壓缸、洗車機、自動門、空壓機輪替、包裝計數(C2);集水井雙泵交替、秤重分級、三色塔燈、二段速輸送帶、收捲張力、加藥定比、CIP 清洗、旋轉分度台、照明時段(TOD)、運轉時數累計(C3)。
 
@@ -106,7 +128,7 @@ API 呼叫失敗(網路、額度用完、HTTP 錯誤)記為 **ERROR**,不算模�
 未出現警告不能視為通過該廠牌 IDE/PLC 的編譯或相容性驗證,上傳實機前請以廠牌官方工具再驗證。
 
 ## Web UI
-`python -m plc_st serve --port 8765` 後開啟 http://127.0.0.1:8765 (僅本機)。
+`python -m plc_st serve --port 8765`(或 `plc-st serve`)後開啟 http://127.0.0.1:8765 (預設僅本機;`--host 0.0.0.0` 會對外開放並印出警告,Docker 容器內使用)。設定頁「關於」顯示版本(`/api/version`)。
 
 | 桌機 1920×1080 | 手機 390×844(底部導覽) |
 |---|---|

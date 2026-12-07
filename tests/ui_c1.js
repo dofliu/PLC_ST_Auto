@@ -6,7 +6,7 @@ const path = require('path');
 const R = path.resolve(__dirname, '..') + '/';
 const S = path.resolve(process.argv[2] || 'docs/screenshots/c1') + '/';
 const URL0 = process.env.PLC_URL || 'http://127.0.0.1:8765/';
-const BM = R + 'tests/benchmark/tasks/';
+const BM = R + 'plc_st/benchmark_tasks/';
 fs.mkdirSync(S, { recursive: true });
 (async () => {
   const b = await chromium.launch();

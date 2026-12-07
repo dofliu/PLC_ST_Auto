@@ -1,4 +1,4 @@
-"""實務工控題庫(tests/benchmark/tasks/):載入題目並批次驗證參考解。
+"""實務工控題庫(plc_st/benchmark_tasks/,隨套件安裝):載入題目並批次驗證參考解。
 
 每題一個資料夾(名稱 `NN_slug`):
     task.json       {"id": "BM-01", "title": "...", "tags": [...], "exports": [...](選用)}
@@ -24,8 +24,8 @@ from .parser import parse
 from .scenario import run_scenario_detail
 from .tags import parse_tags
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TASK_DIR = os.path.join(ROOT, "tests", "benchmark", "tasks")
+# D1:題庫放在套件內(原 tests/benchmark/tasks/),`pip install .` 後 `plc-st bench` / `eval --suite bench` 也有題目
+TASK_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "benchmark_tasks")
 ALL_EXPORTS = ["plcopen", "scl", "l5x", "gxworks", "sysmac"]
 MIN_EXPORTS = 3
 FILES = ("task.json", "requirement.md", "points.csv", "scenario.json", "reference.st")

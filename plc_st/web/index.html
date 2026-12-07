@@ -507,6 +507,9 @@ END_PROGRAM</textarea></div></div>
   <div class="row"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="keepcode" checked style="width:auto">記住程式碼草稿</label>
   <button class="s" type="button" onclick="clearMem()" style="flex:0 0 auto"><svg class="ico"><use href="#i-trash"/></svg>清除記憶</button></div>
  </div>
+ <div class="card" id="aboutcard"><h2><svg class="ico"><use href="#i-info"/></svg>關於</h2>
+  <p class="hint">PLC ST Auto <b id="ver">—</b>(Python <span id="pyver">—</span>)。回報問題時請附上版本;指令列可用 <code>plc-st --version</code> 查詢。</p>
+ </div>
 </div>
 </div></div>
 <div id="drawer"><div role="button" tabindex="0" aria-controls="chkout" aria-expanded="false" onclick="openDrawer()" onkeydown="if(event.key=='Enter'||event.key==' '){event.preventDefault();openDrawer()}"><b>問題 / 輸出</b><span id="drawerinfo" class="wn"></span><svg class="ico" style="margin-left:auto"><use href="#i-chev"/></svg></div><pre id="chkout" hidden></pre></div>
@@ -590,6 +593,7 @@ function show(id,html,cls){const e=$(id);e.hidden=false;e.className=cls||'';e.in
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function fileTo(id,target){$(id).onchange=async e=>{const f=e.target.files[0];if(f){$(target).value=await f.text();if(target!='code')$(target).dispatchEvent(new Event('input'));toast('已載入 '+f.name,'info')}}}
 fileTo('reqfile','req');fileTo('tagsfile','tags');fileTo('codefile','code');
+api('/api/version').then(v=>{$('ver').textContent='v'+v.version;$('pyver').textContent=v.python}).catch(()=>{});
 api('/api/profiles').then(ps=>{$('profile').innerHTML=ps.map(p=>`<option value="${p.name}" title="${esc(p.note)}">${p.name}</option>`).join('');const pf=mem.get('settings',{}).profile;if(pf&&ps.some(p=>p.name==pf))$('profile').value=pf;liveCheck()});
 $('profile').addEventListener('change',liveCheck);
 $('tagfmt').addEventListener('change',tagFmtUI);tagFmtUI();
