@@ -9,7 +9,7 @@ VAR
   i : INT;
   total : INT;
 END_VAR
-FOR i := 0 TO 3 DO r.steps[i] := r.steps[i] + i; END_FOR
+FOR i := 0 TO 3 DO r.steps[i] := r.steps[i] + i; END_FOR;
 r.grid[2, 1] := 2.5;
 backup := r;
 r.steps[0] := 99;

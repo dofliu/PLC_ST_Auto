@@ -56,7 +56,7 @@ jobs:
       - name: 建置 matiec
         run: tools/build_matiec.sh
       - name: 交叉驗證
-        run: python -m unittest tests.test_differential -v
+        run: python -m unittest tests.test_differential tests.test_d2.MissingSemicolon -v
 
   package:
     name: 打包(wheel 安裝 + Docker 映像)
@@ -117,6 +117,7 @@ jobs:
           node tests/ui_c3.js "$RUNNER_TEMP/shots/c3"
           node tests/ui_c4.js "$RUNNER_TEMP/shots/c4"
           node tests/ui_d1.js "$RUNNER_TEMP/shots/d1"
+          node tests/ui_d2.js "$RUNNER_TEMP/shots/d2"
       - name: 上傳截圖
         if: always()
         uses: actions/upload-artifact@v4

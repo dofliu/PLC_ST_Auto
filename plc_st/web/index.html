@@ -691,9 +691,21 @@ async function genStream(body,sig,info,tl){const r=await fetch('/api/generate/st
    else if(ev.type=='error')throw new Error(ev.error)}
   if(done)break}
  if(!fin)throw new Error('串流中斷(伺服器未回傳結果)');return fin}
+// D2-F1:有點位表時,情境直接設定/比對的變數(set/expect/observe 中不含 . 或 [ 的名稱,通常就是 I/O)若既不在點位表、
+// 也沒出現在需求文字(例:測試頁還是預設的馬達範例情境 start/motor,點位表卻是別的設備)→ 這份情境不屬於要產生的程式,
+// 送去驗證只會讓每一輪修正都卡在 unknown variable,甚至誘導 LLM 加入不相干的變數。回傳這些變數名稱(要略過),否則 null。
+// FB 成員/陣列元素(t.Q、a[1])不列入:內部實例名稱本來就由程式決定,維持 M9 行為(回饋給 LLM)。
+function scnMismatch(){if(!$('usescn').checked)return null;let s;try{s=JSON.parse($('scn').value)}catch(e){return null}
+ const ls=$('tags').value.split(/\r?\n/).filter(l=>l.trim()),hd=(ls[0]||'').split(',').map(x=>x.trim().toLowerCase()),ni=hd.indexOf('name');if(ni<0)return null;
+ const known=new Set(ls.slice(1).map(l=>(l.split(',')[ni]||'').trim().toLowerCase()).filter(Boolean));if(!known.size)return null;
+ ($('req').value.match(/[A-Za-z_]\w*/g)||[]).forEach(w=>known.add(w.toLowerCase()));
+ const vs=new Set();(Array.isArray(s.steps)?s.steps:[]).forEach(st=>['set','expect','observe'].forEach(k=>{if(st&&st[k]&&typeof st[k]=='object')Object.keys(st[k]).forEach(n=>{n=n.trim();if(/^[A-Za-z_]\w*$/.test(n))vs.add(n)})}));
+ const bad=[...vs].filter(v=>v&&!known.has(v.toLowerCase()));return bad.length?bad:null}
 async function gen(){if(genCtl)return;const done=busy();genCtl=new AbortController();$('genstop').hidden=false;$('genst').className='inline';$('genst').textContent=' 產生中…';
  const info={provider:$('prov').value,model:$('model').value,max_rounds:+$('rounds').value},tl=[];genLive(info,tl,true);$('genout').hidden=true;
- try{const body=genBody();let j=await genStream(body,genCtl.signal,info,tl);if(!j)j=await api('/api/generate',body);genFinish(j)}
+ const mm=scnMismatch(),mmv=mm?mm.slice(0,4).join(', ')+(mm.length>4?'…':''):'',mmNote=mm?`;已略過情境驗證:情境變數 ${mmv} 不在點位表也不在需求文字`:'';
+ if(mm)toast(`「測試」頁情境用到的變數 ${mmv} 不在點位表也不在需求文字,看起來是別的程式的情境,本次略過情境驗證。請先到「測試」頁載入這個程式的情境`,'wn',7000);
+ try{const body=genBody();if(mm)body.scenario='';let j=await genStream(body,genCtl.signal,info,tl);if(!j)j=await api('/api/generate',body);genFinish(j);$('genst').textContent+=mmNote}
  catch(e){if(e.name=='AbortError'){renderTL({...info,timeline:tl,stopped:true});$('genst').textContent=` 已停止(保留 ${tl.length} 輪,${tl.length?'編輯器為最後一輪程式碼':'未產生程式碼'})`;toast('已停止產生','wn')}
   else{renderTL({...info,timeline:tl,failed:true});$('genst').textContent='';show('genout',esc(e.message),'er');toast('產生失敗:'+e.message,'er',5000)}}
  finally{genCtl=null;$('genstop').hidden=true;llmPill();done()}}

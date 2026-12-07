@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project xmlns="http://www.plcopen.org/xml/tc6_0201">
+  <fileHeader companyName="" productName="PLC_ST_Auto" productVersion="1.0" creationDateTime="2026-12-07T14:22:27"/>
+  <contentHeader name="PLC_ST_Auto"><coordinateInfo><fbd><scaling x="1" y="1"/></fbd><ld><scaling x="1" y="1"/></ld><sfc><scaling x="1" y="1"/></sfc></coordinateInfo></contentHeader>
+  <types><dataTypes></dataTypes><pous>
+    <pou name="FwdRevInterlock" pouType="program"><interface>
+      <inputVars>
+        <variable name="fwd_btn"><type><BOOL/></type></variable>
+        <variable name="rev_btn"><type><BOOL/></type></variable>
+        <variable name="stop"><type><BOOL/></type></variable>
+      </inputVars>
+      <outputVars>
+        <variable name="fwd"><type><BOOL/></type></variable>
+        <variable name="rev"><type><BOOL/></type></variable>
+        <variable name="wait_lamp"><type><BOOL/></type></variable>
+      </outputVars>
+      <localVars>
+        <variable name="coast"><type><derived name="TOF"/></type></variable>
+      </localVars>
+    </interface><body><ST>
+      <xhtml xmlns="http://www.w3.org/1999/xhtml">coast(IN := fwd OR rev, PT := T#2s);
+wait_lamp := coast.Q AND NOT fwd AND NOT rev;
+
+IF stop THEN
+  fwd := FALSE;
+  rev := FALSE;
+ELSIF NOT fwd AND NOT rev AND NOT wait_lamp THEN
+  (* 靜止且已過等待時間:只接受單一方向指令 *)
+  IF fwd_btn AND NOT rev_btn THEN
+    fwd := TRUE;
+  ELSIF rev_btn AND NOT fwd_btn THEN
+    rev := TRUE;
+  END_IF;
+END_IF;</xhtml>
+    </ST></body></pou>
+  </pous></types>
+  <instances><configurations><configuration name="Config"><resource name="Res"><task name="MainTask" interval="T#10ms" priority="1"><pouInstance name="FwdRevInterlock_inst" typeName="FwdRevInterlock"/></task>
+</resource></configuration></configurations></instances>
+</project>
