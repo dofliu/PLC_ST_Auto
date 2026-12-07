@@ -18,6 +18,8 @@ _IEC_KEYWORDS = {
     "CONFIGURATION", "RESOURCE", "TASK", "ON", "WITH", "SINGLE", "INTERVAL", "PRIORITY",
     "READ_ONLY", "READ_WRITE", "R_EDGE", "F_EDGE", "EN", "ENO",
 }
+# keywords that close a compound statement; IEC 61131-3 still requires the statement's terminating ';' after them
+_END_STMT = {"END_IF", "END_CASE", "END_FOR", "END_WHILE", "END_REPEAT"}
 # function blocks of IEC 61131-3 1st edition annex, shipped in the matiec/OpenPLC (and Beremiz) standard library
 _ANNEX_FBS = {"INTEGRAL", "DERIVATIVE", "PID", "RAMP", "HYSTERESIS"}
 # identifiers a given platform rejects or treats specially (extra to _IEC_NAMES)
@@ -148,4 +150,10 @@ def dialect_issues(src, profile):
                          "GSV WallClockTime object")
             elif k == "op" and v == "**":
                 warn(ln, "Logix uses XPY(a, b) instead of **")
+    # D2-F2:IEC 61131-3 每個敘述(含 IF/CASE/FOR/WHILE/REPEAT)都以 ';' 結尾。本工具與 CODESYS 接受 `END_IF` 後不加分號,
+    # matiec/OpenPLC 則編譯失敗(`';' missing at the end of statement`);LLM(例:gpt-5-mini)常這樣寫。
+    for i, (k, v, ln) in enumerate(toks):
+        if k == "kw" and v in _END_STMT and not (i + 1 < len(toks) and toks[i + 1][:2] == ("op", ";")):
+            warn(ln, f"{v} without ';': IEC 61131-3 ends every statement with ';' and matiec/OpenPLC rejects it "
+                     f"(some IDEs accept it); write {v};")
     return out

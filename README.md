@@ -4,6 +4,8 @@
 
 PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RAG)產生 ST → 虛擬 PLC 驗證 → 輸出可上傳實體 PLC 的程式碼。
 
+**📖 操作手冊:[`docs/user_manual.md`](docs/user_manual.md)**(安裝 → 需求 → 產生 → 模擬 → 情境測試 → 匯出,附截圖與指令列對照)
+
 ## 目標功能
 1. 多種輸入:文字、檔案上傳、點位表格(CSV)
 2. RAG:外部文件向量庫,降低幻覺
@@ -13,17 +15,17 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
 ## 目前狀態(2026-12-07)
-v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包完成
-(`pip install .` → `plc-st` 指令、Docker 映像),接著是操作手冊、實機驗證清單與 v1.0.0 發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
+D2 操作手冊(`docs/user_manual.md`)完成,接著是實機驗證清單與 v1.0.0 發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D2。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 766 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
+- 測試:單元測試 787 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,78 支程式(含題庫參考解 30 支):69 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
-- 尚未完成:操作手冊、實機驗證清單、v1.0.0 發布(階段 D2–D4);各廠牌實機匯入**尚未驗證**。
+- 尚未完成:實機驗證清單、v1.0.0 發布(階段 D3–D4);各廠牌實機匯入**尚未驗證**。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝

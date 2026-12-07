@@ -1,0 +1,515 @@
+# PLC ST Auto 使用者操作手冊
+
+適用版本:1.0.0rc1(`plc-st --version`、Web UI「設定 → 關於」可查詢)· 撰寫日期:2026-12-07
+
+PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3 Structured Text(ST),流程是:
+
+**需求輸入 → LLM 產生(可搭配 RAG 文件)→ 靜態檢查 → 虛擬 PLC 模擬 → 情境測試 → 匯出到各廠牌格式**
+
+本手冊用一個完整例子從頭走到尾:題庫 **BM-02「馬達正逆轉互鎖 + 換向停頓時間」**
+(檔案在 `plc_st/benchmark_tasks/02_fwd_rev_interlock/`:`requirement.md` 需求、`points.csv` 點位表、
+`scenario.json` 驗收情境、`reference.st` 參考解)。每一步都有 Web UI 操作與對應的指令列寫法。
+
+> **使用前請先了解**
+> - 產生的程式**一定要由人審查**,並在廠牌官方工程軟體編譯、在實機或廠牌模擬器上測試後才能上線。本工具的虛擬 PLC 與檢查器
+>   是開發輔助,**目前尚未在任何實體 PLC 上驗證過匯入結果**(待驗證項目見 `todo.md` 中標示「待實機」的項目)。
+> - 方言警告是保守的啟發式規則,「沒有警告」**不代表**目標 IDE 一定能編譯。
+> - Web UI **沒有登入驗證**,只應在本機或可信任的網路使用。
+
+## 目錄
+1. [安裝與啟動](#1-安裝與啟動)
+2. [介面總覽](#2-介面總覽)
+3. [步驟一:需求與點位表](#3-步驟一需求與點位表)
+4. [步驟二:設定 LLM](#4-步驟二設定-llm)
+5. [步驟三:產生 ST](#5-步驟三產生-st)
+6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)
+7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
+8. [步驟六:情境測試](#8-步驟六情境測試)
+9. [步驟七:匯出到各廠牌](#9-步驟七匯出到各廠牌)
+10. [RAG 文件庫](#10-rag-文件庫)
+11. [手機、平板與寬螢幕](#11-手機平板與寬螢幕)
+12. [指令列完整流程](#12-指令列完整流程)
+13. [實務題庫與 LLM 評測](#13-實務題庫與-llm-評測)
+14. [疑難排解](#14-疑難排解)
+15. [附錄:檔案格式與快捷鍵](#15-附錄檔案格式與快捷鍵)
+
+---
+
+## 1. 安裝與啟動
+
+### 1.1 用 pip 安裝(建議)
+需要 Python 3.10 以上。在 repo 根目錄:
+```
+pip install ".[xsd]"      # [xsd] 會一併安裝 lxml,用於 PLCopen TC6 XSD 驗證;不需要可只寫 pip install .
+plc-st --version          # 例:plc-st 1.0.0rc1
+plc-st serve              # Web UI:瀏覽器開 http://127.0.0.1:8765
+```
+核心功能不需要任何外部套件。安裝後 `plc-st <指令>` 與 `python -m plc_st <指令>` 完全相同;Web UI、PLCopen XSD、30 題實務題庫都隨套件安裝。
+不想安裝也可以直接在 repo 內用 `python -m plc_st <指令>`。
+
+### 1.2 用 Docker(只跑 Web UI,不用裝 Python)
+```
+docker build -t plc-st .
+docker run --rm -p 127.0.0.1:8765:8765 plc-st                     # 開 http://127.0.0.1:8765
+docker run --rm -p 127.0.0.1:8765:8765 -e OPENAI_API_KEY plc-st   # 伺服器端 LLM 金鑰(UI 沒填 API Key 時使用)
+```
+- `-p` 請綁 `127.0.0.1`:伺服器設了 API 金鑰時,連得到這個埠的人都能用你的金鑰呼叫 LLM。
+- 容器內附範例 `/opt/plc-st/examples`。連主機上的 Ollama:加 `--add-host=host.docker.internal:host-gateway`,
+  UI 的 Base URL 填 `http://host.docker.internal:11434`。
+- 指令列也能在容器裡跑:`docker run --rm -v "$PWD:/work" --user "$(id -u):$(id -g)" plc-st plc-st check /work/main.st`。
+
+### 1.3 確認安裝
+```
+python tools/check_install.py --bin <venv>/bin/plc-st     # 在 repo 外驗證安裝版(13 項)
+python tools/check_install.py --url http://127.0.0.1:8765 # 驗證執行中的 Web 服務(5 項)
+```
+`serve` 預設只聽 `127.0.0.1`;`--host 0.0.0.0` 會對外開放並印出「無登入驗證」警告,只在容器或可信任網路使用。
+
+---
+
+## 2. 介面總覽
+
+| 區域 | 說明 |
+|---|---|
+| 頂列 | 廠牌 **Profile** 下拉(影響檢查、方言警告、溢位行為)、雙頁籤、主題(自動/亮/暗) |
+| 狀態列 | 檢查、模擬、情境、LLM 四個狀態膠囊;點一下跳到對應頁籤 |
+| 左欄 **ST 程式碼** | 編輯器:行號、語法色彩、輸入後自動檢查並在行號標記錯誤/警告;下方可載入 `.st`、手動「靜態檢查」、「下載 .st」 |
+| 右欄頁籤 | **產生**(需求、點位表、LLM 產生與流程時間軸)、**模擬**、**測試**(情境)、**匯出**、**文件**(RAG)、**設定** |
+| 底部「問題 / 輸出」 | 檢查問題清單,點一行就跳到程式該行 |
+
+中間的分欄把手可拖曳(或聚焦後用 ←/→)。介面會在瀏覽器記住 provider、model、Base URL、修正輪數、Profile、模擬參數、分欄寬度與程式碼草稿;
+**API Key 一律不儲存**(「設定 → 介面記憶」可關閉草稿記憶或清除全部記憶)。
+
+---
+
+## 3. 步驟一:需求與點位表
+
+在「**產生**」頁的「需求輸入」卡片:
+
+1. **需求文字**:直接打字,或按「選擇檔案」上傳 `.txt` / `.md`(本例上傳 `requirement.md`)。
+   寫清楚輸入/輸出名稱、互鎖與安全條件、時間值、上電行為;越具體,LLM 越不需要猜。
+2. **點位表 CSV**:貼上或上傳(本例 `points.csv`)。右下方會即時預覽每一列的方向、位址與錯誤,並統計輸入/輸出數量。
+3. 需要時可按「**點位表 → VAR 宣告**」把點位表直接轉成宣告貼到編輯器,或在「匯出標籤表」選廠牌下載標籤表(見 [9.3](#93-點位表--各廠牌標籤表))。
+
+![需求與點位表](screenshots/D2/01_requirement_tags.png)
+
+點位表格式(第一列為表頭):
+```
+name,type,direction,init,comment,address
+fwd_btn,BOOL,IN,,正轉按鈕,
+fwd,BOOL,OUT,,正轉接觸器,%QX0.0
+```
+- `direction`:`IN` / `OUT` / `INOUT` / `VAR` / `CONST` / `RETAIN`;`address`(選用)填 IEC 直接位址,如 `%IX0.0`、`%QW2`。
+- 註解裡有半形逗號時請用雙引號包起來,否則會回報「too many columns」。
+
+---
+
+## 4. 步驟二:設定 LLM
+
+在「**設定**」頁選擇 Provider、Model,填 API Key:
+
+![LLM 設定](screenshots/D2/02_llm_settings.png)
+
+| Provider | 金鑰(UI 留空時改用伺服器環境變數) | 預設 Model(Model 欄留空時) | 備註 |
+|---|---|---|---|
+| `openai` | `OPENAI_API_KEY` | `gpt-4o` | 可填 `gpt-5-mini` 等;Base URL 可指向相容 OpenAI API 的服務 |
+| `claude` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | |
+| `gemini` | `GEMINI_API_KEY` | `gemini-2.0-flash` | |
+| `ollama` | 不需要 | `llama3.1` | 本機模型,Base URL 預設 `http://localhost:11434` |
+| `mock` | 不需要 | `demo` | **離線示範**,不是真的 LLM:依點位表產生簡單自保持程式,初稿故意少一個宣告以展示修正流程 |
+
+- API Key 只送到你自己啟動的本機伺服器,不會存在瀏覽器;錯誤訊息也不會帶出金鑰。
+- 「自動修正輪數」(預設 3):檢查或情境不通過時,把錯誤回饋給 LLM 再改的最多次數,0 表示只產生初稿。
+- 頁面最下方「關於」顯示版本,回報問題時請附上。
+
+---
+
+## 5. 步驟三:產生 ST
+
+回到「**產生**」頁,在「LLM 產生」卡片按「**產生 ST**」。
+
+- **使用 RAG 文件檢索**:勾選後,會從「文件」頁建立的索引取出相關片段放進 prompt(見 [第 10 節](#10-rag-文件庫))。
+- **以「測試」頁情境驗證並修正**(預設勾選):靜態檢查通過後,再用「測試」頁目前的情境在虛擬 PLC 跑一次,不符的步驟也回饋給 LLM 修正。
+  第一次產生時測試頁通常還是內建的馬達範例情境;如果情境直接設定/比對的變數(不含 `t.Q` 這類 FB 成員)**既不在點位表、也沒出現在需求文字**,
+  系統會自動略過情境驗證並在按鈕旁說明(例:「已略過情境驗證:情境變數 start, motor 不在點位表也不在需求文字」),
+  避免修正輪被不相干的情境耗掉。要用情境驗證,請先到「測試」頁載入這個程式的情境(見 [8.3](#83-產生時用情境驗證))。
+
+產生過程以串流顯示在「**產生流程**」時間軸:每完成一輪就更新編輯器、錯誤標記與狀態列,進行中可按「■ 停止」(已完成的輪次會保留)。
+
+![產生流程時間軸](screenshots/D2/03_generate_timeline.png)
+
+時間軸怎麼讀:
+- 每一列是一輪(初稿、第 1 輪修正…),顯示 ✔ 通過或 ✘ 錯誤數、耗時、行數,以及該輪的錯誤內容。
+- 「**差異**」顯示這一輪相對上一輪改了哪些行(綠色為新增);「**套用**」把那一輪的程式碼放回編輯器。
+- 最後的程式碼會自動放進左側編輯器。
+
+> **截圖說明**:為了讓畫面可重現,本手冊第 5、8.3 節截圖中的 LLM 回應來自 `tests/ui_d2.js` 的本機固定回應端點
+> (Model 顯示為 `demo-fixed-reply`,內容為題庫參考解,初稿故意少宣告 `coast : TOF`)。真實模型的輸出每次都不同,
+> 實際表現見 [13.3](#133-真實模型產生範例bm-02--gpt-5-mini) 與 `docs/eval_report_20261206_openai.md`。
+
+**產生之後一定要讀程式**:確認互鎖、停止優先、上電狀態等安全條件確實寫在程式裡,而不是只「通過了這次的測試」。
+
+---
+
+## 6. 步驟四:靜態檢查與廠牌 Profile
+
+編輯器在輸入後會自動檢查;也可按「靜態檢查」或 `Ctrl`+`Shift`+`Enter`。結果顯示在狀態列(例:✔ 檢查 0 錯 / 2 警告)與底部「問題 / 輸出」,點一行就跳到該行。
+
+檢查內容:語法、未宣告變數、型別不符、寫入 `VAR_INPUT` 或常數、FB 呼叫參數、陣列索引越界(常數)、整數初值超出範圍、
+直接位址大小/重疊,以及依 Profile 的型別限制與**方言警告**。
+
+![Rockwell profile 方言警告](screenshots/D2/04_check_profile.png)
+
+上圖把頂列 Profile 切到 `rockwell`:同一支程式出現 2 個方言警告(Logix 沒有 IEC `TOF` 功能塊,要改用 `TIMER` 標籤 + `TOFR` 指令;
+Logix 沒有 `T#` 時間常數)。切回 `siemens-s7-1200` 則 0 錯 0 警告。
+
+| Profile | 用途 |
+|---|---|
+| `iec` | IEC 61131-3 通用(預設) |
+| `codesys` | CODESYS V3 / TwinCAT |
+| `siemens-s7-1200`、`siemens-s7-1500` | TIA Portal SCL(S7-1200 無 64 位元整數、LTIME/DT) |
+| `rockwell` | Studio 5000 Logix(只有有號整數、無 TIME/日期型別) |
+| `mitsubishi` | GX Works3 / MELSEC iQ-F |
+| `omron` | Sysmac Studio NJ/NX |
+
+完整清單與各自的溢位行為:`plc-st profiles`。
+
+**可攜性警告(所有 Profile 都會出現)**:例如 `END_IF without ';'`。IEC 61131-3 規定每個敘述(包含 IF/CASE/FOR/WHILE/REPEAT)都以 `;` 結尾;
+CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM 常省略這個分號(見 [13.3](#133-真實模型產生範例bm-02--gpt-5-mini)),看到警告請補上 `END_IF;`。
+其他同類警告:變數名稱是 IEC 關鍵字(`step`、`r_edge`)、與 OpenPLC 標準庫 FB 同名(`integral`、`pid`)等。
+
+---
+
+## 7. 步驟五:虛擬 PLC 模擬
+
+### 7.1 互動模擬
+在「**模擬**」頁:
+1. 設定「掃描週期 ms」(本例 100)。
+2. 按「**單步**」執行一個掃描週期,或「**執行**」連續掃描(速度 ×0.2 / ×1 / ×10)、「暫停」、「重設」(變數回初值)、
+   「**斷電重啟**」(暖啟動:`RETAIN` 變數保留,其餘回初值)。
+3. I/O 面板:BOOL 輸入是開關,輸出是燈號,數值直接顯示。暫停時切換的輸入標示為「待套用」,下一個掃描週期才生效(跟真的 PLC 一樣)。
+
+![互動模擬:正轉中按逆轉無效](screenshots/D2/05_sim_io.png)
+
+上圖:先按 `fwd_btn` 正轉(`fwd` 燈亮),放開後自保持;正轉中再按 `rev_btn`,`rev` 不會亮(互鎖)。
+
+### 7.2 批次執行與波形
+展開「批次執行(輸入事件腳本)」,每行寫 `週期:變數=值`,設定「批次週期數」後按「**執行並繪製波形**」:
+```
+2:fwd_btn=true
+4:fwd_btn=false
+15:stop=true
+17:stop=false
+20:rev_btn=true
+50:rev_btn=false
+```
+![批次執行波形](screenshots/D2/06_sim_wave.png)
+
+波形每個變數一軌:滾輪縮放、拖曳平移、移動游標讀值(游標所在週期的值會同步顯示在 I/O 面板)、雙擊全覽。
+上圖可以看到:第 15 週期按停止 → `fwd` 斷開、`wait_lamp` 亮 2 秒;這段期間一直按著 `rev_btn`,`rev` 要等 `wait_lamp` 熄滅後才吸合,
+`fwd` 與 `rev` 從未同時為 TRUE。
+
+執行期錯誤(例如陣列越界、除以零)會停止模擬並在編輯器標出行號。
+
+---
+
+## 8. 步驟六:情境測試
+
+情境 = 一連串「設定輸入 → 等待 → 比對預期輸出」的步驟,外加**每個掃描週期都要成立**的安全條件(不變式)。它是這個工具最重要的驗收手段。
+
+### 8.1 載入與執行
+在「**測試**」頁,「載入情境 JSON 檔」上傳 `scenario.json`,按「**執行情境**」:
+
+![情境測試全部通過](screenshots/D2/07_test_pass.png)
+
+- 表格模式:每列是一個步驟(名稱、設定輸入 `變數=值; …`、等待週期或 ms、預期輸出),可直接編輯、上下移動、新增/刪除;
+  點下方變數晶片可插入到目前欄位。「JSON」切換到原始 JSON,兩邊雙向同步。
+- 「🛡 全域不變式 2 條(每個掃描週期檢查)」:本例是 `正逆轉互鎖 NOT (fwd AND rev)` 與 `停止優先 NOT (stop AND (fwd OR rev))`。
+- 執行後每步顯示 ✔ 通過 / ✘ 失敗、實際值與時間點;狀態列顯示「✔ 情境 PASS 14/14」。
+
+### 8.2 失敗時怎麼看
+把互鎖故意寫錯(正轉中也接受逆轉指令)再執行:
+
+![互鎖違反](screenshots/D2/08_test_fail_interlock.png)
+
+失敗步驟標紅,顯示「⚠ 正逆轉互鎖 違反 @第 9 週期」——不只是某個時間點的輸出不對,而是**第幾個掃描週期**兩個接觸器同時吸合。
+用這個週期數回到「模擬」頁批次執行同樣的輸入,就能在波形上看到出錯的瞬間。
+
+### 8.3 產生時用情境驗證
+情境載入後再回「產生」頁按「產生 ST」(保持勾選「以『測試』頁情境驗證並修正」):靜態檢查通過的程式還會跑情境,
+不符的步驟(例:「scenario step 等待中按逆轉無效: rev expected False but program produced True」)回饋給 LLM 修正。
+
+![以情境驗證並修正](screenshots/D2/09_generate_with_scenario.png)
+
+> 注意:修正 prompt 會包含情境的步驟名稱與期望值,LLM 可能「針對測試」修改。產生後請再讀一次程式,並用你沒給 LLM 看過的情境再測一次。
+
+情境 JSON 欄位見 [15.2](#152-情境-json)。
+
+---
+
+## 9. 步驟七:匯出到各廠牌
+
+### 9.1 匯出卡片
+「**匯出**」頁開啟時自動檢查每種格式能否匯出,每張卡片顯示:可匯出 / 不支援(附原因)/ 方言警告數(展開可點擊跳行)、檔案大小,
+以及「下載」「預覽」。
+
+![匯出卡片與 PLCopen 預覽](screenshots/D2/10_export_cards.png)
+
+| 卡片 | 檔案 | 匯入方式(概要,請以實際軟體版本為準) |
+|---|---|---|
+| PLCopen XML | `program.xml` | CODESYS / TwinCAT 等:匯入 PLCopenXML。輸出通過官方 TC6 v2.01 XSD 驗證 |
+| Siemens SCL | `program.scl` | TIA Portal:外部原始檔 → 新增 → 從原始檔產生區塊;有直接位址時檔頭附 PLC 變數表 |
+| Rockwell L5X | `program.L5X` | Studio 5000:匯入 Program(L5X 的 TargetType 為 Program);`FUNCTION_BLOCK` 轉 Add-On Instruction |
+| Mitsubishi GX Works3 | `program.txt` | 標籤表(Tab 分隔,可貼上)+ ST 本體;裝置需人工指定 |
+| Omron Sysmac Studio | `program.txt` | 變數表(Tab 分隔)+ ST 本體 |
+| 純 ST | `program.st` | 任何 IEC 61131-3 編輯器 |
+
+匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`(v1.0 發布前整理)。
+
+### 9.2 匯出時常見的不支援原因
+- L5X 不支援自訂 `FUNCTION`(Logix 沒有可在運算式內呼叫的使用者函式),請改寫成 `FUNCTION_BLOCK`。
+- 含 TOD/DATE/DT 的程式不能匯出 L5X 與 GX Works3(兩者沒有對應型別),卡片會說明原因。
+- `VAR_GLOBAL` 目前只匯出到 PLCopen(`<globalVars>`)。
+
+### 9.3 點位表 → 各廠牌標籤表
+「產生」頁需求卡片的「匯出標籤表」:選格式後按「下載」。下方列出提醒(本例 6 個點位都沒有填位址,TIA 自動配置為 `%I0.0`…`%Q0.2`)。
+
+![TIA 標籤表匯出與提醒](screenshots/D2/11_tag_export.png)
+
+| 格式 | 檔案 | 說明 |
+|---|---|---|
+| Siemens TIA Portal | `tags_tia.xlsx` | PLC 變數表(PLC tags → Import);沒有位址的點位自動配置 |
+| Rockwell Studio 5000 | 標籤 `.CSV` | 可加 Alias 槽號(`I=1,Q=2` → `Local:1:I.Data.n`) |
+| Mitsubishi GX Works3 / Omron Sysmac | Tab 分隔文字 | 可直接貼上;IEC 位址寫在註解 |
+| CODESYS / TwinCAT | GVL | 保留 `AT` 位址 |
+
+「位址定址」決定點位表裡的 `%QW2` 指什麼:IEC/CODESYS 是第 2 個 word,Siemens S7 是位元組 2;預設依目前 Profile。
+
+---
+
+## 10. RAG 文件庫
+
+把設備手冊、公司程式規範、函式庫說明加入索引,產生時勾選「使用 RAG 文件檢索」,LLM 會優先依文件內容撰寫,減少編造不存在的函式。
+
+在「**文件**」頁:
+1. 選 Embedder:`TF-IDF`(離線,預設)、`hash` 向量(離線)、Ollama / OpenAI / Gemini embedding(需金鑰或本機服務)。
+2. 選擇檔案(`.txt .md .st .csv .json .docx .pdf`)→「加入索引」。
+3. 用「檢索測試」確認查得到想要的片段。
+
+![RAG 文件庫](screenshots/D2/12_rag.png)
+
+Web UI 的索引存在伺服器記憶體,重啟就消失;要長期使用請用指令列建立索引檔(`plc-st index`,見第 12 節)。
+
+---
+
+## 11. 手機、平板與寬螢幕
+
+- 寬度 ≤ 820px 時改為底部導覽列,「程式碼」與各頁籤一次顯示一個;點問題清單會自動切到編輯器並定位。
+- 寬度 ≥ 1600px 時可按頂列「雙頁籤」,右側同時顯示兩個頁籤(例:模擬看波形 + 測試跑情境)。
+
+<img src="screenshots/D2/13_mobile_test.png" alt="手機版情境測試" width="300">
+
+---
+
+## 12. 指令列完整流程
+
+同一個例子用指令列走一遍(以下輸出為實際執行結果)。先把 BM-02 的檔案複製到工作資料夾:
+```
+cp plc_st/benchmark_tasks/02_fwd_rev_interlock/requirement.md req.md
+cp plc_st/benchmark_tasks/02_fwd_rev_interlock/points.csv points.csv
+cp plc_st/benchmark_tasks/02_fwd_rev_interlock/scenario.json scenario.json
+```
+(pip 安裝版的題庫位置:`python -c "import plc_st, os; print(os.path.dirname(plc_st.__file__))"` 底下的 `benchmark_tasks/`。)
+
+**點位表 → VAR 宣告**
+```
+plc-st tags points.csv
+```
+```
+VAR_INPUT
+  fwd_btn : BOOL; (* 正轉按鈕 *)
+  rev_btn : BOOL; (* 逆轉按鈕 *)
+  stop : BOOL; (* 停止按鈕 *)
+END_VAR
+VAR_OUTPUT
+  fwd : BOOL; (* 正轉接觸器 *)
+...
+```
+
+**產生**(`@檔案` 表示從檔案讀需求;`--scenario` 讓情境也參與修正;沒有金鑰可先用 `--provider mock` 試流程)
+```
+plc-st generate @req.md --tags points.csv --provider mock -o mock.st
+plc-st generate @req.md --tags points.csv --provider openai --model gpt-5-mini --scenario scenario.json -o main.st
+plc-st generate @req.md --tags points.csv --provider claude --index docs.idx.json --top-k 4 -o main.st
+```
+產生後自動執行 check;有修正時印出 `info: auto-repair used 1 round(s)`。
+
+**靜態檢查**(有 error 時 exit 1;警告不影響 exit code)
+```
+plc-st check main.st
+plc-st check main.st --profile rockwell
+```
+```
+warning: line 13: dialect: Logix has no IEC TOF block; use a TIMER tag with the TOFR instruction
+warning: line 16: dialect: Logix has no T# literal; use DINT milliseconds
+```
+
+**模擬**(輸出每個掃描週期的 CSV;`--at 週期:變數=值` 指定週期設定輸入,`--trace` 寫到檔案)
+```
+plc-st run main.st --cycles 6 --scan-ms 100 --at 1:fwd_btn=true --at 3:fwd_btn=false
+```
+```
+cycle,time_ms,fwd_btn,rev_btn,stop,fwd,rev,wait_lamp
+1,100,False,False,False,False,False,False
+2,200,True,False,False,True,False,False
+3,300,True,False,False,True,False,False
+4,400,False,False,False,True,False,False
+...
+```
+
+**情境測試**(不符時列出 FAIL 並 exit 1,可放進 CI)
+```
+plc-st test main.st scenario.json
+```
+```
+PASS
+```
+
+**匯出**
+```
+plc-st export main.st --format plcopen --validate -o main.xml
+plc-st export main.st --format scl -o main.scl
+plc-st export main.st --format l5x -o main.L5X
+```
+```
+schema: OK (PLCopen TC6 v2.01)
+```
+`--format`:`plcopen`、`scl`、`l5x`、`gxworks`、`sysmac`、`st`。`--validate` 需要 lxml(`pip install ".[xsd]"`)。
+
+**標籤表**
+```
+plc-st tags points.csv --format tia -o tags.xlsx
+plc-st tags points.csv --format logix --logix-slots I=1,Q=2 -o tags.csv
+```
+```
+warning: fwd_btn: 點位表未指定位址,自動配置 %I0.0
+...
+wrote tags.xlsx (2042 bytes, 6 warnings)
+```
+
+**RAG 索引**
+```
+plc-st index examples/docs -o docs.idx.json
+plc-st search docs.idx.json "TON 計時器" --top-k 1
+```
+
+**Web UI**
+```
+plc-st serve --port 8765
+```
+
+---
+
+## 13. 實務題庫與 LLM 評測
+
+### 13.1 實務題庫
+30 題貼近現場的控制需求(馬達啟停、正逆轉、星三角、交通號誌、水塔、輸送帶分揀、批次配料、三層電梯、溫控、PI、SFC 步進、
+CIP 清洗、照明時段…),每題有需求、點位表、含逐週期互鎖/安全條件的情境與參考解。可當作:
+- 寫需求與情境的範本(參考 `plc_st/benchmark_tasks/*/requirement.md`、`scenario.json` 的寫法);
+- 驗證工具本身:
+```
+plc-st bench
+plc-st bench --tasks BM-02 -v
+```
+```
+PASS  BM-02  馬達正逆轉互鎖 + 換向停頓時間  [匯出 5/5: plcopen✓ scl✓ l5x✓ gxworks✓ sysmac✓]
+```
+
+### 13.2 LLM 評測
+比較不同模型在 44 題(14 個功能案例 + 30 題題庫)上的表現。題庫是**盲測**:LLM 只拿到需求與點位表,情境與安全不變式不放進 prompt。
+```
+plc-st eval --provider openai --model gpt-5-mini --suite bench
+plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --repeat 3
+```
+輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、耗時、token、未通過分類)與每一輪的 `.st`。
+2026-12-06 的實測(每題 1 次):gpt-5-mini **31/44**(題庫 20/30)、gpt-4.1-mini **18/44**(題庫 9/30),
+詳見 `docs/eval_report_20261206_openai.md`。也就是說,**即使是較好的模型,仍有約三分之一的實務題目沒有一次做對**,這正是需要情境測試的原因。
+
+### 13.3 真實模型產生範例(BM-02 · gpt-5-mini)
+2026-12-07 以第 12 節的指令(`--provider openai --model gpt-5-mini --scenario scenario.json`)實際產生一次:
+- 共 2 次呼叫(初稿 + 1 輪修正),約 63 秒;產生的程式通過 check,14 步情境(含互鎖不變式)PASS。
+- 程式寫法與參考解不同(用 `TON` + `F_TRIG` + 自保持旗標,而不是 `TOF`),但行為符合需求——情境測試驗的是行為,不是寫法。
+- check 回報 **8 個 `END_IF without ';'` 警告**:這份程式拿去 matiec/OpenPLC 編譯會失敗(8 個錯誤),補上分號後即可編譯、情境仍 PASS。
+  這是手冊撰寫時發現並新增的檢查(本工具與 CODESYS 接受省略分號,原本沒有任何提示)。
+
+每次產生的結果都會不同;請把它當作「需要審查與測試的草稿」。
+
+---
+
+## 14. 疑難排解
+
+| 狀況 | 原因與處理 |
+|---|---|
+| 產生失敗「HTTP 402 … prepayment credits are depleted」 | LLM 服務額度用完,到該服務的帳單頁加值。錯誤會記為服務錯誤,不是程式問題 |
+| 產生失敗「HTTP 401 / 403」 | API Key 錯誤或沒有該 model 的權限;UI 沒填 Key 時會用伺服器環境變數 |
+| Ollama 連不上 | 確認 `ollama serve` 在跑、Base URL 正確;Docker 內要用 `http://host.docker.internal:11434` 並加 `--add-host` |
+| 每輪修正都是「scenario could not run: unknown variable …」 | 測試頁的情境不是這個程式的,或情境檢查的內部變數(例 `t.Q`)名稱與程式不同。有點位表時,情境的直接變數不在點位表/需求文字會自動略過;否則請到測試頁載入正確情境、在需求中寫明內部變數名稱,或取消勾選情境驗證 |
+| 點位表「too many columns」 | 註解含半形逗號,請用雙引號包住該欄 |
+| `--validate` 或 XSD 驗證被略過 | 沒裝 lxml:`pip install ".[xsd]"` |
+| 檢查出現 `END_IF without ';'` 等可攜性警告 | 依訊息修正(補分號、改變數名稱);不修正在 CODESYS 可能可用,但 OpenPLC 等嚴格編譯器會失敗 |
+| 巢狀註解 `(* (* *) *)` 報語法錯誤 | 多數 PLC 與 matiec 預設不支援巢狀註解,請改寫 |
+| 匯出卡片「不支援」 | 卡片會寫原因(例:L5X 不支援 FUNCTION、Logix/GX 無 TOD 型別);依建議改寫或換格式 |
+| `serve` 啟動失敗:位址已被使用 | 換埠:`plc-st serve --port 8766` |
+| 介面設定怪怪的 | 「設定 → 介面記憶 → 清除記憶」 |
+
+---
+
+## 15. 附錄:檔案格式與快捷鍵
+
+### 15.1 點位表 CSV
+| 欄位 | 必填 | 說明 |
+|---|---|---|
+| `name` | 是 | 變數名稱 |
+| `type` | 是 | `BOOL`、`INT`、`REAL`、`TIME`、`ARRAY[0..9] OF INT`… |
+| `direction` | 否(預設 `VAR`) | `IN` / `OUT` / `INOUT` / `VAR` / `CONST` / `RETAIN` |
+| `init` | 否 | 初值 |
+| `comment` | 否 | 說明(含逗號要加雙引號) |
+| `address` | 否 | IEC 直接位址 `%IX0.0`、`%QW2`、`%MD10`… |
+
+### 15.2 情境 JSON
+以下為各欄位的寫法示意(變數取自不同題目,不是同一支程式的情境;完整範例見 `plc_st/benchmark_tasks/*/scenario.json`):
+```json
+{"scan_ms": 100,
+ "invariants": [{"name": "正逆轉互鎖", "expr": "NOT (fwd AND rev)"}],
+ "steps": [
+  {"name": "上電即可正轉", "set": {"fwd_btn": true}, "expect": {"fwd": true, "rev": false}},
+  {"name": "等待中按逆轉無效", "set": {"rev_btn": true}, "ms": 1000, "expect": {"rev": false}},
+  {"name": "警報燈閃爍", "ms": 2000, "observe": {"lamp": [true, false]}},
+  {"name": "斷電再上電", "restart": "warm", "cycles": 1, "expect": {"hours": 12}}
+ ]}
+```
+| 欄位 | 說明 |
+|---|---|
+| `scan_ms` | 掃描週期(ms) |
+| `invariants`(頂層或步驟內) | ST 布林運算式,**每個掃描週期結束**都檢查;違反時回報第幾個週期 |
+| `steps[].set` | 這一步開始時設定的輸入(可用 `t.PT`、`a[2]`、`s.f` 等) |
+| `steps[].cycles` / `ms` | 掃描幾個週期,或幾毫秒(向上取整);都沒寫為 1 週期 |
+| `steps[].expect` | 這一步結束時的預期值(可比對 FB 成員 `t.Q`) |
+| `steps[].observe` | 這一步期間變數必須**出現過**清單中的每個值(閃爍、脈波) |
+| `steps[].restart` | `"warm"`(保留 RETAIN)或 `"cold"`,模擬斷電再上電 |
+
+### 15.3 快捷鍵
+| 按鍵 | 功能 |
+|---|---|
+| `Ctrl`+`Enter` | 執行模擬 |
+| `Ctrl`+`Shift`+`Enter` | 靜態檢查 |
+| `Ctrl`+`/` | 註解切換 |
+| `Tab` / `Shift`+`Tab` | 縮排(先按 `Esc` 再按 Tab 可離開編輯器) |
+| `Alt`+`1`~`6` | 切換頁籤(產生、模擬、測試、匯出、文件、設定) |
+| `Alt`+`Shift`+`1`~`6` / `Shift`+點頁籤 | 雙頁籤模式指定右欄 |
+| `Alt`+`R` / `Alt`+`P` / `Alt`+`S` | 模擬執行 / 暫停 / 單步 |
+
+---
+
+本手冊截圖由 `tests/ui_d2.js` 自動產生(`NODE_PATH=$(npm root -g) node tests/ui_d2.js`,需先 `plc-st serve`);
+介面改版後重跑即可更新。手冊中的指令由 `tests/test_d2.py` 逐行解析並實際執行驗證。

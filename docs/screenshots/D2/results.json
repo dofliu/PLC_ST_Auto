@@ -1,0 +1,157 @@
+[
+ {
+  "name": "D2-01 上傳需求檔:需求文字載入",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-02 上傳點位表:預覽 6 個點位(3 輸入、3 輸出)",
+  "pass": true,
+  "detail": "點位預覽 輸入 3 輸出 3 ✔ 可轉成 VAR 宣告 行\t名稱\t型別\t方向\t位址\t初值\t說明 2\tfwd_btn\tBOOL\t輸入\t\t\t正轉按鈕 3\trev_btn\tBOOL\t輸入\t\t\t逆轉按鈕 4\t"
+ },
+ {
+  "name": "D2-03 設定頁「關於」顯示版本",
+  "pass": true,
+  "detail": "v1.0.0rc1"
+ },
+ {
+  "name": "D2-04 預設勾選「以測試頁情境驗證並修正」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-05 時間軸:初稿 ✘(未宣告 coast)→ 第 1 輪修正 ✔ 通過",
+  "pass": true,
+  "detail": "openai · demo-fixed-reply 2 輪 · 共 6 ms ✔ 經 1 輪修正後通過 初稿 ✘ 2 錯 4 ms · 25 行 套用 line 13: call target coast is not a declared function block line"
+ },
+ {
+  "name": "D2-06 LLM 收到需求與點位表(prompt 含 Tag table 與需求)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-07 修正 prompt 帶靜態檢查錯誤(coast)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-08 (D2-F1)情境變數不在點位表/需求文字:略過情境驗證並列出變數",
+  "pass": true,
+  "detail": " 完成(修正 1 輪,RAG 片段 0);已略過情境驗證:情境變數 start, motor 不在點位表也不在需求文字"
+ },
+ {
+  "name": "D2-09 編輯器為修正後程式碼",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-10 靜態檢查 0 錯 0 警告(Siemens S7-1200 profile)",
+  "pass": true,
+  "detail": "✔ 檢查 0 錯 / 0 警告"
+ },
+ {
+  "name": "D2-10b Rockwell profile:方言警告 TOF→TOFR、T# 常數(問題抽屜列出行號)",
+  "pass": true,
+  "detail": "warning line 13: dialect: Logix has no IEC TOF block; use a TIMER tag with the TOFR instruction | warning line 16: dialect: Logix has no T# literal; use DINT mi"
+ },
+ {
+  "name": "D2-11 按 fwd_btn 後 fwd 燈亮",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-12 正轉中按 rev_btn:rev 不亮(互鎖)、fwd 保持",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-13 波形:停止後 wait_lamp 亮、2 秒後 rev 才啟動、從未同時吸合",
+  "pass": true,
+  "detail": "{\"fwdOn\":3,\"revOn\":37,\"waitOn\":17,\"both\":false}"
+ },
+ {
+  "name": "D2-14 載入情境 JSON:表格 14 步、全域不變式 2 條",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-15 參考解情境 PASS 14/14",
+  "pass": true,
+  "detail": "PASS · 14/14 步驟 · 26 項檢查"
+ },
+ {
+  "name": "D2-16 互鎖寫錯:FAIL 並指出「正逆轉互鎖 違反 @第 n 週期」",
+  "pass": true,
+  "detail": "FAIL step 正轉中按逆轉無效: ⚠ 正逆轉互鎖 違反 @第 9 週期 | FAIL step 正轉中按逆轉無效: rev expected false got true | FAIL step 放開逆轉: ⚠ 正逆轉互鎖 違反 @第 12 週期 | FAIL step 等待中按逆轉無效: rev expecte"
+ },
+ {
+  "name": "D2-17 情境驗證:初稿靜態檢查通過但情境失敗 → 第 1 輪修正通過",
+  "pass": true,
+  "detail": "openai · demo-fixed-reply 2 輪 · 共 5 ms ✔ 經 1 輪修正後通過 初稿 ✘ 2 錯 3 ms · 28 行 套用 scenario step 等待中按逆轉無效: rev expected False but program produced True scenario step 等"
+ },
+ {
+  "name": "D2-18 修正 prompt 帶情境失敗(等待中按逆轉)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-19 情境與點位表有交集時不略過",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-20 產生結果與參考解相同",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-20b 產生結果再跑情境 PASS,狀態列更新",
+  "pass": true,
+  "detail": "✔ 情境 PASS 14/14"
+ },
+ {
+  "name": "D2-21 匯出卡片 6 種格式皆可匯出",
+  "pass": true,
+  "detail": "plcopen:ok scl:ok l5x:ok gxworks:ok sysmac:ok st:ok"
+ },
+ {
+  "name": "D2-22 PLCopen 預覽含 POU FwdRevInterlock",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-23 下載 program.xml(PLCopen TC6)",
+  "pass": true,
+  "detail": "program.xml"
+ },
+ {
+  "name": "D2-24 下載 Siemens SCL",
+  "pass": true,
+  "detail": "program.scl"
+ },
+ {
+  "name": "D2-25 點位表匯出 TIA .xlsx(zip 檔頭)",
+  "pass": true,
+  "detail": "tags_tia.xlsx"
+ },
+ {
+  "name": "D2-26 標籤表提醒(自動配置位址)",
+  "pass": true,
+  "detail": "已匯出 tags_tia.xlsx(2042 位元組),6 項提醒 fwd_btn: 點位表未指定位址,自動配置 %I0.0 rev_btn: 點位表未指定位址,自動配置 %I0.1 stop: 點位表未指定位址,自動配置 %I0.2 fw"
+ },
+ {
+  "name": "D2-27 RAG 加入文件並檢索到片段",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-28 手機寬度:情境測試可執行、無整頁橫向捲動",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2-29 全程無 JS 錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]
