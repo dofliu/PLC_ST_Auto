@@ -100,7 +100,10 @@ fwd_btn,BOOL,IN,,正轉按鈕,
 fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 ```
 - `direction`:`IN` / `OUT` / `INOUT` / `VAR` / `CONST` / `RETAIN`;`address`(選用)填 IEC 直接位址,如 `%IX0.0`、`%QW2`。
-- 註解裡有半形逗號時請用雙引號包起來,否則會回報「too many columns」。
+- 註解裡有半形逗號時請用雙引號包起來,例如 `stop,BOOL,IN,,"停止按鈕(NC,紅色)"`。沒加引號時點位預覽會標示「✘ 1 處錯誤」,
+  並指出是哪一欄多了逗號、附上加好引號的整列可直接複製。
+- **點位表有錯誤時按「產生 ST」不會呼叫 LLM**:產生頁會列出每一處錯誤(行號 + 原因),選取點位表中出錯的那一行並把預覽捲到錯誤列;
+  修正後再按一次即可。指令列 `generate --tags` 也一樣先檢查,有錯誤時 exit 1、不呼叫 LLM。
 
 ---
 
@@ -120,6 +123,9 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 
 - API Key 只送到你自己啟動的本機伺服器,不會存在瀏覽器;錯誤訊息也不會帶出金鑰。
 - 「自動修正輪數」(預設 3):檢查或情境不通過時,把錯誤回饋給 LLM 再改的最多次數,0 表示只產生初稿。
+- 「最大輸出 tokens」(空白 = 預設):LLM 單次回應的輸出上限。Claude 預設 8192(v1.0.0rc1 以前固定 4096,約 200 行以上的程式會被截斷);
+  OpenAI / Gemini / Ollama 預設沿用服務端設定。回應因達到上限被截斷時,產生頁會直接說明(例:`stop_reason=max_tokens … max_tokens=8192`)
+  並提供「調高「最大輸出 tokens」」按鈕;數十個點位、200 行以上的程式建議填 16000。OpenAI 推理模型(gpt-5 系列)的上限包含推理 token。
 - 頁面最下方「關於」顯示版本,回報問題時請附上。
 
 ---
@@ -341,8 +347,10 @@ VAR_OUTPUT
 plc-st generate @req.md --tags points.csv --provider mock -o mock.st
 plc-st generate @req.md --tags points.csv --provider openai --model gpt-5-mini --scenario scenario.json -o main.st
 plc-st generate @req.md --tags points.csv --provider claude --index docs.idx.json --top-k 4 -o main.st
+plc-st generate @req.md --tags points.csv --provider claude --max-tokens 16000 -o main.st
 ```
-產生後自動執行 check;有修正時印出 `info: auto-repair used 1 round(s)`。
+產生後自動執行 check;有修正時印出 `info: auto-repair used 1 round(s)`。回應被截斷時印出
+`error: LLM response truncated (stop_reason=max_tokens; …)`,請用 `--max-tokens` 調高(`eval` 也有同名選項)。
 
 **靜態檢查**(有 error 時 exit 1;警告不影響 exit code)
 ```
@@ -454,7 +462,10 @@ plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5
 | 產生失敗「HTTP 401 / 403」 | API Key 錯誤或沒有該 model 的權限;UI 沒填 Key 時會用伺服器環境變數 |
 | Ollama 連不上 | 確認 `ollama serve` 在跑、Base URL 正確;Docker 內要用 `http://host.docker.internal:11434` 並加 `--add-host` |
 | 每輪修正都是「scenario could not run: unknown variable …」 | 測試頁的情境不是這個程式的,或情境檢查的內部變數(例 `t.Q`)名稱與程式不同。有點位表時,情境的直接變數不在點位表/需求文字會自動略過;否則請到測試頁載入正確情境、在需求中寫明內部變數名稱,或取消勾選情境驗證 |
-| 點位表「too many columns」 | 註解含半形逗號,請用雙引號包住該欄 |
+| 產生失敗「LLM response truncated … 被截斷」 | 回應達到輸出上限(訊息中的 `max_tokens=`),程式只產生一半。到設定頁調高「最大輸出 tokens」(例 16000)、指令列加 `--max-tokens 16000`,或把規格拆小 |
+| 產生失敗「no complete ST code … has PROGRAM but no END_PROGRAM」 | 服務端沒回報截斷原因(部分 OpenAI 相容服務)但程式沒寫完,處理方式同上 |
+| 點位表「too many columns」/ 預覽「這一列有 n 欄、表頭只有 m 欄」 | 某一欄含半形逗號(通常是註解或陣列初值),依訊息示範用雙引號包住該欄 |
+| 「點位表有 n 處錯誤,已停止產生(未呼叫 LLM)」 | 依清單修正點位表(多出的逗號、重複名稱、非法識別字、方向/位址不一致)後再產生 |
 | `--validate` 或 XSD 驗證被略過 | 沒裝 lxml:`pip install ".[xsd]"` |
 | 檢查出現 `END_IF without ';'` 等可攜性警告 | 依訊息修正(補分號、改變數名稱);不修正在 CODESYS 可能可用,但 OpenPLC 等嚴格編譯器會失敗 |
 | 巢狀註解 `(* (* *) *)` 報語法錯誤 | 多數 PLC 與 matiec 預設不支援巢狀註解,請改寫 |

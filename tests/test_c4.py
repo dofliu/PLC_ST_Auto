@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -13,6 +14,9 @@ from plc_st.cli import main
 from plc_st.lexer import STError
 from plc_st.llm import LLMError, get_provider, http_post_json
 from plc_st.llm_eval import main_eval, report_md, run_case, run_eval, select_cases, summarize
+
+sys.path.insert(0, os.path.dirname(__file__))
+from _env import no_api_keys  # noqa: E402
 
 REF = {t.id: t for t in load_tasks()}
 try:
@@ -177,7 +181,9 @@ class BenchCasesCatchBadPrograms(unittest.TestCase):
         self.assertFalse(r["info"]["late_only"])
 
     def test_plcopen_xsd_failure_counts(self):
-        with mock.patch("plc_st.benchmark.validate_plcopen", return_value=["line 1: bad"]):
+        # 未裝 lxml 的環境(例:CI 以外的 Python 3.11)評測會略過 XSD;這裡要測的是「XSD 失敗會判 FAIL」,所以固定為可驗證
+        with mock.patch("plc_st.benchmark.validate_plcopen", return_value=["line 1: bad"]), \
+                mock.patch.object(llm_eval, "_xsd_available", return_value=True):
             r, _ = self.run_bad("BM-01", REF["BM-01"].reference)
         self.assertEqual(r["status"], "FAIL")
         self.assertFalse(r["checks"]["plcopen_xsd"])
@@ -384,7 +390,7 @@ class ReportAndCli(unittest.TestCase):
         with mock.patch("sys.stderr"), mock.patch("sys.stdout"):
             self.assertEqual(main(["eval", "--suite", "bench", "--cases", "TC-01"]), 1)  # 不在該組
             self.assertEqual(main(["eval", "--cases", "BM-31"]), 1)
-            with mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            with no_api_keys():
                 self.assertEqual(main(["eval", "--provider", "openai", "--cases", "BM-01",
                                        "--out", tempfile.mkdtemp()]), 1)  # 無金鑰:明確錯誤
 

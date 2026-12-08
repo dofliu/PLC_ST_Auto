@@ -13,7 +13,7 @@ from .rag import VectorStore
 from .scenario import run_scenario
 from .interpreter import VirtualPLC, STError
 from .profiles import PROFILES
-from .tags import tags_to_var_blocks
+from .tags import tags_to_var_blocks, validate_tags
 
 
 def parse_value(s):
@@ -71,9 +71,11 @@ def gen(args):
             req = f.read()
     tags = ""
     if args.tags:
-        with open(args.tags, encoding="utf-8") as f:
-            tags = tags_to_var_blocks(f.read())
-    prov = get_provider(args.provider, model=args.model, base_url=args.base_url)
+        with open(args.tags, encoding="utf-8-sig") as f:
+            text = f.read()
+        validate_tags(text)  # U2:點位表有錯誤時不呼叫 LLM
+        tags = tags_to_var_blocks(text)
+    prov = get_provider(args.provider, model=args.model, base_url=args.base_url, max_tokens=args.max_tokens)
     ctx = None
     if args.index:
         ctx = VectorStore.load(args.index).context(req, args.top_k)
@@ -139,6 +141,8 @@ def build_parser():
     g.add_argument("--index", help="RAG 索引檔(`index` 指令建立),檢索結果注入 prompt")
     g.add_argument("--top-k", type=int, default=4)
     g.add_argument("--max-rounds", type=int, default=3, help="check 有 error 時回饋 LLM 修正的最大次數(0=不修正)")
+    g.add_argument("--max-tokens", type=int, metavar="N",
+                   help="LLM 單次回應的輸出 token 上限(Claude 預設 8192,其他 provider 預設沿用服務端設定);回應被截斷時調高")
     g.add_argument("--scenario", help="情境腳本 JSON;check 通過後在虛擬 PLC 驗證,不符則回饋 LLM 修正")
     g.add_argument("-o", "--output")
     s = sub.add_parser("test", help="以情境腳本(JSON:輸入時序+預期輸出)驗證 ST;有不符則 exit 1")
@@ -169,6 +173,7 @@ def build_parser():
                     help="all=44 題(預設);tc=TC-01–TC-14 功能案例;bench=BM-01–BM-30 實務題庫")
     ev.add_argument("--cases", help="只跑部分案例,逗號分隔,例:TC-01,TC-04,BM-03")
     ev.add_argument("--max-rounds", type=int, default=2)
+    ev.add_argument("--max-tokens", type=int, metavar="N", help="同 gen --max-tokens")
     ev.add_argument("--price", action="append", default=[],
                     help="估算費用:模型=輸入USD/百萬token,輸出USD/百萬token(依官方價目自行填入),可重複")
     ev.add_argument("--out", default="eval_out", help="輸出資料夾(會建立時間戳子資料夾)")
@@ -280,7 +285,7 @@ def main(argv=None):
                 pin, _, pout = v.partition(",")
                 prices[m] = (float(pin), float(pout))
             results, path = main_eval(a.provider, a.model, a.repeat, ids, a.max_rounds, a.out, prices,
-                                      log=lambda s: print(s, file=sys.stderr), suite=a.suite)
+                                      log=lambda s: print(s, file=sys.stderr), suite=a.suite, max_tokens=a.max_tokens)
             for r in results:
                 ok = sum(x["status"] == "PASS" for x in r["runs"])
                 print(f"{r['model']}: {ok}/{len(r['runs'])} PASS")

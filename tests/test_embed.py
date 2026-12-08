@@ -1,12 +1,15 @@
 import os
+import sys
 import tempfile
 import unittest
-from unittest import mock
 
 from plc_st import STError
 from plc_st.cli import main
 from plc_st.embed import HashEmbedder, make_embedder, OpenAIEmbedder, OllamaEmbedder, GeminiEmbedder, cosine
 from plc_st.rag import VectorStore
+
+sys.path.insert(0, os.path.dirname(__file__))
+from _env import no_api_keys  # noqa: E402
 
 DOCS = [("a.md", "TON on-delay timer Q goes TRUE after PT elapses"), ("b.md", "CTU counts rising edges up to PV"),
         ("c.md", "馬達自鎖啟動保持電路")]
@@ -43,9 +46,11 @@ class TestEmbed(unittest.TestCase):
     def test_errors(self):
         with self.assertRaises(STError):
             make_embedder("nope")
-        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+        with no_api_keys():  # U5:使用者環境已設 OPENAI_API_KEY 時也要報錯
             with self.assertRaises(STError):
                 OpenAIEmbedder(api_key="")
+            with self.assertRaises(STError):
+                GeminiEmbedder(api_key="")
         with self.assertRaises(STError):
             OllamaEmbedder(transport=lambda *a: {}).embed(["x"])
 

@@ -36,16 +36,18 @@
 ### 📥 使用者實測建議(2026-12-07 納入;U 編號 = 建議編號)
 **排序原則**:P0 是實測踩到的缺陷,v1.0 前修;P1 只在不延誤 D3/D4 的前提下做,來不及就整批移到 v1.1;P2 直接進 v1.1 backlog。D3/D4 最晚 12/11 完成,12/12 只做收尾。
 預定順序:**12/8 D2b → 12/9 D3 → 12/10 D2c → 12/11 D4**。
-- [ ] **D2b P0 修正 + 測試隔離**(預計 12/8)
-  - [ ] U1 LLM 回應被截斷:Claude `max_tokens` 寫死 4096(`plc_st/llm.py`),使用者實測 24 點位地熱電廠聯鎖(約 212 行 ST)輸出到一半被截斷,
+- [x] **D2b P0 修正 + 測試隔離**(2026-12-08 完成)
+  - [x] U1 LLM 回應被截斷:Claude `max_tokens` 寫死 4096(`plc_st/llm.py`),使用者實測 24 點位地熱電廠聯鎖(約 212 行 ST)輸出到一半被截斷,
     只報 `no ST code found in LLM response`,看不出原因;調到 8192 後第 0 輪就通過。→ 預設 8192,開放 CLI `--max-tokens`、UI 設定、`eval` 傳遞;
     偵測截斷:Claude `stop_reason == "max_tokens"`、OpenAI `finish_reason == "length"`、Gemini `finishReason == "MAX_TOKENS"`、Ollama `done_reason == "length"`
     → `LLMError`「LLM 回應因達到 max_tokens 上限被截斷,請調高上限或精簡規格」;`extract_st` 看到 `PROGRAM` 開頭卻沒有 `END_PROGRAM` 時也提示可能截斷。
     每家各一個截斷回應的單元測試(假 transport),UI 錯誤訊息 E2E。
-  - [ ] U2 點位表有解析錯誤時阻止「產生 ST」:預覽已顯示「✕ 1 處錯誤」(例:comment 含 `重量(公克,450~550g)`)仍可送出,送出後才報錯
+  - [x] U2 點位表有解析錯誤時阻止「產生 ST」:預覽已顯示「✕ 1 處錯誤」(例:comment 含 `重量(公克,450~550g)`)仍可送出,送出後才報錯
     → 按下時攔截、提示並捲到錯誤列;`tags.py` 多欄錯誤訊息指出是哪個欄位多了逗號、示範用雙引號包住。
-  - [ ] U5 測試環境隔離(使用者 Windows 環境:已設 `OPENAI_API_KEY`、已裝 `pypdf`):`test_embed.test_errors` 清除所有 LLM/embedding 金鑰環境變數;
+  - [x] U5 測試環境隔離(使用者 Windows 環境:已設 `OPENAI_API_KEY`、已裝 `pypdf`):`test_embed.test_errors` 清除所有 LLM/embedding 金鑰環境變數;
     `read_pdf` 目前只在 pypdf **拋例外**時回退 stdlib,pypdf 回傳空字串時不回退 → 空結果也回退;在「已裝 pypdf + 已設金鑰」環境實測兩個測試。
+  - **結果**(2026-12-08;`tests/test_d2b.py` 37 項、`tests/ui_d2b.js` 15 項、`docs/test_report_D2b.md`、截圖 `docs/screenshots/d2b/`):
+    U1 Claude 預設 8192、`generate`/`eval --max-tokens`、設定頁「最大輸出 tokens」(會記住、送到 API);OpenAI 官方 `max_completion_tokens`/相容服務 `max_tokens`、Gemini `maxOutputTokens`、Ollama `num_predict`(未指定時沿用服務端預設,避免推理模型被 8192 截斷);四家截斷訊號 → `LLMTruncated`(訊息含原因與目前上限),UI 顯示「調高最大輸出 tokens」按鈕直達設定頁;`extract_st` 對「有 PROGRAM 沒有 END_PROGRAM」提示可能截斷。U2 `validate_tags` 在 CLI `generate --tags`、`/api/generate`、UI 三處把關(不呼叫 LLM),UI 列出錯誤、選取錯誤行、捲到預覽錯誤列;多欄錯誤以欄位合理性 + 括號平衡推測是哪一欄(註解/陣列初值),附加好雙引號的整列;CLI `--tags` 改用 utf-8-sig(Excel BOM)。U5 `tests/_env.py` `no_api_keys()`(移除而非設空字串、只在 with 內生效;`test_llm` 原本直接 `os.environ.pop` 會永久刪除);`read_pdf` 在 pypdf 回傳空字串時也回退 stdlib;模擬使用者環境(4 個金鑰 + 回傳空字串的 pypdf)重跑 6 個受影響測試全過;順手修 `test_c4` 未裝 lxml 時 XSD 測試誤判(main 上 Python 3.11/3.12 原本 1 項失敗)。**未能重現**使用者 Windows 的原始失敗(本機 pypdf 3.17/4.3/5.1/6.17 對測試 PDF 都拋例外、設金鑰時測試也通過),修正為防禦性處理,請使用者在 Windows 重跑 `python -m unittest discover -s tests` 確認。單元 824 項(3.11/3.12/3.13)、UI E2E 21 套 385/385、題庫 30/30
 - [ ] **D2c P1 準確率與成本透明**(預計 12/10;若 D3 延誤就移到 v1.1)
   - [ ] U4 依 Profile 把方言禁忌注入 system prompt:實測 `--profile rockwell` 時 Claude 仍用 IEC `R_TRIG` 觸發方言警告 → 由 `profiles.py`/`dialect.py`
     產生各廠牌規則(Rockwell:無 TIME/`T#`、IEC FB 改 TONR/TOFR/OSRI/CTUD;S7-1200:無 64 位元整數、LTIME/DT;Mitsubishi/Omron 型別限制…),
@@ -60,7 +62,7 @@
   三案總耗時 225.97 s → 77.26 s(−65.8%)、估算費用 $0.5956 → $0.2260(−62.1%,主要是修正輪重寫整支程式的輸出 token 減少),本機 TF-IDF 檢索 < 2 ms。
   U3a 完成後可在 UI 直接看到這類差異;可作為 v1.0 發布說明中 RAG 價值的依據。
 
-**下一步**:階段 D 2/4。**先做 D2b**(使用者實測 P0:U1 max_tokens 截斷與明確錯誤、U2 點位表錯誤時阻止產生、U5 測試環境隔離 + `read_pdf` 空結果回退,見上方「📥 使用者實測建議」),之後 D3 `docs/hardware_validation_checklist.md`:`grep -n 待實機 todo.md docs/*.md` 彙整所有待實機項目(M33–M43 各廠牌匯入、M37 位元對應、M38/M39 標籤表、A2b profile 型別、B 階段已知差異 KD1–KD9)為可勾選清單,每項寫廠牌/軟體版本欄、匯入步驟、預期結果、對應範例檔(`examples/*.st` 或題庫 BM-xx);完成後拿掉 `tests/test_d2.py` 對此檔的路徑例外,並確認手冊第 9.1 節連結。之後 D4 全專案回歸 + `plc_st/__init__.py` 版本改 1.0.0 + tag v1.0.0 + GitHub Release(附 wheel/sdist:CI `package` job 的 `dist` artifact 或本機 `python -m build`)。C4 評測發現、可在 D 階段順手修的小缺陷:① 語法錯誤一次只回報第一個,修正迴圈每輪只能修一個(gpt-5-mini BM-19 同時有巢狀註解、`VAR_CONSTANT`、`VAR_RETAIN`,2 輪用完)→ 對已知 LLM 常見錯誤寫法整份掃描一次列出;② 巢狀註解 `(* (* *) *)` 維持報錯(matiec 預設與多數 PLC 不支援),但訊息 `expected := or ( after still` 應改為「不支援巢狀註解」。③ D2-F2 的 `END_IF without ';'` 只是警告,不會回饋 LLM 修正(修正迴圈只送 error)→ 可考慮產生後自動補分號,或把這類可攜性警告也放進修正 prompt。
+**下一步**:階段 D 2/4,D2b 已完成。**12/9 做 D3** `docs/hardware_validation_checklist.md`:`grep -n 待實機 todo.md docs/*.md` 彙整所有待實機項目(M33–M43 各廠牌匯入、M37 位元對應、M38/M39 標籤表、A2b profile 型別、B 階段已知差異 KD1–KD9)為可勾選清單,每項寫廠牌/軟體版本欄、匯入步驟、預期結果、對應範例檔(`examples/*.st` 或題庫 BM-xx);完成後拿掉 `tests/test_d2.py` 對此檔的路徑例外,並確認手冊第 9.1 節連結。之後 12/10 D2c(P1:U4 Profile 方言規則進 system prompt、U3a 時間軸 token/費用、U3b 範例 SOP;不得延誤 D4,來不及整批移 v1.1)、12/11 D4 全專案回歸 + `plc_st/__init__.py` 版本改 1.0.0 + tag v1.0.0 + GitHub Release(附 wheel/sdist:CI `package` job 的 `dist` artifact 或本機 `python -m build`)。C4 評測發現、可在 D 階段順手修的小缺陷:① 語法錯誤一次只回報第一個,修正迴圈每輪只能修一個(gpt-5-mini BM-19 同時有巢狀註解、`VAR_CONSTANT`、`VAR_RETAIN`,2 輪用完)→ 對已知 LLM 常見錯誤寫法整份掃描一次列出;② 巢狀註解 `(* (* *) *)` 維持報錯(matiec 預設與多數 PLC 不支援),但訊息 `expected := or ( after still` 應改為「不支援巢狀註解」。③ D2-F2 的 `END_IF without ';'` 只是警告,不會回饋 LLM 修正(修正迴圈只送 error)→ 可考慮產生後自動補分號,或把這類可攜性警告也放進修正 prompt。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。

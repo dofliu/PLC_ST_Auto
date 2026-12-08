@@ -554,7 +554,7 @@ def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=
                         with open(os.path.join(d, f"{base}_round{rl['round']}.st"), "w", encoding="utf-8") as f:
                             f.write(rl["code"])
     return {"provider": provider.name, "model": provider.model, "repeat": repeat, "max_rounds": max_rounds,
-            "suite": suite, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
+            "max_tokens": getattr(provider, "effective_max_tokens", None), "suite": suite, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
 
 
 def _safe(s):
@@ -584,7 +584,8 @@ def report_md(results, prices=None):
     sums = [summarize(r) for r in results]
     rep = results[0]["repeat"] if results else 0
     o = ["# LLM 產生 ST 對照評測", "",
-         f"日期:{time.strftime('%Y-%m-%d %H:%M')}　每案重複:{rep} 次　自動修正上限:{results[0]['max_rounds'] if results else '-'} 輪", "",
+         f"日期:{time.strftime('%Y-%m-%d %H:%M')}　每案重複:{rep} 次　自動修正上限:{results[0]['max_rounds'] if results else '-'} 輪"
+         + (f"　輸出上限:{results[0]['max_tokens']} tokens" if results and results[0].get("max_tokens") else ""), "",
          "> 判定條件寫在 `plc_st/llm_eval.py`,在看到任何產出之前就固定;PASS = 最終無靜態檢查 error 且所有行為檢查通過。",
          "> 「一次正確」= 第 0 輪就沒有 error(未經修正)。LLM 每次輸出不同,通過率請以重複次數解讀。", "",
          "## 總覽", "",
@@ -673,14 +674,16 @@ def report_md(results, prices=None):
 
 
 def main_eval(provider_name, models, repeat=1, case_ids=None, max_rounds=2, out="eval_out", prices=None, log=print,
-              provider_factory=None, suite="all"):
-    """CLI 進入點。provider_factory(model) 可注入(測試用)。回傳 (results, report_path)。"""
+              provider_factory=None, suite="all", max_tokens=None):
+    """CLI 進入點。provider_factory(model) 可注入(測試用)。max_tokens 為 LLM 單次輸出上限(None = provider 預設)。
+    回傳 (results, report_path)。"""
     from .llm import get_provider
     out_dir = os.path.join(out, time.strftime("%Y%m%d_%H%M%S"))
     os.makedirs(out_dir, exist_ok=True)
     results = []
     for m in models or [None]:
-        prov = provider_factory(m) if provider_factory else get_provider(provider_name, **({"model": m} if m else {}))
+        kw = {k: v for k, v in (("model", m), ("max_tokens", max_tokens)) if v}
+        prov = provider_factory(m) if provider_factory else get_provider(provider_name, **kw)
         res = run_eval(prov, repeat, case_ids, max_rounds, out_dir, log, suite)
         results.append(res)
         with open(os.path.join(out_dir, f"results_{_safe(prov.model)}.json"), "w", encoding="utf-8") as f:

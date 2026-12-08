@@ -26,12 +26,21 @@ def _pdf_unescape(s):
 
 
 def read_pdf(path):
+    """有 pypdf 用 pypdf;pypdf 未安裝、拋例外,或抽不出任何文字(U5:部分版本/字型編碼回傳空字串)
+    時改用 stdlib 簡易解析;兩者都沒有文字時回傳空字串。"""
+    text = ""
     try:
         from pypdf import PdfReader
-        return "\n\n".join((pg.extract_text() or "") for pg in PdfReader(path).pages)
-    except (ImportError, Exception):
-        pass
-    # stdlib fallback:解 FlateDecode 串流,抽 (..) Tj / [..] TJ 字串(僅支援簡單編碼的 PDF)
+        text = "\n\n".join((pg.extract_text() or "") for pg in PdfReader(path).pages)
+    except Exception:  # noqa: BLE001 — ImportError 或 pypdf 解析失敗都改用 stdlib
+        text = ""
+    if text.strip():
+        return text
+    return _read_pdf_stdlib(path)
+
+
+def _read_pdf_stdlib(path):
+    """stdlib fallback:解 FlateDecode 串流,抽 (..) Tj / [..] TJ 字串(僅支援簡單編碼的 PDF)。"""
     with open(path, "rb") as f:
         data = f.read()
     out = []

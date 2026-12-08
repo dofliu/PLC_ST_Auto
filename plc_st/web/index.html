@@ -500,10 +500,12 @@ END_PROGRAM</textarea></div></div>
   <div><label for="model">Model(空=預設)</label><input id="model"></div></div>
   <div class="row"><div><label for="key">API Key(僅送至本機伺服器,不儲存)</label><input id="key" type="password" autocomplete="off"></div>
   <div><label for="base">Base URL(可選)</label><input id="base"></div></div>
-  <label for="rounds">自動修正輪數</label><input id="rounds" type="number" value="3" min="0" max="10">
+  <div class="row"><div><label for="rounds">自動修正輪數</label><input id="rounds" type="number" value="3" min="0" max="10"></div>
+  <div><label for="maxtok">最大輸出 tokens(空=預設)</label><input id="maxtok" type="number" min="256" max="200000" step="256" placeholder="Claude 8192;其他沿用服務端"></div></div>
+  <p class="hint">LLM 單次回應的輸出上限。程式很長(例:200 行以上、數十個點位)而出現「回應被截斷」時調高,例如 16000。</p>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-set"/></svg>介面記憶</h2>
-  <p class="hint">會記住 provider/model/base URL、修正輪數、廠牌 profile、模擬參數、最後的頁籤、分欄寬度與程式碼草稿(只存在這台瀏覽器)。<b>API Key 一律不儲存。</b></p>
+  <p class="hint">會記住 provider/model/base URL、修正輪數、輸出上限、廠牌 profile、模擬參數、最後的頁籤、分欄寬度與程式碼草稿(只存在這台瀏覽器)。<b>API Key 一律不儲存。</b></p>
   <div class="row"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="keepcode" checked style="width:auto">記住程式碼草稿</label>
   <button class="s" type="button" onclick="clearMem()" style="flex:0 0 auto"><svg class="ico"><use href="#i-trash"/></svg>清除記憶</button></div>
  </div>
@@ -544,7 +546,7 @@ function mview(v){document.body.classList.toggle('mv-code',v=='code');document.q
  else{const cur=document.querySelector('.tab.on');if(cur)document.querySelectorAll('#nav button:not(.mcode)').forEach(b=>{const on='tab_'+b.dataset.t==cur.id;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false')})}}
 matchMedia('(max-width:820px)').addEventListener('change',e=>{if(!e.matches)mview('tab')});
 // ---- UI7:設定記憶(localStorage,前綴 plcst.;API Key 永不儲存) ----
-const MEM_IDS=['prov','model','base','rounds','userag','usescn','embsel','scan','cycles','keepcode','tagfmt','tagaddr','tagslots'],MEM_NEVER=['key','embkey'];
+const MEM_IDS=['prov','model','base','rounds','maxtok','userag','usescn','embsel','scan','cycles','keepcode','tagfmt','tagaddr','tagslots'],MEM_NEVER=['key','embkey'];
 const mem={get(k,d){try{const v=localStorage.getItem('plcst.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('plcst.'+k,JSON.stringify(v))}catch(e){}}};
 function memSave(){const o={};for(const id of MEM_IDS){const e=$(id);if(e)o[id]=e.type=='checkbox'?e.checked:e.value}o.profile=$('profile').value||mem.get('settings',{}).profile;mem.set('settings',o)}
 function memLoad(){const o=mem.get('settings',{});for(const id of MEM_IDS){const e=$(id);if(!e||!(id in o)||MEM_NEVER.includes(id))continue;
@@ -674,7 +676,7 @@ async function chk(silent){clearTimeout(ed.timer);const seq=++ed.seq,done=silent
 function dl(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('code').value]));a.download='program.st';a.click()}
 // M40:串流產生 —— /api/generate/stream 回傳 NDJSON,每一輪完成即更新時間軸與編輯器;可中途停止
 let genCtl=null;
-function genBody(){return{requirement:$('req').value,tags_csv:$('tags').value,provider:$('prov').value,model:$('model').value,api_key:$('key').value,base_url:$('base').value,profile:$('profile').value,max_rounds:+$('rounds').value,use_rag:$('userag').checked,scenario:$('usescn').checked?$('scn').value:''}}
+function genBody(){return{requirement:$('req').value,tags_csv:$('tags').value,provider:$('prov').value,model:$('model').value,api_key:$('key').value,base_url:$('base').value,profile:$('profile').value,max_rounds:+$('rounds').value,max_tokens:+$('maxtok').value||undefined,use_rag:$('userag').checked,scenario:$('usescn').checked?$('scn').value:''}}
 function genLive(info,tl,pend){const k=tl.length;renderTL({...info,timeline:tl},pend?(k?`第 ${k} 輪修正中…`:'初稿產生中…'):'');
  $('genst').textContent=pend?` ${k?`第 ${k} 輪修正中`:'初稿產生中'}…(已完成 ${k} 輪)`:'';pill('st_llm',pend?`⟳ LLM 產生中 ${k}/${(info.max_rounds??0)+1}`:'LLM:'+$('prov').value+($('model').value?'·'+$('model').value:''),pend?'wn':'');
  const li=$('gentl').querySelector('li.pend')||$('gentl').querySelector('li:last-child');if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'})}  // 進行中列保持在畫面內
@@ -701,13 +703,27 @@ function scnMismatch(){if(!$('usescn').checked)return null;let s;try{s=JSON.pars
  ($('req').value.match(/[A-Za-z_]\w*/g)||[]).forEach(w=>known.add(w.toLowerCase()));
  const vs=new Set();(Array.isArray(s.steps)?s.steps:[]).forEach(st=>['set','expect','observe'].forEach(k=>{if(st&&st[k]&&typeof st[k]=='object')Object.keys(st[k]).forEach(n=>{n=n.trim();if(/^[A-Za-z_]\w*$/.test(n))vs.add(n)})}));
  const bad=[...vs].filter(v=>v&&!known.has(v.toLowerCase()));return bad.length?bad:null}
+// U2:點位表預覽有錯誤(多出的逗號、重複名稱…)時不送 LLM —— 錯的點位表只會讓產生結果跟著錯,還浪費 API 費用。
+// 回傳 true = 可以產生。顯示錯誤清單、選取第一個錯誤行並把預覽表捲到錯誤列。預覽 API 失敗時放行,交給伺服器端 validate_tags。
+async function tagGuard(){const t=$('tags').value;if(!t.trim())return true;let j;try{j=await api('/api/tags/preview',{csv:t})}catch(e){return true}
+ ++tagSeq;renderTagPv(j);if(!j.errors)return true;
+ const bad=j.rows.filter(r=>r.error),ta=$('tags');
+ show('genout',`點位表有 ${j.errors} 處錯誤,已停止產生(未呼叫 LLM),請先修正:\n`+bad.slice(0,5).map(r=>`第 ${r.line} 行:${esc(r.error)}`).join('\n')
+  +(bad.length>5?`\n…另有 ${bad.length-5} 處,見點位預覽`:'')+(j.fatal?'\n'+esc(j.fatal):''),'er');
+ $('genst').textContent='';toast(`點位表有 ${j.errors} 處錯誤,請先修正再產生 ST`,'er',6000);
+ if(bad[0]){const ls=ta.value.split('\n'),n=Math.min(bad[0].line,ls.length)-1;let pos=0;for(let k=0;k<n;k++)pos+=ls[k].length+1;
+  ta.focus({preventScroll:true});ta.setSelectionRange(pos,pos+ls[n].length)}
+ const tr=$('tagpv').querySelector('tr.bad');if(tr){const w=tr.closest('.scnwrap');if(w)w.scrollTop=Math.max(0,tr.offsetTop-30);$('tagpv').scrollIntoView({block:'center'})}
+ return false}
 async function gen(){if(genCtl)return;const done=busy();genCtl=new AbortController();$('genstop').hidden=false;$('genst').className='inline';$('genst').textContent=' 產生中…';
+ if(!(await tagGuard())){genCtl=null;$('genstop').hidden=true;done();return}  // 先標示進行中(同步)再檢查點位表,避免檢查期間重複觸發或讀到上一次的「完成」
  const info={provider:$('prov').value,model:$('model').value,max_rounds:+$('rounds').value},tl=[];genLive(info,tl,true);$('genout').hidden=true;
  const mm=scnMismatch(),mmv=mm?mm.slice(0,4).join(', ')+(mm.length>4?'…':''):'',mmNote=mm?`;已略過情境驗證:情境變數 ${mmv} 不在點位表也不在需求文字`:'';
  if(mm)toast(`「測試」頁情境用到的變數 ${mmv} 不在點位表也不在需求文字,看起來是別的程式的情境,本次略過情境驗證。請先到「測試」頁載入這個程式的情境`,'wn',7000);
  try{const body=genBody();if(mm)body.scenario='';let j=await genStream(body,genCtl.signal,info,tl);if(!j)j=await api('/api/generate',body);genFinish(j);$('genst').textContent+=mmNote}
  catch(e){if(e.name=='AbortError'){renderTL({...info,timeline:tl,stopped:true});$('genst').textContent=` 已停止(保留 ${tl.length} 輪,${tl.length?'編輯器為最後一輪程式碼':'未產生程式碼'})`;toast('已停止產生','wn')}
-  else{renderTL({...info,timeline:tl,failed:true});$('genst').textContent='';show('genout',esc(e.message),'er');toast('產生失敗:'+e.message,'er',5000)}}
+  else{renderTL({...info,timeline:tl,failed:true});$('genst').textContent='';const cut=/被截斷|truncated/.test(e.message);  // U1:回應被截斷 → 一鍵到設定頁調高上限
+   show('genout',esc(e.message)+(cut?'\n<button class="s" type="button" id="gotomaxtok" onclick="tab(\'set\');$(\'maxtok\').focus()">調高「最大輸出 tokens」</button>':''),'er');toast(cut?'產生失敗:LLM 回應達到輸出上限被截斷,請到設定頁調高「最大輸出 tokens」':'產生失敗:'+e.message,'er',cut?8000:5000)}}
  finally{genCtl=null;$('genstop').hidden=true;llmPill();done()}}
 function genStop(){if(genCtl)genCtl.abort()}
 async function ragAdd(){const fs=[...$('ragfile').files];if(!fs.length){$('ragst').textContent=' 請先選檔案';toast('請先選擇要加入的文件','wn');return}
