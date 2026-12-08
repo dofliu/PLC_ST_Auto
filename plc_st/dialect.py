@@ -28,14 +28,15 @@ _RESERVED = {
     "siemens": {"DB", "FC", "FB", "OB", "DATE", "TOD", "DT", "ANY", "VARIANT", "REGION"},
     "rockwell": {"TIMER", "COUNTER", "CONTROL", "MESSAGE", "AXIS"},
 }
-# Logix 5000 Structured Text equivalents of IEC function blocks (used in rockwell warnings)
+# Logix 5000 Structured Text equivalents of IEC function blocks (used in rockwell warnings).
+# D3:ST 的 TONR/TOFR/CTUD 使用 FBD_TIMER / FBD_COUNTER 型別(TIMER / COUNTER 是階梯圖 TON/CTU 用的);待實機 HV-R2
 _LOGIX_EQUIV = {
-    "TON": "use a TIMER tag with the TONR instruction",
-    "TOF": "use a TIMER tag with the TOFR instruction",
+    "TON": "use an FBD_TIMER tag with the TONR instruction",
+    "TOF": "use an FBD_TIMER tag with the TOFR instruction",
     "TP": "no pulse-timer instruction; build it from TONR plus a one-shot (OSRI)",
-    "CTU": "use a COUNTER tag with the CTUD instruction (CUEnable)",
-    "CTD": "use a COUNTER tag with the CTUD instruction (CDEnable)",
-    "CTUD": "use a COUNTER tag with the CTUD instruction",
+    "CTU": "use an FBD_COUNTER tag with the CTUD instruction (CUEnable)",
+    "CTD": "use an FBD_COUNTER tag with the CTUD instruction (CDEnable)",
+    "CTUD": "use an FBD_COUNTER tag with the CTUD instruction",
     "R_TRIG": "use the OSRI (one shot rising with input) instruction with a FBD_ONESHOT tag",
     "F_TRIG": "use the OSFI (one shot falling with input) instruction with a FBD_ONESHOT tag",
     "RS": "write the latch as boolean logic, e.g. q := NOT reset1 AND (set OR q)",
@@ -76,6 +77,22 @@ def _family(profile):
     return profile.split("-")[0]
 
 
+def _l5x_init_warning(warn, ln, block, names, decl_type):
+    """D3:L5X 只能把基本型別(BOOL/SINT/INT/DINT/LINT/REAL 及其對映)的純量與陣列初值寫進標籤;
+    STRING、STRUCT(UDT)、FB 實例的初值匯出時沒有對應寫法,匯入後是空字串 / 0,與虛擬 PLC 不同 → 明確提醒。"""
+    from .export import _L5X_ATOMIC, _L5X_TYPE
+    if block in ("VAR_TEMP", "VAR_IN_OUT") or not decl_type:  # VAR_TEMP 初值由匯出改為本體開頭指派
+        return
+    up = [t.upper() for t in decl_type]
+    base = decl_type[up.index("OF") + 1] if "ARRAY" in up and "OF" in up[:-1] else decl_type[0]
+    if _L5X_TYPE.get(base.upper(), base.upper()) in _L5X_ATOMIC:
+        return
+    who = ", ".join(n for n, _ in names) or "?"
+    warn(ln, f"initial value of {who} ({base}{' array' if 'ARRAY' in up else ''}) is not exported to L5X: "
+             "Logix STRING / UDT / instance tags start empty or 0 after import; set the value in Studio 5000 "
+             "or assign it on the first scan (IF S:FS THEN ... END_IF)")
+
+
 def dialect_issues(src, profile):
     """Return (line, message) warnings for `profile`; empty for generic profiles."""
     fam = _family(profile)
@@ -93,6 +110,7 @@ def dialect_issues(src, profile):
     in_var = addr_seen = False
     names = []  # declared names awaiting their ':' (handles `a, b : INT`)
     after_colon = False
+    block, decl_type, init_seen = "", [], False  # D3:Rockwell 初值無法寫入 L5X 標籤的宣告
     for k, v, ln in toks:
         if k == "addr":
             if names and names[-1][0].upper() == "AT":
@@ -113,12 +131,18 @@ def dialect_issues(src, profile):
         elif k == "kw" and v == "VAR_GLOBAL" and fam in _GLOBAL_HINT and not any("VAR_GLOBAL" in m for _, m in out):
             warn(ln, f"VAR_GLOBAL: {_GLOBAL_HINT[fam]}")
         if k == "kw" and v.startswith("VAR"):
-            in_var, names, after_colon = True, [], False
+            in_var, names, after_colon, block = True, [], False, v
         elif k == "kw" and v == "END_VAR":
             in_var = False
         elif in_var:
+            if fam == "rockwell" and after_colon and not init_seen:
+                if k == "op" and v == ":=":
+                    init_seen = True
+                    _l5x_init_warning(warn, ln, block, names, decl_type)
+                elif k in ("id", "kw"):
+                    decl_type.append(v)
             if k == "op" and v == ":":
-                after_colon = True
+                after_colon, decl_type, init_seen = True, [], False
                 for nm, nl in names:
                     up = nm.upper()
                     if up in _IEC_KEYWORDS:

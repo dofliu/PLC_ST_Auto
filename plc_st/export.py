@@ -681,6 +681,41 @@ def _l5x_data(dt, src_type, init, name=""):
     """純量字面量初值 → L5X <Data Format="Decorated">;無法表示(運算式/字串等)回傳 None。
     值超出 Logix 目標型別範圍時報錯(例:UINT 對映為 INT 後 60000 放不下、TIME 以 DINT 毫秒最多約 24.8 天),
     不輸出會被匯入端截斷或拒絕的數值。"""
+    val = _l5x_value(dt, src_type, init, name)
+    if val is None:
+        return None
+    radix = "Float" if dt == "REAL" else "Decimal"
+    return f'<Data Format="Decorated"><DataValue DataType="{dt}" Radix="{radix}" Value="{val}"/></Data>'
+
+
+def _l5x_array_data(dt, elem_type, dims, init, name, consts):
+    """D3:基本型別陣列初值 → <Data Format="Decorated"><Array …><Element Index="[i,j]" …/></Array></Data>。
+    原本陣列初值一律不輸出,匯入後全部為 0,與虛擬 PLC 結果不同(例 `m : ARRAY[0..1,0..2] OF INT := [1,2,3,4,5,6]`)。
+    依列優先展開(含 `n(v)` 重複),未列出的元素為 0;元素不是字面量時報錯而不是靜默丟掉。
+    `<Array>` 的 Dimensions 以逗號分隔、Index 為 `[i,j]`(依 Studio 5000 匯出檔慣例,尚未以實機匯入確認,見實機驗證清單 HV-R4)。"""
+    if not (init or "").strip() or dt not in _L5X_ATOMIC:
+        return None
+    vals = {}
+    for path, item in _flat_init(name, init, f"ARRAY[{', '.join(f'{lo}..{hi}' for lo, hi in dims)}] OF {elem_type}",
+                                 {}, consts):
+        v = _l5x_value(dt, elem_type, item, path)
+        if v is None:
+            raise STError(f"export l5x: 陣列 {name} 的初值 {item.strip()!r}({path})不是字面量,無法寫入標籤;"
+                          "請改為字面量,或改在程式開頭指派")
+        vals[path[len(name):].replace(" ", "")] = v
+    radix = "Float" if dt == "REAL" else "Decimal"
+    zero = "0.0" if dt == "REAL" else "0"
+    idx = [[]]
+    for lo, hi in dims:
+        idx = [p + [i] for p in idx for i in range(lo, hi + 1)]
+    elems = "".join(f'<Element Index="[{",".join(map(str, p))}]" '
+                    f'Value="{vals.get("[" + ",".join(map(str, p)) + "]", zero)}"/>' for p in idx)
+    return (f'<Data Format="Decorated"><Array DataType="{dt}" Dimensions="{",".join(str(hi + 1) for _, hi in dims)}" '
+            f'Radix="{radix}">{elems}</Array></Data>')
+
+
+def _l5x_value(dt, src_type, init, name=""):
+    """純量字面量 → L5X 數值字串;無法表示回傳 None,超出 Logix 型別範圍報錯。"""
     v = (init or "").strip()
     if not v:
         return None
@@ -709,8 +744,7 @@ def _l5x_data(dt, src_type, init, name=""):
                       f"{_L5X_RANGE[dt][0]}..{_L5X_RANGE[dt][1]}{mapped}")
     if dt == "REAL" and not abs(float(val)) <= _REAL_MAX:  # 也擋掉 inf / nan
         raise STError(f"export l5x: 標籤 {name} 的初值 {v} 超出 Logix REAL(單精度)範圍{mapped}")
-    radix = "Float" if dt == "REAL" else "Decimal"
-    return f'<Data Format="Decorated"><DataValue DataType="{dt}" Radix="{radix}" Value="{val}"/></Data>'
+    return val
 
 
 _L5X_ATOMIC = {"BOOL", "SINT", "INT", "DINT", "LINT", "REAL"}
@@ -866,7 +900,9 @@ def _l5x_aoi(p, fbs, now):
                               "(BOOL/SINT/INT/DINT/REAL…),陣列、STRING、STRUCT、計時器請改用 VAR_IN_OUT")
             radix = f' Radix="{"Float" if dt == "REAL" else "Decimal"}"' if atomic else ""
             data = None
-            if usage != "InOut" and kind != "VAR_TEMP" and not arr:
+            if usage != "InOut" and kind != "VAR_TEMP" and arr:  # D3:AOI 區域陣列初值原本靜默丟掉
+                data = _l5x_array_data(dt, t, rs, init, f"{name}.{n}", consts)
+            elif usage != "InOut" and kind != "VAR_TEMP":
                 data = _l5x_data(dt, src_type, init, f"{name}.{n}")
                 if const and data is None:
                     raise STError(f"export l5x: {name} 的常數 {n} 的值 {init!r} 無法寫入(僅支援純量字面量)")
@@ -926,6 +962,7 @@ def to_l5x(src, project="PLC_ST_Auto"):
             arr = _array_type(t, n, consts)
             if arr:
                 rs, t = arr
+                elem = t
                 if len(rs) > 3 or any(lo != 0 for lo, _ in rs):
                     raise STError(f"export l5x: 標籤 {n} 陣列須 ≤3 維且下界為 0(Logix 陣列從 0 起算)")
                 # Tag 的 Dimensions 以空白分隔(例 "2 3");尚未以 Studio 5000 實機匯入確認,見 docs/test_report_M29.md
@@ -933,7 +970,12 @@ def to_l5x(src, project="PLC_ST_Auto"):
             t = _strn(t, "l5x")
             dt = _L5X_TYPE.get(t.upper(), t.upper() if t.upper() in _BASE else t)
             # 純量字面量初值寫入 <Data>(VAR_TEMP 的初值改由本體開頭指派);尚未以 Studio 5000 實機匯入確認
-            data = None if arr or kind == "VAR_TEMP" else _l5x_data(dt, src_type, init, n)
+            if kind == "VAR_TEMP":
+                data = None
+            elif arr:
+                data = _l5x_array_data(dt, elem, rs, init, n, consts)
+            else:
+                data = _l5x_data(dt, src_type, init, n)
             if const and data is None:
                 raise STError(f"export l5x: 常數 {n} 的值 {init!r} 無法寫入標籤(僅支援純量字面量),"
                               "匯出後常數會變成 0,請改為字面量或改用 plcopen / st")
