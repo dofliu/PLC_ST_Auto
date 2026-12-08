@@ -35,7 +35,7 @@
 
 ### 📥 使用者實測建議(2026-12-07 納入;U 編號 = 建議編號)
 **排序原則**:P0 是實測踩到的缺陷,v1.0 前修;P1 只在不延誤 D3/D4 的前提下做,來不及就整批移到 v1.1;P2 直接進 v1.1 backlog。D3/D4 最晚 12/11 完成,12/12 只做收尾。
-預定順序:**12/8 D2b → 12/9 D3 → 12/10 D2c → 12/11 D4**(D3 已於 12/8 提前完成 → 改為 12/9 D2c、12/10 D2c 剩餘 + 小缺陷、12/11 D4)。
+預定順序:**12/8 D2b → 12/9 D3 → 12/10 D2c → 12/11 D4**(D3 已於 12/8 提前完成;12/8 納入大型專案實測回饋後改為 **12/9 D2d(P0 安全 lint)→ 12/10 D2c → 12/11 D4 → 12/12 收尾**)。
 - [x] **D2b P0 修正 + 測試隔離**(2026-12-08 完成)
   - [x] U1 LLM 回應被截斷:Claude `max_tokens` 寫死 4096(`plc_st/llm.py`),使用者實測 24 點位地熱電廠聯鎖(約 212 行 ST)輸出到一半被截斷,
     只報 `no ST code found in LLM response`,看不出原因;調到 8192 後第 0 輪就通過。→ 預設 8192,開放 CLI `--max-tokens`、UI 設定、`eval` 傳遞;
@@ -53,7 +53,7 @@
     產生各廠牌規則(Rockwell:無 TIME/`T#`、IEC FB 改 TONR/TOFR/OSRI/CTUD;S7-1200:無 64 位元整數、LTIME/DT;Mitsubishi/Omron 型別限制…),
     放進 `build_prompt()`;單元測試驗證 prompt 內容,有金鑰時以題庫 `--profile rockwell` 比較方言警告數。
   - [ ] U3a 產生流程時間軸顯示每輪與總計 input/output tokens(重用 `llm_eval._Usage`),可填單價估算費用(同 `eval --price`)。
-  - [ ] U3b 「文件」頁一鍵「載入範例廠內 SOP」(隨套件附範例文件),降低 RAG 入門門檻;手冊第 10 節同步。
+  - [ ] U3b 「文件」頁一鍵「載入範例廠內 SOP」(隨套件附範例文件),降低 RAG 入門門檻;手冊第 10 節同步。(2026-12-08 改列 v1.1,讓出時間給 D2d)
 - [ ] U8 Claude 44 題基準(`claude-sonnet-5-5`、`claude-haiku-5-5`,`--suite all --repeat 3`)作為 v1.0 發布頁多模型對照:雲端排程環境**沒有 `ANTHROPIC_API_KEY`**,
   排程無法執行 → 需使用者在本機執行
   `plc-st eval --provider claude --model claude-sonnet-5-5 --model claude-haiku-5-5 --suite all --repeat 3`,把 `eval_out/<時間>/report.md` 放到 `docs/`;
@@ -62,9 +62,37 @@
   三案總耗時 225.97 s → 77.26 s(−65.8%)、估算費用 $0.5956 → $0.2260(−62.1%,主要是修正輪重寫整支程式的輸出 token 減少),本機 TF-IDF 檢索 < 2 ms。
   U3a 完成後可在 UI 直接看到這類差異;可作為 v1.0 發布說明中 RAG 價值的依據。
 
-**下一步**:階段 D 3/4(D1、D2、D2b、D3 完成)。**12/9 做 D2c**(P1,不得延誤 D4):U4 依 Profile 把方言禁忌注入 `build_prompt()`(Rockwell:無 TIME/`T#`、IEC FB 改 TONR/TOFR/OSRI/CTUD 且用 FBD_TIMER/FBD_COUNTER/FBD_ONESHOT;S7-1200:無 LTIME/DT;MELSEC:無日期時間型別…,由 `profiles.py`/`dialect.py` 產生)、U3a 時間軸每輪與總計 tokens/費用;U3b 範例 SOP 一鍵載入若時間不夠留到 12/10。12/10:D2c 剩餘 + 可順手修的小缺陷:① 檢查器對 `SHL/SHR/ROL/ROR` 用在有號整數給可攜性警告(D3 以 matiec 實測發現,IEC 規定 ANY_BIT);② 語法錯誤一次只回報第一個,修正迴圈每輪只能修一個 → 對 LLM 常見錯誤整份掃描一次列出;③ 巢狀註解錯誤訊息改為「不支援巢狀註解」;④ D2-F2 `END_IF` 缺 `;` 等可攜性警告放進修正 prompt。**12/11 D4** 全專案回歸(單元 + 22 套 UI E2E + 題庫 + 交叉驗證 + `tools/hw_pack.py`)→ `docs/test_report_v1.0.md`、`plc_st/__init__.py` 版本改 1.0.0、tag v1.0.0 + GitHub Release(附 wheel/sdist 與 `hw_pack.zip`;發布說明附實機驗證清單連結,請使用者從各廠牌 P1 項開始驗證)。
+### 📥 使用者實測回饋 2:大型多軸設備專案(2026-12-08 納入;編號接續 U9–U20)
+**來源**:使用者以一份真實大型設備的 PLC 順序動作設計書(9 個 POU、45+ 陣列 I/O、60+ 參數、15 項安全功能、28 個長時程測試案例)實測 v1.0.0rc1(`ab98a82`)。
+單軸簡化版在 Web UI 通過「靜態檢查 0 錯 / 0 警告」與「10/10 情境」,但經工程師逐行審查**仍不能用於實機**。
+(repo 為公開,原始文件與專案名稱不放進 repo;以下只記錄問題本身。)
+**排序**:P0 在 v1.0 前做(12/9 D2d);P1、P2 依凍結規則進 v1.1(ENUM、FB 實例陣列屬新語法,放進 v1.0 會延後發布)。
+- [x] U9(P0)大型程式被 `max_tokens = 4096` 截斷並誤報 `no ST code found` → **D2b 已修**(預設 8192、四家截斷偵測、UI「調高最大輸出 tokens」)
+- [ ] **D2d P0 工控安全 Lint + 小修正**(預計 12/9)
+  - [ ] U10 Gemini 預設模型 `gemini-2.0-flash` 已被 Google 下架(404)→ 改 `gemini-2.5-flash`(`plc_st/llm.py` 預設、UI 下拉、手冊、測試)
+  - [ ] U11 **CASE 永假分支**:`CASE st OF 40:` 分支內寫 `IF st = 110 THEN …`(進入 40 時 st 已不是 110,條件永不成立 →
+    從 110 狀態啟動時沒有先解除機構鎖定就動作,實機會損壞機構)。規則:`CASE v OF c:` 分支內比對 `v = k`(k 為不在該分支標籤內的常數)、
+    且在該敘述之前分支內沒有對 v 賦值(含 `=>` 輸出、VAR_IN_OUT 傳入)→ **error**(可證明永假,會回饋 LLM 修正);`v <> k` 永真同理
+  - [ ] U12 **計時器/邊緣偵測寫在分支內**:`TON`/`TOF`/`TP`/`CTU`/`CTD`/`R_TRIG`/`F_TRIG`(含自訂 FB 內)只在 `CASE`/`IF` 分支內呼叫 →
+    **warning**(跳離狀態後 IN 沒被清成 FALSE,下次進入同一狀態會立刻到期;建議在分支外每週期呼叫,或在狀態切換時以 IN := FALSE 呼叫一次重設)
+  - [ ] U13 **危險側預設值**:名稱含 `EStop`/`Estop`/`Safety`/`Safe`/`Permit`/`Ok`/`DumpOk`/`Clamped`/`Engaged`/`Locked`/`Interlock` 等的 BOOL 輸入
+    (`VAR_INPUT`、`%I` 位址、點位表 IN)初值為 `TRUE` → **warning**(斷線/漏接會被當成「正常」;應預設 FALSE,斷線即安全)
+  - [ ] U20 **非安全等級提示**:產生頁與匯出頁、手冊、README 加上「本工具產生的是非安全等級(Non-Safety-Rated)控制邏輯;急停與高風險保護必須實作在
+    認證安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援」
+  - 完成條件:三條 lint 各有正例/反例單元測試(含上述實測寫法的最小重現),30 題題庫參考解與 `examples/` 不得出現誤報(若有命中要逐一判定是真問題或規則需收斂);
+    U11–U13 的訊息放進 `generate` 修正 prompt(只回饋 error,warning 列在結果區);UI E2E:檢查結果顯示三種新訊息、提示文字;`docs/test_report_D2d.md`
+- [ ] U14(P1,v1.1 第一項;12/10 D2c 有剩時間可先做)**CASE 狀態覆蓋率**:情境測試結束後列出「未涵蓋的 CASE 狀態與分支」(例:`⚠ 未覆蓋狀態:110, 75, 210`);
+  實測中 10/10 PASS 卻因情境從初始狀態出發,沒測到「從 110 啟動 → 40」這條最致命的路徑
+- [ ] U15(P1,v1.1)`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE` 列舉型別(解析、`E_State#RUN`、檢查、各格式匯出)
+- [ ] U16(P1,v1.1)功能塊實例陣列 `ARRAY[1..4] OF FB_Axis`,含 `ARRAY OF TON`(目前報「is not a function block instance」);多軸/多泵/多工站必備
+- [ ] U17(P2,v1.1)多 POU 工作區:UI 可建立/切換多個 POU(先逐一產生並驗證 FB,再由主程式組裝);system prompt 目前要求「exactly one PROGRAM」,改為允許 FB + PROGRAM
+- [ ] U18(P2,v1.1)長時程模擬:UI 批次上限 5000 週期(100 ms 掃描只有 8.3 分鐘),實測被迫把 10 s 縮成 200 ms → 無輸入事件區間的計時器快轉或可設定的長時程模式(7200 s 等級)
+- [ ] U19(P2,v1.1)簡易設備回授模型(plant feedback hook):情境/模擬可設定「`Q_BrakeRelease` ON 後 0.5 s 令 `I_BrakeReleased := TRUE`」這類延遲回授,不必手寫數十個事件
+
+**下一步**:階段 D 3/4(D1、D2、D2b、D3 完成)。2026-12-08 納入使用者大型專案實測回饋(U9–U20),順序調整為:**12/9 D2d**(P0:U10 Gemini 預設模型、U11–U13 工控安全 lint、U20 非安全等級提示,見「📥 使用者實測回饋 2」)→ **12/10 D2c**(U4 依 Profile 把方言禁忌注入 `build_prompt()`,含 S7-1200;U3a 時間軸 tokens/費用;U3b 移到 v1.1;有剩時間做 U14 CASE 狀態覆蓋率)→ **12/11 D4** 全專案回歸(單元 + 22 套 UI E2E + 題庫 + 交叉驗證 + `tools/hw_pack.py`)→ `docs/test_report_v1.0.md`、`plc_st/__init__.py` 版本改 1.0.0、tag v1.0.0 + GitHub Release(附 wheel/sdist 與 `hw_pack.zip`;發布說明附實機驗證清單連結與「非安全等級」聲明)→ 12/12 只做收尾。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在 D2c/D2d 有餘裕時順手做,否則進 v1.1。
 
 ### v1.1 backlog 新增(使用者實測建議 P2)
+- [ ] **使用者大型專案實測回饋 U14–U19**(詳見上方「📥 使用者實測回饋 2」;建議 v1.1 先做):U14 CASE 狀態覆蓋率 → U15 ENUM → U16 功能塊實例陣列 →(H0–H6 S7-1200 機型)→ U17 多 POU 工作區 → U18 長時程模擬 → U19 設備回授模型
 - [ ] **U6(使用者建議 P2)波形訊號篩選/釘選**:19–24 個 I/O(分揀產線、地熱電廠)時波形要上下捲動,無法同屏對照最上方輸入與最下方輸出 → 波形上方訊號勾選/釘選列,只顯示關注的 5–8 條並排檢視(記住選擇)
 - [ ] **U7(使用者建議 P2)安全假設檢核卡**:把程式中的 `(* Assumptions: ... *)`/假設註解抽出,在產生結果區顯示「⚠️ 現場電氣/接線假設確認」(停止鈕 NO/NC、換相死區…),逐項勾選確認後才建議匯出
 - [ ] U3/U4 若 v1.0 前來不及:時間軸 token/費用、範例 SOP 一鍵載入、Profile 方言規則注入 prompt(見 v1.0 衝刺計畫「📥 使用者實測建議」)
