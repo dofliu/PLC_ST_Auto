@@ -21,6 +21,22 @@
 
 結果記號:☐ 未測 ・ ✅ 符合預期 ・ ❌ 不符 ・ ⚠ 部分符合(請說明)
 
+### 本專案的實際機型:Siemens S7-1200(2026-12-08 使用者確認)
+建議用 **TIA Portal + S7-PLCSIM** 依序驗證(專案中加入實際的 S7-1200 CPU 型號與韌體;PLCSIM 模擬 S7-1200 需韌體 V4.0 以上):
+
+| 順序 | 項目 | 需要什麼 | 說明 |
+|---|---|---|---|
+| 1 | HV-S1、HV-S2 | TIA 編譯 + PLCSIM | 基本匯入與計時器;不通過的話先回報,其他項目暫停 |
+| 2 | HV-K6、HV-K3 | PLCSIM | 驗證包 `probes/kd6_dint_to_time.scl`、`probes/kd3_round_half.scl`;最可能造成實機事故的兩個差異 |
+| 3 | HV-S3、HV-S4、HV-S8 | TIA 編譯(+ PLCSIM) | 自訂 FC/FB/OB、OB 內 CONSTANT/RETAIN、TOD |
+| 4 | HV-S5 | PLCSIM | 輸入請在 PLCSIM 的 **SIM table** 設定 `%I0.0`/`%I0.1`,不要用強制表(PLCSIM 的強制支援因版本而異) |
+| 5 | HV-S6、HV-S7 | 只需 TIA | 變數表 xlsx 匯入;HV-S7 只做 S7-1200 那一半(預期 `DT`、`LTIME` 編譯錯誤) |
+| 6 | HV-K1、HV-K2、HV-K9、HV-K10、HV-A1、HV-A2 | PLCSIM | 驗證包 `probes/*.scl`;HV-K2 請在 PLCSIM 冷啟動(MRES 或重新下載)後測 |
+| 7 | HV-K11 | 實機較佳 | PLCSIM 依電腦時鐘執行,不是即時系統,`q_scan` 只能當參考;有實體 CPU 時再測一次 |
+
+所有探測程式與第 2 節用到的範例,以 S7-1200 profile(`--profile siemens-s7-1200`)靜態檢查都沒有型別錯誤。
+其他廠牌(第 3–6、8 節)暫不需要做;有機會接觸到再補。
+
 **優先順序**:P1 = 決定該格式能不能用,或影響 LLM 產生程式最常見的寫法;P2 = 進階語法與標籤表;P3 = 邊界行為。
 沒有實體 PLC 時,大多數項目用廠牌軟體的**模擬器**(PLCSIM、CODESYS Control Win、Studio 5000 Emulate、GX Simulator3、Sysmac 模擬)也能驗證;
 探測程式(第 7 節)的結果仍以實機為準。
@@ -118,7 +134,7 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
 - [ ] **HV-S5 %M 位元與 %MW 字組的位元組順序**(P2;來源 M37)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st export examples/shared_memory.st --format scl -o hv_s5_shared_memory.scl`
-  - 步驟:依檔頭建立 PLC 變數後產生區塊;監看表強制 `%I0.0` = TRUE(start),讀 `%MW0`;再加上 `%I0.1` = TRUE(stop),讀 `%MW0`。
+  - 步驟:依檔頭建立 PLC 變數後產生區塊;把 `%I0.0` 設為 TRUE(start),讀 `%MW0`;再把 `%I0.1` 設為 TRUE(stop),讀 `%MW0`。實機用監看表強制;**PLCSIM 用 SIM table 設定輸入**。
   - 虛擬 PLC:`plc-st run examples/shared_memory.st --cycles 2 --set start=TRUE --profile siemens-s7-1500` → `status=256`
   - 虛擬 PLC:`plc-st run examples/shared_memory.st --cycles 2 --set start=TRUE --set stop=TRUE --profile siemens-s7-1500` → `status=128`
   - 預期:Siemens 為 big-endian:`%M0.0` 是 `%MW0` 的 bit 8(只按 start → `%MW0` = 16#0100 = 256),`%M1.7` 是 bit 7(start+stop → 16#0080 = 128)。
@@ -378,7 +394,7 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 實機結果:平台 ________ → ☐ 可編譯 ☐ 編譯失敗(訊息 ____)
 
 - [ ] **HV-K11 TON 成立的掃描週期、TOF 上電狀態**(P2;來源 C1 / M30)
-  - 步驟:把任務設為**固定週期 10 ms**(CODESYS:MainTask Cyclic t#10ms;TIA:循環中斷 OB30 = 10 ms 並把程式放在 OB30)。
+  - 步驟:把任務設為**固定週期 10 ms**(CODESYS:MainTask Cyclic t#10ms;TIA:循環中斷 OB30 = 10 ms 並把程式放在 OB30)。PLCSIM 不是即時系統,結果只能當參考,以實體 CPU 為準。
   - 虛擬 PLC:`plc-st run examples/hw_validation/c1_ton_cycles.st --cycles 20` → `q_scan=6` `tof_q0=FALSE`
   - matiec:`q_scan=6` `tof_q0=FALSE`
   - 判讀:IN 上升的第 1 次掃描 ET = 0,第 6 次掃描 ET = 50 ms → Q。實機依系統時間計時,±1(5 或 7)屬正常;
