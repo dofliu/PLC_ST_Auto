@@ -106,8 +106,6 @@ class Manual(unittest.TestCase):
 
     def test_manual_links_to_existing_files(self):
         for p in re.findall(r"`((?:docs|tests|tools|plc_st|examples)/[\w./-]+)`", self.md):
-            if p.endswith("hardware_validation_checklist.md"):  # D3 產出,手冊已註明「發布前整理」
-                continue
             if "*" in p:
                 self.assertTrue(glob.glob(os.path.join(ROOT, p)), p)
             else:
@@ -150,7 +148,7 @@ class CliWalkthrough(unittest.TestCase):
         code, out, err = self.cli("plc-st check main.st --profile rockwell")
         self.assertEqual(code, 0)
         txt = out + err
-        for line in ("warning: line 13: dialect: Logix has no IEC TOF block; use a TIMER tag with the TOFR instruction",
+        for line in ("warning: line 13: dialect: Logix has no IEC TOF block; use an FBD_TIMER tag with the TOFR instruction",
                      "warning: line 16: dialect: Logix has no T# literal; use DINT milliseconds"):
             self.assertIn(line, txt)
             self.assertIn(line, self.md)

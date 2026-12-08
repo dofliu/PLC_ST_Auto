@@ -12,7 +12,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 
 > **使用前請先了解**
 > - 產生的程式**一定要由人審查**,並在廠牌官方工程軟體編譯、在實機或廠牌模擬器上測試後才能上線。本工具的虛擬 PLC 與檢查器
->   是開發輔助,**目前尚未在任何實體 PLC 上驗證過匯入結果**(待驗證項目見 `todo.md` 中標示「待實機」的項目)。
+>   是開發輔助,**目前尚未在任何實體 PLC 上驗證過匯入結果**(待驗證項目整理在 `docs/hardware_validation_checklist.md`)。
 > - 方言警告是保守的啟發式規則,「沒有警告」**不代表**目標 IDE 一定能編譯。
 > - Web UI **沒有登入驗證**,只應在本機或可信任的網路使用。
 
@@ -270,7 +270,8 @@ CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM �
 | Omron Sysmac Studio | `program.txt` | 變數表(Tab 分隔)+ ST 本體 |
 | 純 ST | `program.st` | 任何 IEC 61131-3 編輯器 |
 
-匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`(v1.0 發布前整理)。
+匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):44 項,每項有匯入步驟、預期結果與範例檔)。
+`python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行)。
 
 ### 9.2 匯出時常見的不支援原因
 - L5X 不支援自訂 `FUNCTION`(Logix 沒有可在運算式內呼叫的使用者函式),請改寫成 `FUNCTION_BLOCK`。
@@ -358,7 +359,7 @@ plc-st check main.st
 plc-st check main.st --profile rockwell
 ```
 ```
-warning: line 13: dialect: Logix has no IEC TOF block; use a TIMER tag with the TOFR instruction
+warning: line 13: dialect: Logix has no IEC TOF block; use an FBD_TIMER tag with the TOFR instruction
 warning: line 16: dialect: Logix has no T# literal; use DINT milliseconds
 ```
 
