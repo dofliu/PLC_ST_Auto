@@ -692,7 +692,7 @@ def _l5x_array_data(dt, elem_type, dims, init, name, consts):
     """D3:基本型別陣列初值 → <Data Format="Decorated"><Array …><Element Index="[i,j]" …/></Array></Data>。
     原本陣列初值一律不輸出,匯入後全部為 0,與虛擬 PLC 結果不同(例 `m : ARRAY[0..1,0..2] OF INT := [1,2,3,4,5,6]`)。
     依列優先展開(含 `n(v)` 重複),未列出的元素為 0;元素不是字面量時報錯而不是靜默丟掉。
-    `<Array>` 的 Dimensions 以逗號分隔、Index 為 `[i,j]`(依 Studio 5000 匯出檔慣例,尚未以實機匯入確認,見實機驗證清單 HV-R8)。"""
+    `<Array>` 的 Dimensions 以逗號分隔、Index 為 `[i,j]`(依 Studio 5000 匯出檔慣例,尚未以實機匯入確認,見實機驗證清單 HV-R4)。"""
     if not (init or "").strip() or dt not in _L5X_ATOMIC:
         return None
     vals = {}
