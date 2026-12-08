@@ -14,6 +14,6 @@ VAR
 END_VAR
 a.f7 := TRUE;
 sum := 0;
-FOR i := 0 TO 3 DO sum := sum + a.buf[i] + b.buf[i]; END_FOR
+FOR i := 0 TO 3 DO sum := sum + a.buf[i] + b.buf[i]; END_FOR;
 hist[4] := sum;
 END_PROGRAM

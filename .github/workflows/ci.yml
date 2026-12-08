@@ -56,7 +56,38 @@ jobs:
       - name: 建置 matiec
         run: tools/build_matiec.sh
       - name: 交叉驗證
-        run: python -m unittest tests.test_differential -v
+        run: python -m unittest tests.test_differential tests.test_d2.MissingSemicolon tests.test_d3.MatiecExpectations -v
+
+  package:
+    name: 打包(wheel 安裝 + Docker 映像)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 建置 wheel / sdist
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build --outdir dist
+      - name: 乾淨 venv 安裝 wheel,在 repo 外執行 plc-st
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install "$(ls dist/*.whl)[xsd]"
+          python tools/check_install.py --bin "$RUNNER_TEMP/venv/bin/plc-st"
+      - name: Docker 映像(serve + 題庫)
+        run: |
+          docker build -t plc-st:ci .
+          docker run -d --name plcst -p 127.0.0.1:8765:8765 plc-st:ci
+          python tools/check_install.py --url http://127.0.0.1:8765 --wait 60
+          docker run --rm plc-st:ci plc-st bench
+          docker run --rm plc-st:ci plc-st test /opt/plc-st/examples/motor.st /opt/plc-st/examples/motor_scenario.json
+      - name: 上傳套件
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
 
   ui-e2e:
     name: UI E2E (Playwright)
@@ -85,6 +116,10 @@ jobs:
           node tests/ui_c2.js "$RUNNER_TEMP/shots/c2"
           node tests/ui_c3.js "$RUNNER_TEMP/shots/c3"
           node tests/ui_c4.js "$RUNNER_TEMP/shots/c4"
+          node tests/ui_d1.js "$RUNNER_TEMP/shots/d1"
+          node tests/ui_d2.js "$RUNNER_TEMP/shots/d2"
+          node tests/ui_d2b.js "$RUNNER_TEMP/shots/d2b"
+          node tests/ui_d3.js "$RUNNER_TEMP/shots/d3"
       - name: 上傳截圖
         if: always()
         uses: actions/upload-artifact@v4

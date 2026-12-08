@@ -1,0 +1,432 @@
+# 實機驗證清單(Hardware Validation Checklist)
+
+> v1.0 · 2026-12-08 建立(D3)。
+> PLC_ST_Auto 的匯出檔與模擬結果目前只經過三種**非實機**驗證:虛擬 PLC、PLCopen TC6 XSD、matiec(OpenPLC 使用的編譯器,
+> 交叉驗證見 [`docs/differential_report.md`](differential_report.md))。**沒有任何一項在實體 PLC 或廠牌軟體上確認過。**
+> 這份清單把散落在 `todo.md` 與各測試報告中標示「待實機」的項目,整理成可以逐項照做、勾選、回報的步驟。
+
+## 0. 怎麼用
+
+1. **產生驗證包**(所有要匯入的檔案一次備齊):
+   ```bash
+   python tools/hw_pack.py -o hw_pack --zip      # 原始碼目錄;產生 hw_pack/ 與 hw_pack.zip
+   ```
+   會執行本清單中每一個 export / tags / check 指令(輸出檔名就是指令裡的 `-o`),並把 `examples/hw_validation/` 的探測程式
+   匯出為 PLCopen XML / SCL / Sysmac / GX Works3 / L5X 放在 `probes/`,`index.md` 列出每一項對應的檔案與匯出警告。
+   也可以手動逐條執行清單中的指令(安裝版用 `plc-st`,原始碼目錄用 `python -m plc_st`)。
+2. **挑你有的平台**做對應章節;每個平台先做 P1 的「基本匯入」——它不通過,同平台其他項目多半也不會通過。
+3. **每項填寫**:軟體版本、CPU/韌體、測試日期,勾選結果;不符時記下錯誤訊息全文或截圖。
+4. **回報**:把勾選後的本檔(或截圖)交回。排程依結果修正匯出器或虛擬 PLC,並刪除 `todo.md` 中對應的「待實機」;
+   各結果會導致哪些修改見 [第 9 節](#9-結果與後續修正對照)。
+
+結果記號:☐ 未測 ・ ✅ 符合預期 ・ ❌ 不符 ・ ⚠ 部分符合(請說明)
+
+**優先順序**:P1 = 決定該格式能不能用,或影響 LLM 產生程式最常見的寫法;P2 = 進階語法與標籤表;P3 = 邊界行為。
+沒有實體 PLC 時,大多數項目用廠牌軟體的**模擬器**(PLCSIM、CODESYS Control Win、Studio 5000 Emulate、GX Simulator3、Sysmac 模擬)也能驗證;
+探測程式(第 7 節)的結果仍以實機為準。
+
+## 1. 總覽
+
+| 編號 | 平台 | 項目 | 來源 | 檔案 | 優先 |
+|---|---|---|---|---|---|
+| HV-S1 | TIA Portal | 基本匯入 BM-01 → SCL | M12 | BM-01 | P1 |
+| HV-S2 | TIA Portal | 計時器 FB 實例 BM-02 → SCL | M12 | BM-02 | P1 |
+| HV-S3 | TIA Portal | 自訂 FC / FB / OB | M33 | `examples/userpou_export.st` | P2 |
+| HV-S4 | TIA Portal | OB 內 VAR CONSTANT / RETAIN、檔頭 PLC 變數表 | M34 | `examples/qualifiers_m34.st` | P2 |
+| HV-S5 | TIA Portal | %M 位元與 %MW 字組的位元組順序 | M37 | `examples/shared_memory.st` | P2 |
+| HV-S6 | TIA Portal | PLC 變數表 xlsx 匯入與位址換算 | M38 / M39 | `examples/points_addr.csv` | P2 |
+| HV-S7 | TIA Portal | S7-1200 / S7-1500 型別支援(LTIME、DT) | A2b | `examples/datetime_demo.st` | P3 |
+| HV-S8 | TIA Portal | TOD 型別與常數 BM-29 | C3 | BM-29 | P3 |
+| HV-R1 | Studio 5000 | 基本匯入 BM-01 → L5X | M13 | BM-01 | P1 |
+| HV-R2 | Studio 5000 | IEC 計時器需改寫 BM-02 → L5X | M30 | BM-02 | P1 |
+| HV-R3 | Studio 5000 | 多維陣列 Tag `Dimensions` 分隔符 | M29 | `examples/hw_validation/l5x_arrays.st` | P2 |
+| HV-R4 | Studio 5000 | 陣列初值 `<Array>` 資料(D3 新增) | D3 | `examples/hw_validation/l5x_arrays.st` | P2 |
+| HV-R5 | Studio 5000 | COP 改寫與 AOI 陣列 InOut | M36 | `examples/hw_validation/l5x_arrays.st` | P2 |
+| HV-R6 | Studio 5000 | 自訂 FB → Add-On Instruction | M35 | `examples/aoi_l5x.st` | P2 |
+| HV-R7 | Studio 5000 | 純量 `<Data>` 初值與 Constant 標籤 | M34 | `examples/qualifiers_m34.st` | P2 |
+| HV-R8 | Studio 5000 | 標籤 CSV(Import Tags) | M38 | `examples/points.csv` | P2 |
+| HV-R9 | Studio 5000 | ALIAS 列(`Local:槽:I.Data.n`) | M39 | `examples/points_addr.csv` | P2 |
+| HV-M1 | GX Works3 | 基本匯入 BM-01(標籤表 + ST 貼上) | M14 | BM-01 | P1 |
+| HV-M2 | GX Works3 | 計時器 FB 實例 BM-02 | M14 | BM-02 | P1 |
+| HV-M3 | GX Works3 | 結構體定義表、陣列型別寫法 | M42 | `examples/struct_gx_sysmac.st` | P2 |
+| HV-M4 | GX Works3 | 全域標籤表貼上 | M38 | `examples/points.csv` | P2 |
+| HV-M5 | GX Works3 | iQ-F 型別支援(無日期時間型別) | A2b | `examples/datetime_demo.st` | P3 |
+| HV-O1 | Sysmac Studio | 基本匯入 BM-01(變數表 + ST 貼上) | M15 | BM-01 | P1 |
+| HV-O2 | Sysmac Studio | 計時器 FB 實例 BM-02 | M15 | BM-02 | P1 |
+| HV-O3 | Sysmac Studio | 結構體成員初值、STRUCT 整體賦值 | M42 | `examples/struct_gx_sysmac.st` | P2 |
+| HV-O4 | Sysmac Studio | 全域變數表貼上 | M38 | `examples/points.csv` | P2 |
+| HV-O5 | Sysmac Studio | 型別支援(無 LTIME)與 TOD BM-29 | A2b / C3 | `examples/datetime_demo.st`、BM-29 | P3 |
+| HV-C1 | CODESYS / TwinCAT | 基本匯入 BM-01 → PLCopen XML | M12 | BM-01 | P1 |
+| HV-C2 | CODESYS / TwinCAT | 計時器 FB 實例 BM-02 → PLCopen XML | M12 | BM-02 | P1 |
+| HV-C3 | CODESYS / TwinCAT | 自訂 FUNCTION / FUNCTION_BLOCK | M33 | `examples/userpou_export.st` | P2 |
+| HV-C4 | CODESYS / TwinCAT | VAR_GLOBAL → GVL、全域常數陣列界限 | M43 / M43b | `examples/global_vars.st` | P2 |
+| HV-C5 | CODESYS / TwinCAT | %MX 與 %MW 位元對應 | M37 | `examples/shared_memory.st` | P2 |
+| HV-C6 | CODESYS / TwinCAT | GVL 標籤表(word 編號) | M38 / M39 | `examples/points_addr.csv` | P2 |
+| HV-C7 | CODESYS / TwinCAT | RETAIN 斷電保持 BM-30 | C3 | BM-30 | P2 |
+| HV-K1 | 所有 IEC 平台 | CTD 遞減下限(KD1) | B2 | `examples/hw_validation/kd1_ctd_lower_bound.st` | P3 |
+| HV-K2 | 所有 IEC 平台 | F_TRIG 第一次掃描(KD2) | B2 | `examples/hw_validation/kd2_ftrig_first_scan.st` | P3 |
+| HV-K3 | 所有 IEC 平台 | REAL_TO_INT 遇 .5 的捨入(KD3) | B2 | `examples/hw_validation/kd3_round_half.st` | P1 |
+| HV-K6 | 所有 IEC 平台 | DINT_TO_TIME 單位(KD6) | B3 | `examples/hw_validation/kd6_dint_to_time.st` | P1 |
+| HV-K9 | 所有 IEC 平台 | INT 相乘中間值寬度(KD9) | B3 | `examples/hw_validation/kd9_int_intermediate.st` | P2 |
+| HV-K10 | 所有 IEC 平台 | `step` 等關鍵字當變數名稱 | C2 | `examples/hw_validation/c2_keyword_step.st` | P3 |
+| HV-K11 | 所有 IEC 平台 | TON 成立的掃描週期、TOF 上電狀態 | C1 / M30 | `examples/hw_validation/c1_ton_cycles.st` | P2 |
+| HV-A1 | 所有 IEC 平台 | 有號整數 SHR、BYTE 位移寬度 | A2a | `examples/hw_validation/a2a_shift_signed.st` | P3 |
+| HV-A2 | 所有 IEC 平台 | 字串位置超出範圍 | A2a | `examples/hw_validation/a2a_string_range.st` | P3 |
+| HV-P1 | OpenPLC | matiec TIME 整秒缺陷 M-D5 | C3 | `examples/hw_validation/md5_time_sum.st` | P2 |
+
+BM-xx 是實務題庫的參考解:`plc_st/benchmark_tasks/<編號>_*/reference.st`(需求、點位表、情境在同一資料夾)。
+BM-01 馬達啟停(無計時器,各廠牌都能直接用)是「基本匯入」的共同測試程式;BM-02 正逆轉互鎖含一個 TOF 實例,用來確認計時器 FB 的對應。
+
+---
+
+## 2. Siemens TIA Portal(S7-1200 / S7-1500)
+
+共同步驟(SCL 原始檔):專案樹 →「外部原始檔」→「新增外部檔案」選 `.scl` → 右鍵「從原始檔產生區塊」→ 編譯(軟體,全部重建)。
+SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變數」建立變數(或用 HV-S6 的 xlsx 匯入)。
+
+- [ ] **HV-S1 基本匯入:BM-01 → SCL**(P1)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/01_motor_start_stop/reference.st --format scl -o hv_s1_bm01.scl`
+  - 步驟:依共同步驟產生區塊並編譯;在 Main [OB1] 不需呼叫(匯出的程式本身就是 OB)。下載到 PLC/PLCSIM,用監看表操作 `start`、`stop`、`overload`、`reset`。
+  - 預期:產生 `ORGANIZATION_BLOCK "MotorStartStop"`,編譯 0 錯誤;`start` → `motor` = TRUE;`overload` → `motor` = FALSE、`fault_lamp` = TRUE;
+    過載解除後 `reset` → `fault_lamp` = FALSE。(OB 的 VAR_INPUT/VAR_OUTPUT 區段能否被接受,也一併看 HV-S3。)
+  - 不符時記錄:編譯錯誤訊息與行號;若 OB 不接受 VAR_INPUT/VAR_OUTPUT,記下 TIA 的建議寫法。
+
+- [ ] **HV-S2 計時器 FB 實例:BM-02 → SCL**(P1)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --format scl -o hv_s2_bm02.scl`
+  - 步驟:同 HV-S1。監看表:`fwd_btn` 脈衝 → `fwd` = TRUE;`stop` 脈衝 → `fwd` = FALSE、`wait_lamp` 約 2 s 為 TRUE;等待中按 `rev_btn` 無效,2 s 後才有效。
+  - 預期:`coast : TOF` 以多重背景(multi-instance)建立,`T#2s` 被接受;時序與情境一致(`plc-st test plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st plc_st/benchmark_tasks/02_fwd_rev_interlock/scenario.json` 在虛擬 PLC 上 PASS)。
+  - 不符時記錄:TOF 宣告或呼叫的錯誤訊息(例:要求 `TOF_TIME`、`IEC_TIMER`)。
+
+- [ ] **HV-S3 自訂 FC / FB / OB**(P2;來源 M33)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/userpou_export.st --format scl -o hv_s3_userpou.scl`
+  - 預期:產生 `FUNCTION "Scale" : REAL`、`FUNCTION "Clamp" : INT`、`FUNCTION_BLOCK "Latch"`、`ORGANIZATION_BLOCK "Main"`;
+    ① FC 內未加 `#` 的區域變數由 TIA 自動補上;② 呼叫改為具名參數(`"Scale"(raw := …)`)可編譯;③ OB 內 `VAR_INPUT` 區段(既有寫法)是否接受。
+  - 不符時記錄:哪一項不接受;OB 的 VAR_INPUT 若被拒絕,這是匯出器要改的(改放 PLC 變數表),請附錯誤訊息。
+
+- [ ] **HV-S4 OB 內 VAR CONSTANT / VAR RETAIN、檔頭 PLC 變數表**(P2;來源 M34)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/qualifiers_m34.st --format scl -o hv_s4_qualifiers.scl`
+  - 步驟:先依檔頭建立 PLC 變數 `start %I0.0`、`sensor %I0.1`、`motor %Q0.0`、`speed %QW2`、`full %M1.0`,再產生區塊。
+  - 預期:OB `"Conveyor"` 的 `VAR CONSTANT`(N、MAX_COUNT)被接受;`VAR RETAIN total` —— OB 通常只有 Temp 與 Constant,**預期可能被拒絕**;
+    `slots : ARRAY[0..3] OF INT := [1, 2, 3, 4]` 初值被接受。
+  - 注意:SCL 檔頭位址照原始碼輸出,視為 S7 位元組定址(`%QW2` = 位元組 2–3);原始碼若以 IEC word 編號撰寫,請改用 HV-S6 換算後的位址。
+  - 不符時記錄:RETAIN / CONSTANT 區段的錯誤訊息,以及 TIA 建議的寫法(例:改到背景 DB 或全域 DB)。
+
+- [ ] **HV-S5 %M 位元與 %MW 字組的位元組順序**(P2;來源 M37)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/shared_memory.st --format scl -o hv_s5_shared_memory.scl`
+  - 步驟:依檔頭建立 PLC 變數後產生區塊;監看表強制 `%I0.0` = TRUE(start),讀 `%MW0`;再加上 `%I0.1` = TRUE(stop),讀 `%MW0`。
+  - 虛擬 PLC:`plc-st run examples/shared_memory.st --cycles 2 --set start=TRUE --profile siemens-s7-1500` → `status=256`
+  - 虛擬 PLC:`plc-st run examples/shared_memory.st --cycles 2 --set start=TRUE --set stop=TRUE --profile siemens-s7-1500` → `status=128`
+  - 預期:Siemens 為 big-endian:`%M0.0` 是 `%MW0` 的 bit 8(只按 start → `%MW0` = 16#0100 = 256),`%M1.7` 是 bit 7(start+stop → 16#0080 = 128)。
+  - 不符時記錄:兩種情況下 `%MW0` 的實際值(十六進位)。
+
+- [ ] **HV-S6 PLC 變數表 xlsx 匯入與位址換算**(P2;來源 M38 / M39)
+  - 環境:TIA Portal V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st tags examples/points_addr.csv --format tia -o hv_s6_tags_tia.xlsx`
+  - 步驟:PLC 變數 →「匯入」→ 選 `hv_s6_tags_tia.xlsx`。
+  - 預期:匯入 PLC Tags 6 筆、User Constants 1 筆(`MAX_COUNT` = 1000);`speed` 由 IEC `%QW2` 換算為 `%QW4`;
+    `total`、`batch` 自動配置 `%MD0`、`%MD4`;`total` 需在「保持性」範圍內(匯出警告已提醒)。
+  - 不符時記錄:匯入錯誤訊息(欄位名稱、工作表名稱、位址格式)。
+
+- [ ] **HV-S7 S7-1200 / S7-1500 型別支援(LTIME、DT)**(P3;來源 A2b)
+  - 環境:TIA Portal V____ ・ CPU ________(S7-1200 與 S7-1500 各一)・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/datetime_demo.st --format scl -o hv_s7_datetime.scl`
+  - 檢查器:`plc-st check examples/datetime_demo.st --profile siemens-s7-1200`(預期回報 `DT`、`LTIME` 兩個型別錯誤);`siemens-s7-1500` 無錯誤。
+  - 預期:S7-1200 編譯時 `DT`、`LTIME` 報錯(S7-1200 用 `DTL`),其餘 `TOD`、`DATE`、`TIME` 函式可編譯;S7-1500 全部可編譯。
+  - 不符時記錄:實際不支援的型別/函式清單(用來修正 `plc_st/profiles.py` 的 S7-1200 / S7-1500 型別表)。
+
+- [ ] **HV-S8 TOD 型別與常數:BM-29 照明時段**(P3;來源 C3)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/29_lighting_tod/reference.st --format scl -o hv_s8_bm29.scl`
+  - 預期:`TOD`(TIA 為 `Time_Of_Day`)與 `TOD#18:00:00` 常數被接受;跨午夜時段(例 22:00 → 06:00)判斷與情境一致。
+  - 不符時記錄:TOD 宣告或比較運算的錯誤訊息。
+
+## 3. Rockwell Studio 5000 Logix Designer
+
+共同步驟:匯出的 L5X 是 **Program**(`TargetType="Program"`)。在控制器的 Task(例 MainTask)上右鍵 →「Add」→「Import Program…」→ 選 `.L5X`;
+匯入對話框若提示衝突,選「Create」。之後 Verify Controller。
+
+- [ ] **HV-R1 基本匯入:BM-01 → L5X**(P1)
+  - 環境:Studio 5000 V____ ・ 控制器 ________(或 Emulate)・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/01_motor_start_stop/reference.st --format l5x -o hv_r1_bm01.L5X`
+  - 預期:匯入 Program `MotorStartStop`(Program 標籤 start/stop/overload/reset/motor/fault_lamp,`Usage` Input/Output)、
+    ST Routine `MainRoutine`;Verify 0 錯誤;執行行為同 HV-S1。
+  - 不符時記錄:匯入錯誤(XML 屬性、SoftwareRevision 版本 `v32.00`)或 Verify 錯誤。
+
+- [ ] **HV-R2 IEC 計時器需改寫:BM-02 → L5X**(P1;來源 M30 方言訊息)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --format l5x -o hv_r2_bm02.L5X`
+  - 檢查器:`plc-st check plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --profile rockwell`(預期 2 個方言警告:TOF → TOFR、`T#` → DINT 毫秒)
+  - 預期:匯入成功但 **Verify 在 `coast(IN := …, PT := T#2s)` 報錯**(Logix 沒有 IEC TOF 與 `T#`);依警告把 `coast` 標籤型別改為 `FBD_TIMER`,
+    本體改為 `coast.PRE := 2000; coast.TimerEnable := fwd OR rev; TOFR(coast);`(`coast.Q` 改讀 `coast.DN`)後 Verify 通過。
+  - 注意:匯出的 `coast` 標籤型別目前是 `TIMER`(階梯圖 TON/TOF 用);D3 已把方言警告改為「ST 的 TOFR 用 `FBD_TIMER`」,
+    若確認 ST 中 `TIMER` 不能搭配 TOFR,匯出器的標籤型別也會改為 `FBD_TIMER` / `FBD_COUNTER`。
+  - 不符時記錄:若未改寫就 Verify 通過,或改寫後仍失敗,請附訊息(用來修正 `plc_st/dialect.py` 的 Logix 對應建議)。
+
+- [ ] **HV-R3 多維陣列 Tag `Dimensions` 分隔符**(P2;來源 M29)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/hw_validation/l5x_arrays.st --format l5x -o hv_r3_l5x_arrays.L5X`
+  - 預期:Tag `m`、`m_copy` 的 `Dimensions="2 3"`(空白分隔)可匯入為 `INT[2,3]`。
+  - 不符時記錄:若報錯,把 L5X 中兩處 `Dimensions="2 3"` 改為 `Dimensions="2,3"` 再匯入,記下哪一種成功。
+
+- [ ] **HV-R4 陣列初值 `<Array>` 資料**(P2;D3 新增)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:同 HV-R3(`hv_r3_l5x_arrays.L5X`)。
+  - 預期:Tag `m` 匯入後的值為 `m[0,0..2]` = 1, 2, 3、`m[1,0..2]` = 4, 5, 6(L5X 內為
+    `<Data Format="Decorated"><Array DataType="INT" Dimensions="2,3" Radix="Decimal"><Element Index="[0,0]" Value="1"/>…`)。
+    D3 之前陣列初值匯出時被丟掉(匯入後全為 0,與虛擬 PLC 不同),本項確認新寫法。
+  - 不符時記錄:匯入錯誤訊息,或匯入後 `m` 的實際值。
+
+- [ ] **HV-R5 COP 改寫與 AOI 陣列 InOut**(P2;來源 M36)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:同 HV-R3。
+  - 虛擬 PLC:`plc-st run examples/hw_validation/l5x_arrays.st --cycles 10` → `m_sum=7` `snap0=50` `snap4=10` `hist_len_ok=TRUE`
+  - 預期:AOI `ShiftReg` 的 `buf` 參數為 `INT[5]`、`Usage="InOut"`;程式中 `snap := hist` 與 `m_copy := m` 改寫為
+    `COP(hist[0], snap[0], 5);`、`COP(m[0,0], m_copy[0,0], 6);`;Verify 通過,RUN 後 5 次掃描以上監看值同虛擬 PLC。
+  - 不符時記錄:Verify 錯誤或監看值。
+
+- [ ] **HV-R6 自訂 FUNCTION_BLOCK → Add-On Instruction**(P2;來源 M35)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/aoi_l5x.st --format l5x -o hv_r6_aoi.L5X`
+  - 預期:匯入後出現 AOI `Latch`、`Accum`(含 EnableIn/EnableOut、Input/Output、InOut `shared`、LocalTags 與 `DefaultData` 初值,
+    `Accum.buf` 初值 1, 2, 3, 4);`Latch` 內的 `R_TRIG` **預期 Verify 報錯**,需依方言警告改為 `OSRI`。
+  - 不符時記錄:`DefaultData` 格式、InOut 參數的 `Radix` 屬性、AOI 版本屬性的錯誤訊息。
+
+- [ ] **HV-R7 純量 `<Data>` 初值與 Constant 標籤**(P2;來源 M34)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/qualifiers_m34.st --format l5x -o hv_r7_qualifiers.L5X`
+  - 預期:`N` = 4、`MAX_COUNT` = 1000 為 Constant 標籤;`slots` 初值 1, 2, 3, 4;`total` 一般標籤(Logix 標籤本來就保持)。
+  - 不符時記錄:匯入後標籤值與 Constant 屬性。
+
+- [ ] **HV-R8 標籤 CSV(Import Tags)**(P2;來源 M38)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st tags examples/points.csv --format logix -o hv_r8_tags.csv`
+  - 步驟:Tools →「Import」→「Tags and Logic Comments…」→ 選 CSV(控制器範圍)。
+  - 預期:匯入 `start`、`stop`、`motor`(BOOL)、`cnt`(INT)等標籤,說明欄為點位表註解(含中文)。
+  - 不符時記錄:CSV 版本列(`0.3`)、欄位或編碼的錯誤訊息。
+
+- [ ] **HV-R9 ALIAS 列**(P2;來源 M39)
+  - 環境:Studio 5000 V____ ・ I/O 模組:輸入槽 1、輸出槽 2(或依實際修改指令)・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st tags examples/points_addr.csv --format logix --logix-slots I=1,Q=2 -o hv_r9_alias.csv`
+  - 預期:`start` → `Local:1:I.Data.0`、`sensor` → `Local:1:I.Data.1`、`motor` → `Local:2:O.Data.0` 的 ALIAS 標籤;`speed` 為一般 INT 標籤。
+  - 不符時記錄:ALIAS 列(`SPECIFIER` 欄)的錯誤訊息;模組資料成員名稱若不是 `Data`,記下實際名稱。
+
+## 4. Mitsubishi GX Works3(iQ-R / iQ-F)
+
+共同步驟:匯出的 `.txt` 分三段——結構體定義(若有)、**標籤表**(Tab 分隔)、**ST 本體**。標籤表各段直接從文字編輯器複製,
+貼到「標籤設定」(全域或區域)表格;ST 本體貼到 ST 程式本體編輯器;轉換(全部轉換)。
+
+- [ ] **HV-M1 基本匯入:BM-01**(P1)
+  - 環境:GX Works3 V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/01_motor_start_stop/reference.st --format gxworks -o hv_m1_bm01.gx.txt`
+  - 預期:標籤表 `Class / Label Name / Data Type / Initial Value` 欄位順序可直接貼上(`Bit` 型別);ST 本體轉換 0 錯誤;行為同 HV-S1。
+  - 不符時記錄:貼上後錯位的欄位、轉換錯誤訊息。
+
+- [ ] **HV-M2 計時器 FB 實例:BM-02**(P1)
+  - 環境:GX Works3 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --format gxworks -o hv_m2_bm02.gx.txt`
+  - 預期:`coast` 的型別需手動選 GX Works3 的 `TOF` 函式塊(或 `TOF_10`);`T#2s` 被接受;時序同 HV-S2。
+  - 不符時記錄:實例型別名稱與 PT 寫法。
+
+- [ ] **HV-M3 結構體定義表與陣列型別寫法**(P2;來源 M42)
+  - 環境:GX Works3 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/struct_gx_sysmac.st --format gxworks -o hv_m3_struct.gx.txt`
+  - 預期:「資料型別 → 結構體」新增後,`Structure / Label Name / Data Type / Initial Value` 成員列可貼上;
+    標籤陣列型別目前寫成 `ARRAY[0..3] OF INT`——GX Works3 原生寫法可能是 `Word [Signed](0..3)`;結構體整體賦值可轉換。
+  - 不符時記錄:成員表欄位順序、陣列型別實際接受的寫法(確認後 v1.1 backlog 的「MELSEC 陣列型別寫法」才會實作)。
+
+- [ ] **HV-M4 全域標籤表貼上**(P2;來源 M38)
+  - 環境:GX Works3 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st tags examples/points.csv --format gxworks -o hv_m4_labels.gx.txt`
+  - 預期:`Label Name / Data Type / Class / Assign (Device/Label) / Initial Value / Constant / Comment` 可貼上全域標籤表;裝置欄空白需手動指定 X/Y。
+  - 不符時記錄:欄位順序。
+
+- [ ] **HV-M5 iQ-F 型別支援**(P3;來源 A2b)
+  - 環境:GX Works3 V____ ・ CPU FX5U(或其他 iQ-F)・ 日期 ____ ・ 結果 ☐
+  - 檢查器:`plc-st check examples/datetime_demo.st --profile mitsubishi`(預期 `TOD`、`DATE`、`DT`、`LTIME` 共 5 個型別錯誤)
+  - 預期:iQ-F 也不接受這些型別(日期時間以時鐘函式處理);若 GX Works3 其實接受某些型別,記下來修正 `plc_st/profiles.py`。
+
+## 5. Omron Sysmac Studio(NJ / NX)
+
+共同步驟:匯出的 `.txt` 含**變數表**(Tab 分隔)與 **ST 本體**。變數表貼到 POU 的區域變數表(或全域變數表),ST 本體貼到 ST 編輯器;建置(Build)。
+
+- [ ] **HV-O1 基本匯入:BM-01**(P1)
+  - 環境:Sysmac Studio V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/01_motor_start_stop/reference.st --format sysmac -o hv_o1_bm01.sysmac.txt`
+  - 預期:變數表欄位可貼上;建置 0 錯誤;行為同 HV-S1。
+  - 不符時記錄:欄位順序、建置錯誤。
+
+- [ ] **HV-O2 計時器 FB 實例:BM-02**(P1)
+  - 環境:Sysmac Studio V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --format sysmac -o hv_o2_bm02.sysmac.txt`
+  - 預期:`coast : TOF` 與 `T#2s` 被接受;時序同 HV-S2。
+
+- [ ] **HV-O3 結構體成員初值、STRUCT 整體賦值**(P2;來源 M42)
+  - 環境:Sysmac Studio V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/struct_gx_sysmac.st --format sysmac -o hv_o3_struct.sysmac.txt`
+  - 預期:Data Types → Structures 表(`Structure / Member / Base Type / Initial Value`)可貼上;變數初值 `(a := 1)`、`[..]` 寫法被接受;STRUCT 整體賦值可建置。
+  - 不符時記錄:成員初值欄與變數初值實際接受的寫法。
+
+- [ ] **HV-O4 全域變數表貼上**(P2;來源 M38)
+  - 環境:Sysmac Studio V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st tags examples/points.csv --format sysmac -o hv_o4_globals.sysmac.txt`
+  - 預期:`Name / Data Type / Initial Value / AT / Retain / Constant / Network Publish / Comment` 可貼上全域變數表。
+
+- [ ] **HV-O5 型別支援(無 LTIME)與 TOD:BM-29**(P3;來源 A2b / C3)
+  - 環境:Sysmac Studio V____ ・ 日期 ____ ・ 結果 ☐
+  - 檢查器:`plc-st check examples/datetime_demo.st --profile omron`(預期只有 `LTIME` 一個型別錯誤;Sysmac 的 TIME 已是 64 位元 ns)
+  - 檔案:`plc-st export plc_st/benchmark_tasks/29_lighting_tod/reference.st --format sysmac -o hv_o5_bm29.sysmac.txt`
+  - 預期:`TIME_OF_DAY` 變數與 `TOD#` 常數被接受;CHAR 型別確實不存在。
+
+## 6. CODESYS V3 / TwinCAT 3(PLCopen XML)
+
+共同步驟:CODESYS「專案 → 匯入 PLCopenXML…」;TwinCAT 在 PLC 專案上右鍵「Import PLCopenXML…」。匯入後在任務設定中呼叫匯入的 PROGRAM
+(例:MainTask 加入 `FwdRevInterlock`),建置。所有 PLCopen 檔都已通過 TC6 v2.01 XSD。
+
+- [ ] **HV-C1 基本匯入:BM-01 → PLCopen XML**(P1)
+  - 環境:CODESYS V3.5 SP__ / TwinCAT 3.1.____ ・ 目標 ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/01_motor_start_stop/reference.st --format plcopen -o hv_c1_bm01.xml`
+  - 預期:匯入 POU `MotorStartStop`(PROGRAM,ST);建置 0 錯誤;行為同 HV-S1。
+
+- [ ] **HV-C2 計時器 FB 實例:BM-02 → PLCopen XML**(P1)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --format plcopen -o hv_c2_bm02.xml`
+  - 預期:`coast : TOF` 由標準庫解析;時序同 HV-S2。
+
+- [ ] **HV-C3 自訂 FUNCTION / FUNCTION_BLOCK**(P2;來源 M33)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/userpou_export.st --format plcopen -o hv_c3_userpou.xml`
+  - 預期:匯入 4 個 POU(`Scale`、`Clamp` 為 FUNCTION 且回傳型別正確,`Latch` 為 FUNCTION_BLOCK,`Main` 為 PROGRAM);建置 0 錯誤。
+
+- [ ] **HV-C4 VAR_GLOBAL → GVL、全域常數陣列界限**(P2;來源 M43 / M43b)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/global_vars.st --format plcopen -o hv_c4_globals.xml`
+  - 預期:`<resource><globalVars>` 匯入後建立 GVL(含 CONSTANT 區段);FB 內 `VAR_EXTERNAL` 被接受或可直接存取全域;
+    以全域常數 `G_LIMIT` 等作為陣列界限可建置。
+  - 不符時記錄:全域變數匯入到哪裡(或被忽略)、VAR_EXTERNAL 的錯誤訊息。
+
+- [ ] **HV-C5 %MX 與 %MW 位元對應**(P2;來源 M37)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/shared_memory.st --format plcopen -o hv_c5_shared_memory.xml`
+  - 步驟:寫入 `start` = TRUE(或強制 `%IX0.0`),讀 `status`(`%MW0`);再加上 `stop` = TRUE。
+  - 虛擬 PLC:`plc-st run examples/shared_memory.st --cycles 2 --set start=TRUE --profile codesys` → `status=1`
+  - 虛擬 PLC:`plc-st run examples/shared_memory.st --cycles 2 --set start=TRUE --set stop=TRUE --profile codesys` → `status=32768`
+  - 預期:little-endian:`%MX0.0` 是 `%MW0` 的 bit 0(start → 1),`%MX1.7` 是 bit 15(start+stop → 16#8000 = 32768)。
+  - 不符時記錄:兩種情況下 `status` 的實際值。TwinCAT 的 `%MX`/`%MW` 對應若與 CODESYS 不同請分開記錄。
+
+- [ ] **HV-C6 GVL 標籤表(word 編號)**(P2;來源 M38 / M39)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st tags examples/points_addr.csv --format codesys -o hv_c6_gvl.st`
+  - 步驟:新增 GVL,把檔案內容貼上(取代預設內容);建置。
+  - 預期:`speed AT %QW2 : INT` 保留 IEC word 編號;`MAX_COUNT` 在 `VAR_GLOBAL CONSTANT`、`total` 在 `VAR_GLOBAL RETAIN`;建置 0 錯誤。
+
+- [ ] **HV-C7 RETAIN 斷電保持:BM-30 運轉時數**(P2;來源 C3)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 目標(需支援保持記憶體)________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export plc_st/benchmark_tasks/30_runtime_meter/reference.st --format plcopen -o hv_c7_bm30.xml`
+  - 步驟:`running` = TRUE 運轉約 10 s → 記下 `total_s`、`starts` → 暖重啟(Reset warm,或斷電再上電)→ 再讀。
+  - 預期:暖重啟後 `total_s`、`svc_s`、`starts` 保持原值(VAR RETAIN),`run_t`、`frac` 回初值;冷重啟(Reset cold)全部歸零。
+  - 不符時記錄:重啟後的值,以及使用的重啟方式。
+
+## 7. 行為探測程式(所有 IEC 平台)
+
+`examples/hw_validation/*.st` 是不需要接線的小程式:自己產生測試脈衝,把結果放在輸出變數,下載後讀監看表即可。
+每支程式開頭的註解寫了各實作的預期值;驗證包的 `probes/` 有 PLCopen XML / SCL / Sysmac / GX Works3 / L5X 版本(格式不支援時 `index.md` 會說明原因)。
+「虛擬 PLC」一行是本工具的結果(`tests/test_d3.py` 會實際執行比對);「matiec」一行是參考實作的結果(已建置 matiec 時同樣會比對)。
+**請在每項的「實機結果」填平台與實際值**——這些項目沒有「對錯」,是要知道各平台的行為,決定虛擬 PLC 是否要依 Profile 調整。
+
+- [ ] **HV-K1 CTD 遞減下限(KD1)**(P3)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/kd1_ctd_lower_bound.st --cycles 25` → `cv_out=-2` `q_out=TRUE`
+  - matiec:`cv_out=0` `q_out=TRUE`
+  - 判讀:IEC 文字是 `CV > PVmin`(可為負,Siemens IEC_Counter 相同);CODESYS 標準庫與 matiec 停在 0。
+  - 實機結果:平台 ________ 版本 ____ → `cv_out` = ____ ・ 平台 ________ → `cv_out` = ____
+
+- [ ] **HV-K2 F_TRIG 第一次掃描(KD2)**(P3)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/kd2_ftrig_first_scan.st --cycles 12` → `ft_first=FALSE` `ft_fired=FALSE` `rt_first=TRUE` `rt_fired=TRUE`
+  - matiec:`ft_first=TRUE` `ft_fired=TRUE` `rt_first=TRUE` `rt_fired=TRUE`
+  - 判讀:IEC 文字的 F_TRIG 內部 `M` 初值 FALSE,CLK 一開始就是 FALSE 時第一次掃描輸出 TRUE;虛擬 PLC 刻意不輸出以避免開機誤觸發。
+    請以**冷啟動**測試(暖啟動時實例狀態可能保留)。
+  - 實機結果:平台 ________ → `ft_first` = ____ `ft_fired` = ____
+
+- [ ] **HV-K3 REAL_TO_INT 遇 .5 的捨入(KD3)**(P1)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/kd3_round_half.st --cycles 1` → `pos_25=3` `neg_25=-3` `pos_35=4` `pos_24=2` `pos_26=3`
+  - matiec:`pos_25=2` `neg_25=-2` `pos_35=4` `pos_24=2` `pos_26=3`
+  - 判讀:虛擬 PLC 遠離零捨入;matiec 銀行家捨入(五成雙);若得 2 / −2 / 3 / 2 / 2 則該平台是無條件捨去。類比換算(例 `REAL_TO_INT(raw * 0.5)`)剛好 .5 時會差 1。
+  - 實機結果:平台 ________ → ____ / ____ / ____ / ____ / ____ ・ 平台 ________ → ____ / ____ / ____ / ____ / ____
+
+- [ ] **HV-K6 DINT_TO_TIME / TIME_TO_DINT 的單位(KD6)**(P1)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/kd6_dint_to_time.st --cycles 1` → `t_out=T#1s500ms` `ms_out=2000` `unit_is_ms=TRUE`
+  - matiec:`t_out=T#25m` `ms_out=2` `unit_is_ms=FALSE`
+  - 判讀:IEC 第 3 版沒有定義整數 ⇄ TIME 的單位。LLM 產生的程式常寫 `DINT_TO_TIME(毫秒數)`;
+    若目標平台以秒為單位,計時會差 1000 倍——這是**最可能造成實機事故**的差異,請優先確認。
+  - 實機結果:平台 ________ → `t_out` = ____ `ms_out` = ____ ・ 平台 ________ → `t_out` = ____ `ms_out` = ____
+
+- [ ] **HV-K9 INT 相乘的中間值寬度(KD9)**(P2)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/kd9_int_intermediate.st --cycles 1` → `wide=90000` `narrow=24464`
+  - matiec:`wide=24464` `narrow=24464`
+  - 判讀:`INT_TO_DINT(a * b)` 的 `a * b` 依 IEC 型別規則是 INT,300 × 300 先回繞成 24464 再轉 DINT(matiec、預期 Siemens);
+    CODESYS 在 32 位元暫存器運算得 90000(虛擬 PLC 同)。安全寫法是先轉型再乘:`INT_TO_DINT(a) * INT_TO_DINT(b)`。
+  - 實機結果:平台 ________ → `wide` = ____(S7-1500 / Omron 特別需要)
+
+- [ ] **HV-K10 `step` 等 IEC 關鍵字當變數名稱**(P3;來源 C2)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/c2_keyword_step.st --cycles 3` → `step=3`
+  - matiec:`編譯失敗`
+  - 檢查器:`plc-st check examples/hw_validation/c2_keyword_step.st`(預期 1 個可攜性警告)
+  - 實機結果:平台 ________ → ☐ 可編譯 ☐ 編譯失敗(訊息 ____)
+
+- [ ] **HV-K11 TON 成立的掃描週期、TOF 上電狀態**(P2;來源 C1 / M30)
+  - 步驟:把任務設為**固定週期 10 ms**(CODESYS:MainTask Cyclic t#10ms;TIA:循環中斷 OB30 = 10 ms 並把程式放在 OB30)。
+  - 虛擬 PLC:`plc-st run examples/hw_validation/c1_ton_cycles.st --cycles 20` → `q_scan=6` `tof_q0=FALSE`
+  - matiec:`q_scan=6` `tof_q0=FALSE`
+  - 判讀:IN 上升的第 1 次掃描 ET = 0,第 6 次掃描 ET = 50 ms → Q。實機依系統時間計時,±1(5 或 7)屬正常;
+    差 2 以上時,題庫情境「等待 n 週期」的期望值需要放寬。
+  - 實機結果:平台 ________ → `q_scan` = ____ `tof_q0` = ____
+
+- [ ] **HV-A1 有號整數 SHR、BYTE 位移寬度**(P3;來源 A2a)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/a2a_shift_signed.st --cycles 1` → `shr_neg=-4` `shl_byte=2` `rol_byte=3` `ror_byte=96`
+  - matiec:`編譯失敗`
+  - 判讀:IEC 規定 SHL/SHR/ROL/ROR 的輸入為 ANY_BIT,matiec 因此拒絕 `SHR(INT)`(D3 以 matiec 實測發現;BYTE 三項 matiec 與虛擬 PLC 一致)。
+    虛擬 PLC 對有號整數採算術右移(CODESYS / TwinCAT 行為);邏輯右移的平台 `shr_neg` = 16380。
+  - 實機結果:平台 ________ → `shr_neg` = ____(TIA 對 INT 的 SHR 特別需要)・ BYTE 三項 ____ / ____ / ____
+
+- [ ] **HV-A2 字串位置超出範圍**(P3;來源 A2a)
+  - 虛擬 PLC:`plc-st run examples/hw_validation/a2a_string_range.st --cycles 1` → `執行期錯誤`
+  - 判讀:虛擬 PLC 刻意比實機嚴格(報錯並停止),讓問題在模擬就浮現;CODESYS 預期回傳空字串,TIA 預期回傳空字串並令 ENO = FALSE。
+  - 實機結果:平台 ________ → `in_range` = ____ `out_mid` = ____(是否報錯/停機:____)
+
+## 8. OpenPLC(免費,最容易先做)
+
+OpenPLC Runtime 以 matiec 編譯 ST,不需要授權,適合在沒有商用軟體時先驗證。OpenPLC Editor 新增 ST 程式、把探測程式的本體與變數貼上,
+編譯後上傳到 Runtime(或用 Editor 內建模擬)。
+
+- [ ] **HV-P1 matiec TIME 整秒缺陷 M-D5**(P2;來源 C3)
+  - 環境:OpenPLC Editor ____ / Runtime ____(commit 或下載日期)・ 日期 ____ ・ 結果 ☐
+  - 虛擬 PLC:`plc-st run examples/hw_validation/md5_time_sum.st --cycles 1` → `ge_1s=TRUE` `eq_1s=TRUE` `diff_ok=TRUE`
+  - matiec:`ge_1s=FALSE` `eq_1s=FALSE` `diff_ok=TRUE`
+  - 判讀:matiec 標準庫 `__normalize_timespec` 剛好 1 秒時不進位,`T#500ms + T#500ms >= T#1s` 為 FALSE;以 TIME 加總累計計時(BM-27 CIP、BM-30 運轉時數)
+    在整秒邊界會晚一個掃描週期。若 OpenPLC 也得 FALSE,即確認 OpenPLC 受影響(可回報上游 beremiz/matiec,由使用者決定)。
+  - 實機結果:`ge_1s` = ____ `eq_1s` = ____ `diff_ok` = ____
+
+## 9. 結果與後續修正對照
+
+| 項目 | 若結果是… | 後續修改 |
+|---|---|---|
+| HV-x1 / HV-x2 | 基本匯入失敗 | 優先修正該格式的匯出器(`plc_st/export.py`),並在手冊第 9 節註明 |
+| HV-S3 / HV-S4 | OB 不接受 VAR_INPUT / VAR RETAIN | SCL 匯出把這些區段移到 PLC 變數表或全域 DB |
+| HV-S5 / HV-C5 | 位元組順序與預期相反 | 修正 `plc_st/memory.py` 該 profile 的 endian |
+| HV-S7 / HV-M5 / HV-O5 | 型別支援與預期不同 | 修正 `plc_st/profiles.py` 型別表與 `docs/stdlib_coverage.md` |
+| HV-R2 / HV-R6 | Logix 對應建議不正確 | 修正 `plc_st/dialect.py` 的 `_LOGIX_EQUIV` 對應 |
+| HV-R2 | ST 的 TOFR/TONR 確認要 `FBD_TIMER` | `plc_st/export.py` `_L5X_TYPE` 與 `plc_st/tagexport.py` 的 TON/TOF/TP → `FBD_TIMER`、CTU/CTD/CTUD → `FBD_COUNTER` |
+| HV-R3 | 需要逗號 `"2,3"` | 改 `plc_st/export.py` Tag 的 `Dimensions` 分隔符,更新 `tests/test_review_m29.py` |
+| HV-R4 / HV-R7 | `<Data>` 格式被拒絕 | 改 `_l5x_data` / `_l5x_array_data` 的輸出格式 |
+| HV-M3 / HV-O3 | 欄位順序或陣列寫法不同 | 改 `to_gxworks` / `to_sysmac` 並做 v1.1 backlog「MELSEC 陣列型別寫法」 |
+| HV-K1 / HV-K2 / HV-K3 / HV-K9 / HV-A1 | 某平台與虛擬 PLC 不同 | 依 Profile 調整虛擬 PLC 行為(例:`codesys` profile 的 CTD 停在 0),或在檢查器加可攜性警告 |
+| HV-K6 | 某平台以秒為單位 | 該 Profile 的 `DINT_TO_TIME` 改為秒,並在 `check --profile` 對 `DINT_TO_TIME` 發出單位警告 |
+| HV-K10 | 某平台拒絕 `step` | 該平台方言警告改為錯誤 |
+| HV-K11 | 差 2 個掃描週期以上 | 放寬題庫情境的計時容差 |
+| HV-P1 | OpenPLC 同樣為 FALSE | 確認 M-D5 影響 OpenPLC;由使用者決定是否回報上游 |
+
+驗證完成的項目請在 `todo.md` 對應的「待實機」後面註明結果(例:「✅ 實機 2026-12-xx TIA V19 / S7-1215C」),並把本清單該項打勾。

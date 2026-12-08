@@ -17,11 +17,21 @@ DEFAULT_MODELS = {
     "mock": "demo",
 }
 KEY_ENV = {"gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "claude": "ANTHROPIC_API_KEY"}
+# U1:Claude 的 max_tokens 為必填,原本寫死 4096,約 200 行以上的程式(例:24 點位聯鎖)會在中途被截斷。
+# 其他 provider 不指定時沿用服務端預設(OpenAI 推理模型的上限含推理 token,硬設 8192 反而可能截斷)。
+DEFAULT_MAX_TOKENS = 8192
+TRUNCATION_HINT = ("LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、"
+                   "Web UI 設定頁「最大輸出 tokens」)或精簡規格")
 
 
 class LLMError(STError):
     """LLM 服務呼叫失敗(網路、HTTP 4xx/5xx、額度用完、回應格式不符)。屬於環境/服務問題,
     不是產生的程式有錯;評測(llm_eval)據此把結果記為 ERROR 而不是 FAIL。"""
+
+
+class LLMTruncated(LLMError):
+    """回應因達到輸出 token 上限被截斷(Claude stop_reason=max_tokens、OpenAI finish_reason=length、
+    Gemini finishReason=MAX_TOKENS、Ollama done_reason=length)。程式碼不完整,不送檢查、不進修正輪。"""
 
 
 def _http_error_detail(e):
@@ -54,13 +64,29 @@ def http_post_json(url, headers, payload, timeout=120):
 class Provider:
     name = ""
 
-    def __init__(self, model=None, api_key=None, base_url=None, transport=None):
+    def __init__(self, model=None, api_key=None, base_url=None, transport=None, max_tokens=None):
         self.model = model or DEFAULT_MODELS[self.name]
+        try:
+            self.max_tokens = int(max_tokens) if max_tokens not in (None, "") else None
+        except (TypeError, ValueError):
+            raise STError(f"max_tokens must be a positive integer, got {max_tokens!r}") from None
+        if self.max_tokens is not None and self.max_tokens <= 0:
+            raise STError(f"max_tokens must be a positive integer, got {max_tokens!r}")
         self.api_key = api_key or os.environ.get(KEY_ENV.get(self.name, ""), "")
         self.base_url = base_url
         self.transport = transport or http_post_json
         if self.name in KEY_ENV and not self.api_key and transport is None:
             raise STError(f"missing API key for {self.name} (set {KEY_ENV[self.name]})")
+
+    @property
+    def effective_max_tokens(self):
+        """實際送出的輸出上限;None = 不指定,沿用服務端預設。"""
+        return self.max_tokens
+
+    def truncated(self, reason):
+        lim = self.effective_max_tokens
+        return LLMTruncated(f"LLM response truncated ({reason}; {self.name} {self.model}, "
+                            f"max_tokens={lim if lim else 'service default'}) — {TRUNCATION_HINT}")
 
     def complete(self, system, user):
         raise NotImplementedError
@@ -71,27 +97,42 @@ class OpenAI(Provider):
 
     def complete(self, system, user):
         url = (self.base_url or "https://api.openai.com/v1") + "/chat/completions"
-        d = self.transport(url, {"Authorization": f"Bearer {self.api_key}"}, {
-            "model": self.model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+        payload = {"model": self.model,
+                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if self.max_tokens:
+            # 官方 API 的推理模型(gpt-5、o 系列)只接受 max_completion_tokens;自訂 base_url 的相容服務
+            # (Ollama /v1、LM Studio、vLLM…)普遍只認 max_tokens
+            payload["max_completion_tokens" if not self.base_url else "max_tokens"] = self.max_tokens
+        d = self.transport(url, {"Authorization": f"Bearer {self.api_key}"}, payload)
         try:
-            return d["choices"][0]["message"]["content"]
+            choice = d["choices"][0]
+            text = choice["message"]["content"]
         except (KeyError, IndexError, TypeError):
             raise LLMError(f"unexpected OpenAI response: {str(d)[:200]}")
+        if choice.get("finish_reason") == "length":
+            raise self.truncated("finish_reason=length")
+        return text or ""
 
 
 class Claude(Provider):
     name = "claude"
 
+    @property
+    def effective_max_tokens(self):
+        return self.max_tokens or DEFAULT_MAX_TOKENS  # Messages API 必填
+
     def complete(self, system, user):
         url = (self.base_url or "https://api.anthropic.com") + "/v1/messages"
         d = self.transport(url, {"x-api-key": self.api_key, "anthropic-version": "2023-06-01"}, {
-            "model": self.model, "max_tokens": 4096, "system": system,
+            "model": self.model, "max_tokens": self.effective_max_tokens, "system": system,
             "messages": [{"role": "user", "content": user}]})
         try:
-            return "".join(b.get("text", "") for b in d["content"])
+            text = "".join(b.get("text", "") for b in d["content"])
         except (KeyError, TypeError, AttributeError):
             raise LLMError(f"unexpected Claude response: {str(d)[:200]}")
+        if d.get("stop_reason") == "max_tokens":
+            raise self.truncated("stop_reason=max_tokens")
+        return text
 
 
 class Gemini(Provider):
@@ -100,12 +141,20 @@ class Gemini(Provider):
     def complete(self, system, user):
         base = self.base_url or "https://generativelanguage.googleapis.com/v1beta"
         url = f"{base}/models/{self.model}:generateContent"
-        d = self.transport(url, {"x-goog-api-key": self.api_key}, {
-            "systemInstruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": user}]}]})
+        payload = {"systemInstruction": {"parts": [{"text": system}]},
+                   "contents": [{"role": "user", "parts": [{"text": user}]}]}
+        if self.max_tokens:
+            payload["generationConfig"] = {"maxOutputTokens": self.max_tokens}
+        d = self.transport(url, {"x-goog-api-key": self.api_key}, payload)
         try:
-            return "".join(p.get("text", "") for p in d["candidates"][0]["content"]["parts"])
+            cand = d["candidates"][0]
         except (KeyError, IndexError, TypeError):
+            raise LLMError(f"unexpected Gemini response: {str(d)[:200]}")
+        if isinstance(cand, dict) and cand.get("finishReason") == "MAX_TOKENS":  # 截斷時可能連 parts 都沒有
+            raise self.truncated("finishReason=MAX_TOKENS")
+        try:
+            return "".join(p.get("text", "") for p in cand["content"]["parts"])
+        except (KeyError, IndexError, TypeError, AttributeError):
             raise LLMError(f"unexpected Gemini response: {str(d)[:200]}")
 
 
@@ -114,13 +163,18 @@ class Ollama(Provider):
 
     def complete(self, system, user):
         url = (self.base_url or "http://localhost:11434") + "/api/chat"
-        d = self.transport(url, {}, {
-            "model": self.model, "stream": False,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]})
+        payload = {"model": self.model, "stream": False,
+                   "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+        if self.max_tokens:
+            payload["options"] = {"num_predict": self.max_tokens}
+        d = self.transport(url, {}, payload)
         try:
-            return d["message"]["content"]
+            text = d["message"]["content"]
         except (KeyError, TypeError):
             raise LLMError(f"unexpected Ollama response: {str(d)[:200]}")
+        if d.get("done_reason") == "length":  # 達到 num_predict 或 context 長度
+            raise self.truncated("done_reason=length")
+        return text
 
 
 class Mock(Provider):
@@ -214,6 +268,10 @@ def extract_st(text):
     m = re.search(r"\b(PROGRAM\b.*?END_PROGRAM)", text, re.S | re.I)
     if m:
         return m.group(1).strip() + "\n"
+    if re.search(r"^\s*PROGRAM\s+\w+", text, re.M | re.I):
+        # 服務端沒回報截斷原因(部分 OpenAI 相容服務)時的備援判斷:有 PROGRAM 開頭、程式碼區塊沒結束、沒有 END_PROGRAM
+        raise STError("no complete ST code found in LLM response: it has PROGRAM but no END_PROGRAM, "
+                      f"the response was probably truncated — {TRUNCATION_HINT}")
     raise STError("no ST code found in LLM response")
 
 

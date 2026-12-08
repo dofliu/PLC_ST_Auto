@@ -1,16 +1,19 @@
 """python -m plc_st run file.st --cycles N --set x=1 --at 3:y=0 --trace out.csv
-python -m plc_st tags points.csv   # 輸出 VAR 宣告"""
+python -m plc_st tags points.csv   # 輸出 VAR 宣告
+`pip install .` 後同樣的指令可用 `plc-st run …`(pyproject.toml 的 console script)。"""
 import argparse
 import csv
+import os
 import sys
 
+from . import __version__
 from .checker import check
 from .llm import get_provider, generate_checked
 from .rag import VectorStore
 from .scenario import run_scenario
 from .interpreter import VirtualPLC, STError
 from .profiles import PROFILES
-from .tags import tags_to_var_blocks
+from .tags import tags_to_var_blocks, validate_tags
 
 
 def parse_value(s):
@@ -68,9 +71,11 @@ def gen(args):
             req = f.read()
     tags = ""
     if args.tags:
-        with open(args.tags, encoding="utf-8") as f:
-            tags = tags_to_var_blocks(f.read())
-    prov = get_provider(args.provider, model=args.model, base_url=args.base_url)
+        with open(args.tags, encoding="utf-8-sig") as f:
+            text = f.read()
+        validate_tags(text)  # U2:點位表有錯誤時不呼叫 LLM
+        tags = tags_to_var_blocks(text)
+    prov = get_provider(args.provider, model=args.model, base_url=args.base_url, max_tokens=args.max_tokens)
     ctx = None
     if args.index:
         ctx = VectorStore.load(args.index).context(req, args.top_k)
@@ -93,8 +98,20 @@ def gen(args):
     return 1 if any(i.severity == "error" for i in issues) else 0
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(prog="plc_st")
+NON_LOCAL_WARNING = ("警告:Web UI 沒有登入驗證,任何連得到此位址的人都能使用;若伺服器環境變數設有 LLM API 金鑰,"
+                     "他人也能用它呼叫 LLM。請只在信任的網路使用,Docker 建議 -p 127.0.0.1:8765:8765。")
+
+
+def _prog():
+    """`pip install .` 後的指令名為 plc-st;原始碼執行時為 python -m plc_st。"""
+    name = os.path.basename(sys.argv[0] or "")
+    return "plc-st" if name.startswith("plc-st") else "python -m plc_st"
+
+
+def build_parser():
+    """指令列 parser(D2:手冊的指令範例以它逐行解析,確保文件裡的旗標都存在)。"""
+    p = argparse.ArgumentParser(prog=_prog(), description="PLC Structured Text(IEC 61131-3)產生、檢查、模擬、情境測試與多廠牌匯出")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="在虛擬 PLC 執行 ST 並輸出每週期 trace(CSV)")
     r.add_argument("file")
@@ -124,6 +141,8 @@ def main(argv=None):
     g.add_argument("--index", help="RAG 索引檔(`index` 指令建立),檢索結果注入 prompt")
     g.add_argument("--top-k", type=int, default=4)
     g.add_argument("--max-rounds", type=int, default=3, help="check 有 error 時回饋 LLM 修正的最大次數(0=不修正)")
+    g.add_argument("--max-tokens", type=int, metavar="N",
+                   help="LLM 單次回應的輸出 token 上限(Claude 預設 8192,其他 provider 預設沿用服務端設定);回應被截斷時調高")
     g.add_argument("--scenario", help="情境腳本 JSON;check 通過後在虛擬 PLC 驗證,不符則回饋 LLM 修正")
     g.add_argument("-o", "--output")
     s = sub.add_parser("test", help="以情境腳本(JSON:輸入時序+預期輸出)驗證 ST;有不符則 exit 1")
@@ -154,17 +173,24 @@ def main(argv=None):
                     help="all=44 題(預設);tc=TC-01–TC-14 功能案例;bench=BM-01–BM-30 實務題庫")
     ev.add_argument("--cases", help="只跑部分案例,逗號分隔,例:TC-01,TC-04,BM-03")
     ev.add_argument("--max-rounds", type=int, default=2)
+    ev.add_argument("--max-tokens", type=int, metavar="N", help="同 gen --max-tokens")
     ev.add_argument("--price", action="append", default=[],
                     help="估算費用:模型=輸入USD/百萬token,輸出USD/百萬token(依官方價目自行填入),可重複")
     ev.add_argument("--out", default="eval_out", help="輸出資料夾(會建立時間戳子資料夾)")
-    bm = sub.add_parser("bench", help="驗證實務工控題庫參考解(tests/benchmark/tasks:點位表、check、情境含逐週期互鎖、多廠牌匯出)")
+    bm = sub.add_parser("bench", help="驗證實務工控題庫參考解(plc_st/benchmark_tasks:點位表、check、情境含逐週期互鎖、多廠牌匯出)")
     bm.add_argument("--tasks", help="只驗證部分題目,逗號分隔,例:BM-01,BM-03")
     bm.add_argument("--no-xsd", action="store_true", help="略過 PLCopen TC6 XSD 驗證(未安裝 lxml 時)")
     bm.add_argument("-v", "--verbose", action="store_true", help="通過的題目也列出未成功的匯出格式")
     sub.add_parser("profiles", help="列出可用的廠牌 profile")
-    sv = sub.add_parser("serve", help="啟動 Web UI(僅 127.0.0.1)")
+    sv = sub.add_parser("serve", help="啟動 Web UI(預設僅 127.0.0.1)")
     sv.add_argument("--port", type=int, default=8765)
-    a = p.parse_args(argv)
+    sv.add_argument("--host", default="127.0.0.1",
+                    help="綁定位址(預設 127.0.0.1 僅本機);Docker 容器內用 0.0.0.0。Web UI 沒有登入驗證,勿對不信任的網路開放")
+    return p
+
+
+def main(argv=None):
+    a = build_parser().parse_args(argv)
     try:
         if a.cmd == "profiles":
             for pr in PROFILES.values():
@@ -172,8 +198,13 @@ def main(argv=None):
             return 0
         if a.cmd == "serve":
             from .web import make_server
-            srv = make_server(port=a.port)
-            print(f"serving on http://127.0.0.1:{a.port}")
+            srv = make_server(host=a.host, port=a.port)
+            port = srv.server_address[1]
+            if a.host in ("127.0.0.1", "localhost"):
+                print(f"serving on http://127.0.0.1:{port}", flush=True)
+            else:
+                print(f"serving on http://{a.host}:{port}(本機瀏覽器請開 http://127.0.0.1:{port})", flush=True)
+                print(NON_LOCAL_WARNING, file=sys.stderr, flush=True)
             try:
                 srv.serve_forever()
             except KeyboardInterrupt:
@@ -254,7 +285,7 @@ def main(argv=None):
                 pin, _, pout = v.partition(",")
                 prices[m] = (float(pin), float(pout))
             results, path = main_eval(a.provider, a.model, a.repeat, ids, a.max_rounds, a.out, prices,
-                                      log=lambda s: print(s, file=sys.stderr), suite=a.suite)
+                                      log=lambda s: print(s, file=sys.stderr), suite=a.suite, max_tokens=a.max_tokens)
             for r in results:
                 ok = sum(x["status"] == "PASS" for x in r["runs"])
                 print(f"{r['model']}: {ok}/{len(r['runs'])} PASS")

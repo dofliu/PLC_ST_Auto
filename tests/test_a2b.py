@@ -218,8 +218,8 @@ class TestChecker(unittest.TestCase):
 
     def test_dialect_warnings(self):
         msgs = " ".join(m for _, m in dialect_issues(prog("t:LTON; c:CTU_DINT; x:TOD;", "x := TOD#01:00:00;"), "rockwell"))
-        self.assertIn("no IEC LTON block; use a TIMER tag with the TONR", msgs)
-        self.assertIn("no IEC CTU_DINT block; use a COUNTER tag", msgs)
+        self.assertIn("no IEC LTON block; use an FBD_TIMER tag with the TONR", msgs)
+        self.assertIn("no IEC CTU_DINT block; use an FBD_COUNTER tag", msgs)
         self.assertIn("Logix has no TOD type or literal", msgs)
 
 

@@ -5,7 +5,7 @@
 
 兩組案例(`--suite all|tc|bench`,預設 all = 44 題):
 - tc    TC-01–TC-14:工控原語、點位表、RAG、方言、TC6 XSD、多廠牌匯出、情境修正、防溢位、安全假設、Web API。
-- bench BM-01–BM-30:`tests/benchmark/tasks/` 實務工控題庫(C1–C3)。LLM 收到需求文字 + 點位表(與 Web UI 相同的
+- bench BM-01–BM-30:`plc_st/benchmark_tasks/` 實務工控題庫(C1–C3)。LLM 收到需求文字 + 點位表(與 Web UI 相同的
         `tags_to_var_blocks` 宣告),只以靜態檢查錯誤回饋修正;情境(含逐週期互鎖/安全不變式)是**盲測**,不回饋給 LLM。
         判定 = `benchmark.validate_source`(與參考解相同的標準):點位一致、check 無 error、情境通過、
         無不變式違反、PLCopen TC6 XSD 通過、至少 MIN_EXPORTS 種廠牌匯出成功。
@@ -554,7 +554,7 @@ def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=
                         with open(os.path.join(d, f"{base}_round{rl['round']}.st"), "w", encoding="utf-8") as f:
                             f.write(rl["code"])
     return {"provider": provider.name, "model": provider.model, "repeat": repeat, "max_rounds": max_rounds,
-            "suite": suite, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
+            "max_tokens": getattr(provider, "effective_max_tokens", None), "suite": suite, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
 
 
 def _safe(s):
@@ -584,7 +584,8 @@ def report_md(results, prices=None):
     sums = [summarize(r) for r in results]
     rep = results[0]["repeat"] if results else 0
     o = ["# LLM 產生 ST 對照評測", "",
-         f"日期:{time.strftime('%Y-%m-%d %H:%M')}　每案重複:{rep} 次　自動修正上限:{results[0]['max_rounds'] if results else '-'} 輪", "",
+         f"日期:{time.strftime('%Y-%m-%d %H:%M')}　每案重複:{rep} 次　自動修正上限:{results[0]['max_rounds'] if results else '-'} 輪"
+         + (f"　輸出上限:{results[0]['max_tokens']} tokens" if results and results[0].get("max_tokens") else ""), "",
          "> 判定條件寫在 `plc_st/llm_eval.py`,在看到任何產出之前就固定;PASS = 最終無靜態檢查 error 且所有行為檢查通過。",
          "> 「一次正確」= 第 0 輪就沒有 error(未經修正)。LLM 每次輸出不同,通過率請以重複次數解讀。", "",
          "## 總覽", "",
@@ -673,14 +674,16 @@ def report_md(results, prices=None):
 
 
 def main_eval(provider_name, models, repeat=1, case_ids=None, max_rounds=2, out="eval_out", prices=None, log=print,
-              provider_factory=None, suite="all"):
-    """CLI 進入點。provider_factory(model) 可注入(測試用)。回傳 (results, report_path)。"""
+              provider_factory=None, suite="all", max_tokens=None):
+    """CLI 進入點。provider_factory(model) 可注入(測試用)。max_tokens 為 LLM 單次輸出上限(None = provider 預設)。
+    回傳 (results, report_path)。"""
     from .llm import get_provider
     out_dir = os.path.join(out, time.strftime("%Y%m%d_%H%M%S"))
     os.makedirs(out_dir, exist_ok=True)
     results = []
     for m in models or [None]:
-        prov = provider_factory(m) if provider_factory else get_provider(provider_name, **({"model": m} if m else {}))
+        kw = {k: v for k, v in (("model", m), ("max_tokens", max_tokens)) if v}
+        prov = provider_factory(m) if provider_factory else get_provider(provider_name, **kw)
         res = run_eval(prov, repeat, case_ids, max_rounds, out_dir, log, suite)
         results.append(res)
         with open(os.path.join(out_dir, f"results_{_safe(prov.model)}.json"), "w", encoding="utf-8") as f:

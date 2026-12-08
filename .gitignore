@@ -3,6 +3,9 @@ __pycache__/
 out.*
 *.idx.json
 eval_out/
+build/
+dist/
+*.egg-info/
 
 # S7 機架原型的大型算圖(可由 prototypes/s7_1200/build_rack.py 重新產生)
 prototypes/s7_1200/render/*.png

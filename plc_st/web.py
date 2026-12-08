@@ -1,10 +1,11 @@
-"""python -m plc_st serve [--port 8765]:stdlib http.server Web UI + JSON API(僅綁 127.0.0.1)。
+"""python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};GET /api/profiles、/。
+POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};GET /api/profiles、/api/version、/。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
 import json
 import os
+import platform
 import re
 import secrets
 import tempfile
@@ -12,13 +13,14 @@ import time
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import __version__
 from .checker import check
 from .interpreter import VirtualPLC, STError
 from .llm import get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore
 from .scenario import run_scenario_detail
-from .tags import tags_to_var_blocks, preview_tags
+from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
 MAX_CYCLES = 5000
 MAX_SIMS = 16  # 互動模擬 session 上限(超過時淘汰最久未用的)
@@ -129,8 +131,11 @@ class Cancelled(Exception):
 def _generate(p, state, emit=None):
     """emit(event_dict) 若提供,於開始、每一輪完成時即送出事件(供 /api/generate/stream 串流)。"""
     req = _need(p, "requirement")
-    tags = tags_to_var_blocks(p["tags_csv"]) if p.get("tags_csv", "").strip() else ""
-    kw = {k: p[k] for k in ("model", "api_key", "base_url") if p.get(k)}
+    tags = ""
+    if p.get("tags_csv", "").strip():
+        validate_tags(p["tags_csv"])  # U2:預覽標示錯誤(重複名稱、非法識別字…)的點位表不送 LLM
+        tags = tags_to_var_blocks(p["tags_csv"])
+    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
     prov = get_provider(p.get("provider", "ollama"), **kw)
     ctx = state.store.context(req, int(p.get("top_k", 4))) if p.get("use_rag") and state.store.docs else None
     scenario = p.get("scenario") or None
@@ -267,6 +272,8 @@ def export_status(code):
 def handle(method, path, payload, state):
     """回傳 (http_status, json_obj)。"""
     try:
+        if method == "GET" and path == "/api/version":
+            return 200, {"version": __version__, "python": platform.python_version()}
         if method == "GET" and path == "/api/profiles":
             return 200, [{"name": p.name, "overflow": p.overflow, "note": p.note} for p in PROFILES.values()]
         if method != "POST":

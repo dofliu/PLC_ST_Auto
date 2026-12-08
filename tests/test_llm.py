@@ -1,8 +1,13 @@
+import os
+import sys
 import unittest
 
 from plc_st.llm import (Claude, Gemini, Ollama, OpenAI, build_prompt, extract_st,
                         generate, get_provider)
 from plc_st import STError
+
+sys.path.insert(0, os.path.dirname(__file__))
+from _env import no_api_keys  # noqa: E402
 
 ST = "PROGRAM P\nVAR x : BOOL; END_VAR\nx := TRUE;\nEND_PROGRAM"
 
@@ -54,10 +59,10 @@ class TestLLM(unittest.TestCase):
         self.assertIsInstance(get_provider("gpt", api_key="k"), OpenAI)
         with self.assertRaises(STError):
             get_provider("nope")
-        import os
-        os.environ.pop("ANTHROPIC_API_KEY", None)
-        with self.assertRaises(STError):
-            get_provider("claude")
+        with no_api_keys():  # U5:只在區塊內移除,不影響後續測試(原本直接 pop 會永久刪除)
+            for name in ("claude", "openai", "gemini"):
+                with self.assertRaises(STError):
+                    get_provider(name)
 
 
 if __name__ == "__main__":
