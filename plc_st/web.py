@@ -20,7 +20,7 @@ from .llm import get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore
 from .scenario import run_scenario_detail
-from .tags import tags_to_var_blocks, preview_tags
+from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
 MAX_CYCLES = 5000
 MAX_SIMS = 16  # 互動模擬 session 上限(超過時淘汰最久未用的)
@@ -131,8 +131,11 @@ class Cancelled(Exception):
 def _generate(p, state, emit=None):
     """emit(event_dict) 若提供,於開始、每一輪完成時即送出事件(供 /api/generate/stream 串流)。"""
     req = _need(p, "requirement")
-    tags = tags_to_var_blocks(p["tags_csv"]) if p.get("tags_csv", "").strip() else ""
-    kw = {k: p[k] for k in ("model", "api_key", "base_url") if p.get(k)}
+    tags = ""
+    if p.get("tags_csv", "").strip():
+        validate_tags(p["tags_csv"])  # U2:預覽標示錯誤(重複名稱、非法識別字…)的點位表不送 LLM
+        tags = tags_to_var_blocks(p["tags_csv"])
+    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
     prov = get_provider(p.get("provider", "ollama"), **kw)
     ctx = state.store.context(req, int(p.get("top_k", 4))) if p.get("use_rag") and state.store.docs else None
     scenario = p.get("scenario") or None

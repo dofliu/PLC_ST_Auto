@@ -1,6 +1,7 @@
 """plc_st.llm_eval 評測工具本身的測試(不呼叫真實 LLM)。"""
 import json
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -9,6 +10,9 @@ from plc_st import llm_eval
 from plc_st.cli import main
 from plc_st.llm import get_provider
 from plc_st.llm_eval import CASES, main_eval, report_md, run_case, run_eval, select_cases
+
+sys.path.insert(0, os.path.dirname(__file__))
+from _env import no_api_keys  # noqa: E402
 
 GOLD = os.path.join(os.path.dirname(__file__), "llm_eval_golden")
 
@@ -164,7 +168,7 @@ class UsageAndReport(unittest.TestCase):
         with mock.patch("sys.stderr"):
             self.assertEqual(main(["eval", "--cases", "TC-99"]), 1)
             self.assertEqual(main(["eval", "--repeat", "0"]), 1)
-            with mock.patch.dict(os.environ, {"ANTHROPIC_API_KEY": ""}):
+            with no_api_keys():
                 self.assertEqual(main(["eval", "--provider", "claude", "--cases", "TC-01",
                                        "--out", tempfile.mkdtemp()]), 1)  # 無金鑰:明確錯誤
 

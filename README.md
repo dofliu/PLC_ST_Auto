@@ -14,14 +14,14 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-07)
+## 目前狀態(2026-12-08)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)完成,接著是實機驗證清單與 v1.0.0 發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D2。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)完成,接著是實機驗證清單與 v1.0.0 發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D2b。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 787 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
+- 測試:單元測試 824 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,78 支程式(含題庫參考解 30 支):69 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
@@ -110,6 +110,7 @@ PLCopen 必須通過且至少 3 種成功。目前 30 題:馬達啟停、正逆�
 python -m plc_st generate @req.txt --scenario examples/motor_scenario.json --provider claude -o out.st
 ```
 靜態檢查通過後在虛擬 PLC 跑情境,不符的步驟會回饋 LLM 修正(受 `--max-rounds` 限制)。
+LLM 單次回應的輸出上限用 `--max-tokens N` 調整(Claude 預設 8192,其他沿用服務端預設);回應被截斷時會明確報錯(`LLM response truncated … 被截斷`),不會只說找不到程式碼。
 
 ## LLM 評測 (M30、C4)
 ```

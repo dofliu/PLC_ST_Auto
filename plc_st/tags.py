@@ -29,12 +29,48 @@ def _address(r, d):
     return a, None
 
 
+def _plausible(row):
+    """合併後的一列看起來是否合理(給 _split_fix 挑選逗號最可能在哪一欄)。"""
+    d = (row.get("direction") or "VAR").upper()
+    a = row.get("address") or row.get("addr") or row.get("位址") or ""
+    balanced = all(v.count(o) == v.count(c) for v in row.values() for o, c in ("()", "[]", "（）"))
+    return sum([bool(IDENT.match(row.get("name", ""))), d in SECTIONS, balanced,
+                bool(re.match(r"[A-Za-z_]", row.get("type", ""))), not a or parse_addr(a.upper()) is not None])
+
+
+def _split_fix(fieldnames, values, extra):
+    """欄位比表頭多(常見:註解含半形逗號未加引號)。猜是哪一欄多了逗號:把相鄰欄位併回一欄後
+    整列最合理者優先,同分時優先 comment、再來越後面的欄位。回傳 (欄名, 併回後的值, 加上引號的整列示範)。"""
+    raw = [values.get(f) or "" for f in fieldnames] + list(extra)
+    names = [(f or "").strip().lower() for f in fieldnames]
+    k, best = len(extra), None
+    for j in range(len(names)):
+        fixed = raw[:j] + [",".join(raw[j:j + k + 1])] + raw[j + k + 1:]
+        score = (_plausible({n: (v or "").strip() for n, v in zip(names, fixed)}), names[j] == "comment", j)
+        if best is None or score > best[0]:
+            best = (score, j, fixed)
+    _, j, fixed = best
+    buf = io.StringIO()
+    csv.writer(buf, lineterminator="").writerow(fixed)
+    return fieldnames[j].strip(), fixed[j], buf.getvalue()
+
+
+def _extra_msg(i, fieldnames, values, extra, zh=False):
+    col, val, line = _split_fix(fieldnames, values, extra)
+    n, m = len(fieldnames) + len(extra), len(fieldnames)
+    if zh:
+        return (f"這一列有 {n} 欄、表頭只有 {m} 欄:「{col}」欄的 {val!r} 含半形逗號,"
+                f"請用雙引號包住該欄,例如:{line}")
+    return (f"tag table line {i}: too many columns ({n}, header has {m}); field '{col}' probably contains an "
+            f"unquoted comma ({val!r}) — quote it with double quotes, e.g. {line}")
+
+
 def parse_tags(text):
     rows = []
-    for i, r in enumerate(csv.DictReader(io.StringIO(text)), start=2):
+    reader = csv.DictReader(io.StringIO(text))
+    for i, r in enumerate(reader, start=2):
         if None in r:  # 欄位比表頭多(常見:註解含半形逗號未加引號)
-            raise STError(f"tag table line {i}: too many columns; quote fields that contain commas"
-                          f" (extra: {','.join(r[None])!r})")
+            raise STError(_extra_msg(i, reader.fieldnames, r, r[None]))
         r = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
         if not r.get("name"):
             continue
@@ -82,6 +118,7 @@ def preview_tags(text):
         reader = csv.DictReader(io.StringIO(text))
         for i, r in enumerate(reader, start=2):
             extra = r.pop(None, None)
+            row_raw = {k: v for k, v in r.items() if k is not None}
             r = {(k or "").strip().lower(): (v or "").strip() if isinstance(v, str) else "" for k, v in r.items()}
             if not any(r.values()):
                 continue
@@ -93,7 +130,7 @@ def preview_tags(text):
             if row["address"] and not aerr:
                 row["section"] = "VAR"
             if extra:
-                row["error"] = f"欄位比表頭多({','.join(extra)!r});含逗號的欄位請加雙引號"
+                row["error"] = _extra_msg(i, reader.fieldnames, row_raw, extra, zh=True)
             elif not row["name"]:
                 row["error"] = "缺少 name"
             elif not IDENT.match(row["name"]):
@@ -112,3 +149,15 @@ def preview_tags(text):
     except csv.Error as e:
         return {"rows": rows, "errors": len([r for r in rows if r["error"]]) + 1, "fatal": f"CSV 格式錯誤:{e}"}
     return {"rows": rows, "errors": len([r for r in rows if r["error"]]), "fatal": None}
+
+
+def validate_tags(text):
+    """U2:點位表有預覽會標示的錯誤(欄位數、重複名稱、非法識別字、方向/位址…)時丟出 STError,
+    列出每一處(行號 + 原因),供產生 ST 前把關:錯的點位表送給 LLM 只會讓產生結果跟著錯。"""
+    pv = preview_tags(text)
+    bad = [f"line {r['line']}: {r['error']}" for r in pv["rows"] if r["error"]]
+    if pv.get("fatal"):
+        bad.append(pv["fatal"])
+    if bad:
+        raise STError(f"tag table has {len(bad)} error(s), fix it before generating — 點位表有錯誤,請先修正再產生:\n  "
+                      + "\n  ".join(bad))

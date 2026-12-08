@@ -1,0 +1,77 @@
+[
+ {
+  "name": "D2BUI-00 設定頁有「最大輸出 tokens」欄位,預設空白(= Claude 8192)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-01 截斷時顯示「被截斷」與原因 stop_reason=max_tokens,不是 no ST code found",
+  "pass": true,
+  "detail": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-test, max_tokens=8192) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格 調高「最大輸出 tokens」"
+ },
+ {
+  "name": "D2BUI-02 訊息顯示目前上限 8192,且送到 API 的 max_tokens 是 8192(原本寫死 4096)",
+  "pass": true,
+  "detail": "seen=8192"
+ },
+ {
+  "name": "D2BUI-03 截斷時不進入修正輪(只呼叫 1 次)、時間軸標示產生失敗",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-04 顯示「調高最大輸出 tokens」按鈕;錯誤訊息不含 API 金鑰",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-05 按鈕切到設定頁並把游標放在「最大輸出 tokens」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-06 調高為 16000 後產生成功,API 收到 max_tokens=16000",
+  "pass": true,
+  "detail": "seen=8192,16000"
+ },
+ {
+  "name": "D2BUI-07 重新整理後記住「最大輸出 tokens」=16000,API Key 不記住",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-08 點位表有錯誤時按「產生 ST」不呼叫 LLM",
+  "pass": true,
+  "detail": "calls 2 -> 2"
+ },
+ {
+  "name": "D2BUI-09 列出錯誤行與原因:第 3 行「comment」欄含逗號,示範用雙引號包住",
+  "pass": true,
+  "detail": "點位表有 1 處錯誤,已停止產生(未呼叫 LLM),請先修正: 第 3 行:這一列有 6 欄、表頭只有 5 欄:「comment」欄的 '停止按鈕(NC,紅色)' 含半形逗號,請用雙引號包住該欄,例如:stop,BOOL,IN,,\"停止按鈕(NC,紅色)\""
+ },
+ {
+  "name": "D2BUI-10 點位表輸入框選取錯誤的那一行",
+  "pass": true,
+  "detail": "stop,BOOL,IN,,停止按鈕(NC,紅色)"
+ },
+ {
+  "name": "D2BUI-11 預覽表錯誤列在畫面內、產生鈕恢復可按",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-12 依提示加上雙引號後,點位表通過並正常產生",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-13 手機寬度(390px)錯誤清單顯示且無水平捲動",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "D2BUI-14 無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]
