@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S7-1200 機架原型</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--fg:#1d2329;--muted:#5d6b78;--line:#d8dee4;--accent:#1f5fbf;--chip:#eef2f6;--on:#18b04a;--off:#c3ccd5}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121518;--card:#1b2025;--fg:#e6eaee;--muted:#9aa7b3;--line:#2c343c;--accent:#7fb0ff;--chip:#242b32;--on:#35d26a;--off:#3d4751}}
+:root[data-theme="dark"]{--bg:#121518;--card:#1b2025;--fg:#e6eaee;--muted:#9aa7b3;--line:#2c343c;--accent:#7fb0ff;--chip:#242b32;--on:#35d26a;--off:#3d4751}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 18px;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 16px}
+.card h2{font-size:16px;margin:0 0 10px}
+figure{margin:0}
+.hero img{width:100%;display:block;border-radius:8px}
+figcaption{color:var(--muted);font-size:13px;margin-top:8px}
+.rackwrap{position:relative;background:linear-gradient(#c9ced3,#b7bdc3);border-radius:8px;padding:10px 0;overflow-x:auto}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .rackwrap{background:linear-gradient(#2a3036,#22272c)}}
+:root[data-theme="dark"] .rackwrap{background:linear-gradient(#2a3036,#22272c)}
+canvas{display:block;width:100%;min-width:720px;height:auto;cursor:crosshair}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 12px}
+button,select{font:inherit;border:1px solid var(--line);background:var(--chip);color:var(--fg);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.chip{background:var(--chip);border-radius:999px;padding:3px 10px;font-size:13px;color:var(--muted)}
+.chip b{color:var(--fg);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:13px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--off);vertical-align:-1px;margin-right:6px}
+.dot.on{background:var(--on);box-shadow:0 0 6px var(--on)}
+td.io{color:var(--muted);font-size:12px}
+.tip{position:absolute;pointer-events:none;background:rgba(15,18,22,.92);color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-130%);display:none}
+.note{color:var(--muted);font-size:13px}
+.note li{margin:3px 0}
+.prog{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:6px}
+.prog i{display:block;height:100%;background:var(--accent);width:0}
+</style>
+</head>
+<body>
+<main>
+<h1>S7-1200 機架示意 · 原型</h1>
+<p class="sub">Blender 程序化建模與算圖(CPU 1214C + SM 1221 DI16 + SM 1222 DQ16 + SM 1231 AI4,外形尺寸依公開型錄);燈號由虛擬 PLC 實際執行結果驅動。</p>
+
+<section class="card hero">
+<figure><img src="__HERO__" alt="S7-1200 風格機架安裝在配電盤 DIN 導軌上,上下有線槽與配線,部分 I/O 燈號點亮">
+<figcaption>照片風格算圖:配電盤背板、35 mm DIN 導軌、上下線槽與配線(示意模型,無廠商商標)。</figcaption></figure>
+</section>
+
+<section class="card">
+<h2>介面用正視圖:燈號跟著模擬動作</h2>
+<div class="bar">
+<button id="play" class="primary" type="button">❚❚ 暫停</button>
+<button id="step" type="button" disabled>單步 ▸</button>
+<label>速度 <select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option></select></label>
+<span class="chip">t = <b id="time">0.0</b> s</span>
+<span class="chip">CPU <b id="cpu">RUN</b></span>
+</div>
+<div class="rackwrap" id="wrap"><canvas id="rack" role="img" aria-label="S7-1200 機架正視圖,I/O 燈號依模擬狀態亮滅"></canvas><div class="tip" id="tip"></div></div>
+<p class="note">滑鼠移到燈號上可看通道與對應變數。暫停時 CPU 的 RUN/STOP 燈轉為黃色(STOP)。</p>
+</section>
+
+<div class="grid" id="tables"></div>
+
+<section class="card">
+<h2>說明</h2>
+<ul class="note">
+<li>燈號狀態不是動畫腳本:是用本專案的虛擬 PLC 執行題庫參考解(BM-04 交通號誌、BM-17 洗車機),依情境輸入逐 100 ms 掃描週期記錄的結果,在這裡重播。</li>
+<li>做法:Blender 算兩張正視圖(全部燈熄 / 全部燈亮)並匯出每顆 LED 的像素座標;頁面以熄燈圖為底,只把「亮」的 LED 區塊從亮燈圖貼上,再加一層光暈。</li>
+<li>通道對應為示範用;實際位址依 TIA Portal 硬體組態而定(待實機確認)。模型為示意,不含廠商商標,細部不代表實機的每個細節。</li>
+<li>正式整合(v1.1 H3)時會接到「模擬」頁的即時執行:點輸入通道可切換、輸出隨掃描更新、執行期錯誤時 ERROR 燈亮。</li>
+</ul>
+</section>
+</main>
+<script>
+const LED = __LEDS__, TR = __TRACES__;
+const COLORS = {g: [40, 255, 90], y: [255, 176, 0], r: [255, 40, 30]};
+const byId = Object.fromEntries(LED.leds.map(l => [l.id, l]));
+const cv = document.getElementById('rack'), ctx = cv.getContext('2d');
+cv.width = LED.image.w; cv.height = LED.image.h;
+const off = new Image(), on = new Image();
+let t = 0, running = true, timer = null, loaded = 0, rxtx = false;
+const MOD = {cpu: 'CPU 1214C', sm2: 'SM 1221 DI16', sm3: 'SM 1222 DQ16', sm4: 'SM 1231 AI4'};
+const chName = id => { const [m, c] = id.split(':'); return `${MOD[m] || m} · ${c.replace(/^(D[IQ])([ab])/, '$1 $2').replace(/^RUN$/, 'RUN/STOP').replace(/^RXTX$/, 'RX/TX')}`; };
+const varOf = {}; TR.forEach((p, pi) => Object.entries(p.map).forEach(([v, ch]) => varOf[ch] = {v, pi}));
+
+function lit() {
+  const s = new Set(['cpu:LINK', 'sm2:DIAG', 'sm3:DIAG', 'sm4:DIAG', 'sm4:AI.0', 'sm4:AI.1', 'sm4:AI.2', 'sm4:AI.3']);
+  if (running) s.add('cpu:RUN');
+  if (rxtx) s.add('cpu:RXTX');
+  TR.forEach(p => { const row = p.rows[t % p.rows.length]; p.names.forEach((n, i) => { if (row[i]) s.add(p.map[n]); }); });
+  return s;
+}
+function glow(l, rgb, a) {
+  const cx = l.x + l.w / 2, cy = l.y + l.h / 2, r = Math.max(l.w, l.h) * 1.5;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+  ctx.fillStyle = g; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+}
+function draw() {
+  if (loaded < 2) return;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(off, 0, 0);
+  const s = lit();
+  for (const id of s) { const l = byId[id]; if (l) ctx.drawImage(on, l.x - 1, l.y - 1, l.w + 2, l.h + 2, l.x - 1, l.y - 1, l.w + 2, l.h + 2); }
+  if (!running) {  // RUN/STOP 雙色燈:STOP = 黃
+    const l = byId['cpu:RUN']; ctx.fillStyle = 'rgb(255,190,40)';
+    ctx.beginPath(); ctx.roundRect(l.x + 1, l.y + 1, l.w - 2, l.h - 2, 3); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  for (const id of s) { const l = byId[id]; if (l) glow(l, COLORS[l.color].join(','), 0.32); }
+  if (!running) glow(byId['cpu:RUN'], COLORS.y.join(','), 0.4);
+  ctx.globalCompositeOperation = 'source-over';
+  document.getElementById('time').textContent = (t * 0.1).toFixed(1);
+  document.getElementById('cpu').textContent = running ? 'RUN' : 'STOP';
+  TR.forEach((p, pi) => {
+    const k = t % p.rows.length, row = p.rows[k];
+    p.names.forEach((n, i) => { const d = document.getElementById(`d${pi}_${i}`); d.classList.toggle('on', !!row[i]); d.nextSibling.textContent = row[i] ? 'ON' : 'OFF'; });
+    const st = [...p.steps].reverse().find(x => x.at <= k);
+    document.getElementById(`s${pi}`).textContent = st ? st.name : '';
+    document.getElementById(`p${pi}`).style.width = `${(k + 1) / p.rows.length * 100}%`;
+  });
+}
+function tick() { t++; rxtx = Math.random() < 0.35; draw(); }
+function speed() { return +document.getElementById('speed').value; }
+function start() { clearInterval(timer); timer = setInterval(tick, 100 / speed()); }
+document.getElementById('play').onclick = () => {
+  running = !running;
+  document.getElementById('play').textContent = running ? '❚❚ 暫停' : '▶ 執行';
+  document.getElementById('step').disabled = running;
+  if (running) start(); else { clearInterval(timer); rxtx = false; }
+  draw();
+};
+document.getElementById('step').onclick = () => { t++; draw(); };
+document.getElementById('speed').onchange = () => { if (running) start(); };
+
+document.getElementById('tables').innerHTML = TR.map((p, pi) => `<section class="card"><h2>${p.label}</h2>
+<div class="chip">目前步驟:<b id="s${pi}"></b></div><div class="prog"><i id="p${pi}"></i></div>
+<table><thead><tr><th>變數</th><th>模組 · 通道</th><th>狀態</th></tr></thead><tbody>${
+  p.names.map((n, i) => `<tr><td><code>${n}</code></td><td class="io">${chName(p.map[n])}</td><td><span class="dot" id="d${pi}_${i}"></span><span>OFF</span></td></tr>`).join('')
+}</tbody></table></section>`).join('');
+
+const tip = document.getElementById('tip'), wrap = document.getElementById('wrap');
+cv.addEventListener('mousemove', e => {
+  const r = cv.getBoundingClientRect(), k = cv.width / r.width;
+  const x = (e.clientX - r.left) * k, y = (e.clientY - r.top) * k;
+  const l = LED.leds.find(l => x >= l.x - 3 && x <= l.x + l.w + 3 && y >= l.y - 3 && y <= l.y + l.h + 3);
+  if (!l) { tip.style.display = 'none'; return; }
+  const b = varOf[l.id], s = lit().has(l.id) || (l.id === 'cpu:RUN' && !running);
+  tip.textContent = `${chName(l.id)}${b ? ' → ' + b.v : ''} · ${l.id === 'cpu:RUN' ? (running ? 'RUN' : 'STOP') : (s ? 'ON' : 'OFF')}`;
+  const wr = wrap.getBoundingClientRect();
+  tip.style.left = `${e.clientX - wr.left + wrap.scrollLeft}px`; tip.style.top = `${e.clientY - wr.top}px`; tip.style.display = 'block';
+});
+cv.addEventListener('mouseleave', () => tip.style.display = 'none');
+off.onload = on.onload = () => { loaded++; draw(); };
+off.src = "__OFF__"; on.src = "__ON__";
+start();
+</script>
+</body>
+</html>
