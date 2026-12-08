@@ -1,10 +1,13 @@
 # TODO
 
 ## 📌 v1.0 衝刺計畫(2026-11-28 起;每次排程先讀這裡,選下一個未完成項目,完成後打勾)
-**凍結規則**:v1.0 前不做新的冷門語法特性(STRUCT 欄位為 ARRAY OF STRUCT、`ARRAY[*]`、外部讀取 `fb.arr[i]`、新匯出格式細節等),
-一律放「v1.1 backlog」;只有題庫或交叉驗證實際需要時才做。發現的既有缺陷可當作當次項目修正。階段提早完成就直接進入下一階段。
-**結案條件**:階段 D 完成並打 tag v1.0.0 → 寫 `docs/status_report_final.md`、標記「🏁 v1.0 結案」;或到 2026-12-12(台北時間)不論進度只做收尾並標記「🏁 結案」;
-或連續 3 次排程因外部阻擋沒有可合併進展 → 寫明原因並標記「⏸ 暫停」。
+**範圍(2026-12-08 使用者決定)**:v1.0 = 階段 A–D + 使用者實測回饋全部項目(U3b、U6、U7、U10–U20)+ S7-1200 機型與模組(H0–H6),
+**功能完整、經使用者確認後才發布**(階段 E 功能完整化 → 階段 F 發布)。
+**凍結規則**:除上述項目外,v1.0 前不做新的冷門語法特性(STRUCT 欄位為 ARRAY OF STRUCT、`ARRAY[*]`、外部讀取 `fb.arr[i]`、新匯出格式細節等),
+一律放「v1.1 backlog」;只有題庫、交叉驗證或階段 E 項目實際需要時才做。發現的既有缺陷可當作當次項目修正。階段提早完成就直接進入下一階段。
+**結案條件**:階段 F 完成並打 tag v1.0.0 → 寫 `docs/status_report_final.md`、標記「🏁 v1.0 結案」;或到 **2027-01-10**(台北時間)不論進度只做收尾並標記「🏁 結案」;
+或連續 3 次排程因外部阻擋沒有可合併進展 → 寫明原因並標記「⏸ 暫停」(等待使用者確認發布不算外部阻擋)。
+**注意**:排程設定本身原本寫 2026-12-12 結案,使用者需同步更新排程指示;若排程指示仍是 12/12,以排程指示為準。
 
 ### 階段 A 標準函式庫與正確性稽核(預計 11/28–11/30)
 - [x] A1 `docs/stdlib_coverage.md`:對照 IEC 61131-3 第 3 版標準函式/標準 FB 表逐項標示(2026-11-28;`tools/stdlib_probe.py` 自動探測 112 項:OK 60 / 結果錯誤 7 / 未支援 45 = 53%)
@@ -27,15 +30,15 @@
 - [x] C3 第 21–30 題(2026-12-06;BM-21 集水井雙泵交替、BM-22 秤重分級、BM-23 三色塔燈、BM-24 二段速輸送帶、BM-25 收捲張力、BM-26 加藥定比、BM-27 CIP 清洗(暫停式累計計時)、BM-28 旋轉分度台、BM-29 照明時段(TOD 跨午夜)、BM-30 運轉時數累計(RETAIN);30/30 通過 check + 情境 + ≥3 種匯出(29 題 5/5、BM-29 TOD 3/3,L5X/GX 明確拒絕);matiec 交叉驗證 77 支(題庫 30 支:28 完全一致、BM-27/30 差異經修正版 matiec 證明全部來自 **matiec 缺陷 M-D5**「TIME 加總剛好整秒未正規化,`T#500ms + T#500ms >= T#1s` 為 FALSE」,OpenPLC 同樣受影響);交叉驗證工具支援 TOD 字串輸入、比對 RETAIN 點位、`matiec_fix` 修正版比對;`f_edge` 警告訊息改為 edge-detection qualifier;`tests/test_c3.py` 19 項(13 個變異解全被抓出)、`tests/ui_c3.js` 12 項、`docs/test_report_C3.md`)
 - [x] C4 30 題全部通過 check + 情境 + ≥3 種廠牌匯出(PLCopen TC6 XSD 通過);併入 `eval`(14 → 44 題)(2026-12-06;`eval --suite all|tc|bench`,題庫為盲測(情境與逐週期安全不變式不放進 prompt、不回饋),報告新增分組通過率、題庫未通過分類(含安全不變式、「僅晚 1 週期」診斷);API 失敗記為 ERROR 並顯示服務端說明(`LLMError`)。**真實評測**(OpenAI,每題 1 次):gpt-5-mini **31/44**(TC 11/14、BM 20/30)、gpt-4.1-mini **18/44**(TC 9/14、BM 9/30;三次執行 21/25/18,單次誤差約 ±4 題),見 `docs/eval_report_20261206_openai.md`;Gemini 金鑰 HTTP 402 額度用完未跑。評測發現並修正工具缺陷:**C4-F1** `T#5S` 等大寫時間單位被誤判語法錯誤(IEC 合法、matiec 接受;修正前 gpt-4.1-mini 7 題被誤判、修正輪還被誤導成 `T0S`)、C4-F2–F5 `END_CONSTANT`/缺 END_VAR/程式中段 VAR/`VAR_CONSTANT`/SCL `BEGIN` 錯誤訊息改為可修正的說明;UI:產生失敗時時間軸卡在「進行中」、狀態列檢查數不隨產生更新;`tests/test_c4.py` 31 項、`tests/ui_c4.js` 11 項(本機假 LLM 端點)、交叉驗證 78 支、單元 744 項、`docs/test_report_C4.md`)
 
-### 階段 D v1.0 發布收尾(預計 12/9–12/11)
+### 階段 D 發布準備(D1–D3 完成;D4 併入階段 F2)
 - [x] D1 `pyproject.toml`(`pip install .` → `plc-st` 指令)、Dockerfile(serve)(2026-12-07;套件名 `plc-st-auto`、版本 `1.0.0rc1`(取自 `plc_st.__version__`,D4 改為 1.0.0)、核心零相依、`[xsd]` extra 裝 lxml;題庫由 `tests/benchmark/tasks/` 搬到 `plc_st/benchmark_tasks/` 隨套件安裝(否則安裝版 `bench`/`eval --suite bench` 沒有題目);`serve --host`(預設 127.0.0.1;非本機位址印出「無登入驗證、伺服器 API 金鑰可被他人使用」警告)、`--version`、`/api/version` 與設定頁「關於」卡片;多階段 Dockerfile(wheel + lxml、非 root、HEALTHCHECK、`/opt/plc-st/examples`)、`.dockerignore`;`tools/check_install.py`(在 repo 外驗證安裝版 13 項 / `--url` 驗證執行中的服務 5 項);CI 新增 `package` job(build → 乾淨 venv 安裝 → check_install → docker build/run → 題庫);本機:wheel/sdist 建置無警告、venv 13/13、**Docker 映像實際建置執行** 5/5 + 題庫 30/30 + UI E2E(C1–C3、D1)40/40;`tests/test_d1.py` 22 項、`tests/ui_d1.js` 8 項、單元 766 項、`docs/test_report_D1.md`)
 - [x] D2 `docs/user_manual.md`:需求 → 產生 → 模擬 → 情境測試 → 匯出 完整操作手冊(附截圖)(2026-12-07;15 節,以 BM-02 走完安裝 → 需求/點位表 → LLM 設定 → 產生 → check/Profile → 模擬/波形 → 情境(含失敗判讀、產生時以情境驗證)→ 匯出/標籤表 → RAG → 手機 → 指令列(實測輸出)→ 題庫/評測 → 疑難排解 → 附錄;13 張截圖由 `tests/ui_d2.js` 自動產生(31 項;LLM 回應為本機固定端點,model 標示 `demo-fixed-reply`,手冊明寫非真實輸出),另附真實 gpt-5-mini 產生 BM-02 範例;`tests/test_d2.py` 21 項(手冊 22 行 `plc-st` 指令以 `cli.build_parser()` 解析、第 12 節流程實際執行比對輸出);撰寫時發現並修正 **D2-F1** 產生頁預設勾選的情境驗證用的是內建馬達範例情境,貼上別的點位表時 3 輪修正全耗在 `unknown variable start` → 情境直接變數不在點位表也不在需求文字時略過並說明(FB 成員 `t.Q` 不列入);**D2-F2** `END_IF` 等複合敘述缺 `;` check 無提示,matiec/OpenPLC 卻編譯失敗(真實 gpt-5-mini 輸出 8 處)→ 所有 Profile 可攜性警告 + 3 支範例補分號、matiec 對照測試;單元 787 項、UI E2E ui_d2 31/31、ui_e2e 130/130、m40/c1–c4/d1 全過、`docs/test_report_D2.md`)
 - [x] D3 `docs/hardware_validation_checklist.md`:彙整 todo.md 所有「待實機」項目為可勾選清單(廠牌/版本、匯入步驟、預期結果、範例檔)(2026-12-08,提前一天;**44 項**:TIA 8、Studio 5000 9、GX Works3 5、Sysmac 5、CODESYS/TwinCAT 7、行為探測 9、OpenPLC 1,每廠牌另加「基本匯入 BM-01」與「計時器 BM-02」P1 項,第 9 節列出每種結果對應要改的程式;`examples/hw_validation/` 11 支不需接線的探測程式(KD1/2/3/6/9、有號 SHR、字串範圍、`step`、TON 週期、M-D5、L5X 陣列),清單上「虛擬 PLC」16 行與「matiec」9 行的預期值由測試實際執行比對;`tools/hw_pack.py` 一次產生驗證包(43 檔 + 探測 × 5 格式、`--zip`);撰寫時發現並修正 **D3-F1** L5X 匯出**靜默丟掉陣列初值**(匯入後全為 0,AOI 區域陣列亦同;常數陣列一律拒絕)→ `<Data><Array>` Decorated 資料、**D3-F2** STRING/STRUCT/FB 實例初值不會進 L5X 卻無提示 → Rockwell 方言警告、**D3-F3** Logix 建議 TONR/TOFR/CTUD 搭配 TIMER/COUNTER 標籤 → FBD_TIMER/FBD_COUNTER、**D3-F4** 匯出頁預覽停在舊程式;新發現 matiec 拒絕 `SHR(INT)`(IEC 規定 ANY_BIT,檢查器尚無警告);`tests/test_d3.py` 28 項、`tests/ui_d3.js` 11 項、單元 852 項(matiec 已建置,0 略過)、UI E2E 22 套 396/396、`docs/test_report_D3.md`、截圖 `docs/screenshots/d3/`)
-- [ ] D4 全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證)→ `docs/test_report_v1.0.md`,tag `v1.0.0` + GitHub Release
+- [ ] D4 → 移到階段 F2(v1.0 範圍擴大後,全專案回歸與發布放在最後)
 
 ### 📥 使用者實測建議(2026-12-07 納入;U 編號 = 建議編號)
-**排序原則**:P0 是實測踩到的缺陷,v1.0 前修;P1 只在不延誤 D3/D4 的前提下做,來不及就整批移到 v1.1;P2 直接進 v1.1 backlog。D3/D4 最晚 12/11 完成,12/12 只做收尾。
-預定順序:**12/8 D2b → 12/9 D3 → 12/10 D2c → 12/11 D4**(D3 已於 12/8 提前完成;12/8 納入大型專案實測回饋後改為 **12/9 D2d(P0 安全 lint)→ 12/10 D2c → 12/11 D4 → 12/12 收尾**)。
+**排序原則**:P0 是實測踩到的缺陷,v1.0 前修;P1 只在不延誤 D3/D4 的前提下做,來不及就整批移到 v1.1;P2 直接進 v1.1 backlog。(2026-12-08 起:P1、P2 全部併入 v1.0,見階段 E。)D3/D4 最晚 12/11 完成,12/12 只做收尾。
+預定順序:12/8 D2b、D3 完成 → **階段 E(E1 = D2d 從 12/9 開始,依序到 E12)→ 階段 F 發布**(2026-12-08 使用者決定擴大 v1.0 範圍)。
 - [x] **D2b P0 修正 + 測試隔離**(2026-12-08 完成)
   - [x] U1 LLM 回應被截斷:Claude `max_tokens` 寫死 4096(`plc_st/llm.py`),使用者實測 24 點位地熱電廠聯鎖(約 212 行 ST)輸出到一半被截斷,
     只報 `no ST code found in LLM response`,看不出原因;調到 8192 後第 0 輪就通過。→ 預設 8192,開放 CLI `--max-tokens`、UI 設定、`eval` 傳遞;
@@ -48,12 +51,12 @@
     `read_pdf` 目前只在 pypdf **拋例外**時回退 stdlib,pypdf 回傳空字串時不回退 → 空結果也回退;在「已裝 pypdf + 已設金鑰」環境實測兩個測試。
   - **結果**(2026-12-08;`tests/test_d2b.py` 37 項、`tests/ui_d2b.js` 15 項、`docs/test_report_D2b.md`、截圖 `docs/screenshots/d2b/`):
     U1 Claude 預設 8192、`generate`/`eval --max-tokens`、設定頁「最大輸出 tokens」(會記住、送到 API);OpenAI 官方 `max_completion_tokens`/相容服務 `max_tokens`、Gemini `maxOutputTokens`、Ollama `num_predict`(未指定時沿用服務端預設,避免推理模型被 8192 截斷);四家截斷訊號 → `LLMTruncated`(訊息含原因與目前上限),UI 顯示「調高最大輸出 tokens」按鈕直達設定頁;`extract_st` 對「有 PROGRAM 沒有 END_PROGRAM」提示可能截斷。U2 `validate_tags` 在 CLI `generate --tags`、`/api/generate`、UI 三處把關(不呼叫 LLM),UI 列出錯誤、選取錯誤行、捲到預覽錯誤列;多欄錯誤以欄位合理性 + 括號平衡推測是哪一欄(註解/陣列初值),附加好雙引號的整列;CLI `--tags` 改用 utf-8-sig(Excel BOM)。U5 `tests/_env.py` `no_api_keys()`(移除而非設空字串、只在 with 內生效;`test_llm` 原本直接 `os.environ.pop` 會永久刪除);`read_pdf` 在 pypdf 回傳空字串時也回退 stdlib;模擬使用者環境(4 個金鑰 + 回傳空字串的 pypdf)重跑 6 個受影響測試全過;順手修 `test_c4` 未裝 lxml 時 XSD 測試誤判(main 上 Python 3.11/3.12 原本 1 項失敗)。**未能重現**使用者 Windows 的原始失敗(本機 pypdf 3.17/4.3/5.1/6.17 對測試 PDF 都拋例外、設金鑰時測試也通過),修正為防禦性處理,請使用者在 Windows 重跑 `python -m unittest discover -s tests` 確認。單元 824 項(3.11/3.12/3.13)、UI E2E 21 套 385/385、題庫 30/30
-- [ ] **D2c P1 準確率與成本透明**(預計 12/10;若 D3 延誤就移到 v1.1)
+- [ ] **D2c P1 準確率與成本透明**(= 階段 E5)
   - [ ] U4 依 Profile 把方言禁忌注入 system prompt:實測 `--profile rockwell` 時 Claude 仍用 IEC `R_TRIG` 觸發方言警告 → 由 `profiles.py`/`dialect.py`
     產生各廠牌規則(Rockwell:無 TIME/`T#`、IEC FB 改 TONR/TOFR/OSRI/CTUD;S7-1200:無 64 位元整數、LTIME/DT;Mitsubishi/Omron 型別限制…),
     放進 `build_prompt()`;單元測試驗證 prompt 內容,有金鑰時以題庫 `--profile rockwell` 比較方言警告數。
   - [ ] U3a 產生流程時間軸顯示每輪與總計 input/output tokens(重用 `llm_eval._Usage`),可填單價估算費用(同 `eval --price`)。
-  - [ ] U3b 「文件」頁一鍵「載入範例廠內 SOP」(隨套件附範例文件),降低 RAG 入門門檻;手冊第 10 節同步。(2026-12-08 改列 v1.1,讓出時間給 D2d)
+  - [ ] U3b 「文件」頁一鍵「載入範例廠內 SOP」(隨套件附範例文件),降低 RAG 入門門檻;手冊第 10 節同步。(→ 階段 E9)
 - [ ] U8 Claude 44 題基準(`claude-sonnet-5-5`、`claude-haiku-5-5`,`--suite all --repeat 3`)作為 v1.0 發布頁多模型對照:雲端排程環境**沒有 `ANTHROPIC_API_KEY`**,
   排程無法執行 → 需使用者在本機執行
   `plc-st eval --provider claude --model claude-sonnet-5-5 --model claude-haiku-5-5 --suite all --repeat 3`,把 `eval_out/<時間>/report.md` 放到 `docs/`;
@@ -66,9 +69,9 @@
 **來源**:使用者以一份真實大型設備的 PLC 順序動作設計書(9 個 POU、45+ 陣列 I/O、60+ 參數、15 項安全功能、28 個長時程測試案例)實測 v1.0.0rc1(`ab98a82`)。
 單軸簡化版在 Web UI 通過「靜態檢查 0 錯 / 0 警告」與「10/10 情境」,但經工程師逐行審查**仍不能用於實機**。
 (repo 為公開,原始文件與專案名稱不放進 repo;以下只記錄問題本身。)
-**排序**:P0 在 v1.0 前做(12/9 D2d);P1、P2 依凍結規則進 v1.1(ENUM、FB 實例陣列屬新語法,放進 v1.0 會延後發布)。
+**排序**:2026-12-08 使用者決定**全部併入 v1.0**(功能完整、確認後再發布),執行順序見「階段 E」。
 - [x] U9(P0)大型程式被 `max_tokens = 4096` 截斷並誤報 `no ST code found` → **D2b 已修**(預設 8192、四家截斷偵測、UI「調高最大輸出 tokens」)
-- [ ] **D2d P0 工控安全 Lint + 小修正**(預計 12/9)
+- [ ] **D2d P0 工控安全 Lint + 小修正**(= 階段 E1,預計 12/9)
   - [ ] U10 Gemini 預設模型 `gemini-2.0-flash` 已被 Google 下架(404)→ 改 `gemini-2.5-flash`(`plc_st/llm.py` 預設、UI 下拉、手冊、測試)
   - [ ] U11 **CASE 永假分支**:`CASE st OF 40:` 分支內寫 `IF st = 110 THEN …`(進入 40 時 st 已不是 110,條件永不成立 →
     從 110 狀態啟動時沒有先解除機構鎖定就動作,實機會損壞機構)。規則:`CASE v OF c:` 分支內比對 `v = k`(k 為不在該分支標籤內的常數)、
@@ -81,24 +84,53 @@
     認證安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援」
   - 完成條件:三條 lint 各有正例/反例單元測試(含上述實測寫法的最小重現),30 題題庫參考解與 `examples/` 不得出現誤報(若有命中要逐一判定是真問題或規則需收斂);
     U11–U13 的訊息放進 `generate` 修正 prompt(只回饋 error,warning 列在結果區);UI E2E:檢查結果顯示三種新訊息、提示文字;`docs/test_report_D2d.md`
-- [ ] U14(P1,v1.1 第一項;12/10 D2c 有剩時間可先做)**CASE 狀態覆蓋率**:情境測試結束後列出「未涵蓋的 CASE 狀態與分支」(例:`⚠ 未覆蓋狀態:110, 75, 210`);
+- [ ] U14(P1,→ E4)**CASE 狀態覆蓋率**:情境測試結束後列出「未涵蓋的 CASE 狀態與分支」(例:`⚠ 未覆蓋狀態:110, 75, 210`);
   實測中 10/10 PASS 卻因情境從初始狀態出發,沒測到「從 110 啟動 → 40」這條最致命的路徑
-- [ ] U15(P1,v1.1)`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE` 列舉型別(解析、`E_State#RUN`、檢查、各格式匯出)
-- [ ] U16(P1,v1.1)功能塊實例陣列 `ARRAY[1..4] OF FB_Axis`,含 `ARRAY OF TON`(目前報「is not a function block instance」);多軸/多泵/多工站必備
-- [ ] U17(P2,v1.1)多 POU 工作區:UI 可建立/切換多個 POU(先逐一產生並驗證 FB,再由主程式組裝);system prompt 目前要求「exactly one PROGRAM」,改為允許 FB + PROGRAM
-- [ ] U18(P2,v1.1)長時程模擬:UI 批次上限 5000 週期(100 ms 掃描只有 8.3 分鐘),實測被迫把 10 s 縮成 200 ms → 無輸入事件區間的計時器快轉或可設定的長時程模式(7200 s 等級)
-- [ ] U19(P2,v1.1)簡易設備回授模型(plant feedback hook):情境/模擬可設定「`Q_BrakeRelease` ON 後 0.5 s 令 `I_BrakeReleased := TRUE`」這類延遲回授,不必手寫數十個事件
+- [ ] U15(P1,→ E2)`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE` 列舉型別(解析、`E_State#RUN`、檢查、各格式匯出)
+- [ ] U16(P1,→ E3)功能塊實例陣列 `ARRAY[1..4] OF FB_Axis`,含 `ARRAY OF TON`(目前報「is not a function block instance」);多軸/多泵/多工站必備
+- [ ] U17(P2,→ E8)多 POU 工作區:UI 可建立/切換多個 POU(先逐一產生並驗證 FB,再由主程式組裝);system prompt 目前要求「exactly one PROGRAM」,改為允許 FB + PROGRAM
+- [ ] U18(P2,→ E6)長時程模擬:UI 批次上限 5000 週期(100 ms 掃描只有 8.3 分鐘),實測被迫把 10 s 縮成 200 ms → 無輸入事件區間的計時器快轉或可設定的長時程模式(7200 s 等級)
+- [ ] U19(P2,→ E7)簡易設備回授模型(plant feedback hook):情境/模擬可設定「`Q_BrakeRelease` ON 後 0.5 s 令 `I_BrakeReleased := TRUE`」這類延遲回授,不必手寫數十個事件
 
-**下一步**:階段 D 3/4(D1、D2、D2b、D3 完成)。2026-12-08 納入使用者大型專案實測回饋(U9–U20),順序調整為:**12/9 D2d**(P0:U10 Gemini 預設模型、U11–U13 工控安全 lint、U20 非安全等級提示,見「📥 使用者實測回饋 2」)→ **12/10 D2c**(U4 依 Profile 把方言禁忌注入 `build_prompt()`,含 S7-1200;U3a 時間軸 tokens/費用;U3b 移到 v1.1;有剩時間做 U14 CASE 狀態覆蓋率)→ **12/11 D4** 全專案回歸(單元 + 22 套 UI E2E + 題庫 + 交叉驗證 + `tools/hw_pack.py`)→ `docs/test_report_v1.0.md`、`plc_st/__init__.py` 版本改 1.0.0、tag v1.0.0 + GitHub Release(附 wheel/sdist 與 `hw_pack.zip`;發布說明附實機驗證清單連結與「非安全等級」聲明)→ 12/12 只做收尾。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在 D2c/D2d 有餘裕時順手做,否則進 v1.1。
+### 階段 E 功能完整化(2026-12-08 使用者決定併入 v1.0;每項 ≤2h,依序做;細節見上方 U 編號與下方「📌 實體 PLC 機型與模組」)
+- [ ] E1 = D2d P0 工控安全 Lint + 小修正(U10 Gemini 預設模型、U11 CASE 永假分支、U12 分支內計時器、U13 危險側預設值、U20 非安全等級提示)(預計 12/9)
+- [ ] E2 U15 列舉型別:E2a 解析 / 虛擬 PLC / 檢查器(`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE`、`E_State#RUN` 與裸名稱、CASE 標籤、
+  與整數比較的規則、I/O 面板與波形顯示名稱、情境可寫名稱);E2b 方言與全格式匯出(PLCopen `<enum>`、SCL、L5X/GX 無列舉 → 轉常數並提示、Sysmac);
+  U11 永假分支規則支援列舉常數
+- [ ] E3 U16 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`):E3a 虛擬 PLC / 檢查器 / 外部名稱 `axis[2].busy`(強制、情境、I/O 面板);
+  E3b 匯出(PLCopen、SCL 多重背景陣列、L5X AOI/計時器陣列、GX/Sysmac,不支援的明確說明)
+- [ ] E4 U14 CASE 狀態覆蓋率:`plc-st test` 與 UI 測試頁列出未涵蓋的 CASE 標籤(含列舉名稱、ELSE、巢狀 CASE、FB 內的 CASE),可選 `--require-coverage`
+- [ ] E5 = D2c:U4 依 Profile 把方言禁忌注入 prompt(含 S7-1200)+ U3a 時間軸每輪與總計 tokens/費用
+- [ ] E6 U18 長時程模擬:無輸入事件區間的計時器快轉(或「快轉到 t」)、UI 批次上限放寬,7200 s 等級情境要能在數秒內跑完且結果與逐週期一致
+- [ ] E7 U19 設備回授模型:情境 / 模擬中的延遲回授規則(例:`Q_BrakeRelease` ON 0.5 s 後令 `I_BrakeReleased := TRUE`),JSON 格式、UI 編輯、手冊
+- [ ] E8 U17 多 POU 工作區:E8a 後端(prompt 允許 FB + PROGRAM、先逐一產生並驗證 FB 再組裝主程式);E8b UI POU 分頁
+- [ ] E9 U6 波形訊號篩選/釘選 + U3b「文件」頁一鍵載入範例廠內 SOP
+  - 說明:**U6(使用者建議 P2)波形訊號篩選/釘選**:19–24 個 I/O(分揀產線、地熱電廠)時波形要上下捲動,無法同屏對照最上方輸入與最下方輸出 → 波形上方訊號勾選/釘選列,只顯示關注的 5–8 條並排檢視(記住選擇)
+- [ ] E10 U7 安全假設檢核卡(抽出 `(* Assumptions: ... *)` 等假設註解,逐項勾選後才建議匯出)
+  - 說明:**U7(使用者建議 P2)安全假設檢核卡**:把程式中的 `(* Assumptions: ... *)`/假設註解抽出,在產生結果區顯示「⚠️ 現場電氣/接線假設確認」(停止鈕 NO/NC、換相死區…),逐項勾選確認後才建議匯出
+- [ ] E11 S7-1200 機型與模組:H1 硬體型錄 → H2 機架組態與位址配置、點位表交叉檢查 → H0 Blender 模型庫 → H3 UI 機架視圖(2 次)→ H4 類比模組 → H5 匯出整合 → H6 E2E/手冊
+  (細節見「📌 實體 PLC 機型與模組」;H1 開始前若使用者仍未提供型號,先用原型的 CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4,另加 SM 1232 AQ)
+- [ ] E12 大型多軸綜合驗收:自行撰寫一支匿名的多軸範例(4 軸 FB 實例陣列、列舉狀態、長計時、設備回授、安全 lint 乾淨、CASE 覆蓋率 100%)與情境,
+  作為階段 E 新功能的整合測試與手冊範例(不使用使用者原始文件)
+
+### 階段 F v1.0 發布
+- [ ] F1 手冊(`docs/user_manual.md`)、README 補齊階段 E 所有新功能(含截圖);實機驗證清單補 H 系列與新功能相關項目
+- [ ] F2(原 D4)全專案回歸(單元 + 全部 UI E2E + 題庫 + 交叉驗證 + `tools/hw_pack.py`)→ `docs/test_report_v1.0.md`。
+  **發布前需使用者確認**:回歸報告完成後由使用者在此寫「✅ 使用者確認可發布(日期)」;排程看到才把版本改為 1.0.0、tag v1.0.0、建立 GitHub Release
+  (附 wheel/sdist、`hw_pack.zip`、實機驗證清單連結、非安全等級聲明);未確認時只回報「等待使用者確認」,不打 tag
+
+**預估**:階段 E 約 22 次排程、階段 F 2 次;每天一次約到 2027-01 第一週。
+
+**下一步**:階段 D 3/4 完成(D1、D2、D2b、D3),2026-12-08 使用者決定把實測回饋與 S7-1200 機型全部併入 v1.0。**12/9 做 E1(= D2d)**:U10 Gemini 預設模型、U11–U13 工控安全 lint、U20 非安全等級提示(細節與完成條件見「📥 使用者實測回饋 2」)。之後依階段 E 順序 E2 → E12,再做階段 F。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在相關項目有餘裕時順手做。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。
-- 2026-12-07 使用者新增「📌 v1.1 規劃:實體 PLC 機型與模組」(H0–H6,見下方;2026-12-08 由 PR #74 合併進 main)。屬於 v1.1,**v1.0 排程不做**;v1.0 結案報告的「建議下一步」要列入。2026-12-08 使用者確認實際機型為 **S7-1200**(實機驗證也以 TIA Portal + PLCSIM / S7-1200 為主,見 `docs/hardware_validation_checklist.md` 第 0 節)。
+- 2026-12-07 使用者新增「📌 實體 PLC 機型與模組」(H0–H6,見下方;2026-12-08 由 PR #74 合併進 main)。2026-12-08 使用者決定**併入 v1.0**(階段 E11)。2026-12-08 使用者確認實際機型為 **S7-1200**(實機驗證也以 TIA Portal + PLCSIM / S7-1200 為主,見 `docs/hardware_validation_checklist.md` 第 0 節)。
 - 2026-12-06 雲端環境金鑰實測:`OPENAI_API_KEY` **可用**(C4 已跑 gpt-5-mini / gpt-4.1-mini);`GEMINI_API_KEY` 有效但 **HTTP 402「prepayment credits are depleted」**(需使用者到 Google AI Studio 加值後才能跑 Gemini);`ANTHROPIC_API_KEY` 仍**沒有**。若某次排程偵測到 Anthropic 金鑰已設定,
   就跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all --repeat 3`(44 題;使用者建議 U8,作為 v1.0 發布頁的多模型對照),
   並與 `docs/eval_report_20261109_haiku_vs_sonnet.md`、`docs/eval_report_20261206_openai.md` 比較。
-- 2026-12-07 使用者提供實測建議 U1–U8(見衝刺計畫「📥 使用者實測建議」):P0 在 D2b 修,P1 在 D2c(不得延誤 D3/D4),P2 進 v1.1。
-- 2026-12-08 使用者提供大型多軸專案實測回饋 U9–U20(見衝刺計畫「📥 使用者實測回饋 2」):U9 已在 D2b 修;P0(U10–U13、U20)在 12/9 D2d 做;U14–U19 進 v1.1(建議 v1.1 順序:U14 → U15 → U16 → H0–H6 → U17–U19,待使用者確認)。repo 公開,不要把原始文件或專案名稱寫進 repo。
+- 2026-12-07 使用者提供實測建議 U1–U8(見衝刺計畫「📥 使用者實測建議」):P0 在 D2b 修,P1 在 D2c(不得延誤 D3/D4),P2 進 v1.1(2026-12-08 起 P1、P2 併入 v1.0 階段 E)。
+- 2026-12-08 使用者提供大型多軸專案實測回饋 U9–U20(見衝刺計畫「📥 使用者實測回饋 2」):U9 已在 D2b 修;P0(U10–U13、U20)在 12/9 D2d 做;U14–U19 與 H0–H6、U3b、U6、U7 **全部併入 v1.0**(階段 E,使用者 2026-12-08 決定:功能完整、確認後再發布;排程結束日改 2027-01-10,需使用者同步更新排程指示)。repo 公開,不要把原始文件或專案名稱寫進 repo。
 - **暫緩(需要使用者)**:Haiku `unknown variable stop` 的 4 個 .st 檔;Studio 5000 / TIA Portal 等實機匯入確認。
 - 建議順序:依上方「📌 v1.0 衝刺計畫」。每次一個 ≤2h 里程碑,做完測試、截圖、報告、PR、合併、雲端紀錄。
 
@@ -305,11 +337,11 @@
 - [x] 點位表匯出為各廠牌可匯入格式(M38)
 - [x] 點位表匯出時依廠牌換算 IEC 位址 word 編號並可選 Logix Alias 列(M39)
 
-## 📌 v1.1 規劃:實體 PLC 機型與模組(使用者 2026-12-07 提出)
+## 📌 實體 PLC 機型與模組(使用者 2026-12-07 提出;2026-12-08 併入 v1.0 階段 E11)
 **目標**:介面可選擇實際的 CPU 型號與 I/O 擴充模組,顯示機架示意圖;模擬時每個通道燈號跟著變數動作,位址依模組自動配置並與點位表交叉檢查,讓「模擬 → 上傳實機」更接近現場。
-**排程位置**:v1.0.0 發布後(2026-12-08 時 v1.0 剩 D2c、D4,預計 12/11 發布;提前做會延後發布)。目前排程到 2026-12-12 結案,v1.1 需要新的排程指示。
+**排程位置**:v1.0 階段 E11(E1–E10 之後、階段 F 發布之前;2026-12-08 使用者決定)。
 **使用者方向(2026-12-07)**:主要機型為 **Siemens S7-1200 / S7-1500**;模組外觀用 **Blender** 建模算圖以求真實細緻。
-**2026-12-08 使用者確認:實際使用 S7-1200**。v1.1 先做 S7-1200(CPU + SM 擴充模組 + 訊號板),S7-1500 延後到 S7-1200 完成之後再評估。
+**2026-12-08 使用者確認:實際使用 S7-1200**。先做 S7-1200(CPU + SM 擴充模組 + 訊號板),S7-1500 延後到 S7-1200 完成之後再評估。
 原型已完成並經使用者檢視:`prototypes/s7_1200/`(`bpy` 無頭 Cycles 程式化建模 CPU 1214C + SM 1221/1222/1231、照片風格算圖、
 介面用正視圖「全滅/全亮」兩張 + 68 顆 LED 像素座標,示範頁以虛擬 PLC 實際軌跡驅動燈號)。正式版沿用此做法。
 **原則**:機架與模組為自行建模的示意外觀(標「示意圖」),**不使用廠商產品照片或商標**;型錄數字(點數、位址範圍、類比原始值範圍)註明來源型錄與版本,未經實機確認的標「待實機」;
@@ -327,11 +359,7 @@
 - [ ] H6 E2E + 截圖 + 使用手冊「選擇機型與模組」章節
 
 ## v1.1 backlog(v1.0 凍結期間不做,除非題庫/交叉驗證需要)
-- [ ] **使用者大型專案實測回饋 U14–U19**(詳見衝刺計畫「📥 使用者實測回饋 2」;建議 v1.1 先做):U14 CASE 狀態覆蓋率 → U15 ENUM 列舉型別 → U16 功能塊實例陣列(含 ARRAY OF TON)→(H0–H6 S7-1200 機型)→ U17 多 POU 工作區 → U18 長時程模擬快轉 → U19 設備回授模型
-- [ ] U3b 範例廠內 SOP 一鍵載入(2026-12-08 由 D2c 移出)
-- [ ] **U6(使用者建議 P2)波形訊號篩選/釘選**:19–24 個 I/O(分揀產線、地熱電廠)時波形要上下捲動,無法同屏對照最上方輸入與最下方輸出 → 波形上方訊號勾選/釘選列,只顯示關注的 5–8 條並排檢視(記住選擇)
-- [ ] **U7(使用者建議 P2)安全假設檢核卡**:把程式中的 `(* Assumptions: ... *)`/假設註解抽出,在產生結果區顯示「⚠️ 現場電氣/接線假設確認」(停止鈕 NO/NC、換相死區…),逐項勾選確認後才建議匯出
-- [ ] U3/U4 若 v1.0 前來不及:時間軸 token/費用、範例 SOP 一鍵載入、Profile 方言規則注入 prompt(見 v1.0 衝刺計畫「📥 使用者實測建議」)
+(U3b、U6、U7、U14–U19、H0–H6 已於 2026-12-08 併入 v1.0 階段 E)
 - [ ] GX Works3 標籤陣列型別改為 MELSEC 寫法 `Word [Signed](0..9)`(待實機確認後)
 - [ ] GX Works3 / Sysmac 自訂 FUNCTION / FUNCTION_BLOCK 匯出
 - [ ] 自訂 FUNCTION → L5X(提升為 AOI 並把運算式內呼叫拆成暫存實例)

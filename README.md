@@ -16,7 +16,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 
 ## 目前狀態(2026-12-08)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,接著是 D2c(Profile 方言規則進 prompt、token/費用顯示)與 v1.0.0 發布(詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
 - 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
@@ -26,7 +26,7 @@ D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 44 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
-- 尚未完成:D2c、v1.0.0 發布(階段 D4)。
+- 尚未完成:階段 E 功能完整化(E1–E12)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝
