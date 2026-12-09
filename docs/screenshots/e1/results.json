@@ -1,0 +1,92 @@
+[
+ {
+  "name": "E1UI-01 實測重現:狀態列 ✘ 檢查 1 錯 / 3 警告",
+  "pass": true,
+  "detail": "✘ 檢查 1 錯 / 3 警告"
+ },
+ {
+  "name": "E1UI-02 U11 error:第 19 行「st = 110」在 CASE 分支 40 內永遠為 FALSE",
+  "pass": true,
+  "detail": "error line 19: safety: condition 'st = 110' is always FALSE inside CASE st branch 40 (st is 40 here, never 110; it is not reassigned before this point) — check it before the CASE or in the branch for "
+ },
+ {
+  "name": "E1UI-03 U12 warning:第 23 行 TON tMove 只在分支內呼叫(說明立刻到期、建議改法)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-04 U13 warning:第 3、4 行 I_EStop / I_DumpOk 預設 TRUE",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-05 行號標記:19 為錯誤、3/4/23 為警告",
+  "pass": true,
+  "detail": "3:wn,4:wn,19:er,23:wn"
+ },
+ {
+  "name": "E1UI-06 點錯誤訊息跳到第 19 行",
+  "pass": true,
+  "detail": "19"
+ },
+ {
+  "name": "E1UI-07 依建議改寫(計時器移到分支外、輸入預設 FALSE、刪除永假判斷)後 0 錯 0 警告",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-08 時間軸:初稿 ✘ 1 錯(永假分支)→ 第 1 輪修正 ✔(仍有 3 警告)",
+  "pass": true,
+  "detail": "claude · claude-test 2 輪 · 共 17 ms ✔ 經 1 輪修正後通過 初稿 ✘ 1 錯 · 3 警告 15 ms · 26 行 套用 line 19: safety: condition 'st = 110' is always FALSE inside CASE st branch 40 (st is 40 here, never 110; it is not reas"
+ },
+ {
+  "name": "E1UI-09 修正 prompt 帶 safety error,不帶 warning",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-10 system prompt 含工控安全規則(計時器在分支外、CASE 選擇子、安全輸入預設 FALSE)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-11 產生頁顯示「非安全等級控制邏輯」提示(ISO 13849 / IEC 61508)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-11b 產生結果的警告清單以文字樣式顯示(原本是預設藍色按鈕、文字看不清楚),不超出卡片寬度",
+  "pass": true,
+  "detail": "rgba(0, 0, 0, 0)|true"
+ },
+ {
+  "name": "E1UI-12 匯出頁顯示「非安全等級控制邏輯」提示",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-13 點位表預覽:⚠ 2 項安全提醒(I_EStop、%I 位址的 GuardLocked 預設 TRUE),仍可轉成 VAR 宣告",
+  "pass": true,
+  "detail": "點位預覽 輸入 3 輸出 1 ✔ 可轉成 VAR 宣告 ⚠ 2 項安全提醒 行\t名稱\t型別\t方向\t位址\t初值\t說明 2\tI_EStop\tBOOL\t輸入\t\tTRUE\t⚠ 安全相關輸入預設 TRUE:斷線或未接線時會被當成「正常/允許」,建議初值改 FALSE(斷線即安全) 急停(NC) 3\tI_Start\tBOOL\t輸入\t\t\t啟動 4\tGuardLocked\tBOOL\t輸入\t%IX0.3\tTRUE\t"
+ },
+ {
+  "name": "E1UI-14 Provider 選 gemini 時 Model 欄顯示「預設 gemini-2.5-flash」(2.0 已下架)",
+  "pass": true,
+  "detail": "預設 gemini-2.5-flash"
+ },
+ {
+  "name": "E1UI-15 切換 provider 時預設模型跟著變(openai → gpt-4o)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-16 手機寬度(390px)提示可讀且無水平捲動",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E1UI-17 無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

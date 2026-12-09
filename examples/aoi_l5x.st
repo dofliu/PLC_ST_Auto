@@ -32,7 +32,7 @@ VAR_OUTPUT pump : BOOL; starts : INT; sum : DINT; END_VAR
 VAR l1 : Latch; acc : Accum; pool : DINT; END_VAR
 l1(set := start, rst := stop, q => pump);
 starts := l1.n;
-IF start THEN
+IF start THEN  (* 刻意只在 start 時呼叫,示範分支內的 AOI 呼叫轉換;Accum 內的 R_TRIG 因此看不到下降緣,check 會提示 safety 警告(E1 判定為真問題) *)
   acc(add := 10, go := start, shared := pool, total => sum);
 END_IF;
 END_PROGRAM

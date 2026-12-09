@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import __version__
 from .checker import check
 from .interpreter import VirtualPLC, STError
-from .llm import get_provider, generate_checked
+from .llm import DEFAULT_MODELS, get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore
 from .scenario import run_scenario_detail
@@ -273,7 +273,8 @@ def handle(method, path, payload, state):
     """回傳 (http_status, json_obj)。"""
     try:
         if method == "GET" and path == "/api/version":
-            return 200, {"version": __version__, "python": platform.python_version()}
+            return 200, {"version": __version__, "python": platform.python_version(),
+                         "default_models": {k: v for k, v in DEFAULT_MODELS.items() if k != "mock"}}
         if method == "GET" and path == "/api/profiles":
             return 200, [{"name": p.name, "overflow": p.overflow, "note": p.note} for p in PROFILES.values()]
         if method != "POST":
