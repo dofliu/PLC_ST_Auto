@@ -1163,8 +1163,21 @@ _NO_TYPES = {
 }
 
 
+def _has_enums(src):
+    """程式是否定義列舉型別(以語法分析器判斷;語法錯誤時交給後續匯出流程報錯)。"""
+    from .parser import parse
+    try:
+        return bool(parse(src).get("enums"))
+    except STError:
+        return False
+
+
 def export(src, fmt):
     masked = _views(src)[1]
+    if fmt != "st" and fmt in FORMATS and _has_enums(src):
+        # E2a:列舉型別已可模擬與檢查;各廠牌格式的匯出(PLCopen <enum>、SCL/L5X/GX 轉常數…)在 E2b 完成
+        raise STError(f"export {fmt}: 含列舉型別(TYPE … : (A, B, …) END_TYPE),此格式的匯出尚未支援(排定 E2b);"
+                      "目前請改用 st,或把列舉改寫為 INT 與 VAR CONSTANT 常數")
     if fmt in _NO_TYPES:
         m = re.search(r":\s*(?:ARRAY\s*\[[^\]]*\]\s*OF\s*)?(" + "|".join(_NO_TYPES[fmt]) + r")\b", masked, re.I)
         if m:

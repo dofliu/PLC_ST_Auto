@@ -3,7 +3,7 @@ import math
 import struct
 import re
 from .lexer import STError, DAY_MS
-from .parser import parse
+from .parser import parse, enum_index, enum_value
 from .memory import LocatedVars, ProcessImage
 from .profiles import get_profile
 
@@ -596,6 +596,8 @@ class VirtualPLC:
         self.scan_ms = scan_ms
         self.udefs = {**self.ast.get("fbs", {})}
         self.structs = dict(self.ast.get("types", {}))
+        self.enums = dict(self.ast.get("enums", {}))  # E2a 列舉型別:變數以基底整數型別儲存
+        self._enum_idx = enum_index(self.enums)
         self.disp = {}
         self.ufuncs = dict(self.ast.get("functions", {}))
         self.depth = 0
@@ -661,6 +663,7 @@ class VirtualPLC:
                 if t.lower() in self.structs:
                     self._flatten(d["name"], t, d["init"], d["section"])
                     continue
+                t, dflt = self._base_type(t)
                 if t not in INT_RANGES and t not in SCALAR_TYPES:
                     raise STError(f"unknown type {t} for {d['name']}")
                 if t not in self.profile.types:
@@ -681,10 +684,10 @@ class VirtualPLC:
                         raise STError(f"array {d['name']}: too many initial values")
                     vals = [self._cap(n, self.wrap(t, self.eval(x))) for x in init]
                     self.arrays[n] = dims
-                    self.vars[n] = vals + [default(t)] * (size - len(vals))
+                    self.vars[n] = vals + [dflt] * (size - len(vals))
                 else:
                     self._scalar_init(d["name"], d["init"])
-                    self.vars[n] = self._cap(n, self.wrap(t, self.eval(d["init"]))) if d["init"] else default(t)
+                    self.vars[n] = self._cap(n, self.wrap(t, self.eval(d["init"]))) if d["init"] else dflt
         finally:
             if saved is not None:
                 self._set_scope(saved)
@@ -714,6 +717,7 @@ class VirtualPLC:
             if ft.lower() in self.structs:
                 self._flatten(key, ft, fi, section, stack + (tname.lower(),))
                 continue
+            ft, dflt = self._base_type(ft)
             if ft not in INT_RANGES and ft not in SCALAR_TYPES:
                 raise STError(f"unknown type {ft} for field {key}")
             if ft not in self.profile.types:
@@ -723,7 +727,50 @@ class VirtualPLC:
             self.section[n] = section
             self.types[n] = ft
             self.disp[n] = key
-            self.vars[n] = self.wrap(ft, self.eval(fi)) if fi is not None else default(ft)
+            self.vars[n] = self.wrap(ft, self.eval(fi)) if fi is not None else dflt
+
+    def _base_type(self, t):
+        """宣告型別 → (儲存用型別, 預設值);列舉型別以基底整數型別儲存、預設值為其預設成員(IEC:第一個)。"""
+        ed = self.enums.get(t.lower())
+        if ed is None:
+            return t, default(t)
+        return ed["base"], dict((n.upper(), v) for n, v in ed["values"])[ed["default"].upper()]
+
+    def enum_of(self, name):
+        """程式層變數(可含 STRUCT 欄位、陣列索引,例 `axes[2].state`)的列舉型別定義;不是列舉傳回 None。"""
+        key = re.sub(r"\[[^\]]*\]", "", name.lower())
+        parts = key.split(".")
+        d = (self.gscope or self._get_scope())["meta"].get(parts[0])
+        if d is None:
+            return None
+        t = d["type"]
+        for f in parts[1:]:  # STRUCT 欄位或自訂 FB 實例的成員(情境 expect `ax.state`)
+            sd = self.structs.get(t.lower())
+            items = sd["fields"] if sd else (self.udefs[t.lower()]["decls"] if t.lower() in self.udefs else [])
+            fd = next((x for x in items if x["name"].lower() == f), None)
+            if fd is None:
+                return None
+            t = fd["type"]
+        return self.enums.get(t.lower())
+
+    def enum_literal(self, name, text):
+        """外部給值(情境 set/expect、UI 強制、CLI --set)的列舉文字 → 整數:`RUN`、`E_State#RUN`、`E_State.RUN`。
+        name 不是列舉變數或 text 不是字串時原樣傳回。"""
+        ed = self.enum_of(name) if isinstance(text, str) else None
+        if ed is None:
+            return text
+        t = text.strip()
+        m = re.fullmatch(r"(\w+)\s*[#.]\s*(\w+)", t)
+        if m:
+            if m[1].lower() != ed["name"].lower():
+                raise STError(f"{name} is {ed['name']}, cannot take {t}")
+            t = m[2]
+        if re.fullmatch(r"-?\d+", t):
+            return int(t)
+        for vn, v in ed["values"]:
+            if vn.upper() == t.upper():
+                return v
+        raise STError(f"{t} is not a value of {ed['name']} ({', '.join(n for n, _ in ed['values'])})")
 
     @staticmethod
     def _scalar_init(name, init):
@@ -737,6 +784,7 @@ class VirtualPLC:
         ft = f["type"]
         if ft.lower() in self.structs:
             raise STError(f"field {key}: ARRAY OF STRUCT inside STRUCT is not supported")
+        ft, dflt = self._base_type(ft)
         if ft not in INT_RANGES and ft not in SCALAR_TYPES:
             raise STError(f"unknown type {ft} for field {key}")
         if ft not in self.profile.types:
@@ -759,7 +807,7 @@ class VirtualPLC:
         self.types[n] = ft
         self.disp[n] = key
         self.arrays[n] = dims
-        self.vars[n] = vals + [default(ft)] * (size - len(vals))
+        self.vars[n] = vals + [dflt] * (size - len(vals))
 
     def _struct_array(self, d):
         """ARRAY OF STRUCT -> one array per (flattened) field, key 'arr.field'."""
@@ -875,7 +923,8 @@ class VirtualPLC:
 
     def _image(self, sc):
         """位址重疊的直接位址變數改用共用記憶體(M37);沒有重疊時維持一般 dict。"""
-        img = ProcessImage(self.ast["decls"], sc["types"], self.profile.name.startswith("siemens"))
+        decls = [dict(d, type=self._base_type(d["type"])[0]) for d in self.ast["decls"]]  # 列舉 → 基底整數型別
+        img = ProcessImage(decls, sc["types"], self.profile.name.startswith("siemens"))
         if img:
             sc["vars"] = LocatedVars(sc["vars"], img)
         self.image = img
@@ -1081,6 +1130,9 @@ class VirtualPLC:
             raise STError(f"unknown variable {name}")
         if isinstance(value, str) and self.types.get(n) in TIME_TYPES:
             value = time_literal(value)
+        value = self.enum_literal(n, value)
+        if isinstance(value, str) and self.types.get(n) not in STR_TYPES:
+            raise STError(f"{name} is {self.types.get(n)}; cannot set it to {value!r}")
         if (self.meta.get(n.split(".")[0]) or {}).get("const"):
             raise STError(f"{name} is CONSTANT and cannot be forced")
         if idx is not None:
@@ -1276,6 +1328,8 @@ class VirtualPLC:
         return True
 
     def assign(self, target, value):
+        if target[0] == "enum":
+            raise STError(f"cannot assign to enumeration value {target[1]}#{target[2]}")
         self._const_guard(target)
         if target[0] == "var":
             n = target[1].lower()
@@ -1343,6 +1397,8 @@ class VirtualPLC:
             return e[1]
         if k == "dtlit":
             return e[2]
+        if k == "enum":
+            return self._enum_val(e[1], e[2]) if e[3] is None else e[3]
         if k == "var":
             n = e[1].lower()
             if n in self.arrays:
@@ -1351,6 +1407,12 @@ class VirtualPLC:
                 return self.vars[n]
             if _prefixed(self.vars, n + "."):
                 raise STError(f"STRUCT {e[1]} used without member")
+            hits = self._enum_idx.get(e[1].upper())
+            if hits:  # 情境不變式等另行解析的運算式:裸列舉名稱
+                if len(hits) > 1:
+                    raise STError(f"{e[1]} is ambiguous ({', '.join(h[0]['name'] for h in hits)}); "
+                                  f"write {hits[0][0]['name']}#{e[1]}")
+                return hits[0][1]
             raise STError(f"unknown variable {e[1]}")
         if k == "index":
             n, ix = self._chain(e)
@@ -1365,6 +1427,8 @@ class VirtualPLC:
                 raise STError(f"array {p} used without index")
             if p in self.vars:
                 return self.vars[p]
+            if e[1][0] == "var" and e[1][1].lower() in self.enums and e[1][1].lower() not in self.fbs:
+                return self._enum_val(e[1][1], e[2])  # E_State.RUN(另行解析的運算式)
             if e[1][0] != "var" or e[1][1].lower() not in self.fbs:
                 raise STError(f"unknown member {p}")
             return self.fbs[e[1][1].lower()].v[e[2].upper()]
@@ -1407,6 +1471,14 @@ class VirtualPLC:
             return self.binop(e[1], a, b)
         raise STError(f"bad expression {e}")
 
+    def _enum_val(self, tname, vname):
+        ed, v = enum_value(self.enums, tname, vname)
+        if ed is None:
+            raise STError(f"unknown enumeration type {tname} (in {tname}#{vname})")
+        if v is None:
+            raise STError(f"{ed['name']} has no value {vname} ({', '.join(n for n, _ in ed['values'])})")
+        return v
+
     def _cap(self, n, v):
         """STRING(n) 宣告的長度上限:超過的部分截斷(與 CODESYS / TIA 相同)。"""
         d = self.meta.get(n) if isinstance(v, str) else None
@@ -1421,6 +1493,9 @@ class VirtualPLC:
             return "TIME"
         if k == "dtlit":
             return e[1]
+        if k == "enum":
+            ed = self.enums.get(e[1].lower())
+            return ed["base"] if ed else None
         try:
             if k in ("var", "member", "index"):
                 b = e

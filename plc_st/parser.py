@@ -73,12 +73,28 @@ class Parser:
         self.expect("kw", end)
         return {"kind": kind, "name": name, "type": rtype, "decls": decls, "body": body}
 
-    def type_def(self):
-        """TYPE name : STRUCT f : T [:= init]; ... END_STRUCT END_TYPE"""
+    def type_defs(self):
+        """TYPE 區塊(可含多個定義):
+        name : STRUCT f : T [:= init]; ... END_STRUCT;
+        name : (A, B := 5, C) [BASE] [:= A];           列舉(E2a;CODESYS 把基底型別寫在括號後)
+        name : BASE (A := 1, B := 2) [:= A];           IEC 第 3 版具名值寫法"""
         self.expect("kw", "TYPE")
-        name = self.expect("id")[1]
-        self.expect("op", ":")
-        self.expect("kw", "STRUCT")
+        out = []
+        while True:
+            name_tok = self.expect("id")
+            name = name_tok[1]
+            self.expect("op", ":")
+            if self.accept("kw", "STRUCT"):
+                out.append(self.struct_body(name))
+            else:
+                out.append(self.enum_body(name, name_tok[2]))
+            self.accept("op", ";")
+            if self.accept("kw", "END_TYPE"):
+                break
+        self.accept("op", ";")
+        return out
+
+    def struct_body(self, name):
         fields = []
         while not self.accept("kw", "END_STRUCT"):
             names = [self.expect("id")[1]]
@@ -104,10 +120,58 @@ class Parser:
             self.expect("op", ";")
             for n in names:
                 fields.append({"name": n, "type": tname, "init": init, "array": arr, "dims": dims, "strlen": slen})
-        self.accept("op", ";")
-        self.expect("kw", "END_TYPE")
-        self.accept("op", ";")
         return {"name": name, "fields": fields}
+
+    def enum_body(self, name, ln):
+        """列舉型別定義 → {"name", "kind": "enum", "base", "values": [(名稱, 值)...], "default", "line"}。
+        未給值的成員 = 前一個值 + 1(第一個為 0);未給初值時預設為第一個成員(IEC 61131-3 表 11)。"""
+        base = None
+        if self.is_("id") and self.t[self.i + 1][1] == "(":
+            base = self.type_name()[0]
+        if not self.is_("op", "("):
+            k, v, l2 = self.peek()
+            raise STError(f"line {l2}: expected STRUCT or an enumeration like (IDLE := 0, RUN := 10) "
+                          f"after TYPE {name} :, got {v!r}")
+        self.next()
+        values, seen, nxt = [], set(), 0
+        while True:
+            vn = self.expect("id")[1]
+            if vn.upper() in seen:
+                raise STError(f"line {ln}: duplicate enumeration value {vn} in {name}")
+            seen.add(vn.upper())
+            if self.accept("op", ":="):
+                neg = bool(self.accept("op", "-"))
+                k, v, l2 = self.next()
+                if k != "num" or not isinstance(v, int):
+                    raise STError(f"line {l2}: enumeration value {name}.{vn} must be an integer constant")
+                nxt = -v if neg else v
+            values.append((vn, nxt))
+            nxt += 1
+            if self.accept("op", ")"):
+                break
+            self.expect("op", ",")
+        if base is None and self.is_("id") and not self.is_("op", ":="):
+            base = self.type_name()[0]  # CODESYS:TYPE E : (A, B) DINT; END_TYPE
+        base = base or "INT"
+        from .interpreter import INT_RANGES  # 延後匯入避免循環
+        if base not in INT_RANGES:
+            raise STError(f"line {ln}: base type of enumeration {name} must be an integer type, got {base}")
+        lo, hi = INT_RANGES[base]
+        for vn, v in values:
+            if not lo <= v <= hi:
+                raise STError(f"line {ln}: enumeration value {name}.{vn} = {v} out of range for {base}")
+        default = values[0][0]
+        if self.accept("op", ":="):
+            k, v, l2 = self.next()
+            if k == "enum" and v[0].lower() == name.lower():
+                v = v[1]
+            elif k == "id" and self.is_("op", ".") and v.lower() == name.lower():
+                self.next()
+                v = self.expect("id")[1]
+            if k not in ("id", "enum") or v.upper() not in seen:
+                raise STError(f"line {l2}: default value of enumeration {name} must be one of its values")
+            default = next(n for n, _ in values if n.upper() == v.upper())
+        return {"name": name, "kind": "enum", "base": base, "values": values, "default": default, "line": ln}
 
     def type_name(self):
         """型別名稱;STRING(n) / STRING[n](CODESYS / TIA 寫法)另傳回長度上限 n(整數常數),其餘為 None。"""
@@ -154,14 +218,15 @@ class Parser:
     def parse(self):
         """[TYPE | FUNCTION | FUNCTION_BLOCK | VAR_GLOBAL]* PROGRAM ... END_PROGRAM
         頂層 VAR_GLOBAL(CODESYS GVL 寫法)與 PROGRAM 內的 VAR_GLOBAL 都併入程式宣告(section=global,放最前面)。"""
-        functions, fbdefs, types, gdecls = {}, {}, {}, []
+        functions, fbdefs, types, enums, gdecls = {}, {}, {}, {}, []
         while self.peek()[0] == "kw" and self.peek()[1] in ("TYPE", "FUNCTION", "FUNCTION_BLOCK", "VAR_GLOBAL"):
             k = self.peek()[1]
             if k == "TYPE":
-                td = self.type_def()
-                if td["name"].lower() in types:
-                    raise STError(f"duplicate definition of {td['name']}")
-                types[td["name"].lower()] = td
+                for td in self.type_defs():
+                    key = td["name"].lower()
+                    if key in types or key in enums:
+                        raise STError(f"duplicate definition of {td['name']}")
+                    (enums if td.get("kind") == "enum" else types)[key] = td
             elif k == "VAR_GLOBAL":
                 gdecls += self.var_block()
             else:
@@ -182,7 +247,14 @@ class Parser:
         # 依 glob 旗標(而非 section)提前:帶 %I/%Q 位址的全域變數 section 已改成 input/output
         gdecls += [d for d in decls if d.get("glob")]
         decls = gdecls + [d for d in decls if not d.get("glob")]
-        return {"name": name, "decls": decls, "body": body, "functions": functions, "fbs": fbdefs, "types": types}
+        for key, ed in enums.items():
+            if key in functions or key in fbdefs or key in types:
+                raise STError(f"duplicate definition of {ed['name']}")
+        prog = {"name": name, "decls": decls, "body": body, "functions": functions, "fbs": fbdefs, "types": types,
+                "enums": enums}
+        if enums:
+            resolve_enums(prog)
+        return prog
 
     def var_block(self):
         section = SECTIONS[self.next()[1]]
@@ -409,8 +481,10 @@ class Parser:
 
     def _label_ahead(self):
         k, v, _ = self.peek()
-        if k == "num" or (k == "kw" and v in ("TRUE", "FALSE")) or (k == "op" and v == "-"):
+        if k in ("num", "enum") or (k == "kw" and v in ("TRUE", "FALSE")) or (k == "op" and v == "-"):
             return True
+        if k == "id" and self.t[self.i + 1][1] == "." and self.t[self.i + 2][0] == "id":  # E_State.RUN:
+            return self.t[self.i + 3][1] in (":", ",", "..")
         return k == "id" and self.t[self.i + 1][1] in (":", ",")
 
     # -- expressions
@@ -457,6 +531,8 @@ class Parser:
             return ("dtlit", v[0], v[1])
         if k == "str":
             return ("str", v)
+        if k == "enum":  # E_State#RUN;值在 resolve_enums() 填入
+            return ("enum", v[0], v[1], None)
         if k == "kw" and v in ("TRUE", "FALSE"):
             return ("bool", v == "TRUE")
         if k == "op" and v == "(":
@@ -472,6 +548,86 @@ class Parser:
             raise STError(f"line {ln}: direct address {v} cannot be used in code; "
                           f"declare a variable for it, e.g. `name AT {v} : BOOL;`")
         raise STError(f"line {ln}: unexpected token {v!r}")
+
+
+def enum_index(enums):
+    """{值名稱大寫: [(列舉定義, 值)...]}(同名成員出現在多個列舉時有多筆,裸名稱即為不明確)。"""
+    idx = {}
+    for ed in enums.values():
+        for vn, v in ed["values"]:
+            idx.setdefault(vn.upper(), []).append((ed, v))
+    return idx
+
+
+def enum_value(enums, tname, vname):
+    """E_State#RUN → (列舉定義, 值);型別或成員不存在時回傳 (列舉定義或 None, None)。"""
+    ed = enums.get(tname.lower())
+    if ed is None:
+        return None, None
+    for vn, v in ed["values"]:
+        if vn.upper() == vname.upper():
+            return ed, v
+    return ed, None
+
+
+def resolve_enums(prog):
+    """把列舉參照統一改寫成 ("enum", 型別名稱, 成員名稱, 值) 節點(E2a):
+    `E_State#RUN`、`E_State.RUN`(CODESYS 限定寫法,E_State 不是變數時)與裸名稱 `RUN`
+    (該 POU 沒有同名變數、且只有一個列舉有此成員時)。不存在的成員值為 None,由檢查器/虛擬 PLC 報錯;
+    多個列舉同名的裸名稱維持 ("var", …),由檢查器/虛擬 PLC 報「不明確」。"""
+    enums = prog["enums"]
+    idx = enum_index(enums)
+    gnames = {d["name"].lower() for d in prog["decls"] if d.get("glob")}
+
+    def make(names):
+        def rw(node):
+            if isinstance(node, list):
+                return [rw(x) for x in node]
+            if not isinstance(node, tuple) or not node:
+                return node
+            head = node[0]
+            if head == "enum" and len(node) == 4:
+                ed, v = enum_value(enums, node[1], node[2])
+                if ed is None:
+                    return node
+                vn = next((n for n, _ in ed["values"] if n.upper() == node[2].upper()), node[2])
+                return ("enum", ed["name"], vn, v)
+            if head == "var" and len(node) == 2 and isinstance(node[1], str):
+                key = node[1].lower()
+                hits = idx.get(node[1].upper())
+                if key not in names and hits and len(hits) == 1:
+                    ed, v = hits[0]
+                    vn = next(n for n, _ in ed["values"] if n.upper() == node[1].upper())
+                    return ("enum", ed["name"], vn, v)
+                return node
+            if (head == "member" and len(node) == 3 and isinstance(node[1], tuple) and node[1][:1] == ("var",)
+                    and isinstance(node[2], str) and node[1][1].lower() in enums and node[1][1].lower() not in names):
+                ed, v = enum_value(enums, node[1][1], node[2])
+                vn = next((n for n, _ in ed["values"] if n.upper() == node[2].upper()), node[2])
+                return ("enum", ed["name"], vn, v)
+            return tuple(rw(x) for x in node)
+        return rw
+
+    def decls(ds, rw):
+        for d in ds:
+            for k in ("init", "array"):
+                if d.get(k) is not None:
+                    d[k] = rw(d[k])
+            if d.get("dims"):
+                d["dims"] = rw(d["dims"])
+
+    names = {d["name"].lower() for d in prog["decls"]}
+    rw = make(names)
+    decls(prog["decls"], rw)
+    prog["body"] = rw(prog["body"])
+    for p in list(prog["functions"].values()) + list(prog["fbs"].values()):
+        names = gnames | {d["name"].lower() for d in p["decls"]} | {p["name"].lower()}
+        rw = make(names)
+        decls(p["decls"], rw)
+        p["body"] = rw(p["body"])
+    rw = make(set())
+    for sd in prog["types"].values():
+        decls(sd["fields"], rw)
 
 
 def parse(src):

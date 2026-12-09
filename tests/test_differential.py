@@ -9,8 +9,9 @@ import runner  # noqa: E402
 from cases_basic import CASES as BASIC  # noqa: E402
 from cases_more import CASES as MORE  # noqa: E402
 from cases_bench import CASES as BENCH  # noqa: E402  C2:題庫參考解 + 情境輸入
+from cases_e2 import CASES as STAGE_E  # noqa: E402  E2a:列舉型別
 
-CASES = BASIC + MORE + BENCH
+CASES = BASIC + MORE + BENCH + STAGE_E
 
 from plc_st.interpreter import VirtualPLC, STError  # noqa: E402
 

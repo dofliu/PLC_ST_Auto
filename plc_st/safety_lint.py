@@ -129,7 +129,14 @@ def _fmt(e):
         return f"{_fmt(e[1])}[{_fmt(e[2])}]"
     if k == "bool":
         return "TRUE" if e[1] else "FALSE"
+    if k == "enum":
+        return f"{e[1]}#{e[2]}"
     return "…"
+
+
+def _lbl(x, v):
+    """CASE 標籤 / 比對常數的顯示文字:列舉常數顯示 `E_State#RUN`,其餘顯示數值。"""
+    return f"{x[1]}#{x[2]}" if x[0] == "enum" else str(v)
 
 
 class _Pou:
@@ -202,7 +209,8 @@ class _CaseLint:
             if arms[i] is None:
                 continue
             ctx = {"key": key, "deps": deps, "sel": sel, "ranges": arms[i], "else": False,
-                   "arm": ", ".join(str(a) if a == b else f"{a}..{b}" for a, b in arms[i]),
+                   "arm": ", ".join(_lbl(lo, a) if hi is None else f"{_lbl(lo, a)}..{_lbl(hi, b)}"
+                                    for (lo, hi), (a, b) in zip(lb, arms[i])),
                    "ln": arm_lns[i] if i < len(arm_lns) else case_ln}
             self.scan(body, False, ctx)
         if s[3] and all(r is not None for r in arms):
@@ -288,6 +296,7 @@ class _CaseLint:
         inside = any(a <= k <= b for a, b in ctx["ranges"])
         single = len(ctx["ranges"]) == 1 and ctx["ranges"][0][0] == ctx["ranges"][0][1]
         sel, ks = ctx["sel"], _fmt(kexpr)
+        k = _lbl(kexpr, k)  # 列舉常數顯示名稱(E2a)
         if ctx["else"]:
             if not inside:
                 return

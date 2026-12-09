@@ -25,7 +25,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 3. [步驟一:需求與點位表](#3-步驟一需求與點位表)
 4. [步驟二:設定 LLM](#4-步驟二設定-llm)
 5. [步驟三:產生 ST](#5-步驟三產生-st)
-6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety))
+6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety)、[6.2 列舉型別](#62-列舉型別enum))
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
 8. [步驟六:情境測試](#8-步驟六情境測試)
 9. [步驟七:匯出到各廠牌](#9-步驟七匯出到各廠牌)
@@ -206,6 +206,43 @@ CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM �
 > 這些規則都是**寧可漏報、不誤報**的靜態規則:沒有警告不代表程式安全。30 題題庫參考解與 `examples/` 皆無誤報
 > (`examples/aoi_l5x.st` 有 1 項經判定為真問題的提示,保留作為示範),詳見 `docs/test_report_E1.md`。
 
+### 6.2 列舉型別(ENUM)
+
+狀態機的狀態用列舉比用 `INT` 常數清楚,也能讓檢查器抓出「寫錯狀態值」:
+```
+TYPE E_Step : (IDLE := 0, CLAMP := 10, WORK := 20, UNCLAMP := 30, FAULT := 99); END_TYPE
+...
+VAR seq : E_Step; END_VAR          // 沒給初值 = 第一個成員 IDLE(IEC 規定,不是 0)
+CASE seq OF
+  IDLE:          IF I_Start THEN seq := CLAMP; END_IF;
+  E_Step.CLAMP:  ...                // CODESYS 限定寫法
+  E_Step#WORK:   ...                // IEC 型別限定寫法
+END_CASE;
+```
+- 定義:成員可省略數值(從 0 起、每個加 1)、可指定基底整數型別(`TYPE E : (A, B) DINT;` 或 `TYPE E : DINT (A := 1, B := 2);`,預設 INT)、
+  可指定型別預設值(`TYPE E : (A, B, C) := B; END_TYPE`);一個 `TYPE … END_TYPE` 區塊可放多個 STRUCT / 列舉定義。
+- 引用:`E_Step#WORK`、`E_Step.WORK`、裸名稱 `WORK` 都可以;兩個列舉有同名成員時裸名稱不明確,請寫 `E_Step#WORK`。
+  變數名稱與成員同名時(識別字不分大小寫,例如變數 `auto` 與成員 `AUTO`)變數優先,檢查器會警告。
+- 檢查規則:
+
+| 寫法 | 結果 |
+|---|---|
+| `seq := 25;`(25 不是成員) | **error**:列出所有成員與數值;比較 `seq = 25` 永遠不成立、CASE 標籤 `25:` 永遠不會執行,同樣是 error |
+| `seq := 20;`(20 是 WORK) | warning:建議改寫為 `E_Step#WORK`(嚴格 IEC / TwinCAT strict 列舉不接受整數) |
+| `seq := mode;`(另一個列舉) | **error**:型別不符(比較、CASE 標籤同理) |
+| `seq := n;` / `n := seq;`(INT 變數) | warning:隱含的整數 ↔ 列舉轉換(CODESYS 接受,嚴格編譯器不接受) |
+| `seq + 1` | warning:列舉做算術,結果是整數而不是合法狀態 |
+
+  [6.1](#61-工控安全檢查safety) 的 CASE 永假分支規則也看得懂列舉常數,訊息直接用成員名稱
+  (例:`condition 'seq = E_Step#FAULT' is always FALSE inside CASE seq branch E_Step#WORK`)。
+- 模擬與測試:I/O 面板與波形顯示成員名稱(列舉輸入以下拉選單強制);情境 `set` / `expect` / `observe`、批次事件、
+  CLI `--set seq=WORK` 都可直接寫 `WORK`、`E_Step#WORK` 或數值;情境失敗訊息也以名稱顯示(`seq=WORK (預期 'UNCLAMP')`)。
+
+![列舉:I/O 面板下拉選單與波形](screenshots/e2a/04_wave_enum.png)
+
+> 匯出:含列舉的程式目前只能匯出「純 ST」;PLCopen(`<enum>`)、SCL、L5X、GX Works3、Sysmac 的列舉匯出排定在 E2b,
+> 在那之前匯出卡片會說明原因。
+
 ---
 
 ## 7. 步驟五:虛擬 PLC 模擬
@@ -300,6 +337,7 @@ CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM �
 - L5X 不支援自訂 `FUNCTION`(Logix 沒有可在運算式內呼叫的使用者函式),請改寫成 `FUNCTION_BLOCK`。
 - 含 TOD/DATE/DT 的程式不能匯出 L5X 與 GX Works3(兩者沒有對應型別),卡片會說明原因。
 - `VAR_GLOBAL` 目前只匯出到 PLCopen(`<globalVars>`)。
+- 含列舉型別(`TYPE E : (A, B) END_TYPE`)的程式目前只能匯出純 ST(各廠牌格式排定 E2b,見 [6.2](#62-列舉型別enum))。
 
 ### 9.3 點位表 → 各廠牌標籤表
 「產生」頁需求卡片的「匯出標籤表」:選格式後按「下載」。下方列出提醒(本例 6 個點位都沒有填位址,TIA 自動配置為 `%I0.0`…`%Q0.2`)。
@@ -527,9 +565,9 @@ plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5
 |---|---|
 | `scan_ms` | 掃描週期(ms) |
 | `invariants`(頂層或步驟內) | ST 布林運算式,**每個掃描週期結束**都檢查;違反時回報第幾個週期 |
-| `steps[].set` | 這一步開始時設定的輸入(可用 `t.PT`、`a[2]`、`s.f` 等) |
+| `steps[].set` | 這一步開始時設定的輸入(可用 `t.PT`、`a[2]`、`s.f` 等;列舉變數可寫成員名稱 `"WORK"` 或 `"E_Step#WORK"`) |
 | `steps[].cycles` / `ms` | 掃描幾個週期,或幾毫秒(向上取整);都沒寫為 1 週期 |
-| `steps[].expect` | 這一步結束時的預期值(可比對 FB 成員 `t.Q`) |
+| `steps[].expect` | 這一步結束時的預期值(可比對 FB 成員 `t.Q`;列舉可寫成員名稱) |
 | `steps[].observe` | 這一步期間變數必須**出現過**清單中的每個值(閃爍、脈波) |
 | `steps[].restart` | `"warm"`(保留 RETAIN)或 `"cold"`,模擬斷電再上電 |
 
