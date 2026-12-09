@@ -4,6 +4,7 @@ python -m plc_st tags points.csv   # 輸出 VAR 宣告
 import argparse
 import csv
 import os
+import re
 import sys
 
 from . import __version__
@@ -27,7 +28,8 @@ def parse_value(s):
     try:
         return float(s)
     except ValueError:
-        if "#" in s:  # T#5s / TOD#08:00:00 / D#2026-11-30:由虛擬 PLC 依變數型別解析
+        # T#5s / TOD#08:00:00 / D#2026-11-30、列舉 RUN / E_State#RUN:由虛擬 PLC 依變數型別解析
+        if "#" in s or re.fullmatch(r"[A-Za-z_]\w*(?:\.\w+)?", s):
             return s
         raise
 
@@ -260,7 +262,8 @@ def main(argv=None):
                 if "cycle" in x:
                     print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
                 else:
-                    print(f"FAIL step {x['step']}: {x['var']} expected {x['expected']!r} got {x['actual']!r}")
+                    got = x.get("actual_text", x["actual"])  # 列舉變數顯示成員名稱
+                    print(f"FAIL step {x['step']}: {x['var']} expected {x['expected']!r} got {got!r}")
             print("PASS" if not fails else f"{len(fails)} failure(s)")
             return 1 if fails else 0
         if a.cmd == "generate":

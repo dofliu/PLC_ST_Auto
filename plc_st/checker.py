@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from .dialect import dialect_issues
 from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES
 from .lexer import STError
-from .parser import parse, parse_addr
+from .parser import enum_index, parse, parse_addr
 from .profiles import get_profile
 from .safety_lint import safety_issues
 
@@ -116,6 +116,8 @@ def _cint(x, lookup, stack=()):
         return None
     if x[0] == "num" and isinstance(x[1], int) and not isinstance(x[1], bool):
         return x[1]
+    if x[0] == "enum":  # 列舉常數(E2a;不存在的成員值為 None)
+        return x[3]
     if x[0] == "neg":
         v = _cint(x[1], lookup, stack)
         return None if v is None else -v
@@ -199,6 +201,53 @@ def check(src, profile="iec"):
     env = {}
     ufn, ufb = prog["functions"], prog["fbs"]
     structs = prog.get("types", {})
+    enums = prog.get("enums", {})
+    eidx = enum_index(enums)
+
+    def edef(t):
+        """型別名稱 → 列舉定義(不是列舉傳回 None)。"""
+        return enums.get(t.lower()) if isinstance(t, str) else None
+
+    def evals(ed):
+        return ", ".join(f"{n}={v}" for n, v in ed["values"])
+
+    def emember(ed, k):
+        return next((n for n, v in ed["values"] if v == k), None)
+
+    def enum_mix(et, ot, oexpr, ln, what):
+        """列舉型別 et 與另一邊(型別 ot、運算式 oexpr)混用:指派、比較、CASE 標籤共用的規則。
+        what:'assign' | 'compare=' | 'compare<' | 'label' | 'from-enum'(列舉指派給整數)。"""
+        ed = edef(et)
+        if ot is None:
+            return
+        od = edef(ot)
+        if od is not None:
+            if od is not ed:
+                verb = {"assign": "assigned to", "label": "used as a CASE label for"}.get(what, "compared with")
+                err(ln, f"type mismatch: {od['name']} value {verb} {ed['name']}")
+            return
+        if _kind(ot) != "num":
+            verb = {"assign": "assigned to", "label": "used as a CASE label for"}.get(what, "compared with")
+            err(ln, f"type mismatch: {ot} {verb} enumeration {ed['name']}")
+            return
+        k = _lit(oexpr) if oexpr is not None else None
+        if k is not None and what in ("assign", "compare=", "label"):
+            name = emember(ed, k)
+            if name is None:
+                consequence = {"assign": "the variable would hold an invalid state",
+                               "compare=": "the comparison never matches",
+                               "label": "this branch can never run"}[what]
+                err(ln, f"{k} is not a value of {ed['name']} ({evals(ed)}); {consequence}")
+            else:
+                err(ln, f"integer {k} used for {ed['name']}; write {ed['name']}#{name} "
+                        "(strict IEC typing / TwinCAT 'strict' enums reject integers)", "warning")
+            return
+        if what == "from-enum":
+            err(ln, f"{ed['name']} assigned to {ot} relies on implicit enum-to-integer conversion "
+                    "(CODESYS allows it, strict IEC compilers do not)", "warning")
+        else:
+            err(ln, f"implicit {ot} / {ed['name']} conversion: the integer may not be a valid {ed['name']} value; "
+                    f"use {ed['name']} values ({', '.join(n for n, _ in ed['values'])})", "warning")
 
     class _UFB:  # adapter so user FBs look like built-in FB classes
         def __init__(self, d):
@@ -245,6 +294,8 @@ def check(src, profile="iec"):
             issues.append(Issue("error", ln, f"VAR_EXTERNAL CONSTANT {d['name']} refers to a writable VAR_GLOBAL; "
                                              "declare the global CONSTANT or drop CONSTANT here"))
 
+    enum_init = []  # (宣告, 行):列舉變數的初值,型別檢查函式定義好後再檢查
+
     def load_scope(decls, owner=None):
         """owner=None:PROGRAM(VAR_GLOBAL 已併在 decls 內);否則 FUNCTION/FB 名稱,先放入全域變數
         (VAR_EXTERNAL 或 CODESYS 式直接存取皆可),本地宣告同名時遮蔽全域並警告。"""
@@ -277,8 +328,20 @@ def check(src, profile="iec"):
             env[n] = d
             t = d["type"]
             issues.extend(_init_range_issues(d["name"], t, d.get("init"), ln))
+            if n.upper() in eidx:
+                e0 = eidx[n.upper()][0][0]
+                vn = next(x for x, _ in e0["values"] if x.upper() == n.upper())
+                issues.append(Issue("warning", ln, f"variable {d['name']} hides enumeration value {e0['name']}#{vn} "
+                                                   f"(identifiers are case-insensitive); write {e0['name']}#{vn} "
+                                                   "where the value is meant"))
             if t.lower() in structs:
                 struct_types(t, d["name"], ())
+            elif edef(t) is not None:
+                if edef(t)["base"] not in prof.types:
+                    issues.append(Issue("error", 0, f"base type {edef(t)['base']} of enumeration {edef(t)['name']} "
+                                                    f"not supported by profile {prof.name}"))
+                if d.get("init") is not None and d["init"][0] not in ("arrinit", "structinit"):
+                    enum_init.append((d, ln))
             elif fb_of(t) is None and t not in prof.types:
                 issues.append(Issue("error", 0, f"type {t} of {d['name']} not supported by profile {prof.name}"))
         for d, g, ln in externals:  # 本地常數都載入後再比對界限(外部宣告可引用本地或全域常數)
@@ -296,13 +359,19 @@ def check(src, profile="iec"):
                     issues.append(i)
             if ft.lower() in structs:
                 struct_types(ft, owner, stack + (t.lower(),))
+            elif edef(ft) is not None:
+                continue
             elif ft not in INT_RANGES and ft not in SCALAR_TYPES:
                 issues.append(Issue("error", 0, f"unknown type {ft} in STRUCT {sd['name']}"))
             elif ft not in prof.types:
                 issues.append(Issue("error", 0, f"type {ft} of {owner}.{f['name']} not supported by profile {prof.name}"))
 
     load_scope(prog["decls"])
-    issues += _addr_issues(prog["decls"], prof)
+    def ebase(ds):
+        """直接位址檢查用:列舉型別以基底整數型別計算大小(`st AT %MW10 : E_State;`)。"""
+        return [dict(d, type=edef(d["type"])["base"]) if edef(d["type"]) else d for d in ds]
+
+    issues += _addr_issues(ebase(prog["decls"]), prof)
 
     def const_guard(target, ln):
         b = target
@@ -331,9 +400,22 @@ def check(src, profile="iec"):
             return e[1]
         if k == "str":
             return "STRING"
+        if k == "enum":
+            ed = edef(e[1])
+            if ed is None:
+                err(ln, f"unknown enumeration type {e[1]} (in {e[1]}#{e[2]})")
+                return None
+            if e[3] is None:
+                err(ln, f"{ed['name']} has no value {e[2]} ({', '.join(n for n, _ in ed['values'])})")
+            return ed["name"].upper()
         if k == "var":
             d = env.get(e[1].lower())
             if d is None:
+                hits = eidx.get(e[1].upper())
+                if hits and len(hits) > 1:
+                    err(ln, f"{e[1]} is ambiguous: a value of {' and '.join(h[0]['name'] for h in hits)}; "
+                            f"write {hits[0][0]['name']}#{e[1]}")
+                    return None
                 err(ln, f"undeclared variable {e[1]}")
                 return None
             if d.get("array"):
@@ -399,7 +481,16 @@ def check(src, profile="iec"):
             a, b = ty(e[2], ln), ty(e[3], ln)
             op = e[1]
             if op in ("=", "<>", "<", ">", "<=", ">="):
+                for t1, t2, x2 in ((a, b, e[3]), (b, a, e[2])):
+                    if edef(t1) is not None:
+                        enum_mix(t1, t2, x2, ln, "compare=" if op in ("=", "<>") else "compare<")
+                        break
                 return "BOOL"
+            if op in ("+", "-", "*", "/", "MOD", "**") and (edef(a) or edef(b)):
+                en = (edef(a) or edef(b))["name"]
+                err(ln, f"arithmetic {op} on enumeration {en}: the result is a plain integer, "
+                        "not a valid state (strict IEC compilers reject it)", "warning")
+                return (edef(a) or edef(b))["base"]
             if op in ("AND", "OR", "XOR"):
                 for t in (a, b):
                     if t is not None and _kind(t) not in ("bool", "num"):
@@ -576,6 +667,10 @@ def check(src, profile="iec"):
         array_match(param, src, ln, f"argument {param['name']} of {owner}")
 
     def assign(target, e, ln):
+        if target[0] == "enum":
+            err(ln, f"cannot assign to enumeration value {target[1]}#{target[2]}")
+            ty(e, ln)
+            return
         if const_guard(target, ln):
             ty(e, ln)
             return
@@ -615,6 +710,15 @@ def check(src, profile="iec"):
                         "it will be truncated", "warning")
         if tt is None or et is None:
             return
+        if edef(tt) is not None:
+            enum_mix(tt, et, e, ln, "assign")
+            return
+        if edef(et) is not None:
+            if _kind(tt) == "num":
+                enum_mix(et, tt, None, ln, "from-enum")
+            else:
+                err(ln, f"type mismatch: {edef(et)['name']} assigned to {tt}")
+            return
         kt, ke = _kind(tt), _kind(et)
         if kt != ke:
             err(ln, f"type mismatch: {et} assigned to {tt}")
@@ -631,13 +735,30 @@ def check(src, profile="iec"):
             elif k == "exit" and depth == 0:
                 err(0, "EXIT used outside of a loop")
             elif k == "if":
-                for c, b in s[1]:
-                    cond(c)
+                lns = s[3] if len(s) > 3 else []
+                for i, (c, b) in enumerate(s[1]):
+                    cond(c, lns[i] if i < len(lns) else 0)  # IF / ELSIF 所在行(原本一律 0,訊息沒有行號)
                     stmts(b, depth)
                 stmts(s[2], depth)
             elif k == "case":
-                ty(s[1], 0)
-                for _, b in s[2]:
+                cln = s[4] if len(s) > 4 else 0
+                st = ty(s[1], cln)
+                for ai, (labels, b) in enumerate(s[2]):
+                    aln = s[5][ai] if len(s) > 5 and ai < len(s[5]) else cln
+                    for lo, hi in labels:
+                        for x in (lo, hi):
+                            if x is None:
+                                continue
+                            lt = ty(x, aln)
+                            if edef(st) is not None:
+                                enum_mix(st, lt, x, aln, "label")
+                            elif edef(lt) is not None and st is not None:
+                                if _kind(st) == "num":
+                                    err(aln, f"CASE label {lt and edef(lt)['name']}#{x[2]} on {st} selector "
+                                             "relies on implicit enum-to-integer conversion; declare the selector "
+                                             f"as {edef(lt)['name']}", "warning")
+                                else:
+                                    err(aln, f"type mismatch: {edef(lt)['name']} label for {st} selector")
                     stmts(b, depth)
                 stmts(s[3], depth)
             elif k == "for":
@@ -653,10 +774,10 @@ def check(src, profile="iec"):
                 stmts(s[1], depth + 1)
                 cond(s[2])
 
-    def cond(c):
-        t = ty(c, 0)
+    def cond(c, ln=0):
+        t = ty(c, ln)
         if t is not None and _kind(t) != "bool":
-            err(0, f"condition is {t}, expected BOOL", "warning")
+            err(ln, f"condition is {t}, expected BOOL", "warning")
 
     def call(s):
         ln = s[3]
@@ -682,15 +803,23 @@ def check(src, profile="iec"):
             if name and name.upper() not in (outs if op == "=>" else ins):
                 err(ln, f"{d['type']} has no {'output' if op == '=>' else 'input'} {name}")
 
+    def enum_inits():
+        """列舉變數的初值(例 `st : E_State := 10;`)套用與指派相同的規則。"""
+        for d, ln in enum_init:
+            enum_mix(d["type"], ty(d["init"], ln), d["init"], ln, "assign")
+        enum_init.clear()
+
+    enum_inits()
     stmts(prog["body"])
     for fn in list(ufn.values()) + list(ufb.values()):
         decls = list(fn["decls"])
         if fn["kind"] == "function":
-            if fn["type"] not in prof.types:
+            if fn["type"] not in prof.types and edef(fn["type"]) is None:
                 err(0, f"return type {fn['type']} of {fn['name']} not supported by profile {prof.name}")
             decls.append({"name": fn["name"], "type": fn["type"], "section": "local", "init": None, "array": None})
         load_scope(decls, fn["name"])
-        issues += _addr_issues(fn["decls"], prof, f"{'FUNCTION' if fn['kind'] == 'function' else 'FUNCTION_BLOCK'} {fn['name']}")
+        enum_inits()
+        issues += _addr_issues(ebase(fn["decls"]), prof, f"{'FUNCTION' if fn['kind'] == 'function' else 'FUNCTION_BLOCK'} {fn['name']}")
         stmts(fn["body"])
     issues += [Issue("warning", ln, f"dialect: {m}") for ln, m in dialect_issues(src, prof.name)]
     issues += [Issue(*x) for x in safety_issues(prog)]  # E1 工控安全 lint(U11–U13)

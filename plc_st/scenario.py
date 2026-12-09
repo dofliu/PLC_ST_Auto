@@ -126,8 +126,12 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=Fal
                                            "cycle": total + c + 1, "expr": text})
                 for n, wants in obs.items():
                     for w in wants:
-                        if not any(_same(v, w) for v in got_vals[n]):
-                            checks.append({"var": f"{n}(observe)", "expected": w, "actual": got_vals[n], "pass": False})
+                        wv = plc.enum_literal(n, w)  # 列舉可寫名稱(E2a)
+                        if not any(_same(v, wv) for v in got_vals[n]):
+                            chk = {"var": f"{n}(observe)", "expected": w, "actual": got_vals[n], "pass": False}
+                            if plc.enum_of(n):
+                                chk["actual_text"] = [_enum_text(plc, n, v) for v in got_vals[n]]
+                            checks.append(chk)
             else:
                 plc.scan(cycles)
             total += cycles
@@ -136,13 +140,15 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=Fal
                     got = plc.get(n)
                 except (STError, KeyError):
                     raise STError(f"step {label}: unknown variable {n}")
-                cmp = want
-                if isinstance(want, str) and "#" in want and isinstance(got, int) and not isinstance(got, bool):
+                cmp = plc.enum_literal(n, want)  # 列舉:RUN / E_State#RUN(E2a)
+                if isinstance(cmp, str) and "#" in cmp and isinstance(got, int) and not isinstance(got, bool):
                     try:  # 期望值可寫成 T#1s / TOD#09:30:00 / D#2026-11-30(時間日期以毫秒比對)
                         cmp = time_literal(want)
                     except STError:
                         pass
                 chk = {"var": n, "expected": want, "actual": got, "pass": _same(got, cmp)}
+                if plc.enum_of(n):  # 列舉變數:結果另附名稱(actual 維持整數)
+                    chk["actual_text"] = _enum_text(plc, n, got)
                 if probe_late and not chk["pass"]:
                     chk["late_ok"] = _late_ok(plc, n, cmp)
                 checks.append(chk)
@@ -152,6 +158,15 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=Fal
                     "set": dict(st.get("set") or {}), "checks": checks,
                     "passed": all(c["pass"] for c in checks)})
     return out
+
+
+def _enum_text(plc, name, v):
+    """列舉值 → 成員名稱;不是成員(無效狀態)時顯示 `7 (not a E_State value)`。"""
+    ed = plc.enum_of(name)
+    for vn, x in ed["values"]:
+        if x == v:
+            return vn
+    return f"{v} (not a {ed['name']} value)"
 
 
 def _late_ok(plc, name, want):
@@ -173,5 +188,6 @@ def _at(err, i):
 def run_scenario(source, spec, profile=None, scan_ms=None):
     """回傳失敗清單(空=全部通過)。每筆: dict(step, var, expected, actual)。"""
     return [dict({"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]},
-                 **({"cycle": c["cycle"]} if "cycle" in c else {}))
+                 **({"cycle": c["cycle"]} if "cycle" in c else {}),
+                 **({"actual_text": c["actual_text"]} if "actual_text" in c else {}))
             for s in run_scenario_detail(source, spec, profile, scan_ms) for c in s["checks"] if not c["pass"]]

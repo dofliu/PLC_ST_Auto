@@ -31,6 +31,7 @@ _TOKEN = re.compile(r"""
   | (?P<typed>(?:SINT|USINT|UINT|UDINT|ULINT|DINT|LINT|INT|LREAL|REAL|BOOL|BYTE|WORD|DWORD|LWORD)\#
       (?:TRUE|FALSE|(?:2|8|16)\#[0-9A-Fa-f_]+|-?\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(?![A-Za-z_0-9]))
   | (?P<based>(?:2|8|16)\#[0-9A-Fa-f][0-9A-Fa-f_]*)
+  | (?P<enumlit>[A-Za-z_][A-Za-z_0-9]*\#[A-Za-z_][A-Za-z_0-9]*)
   | (?P<real>\d[\d_]*\.\d[\d_]*(?:[eE][+-]?\d+)?)
   | (?P<int>\d[\d_]*)
   | (?P<addr>%[A-Za-z]{1,2}\d+(?:\.\d+)*)
@@ -165,6 +166,9 @@ def tokenize(src):
             toks.append(("op", text, line))
         elif kind == "addr":
             toks.append(("addr", text.upper(), line))
+        elif kind == "enumlit":  # E_State#RUN:列舉型別限定的值(E2a)
+            t, v = text.split("#", 1)
+            toks.append(("enum", (t, v), line))
         line += text.count("\n")
         pos = m.end()
     toks.append(("eof", None, line))

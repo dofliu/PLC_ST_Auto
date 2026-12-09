@@ -50,7 +50,9 @@ def _meta(plc, cols):
     for c in cols:
         key = re.sub(r"\[[^\]]*\]", "", c.lower())
         d = plc.meta.get(key.split(".")[0]) or {}
-        out.append({"name": c, "type": plc.types.get(key, ""), "section": plc.section.get(key, "local"),
+        ed = plc.enum_of(key)  # E2a 列舉:型別顯示列舉名稱、附成員表供 UI 顯示名稱與下拉選單
+        out.append({"name": c, "type": ed["name"] if ed else plc.types.get(key, ""), "section": plc.section.get(key, "local"),
+                    **({"enum": [[n, v] for n, v in ed["values"]]} if ed else {}),
                     "addr": d.get("addr"), "const": bool(d.get("const")), "retain": bool(d.get("retain")), "global": bool(d.get("glob")),
                     "shared": [plc.names.get(k, k) for k in plc.image.peers.get(key, [])]})
     return out
@@ -222,7 +224,8 @@ def _test(p):
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
     fails = [dict({"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]},
-                  **({"cycle": c["cycle"]} if "cycle" in c else {}))
+                  **({"cycle": c["cycle"]} if "cycle" in c else {}),
+                  **({"actual_text": c["actual_text"]} if "actual_text" in c else {}))
              for s in steps for c in s["checks"] if not c["pass"]]
     return 200, {"passed": not fails, "failures": fails, "steps": steps}
 

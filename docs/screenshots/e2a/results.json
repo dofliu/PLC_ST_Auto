@@ -1,0 +1,77 @@
+[
+ {
+  "name": "E2aUI-01 列舉範例(E_Step#X、E_Step.X、裸名稱、:= 給值)靜態檢查 0 錯 0 警告",
+  "pass": true,
+  "detail": "✔ 檢查 0 錯 / 0 警告"
+ },
+ {
+  "name": "E2aUI-02 整數 25 不是 E_Step 成員 → error(列出成員與數值)",
+  "pass": true,
+  "detail": "error line 26: 25 is not a value of E_Step (IDLE=0, CLAMP=10, WORK=20, UNCLAMP=30, FAULT=99); the variable would hold an invalid state | error line 27: type mismatch: E_Step value compared with E_Mode | warning line 27: "
+ },
+ {
+  "name": "E2aUI-03 不同列舉互相比較 → error(IF 條件也有行號);整數 20 是成員 → warning 建議 E_Step#WORK",
+  "pass": true,
+  "detail": "error line 26: 25 is not a value of E_Step (IDLE=0, CLAMP=10, WORK=20, UNCLAMP=30, FAULT=99); the variable would hold an invalid state | error line 27: type mismatch: E_Step value compared with E_Mode | warning line 27: integer 20 used for E_Step; write E_Step#WORK (strict IEC typing / TwinCAT 'stri"
+ },
+ {
+  "name": "E2aUI-04 U11:WORK 分支內比對 E_Step#FAULT 永遠為 FALSE(訊息用列舉名稱)",
+  "pass": true,
+  "detail": "error line 29: safety: condition 'seq = E_Step#FAULT' is always FALSE inside CASE seq branch E_Step#WORK (seq is E_Step#WORK here, never E_Step#FAULT; it is not reassigned before this point) — check it before the CASE or in the branch for that state (e.g. reme"
+ },
+ {
+  "name": "E2aUI-05 內部變數 seq 顯示成員名稱 IDLE、型別欄顯示 E_Step",
+  "pass": true,
+  "detail": "{\"ty\":\"E_Step\",\"sel\":null,\"opts\":null,\"val\":\"IDLE\"}"
+ },
+ {
+  "name": "E2aUI-06 列舉輸入 I_Mode 以下拉選單呈現(MAN (0) / AUTO (1)),目前值 MAN",
+  "pass": true,
+  "detail": "{\"ty\":\"E_Mode\",\"sel\":\"MAN\",\"opts\":[\"MAN (0)\",\"AUTO (1)\"],\"val\":null}"
+ },
+ {
+  "name": "E2aUI-07 下拉選 AUTO + 啟動 → seq 變 CLAMP、Q_Clamp 亮、I_Mode 保持 AUTO",
+  "pass": true,
+  "detail": "{\"ty\":\"E_Step\",\"sel\":null,\"opts\":null,\"val\":\"CLAMP\"} {\"ty\":\"E_Mode\",\"sel\":\"AUTO\",\"opts\":[\"MAN (0)\",\"AUTO (1)\"],\"val\":null}"
+ },
+ {
+  "name": "E2aUI-08 波形:seq / I_Mode 以匯流排(文字)顯示,依序出現 IDLE→CLAMP→WORK→UNCLAMP→IDLE→FAULT",
+  "pass": true,
+  "detail": "{\"kind\":\"str\",\"mk\":\"str\",\"names\":[\"IDLE\",\"CLAMP\",\"WORK\",\"UNCLAMP\",\"FAULT\"]}"
+ },
+ {
+  "name": "E2aUI-09 情境以成員名稱給值與比對(AUTO、E_Step#CLAMP、WORK)全部通過",
+  "pass": true,
+  "detail": "PASS · 5/5 步驟 · 8 項檢查"
+ },
+ {
+  "name": "E2aUI-10 逐步結果顯示 seq=IDLE / seq=CLAMP(名稱而非數值)",
+  "pass": true,
+  "detail": "✔ seq=IDLE | ✔ seq=CLAMP | ✔ seq=WORK | ✔ seq=UNCLAMP | ✔ seq=IDLE"
+ },
+ {
+  "name": "E2aUI-11 表格模式期望值可直接寫列舉名稱 seq=UNCLAMP(不被判為格式錯誤)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E2aUI-12 失敗時以名稱說明:seq=WORK(預期 UNCLAMP)",
+  "pass": true,
+  "detail": "✘ seq=WORK (預期 'UNCLAMP') || FAIL step 夾緊: seq expected \"UNCLAMP\" got \"WORK\""
+ },
+ {
+  "name": "E2aUI-13 不存在的成員名稱 → 明確錯誤(列出可用成員)",
+  "pass": true,
+  "detail": "STError: WORKING is not a value of E_Step (IDLE, CLAMP, WORK, UNCLAMP, FAULT)"
+ },
+ {
+  "name": "E2aUI-14 匯出卡片:5 種廠牌格式說明「列舉匯出排定 E2b」,純 ST 可匯出",
+  "pass": true,
+  "detail": "false:PLCopen XML ✘ 不支援 CODESYS / TwinCAT / 通用 | false:Siemens SCL ✘ 不支援 TIA Portal(S7-1200/150 | false:Rockwell L5X ✘ 不支援 Studio 5000 Logix Des | false:Mitsubishi GX Works3 ✘ 不支援 MELSEC iQ-R / | false:Omron Sysmac Studio ✘ 不支援 NJ / NX 系列 · . | true:純 ST ✔ 可匯出 任何 IEC 61131-3 編輯器 · .st · 82"
+ },
+ {
+  "name": "E2aUI-15 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

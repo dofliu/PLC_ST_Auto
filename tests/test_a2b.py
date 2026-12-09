@@ -74,8 +74,10 @@ class TestExternalValues(unittest.TestCase):
     def test_cli_parse_value_passes_literals(self):
         from plc_st.cli import parse_value
         self.assertEqual(parse_value("TOD#08:00:00"), "TOD#08:00:00")
+        # E2a:識別字(列舉名稱 RUN / E_State.RUN)交給虛擬 PLC 依變數型別解析;非列舉變數由 set_input 報錯
+        self.assertEqual(parse_value("abc"), "abc")
         with self.assertRaises(ValueError):
-            parse_value("abc")
+            parse_value("1 2")
 
     def test_scenario_example(self):
         from plc_st.scenario import run_scenario
