@@ -355,14 +355,16 @@ class Parser:
             self.expect("op", ",")
 
     def if_stmt(self):
-        self.expect("kw", "IF")
+        """("if", [(條件, 敘述)...], else 敘述, [各分支 IF/ELSIF 所在行])。行號附在最後,供安全 lint 標示。"""
+        lines = [self.expect("kw", "IF")[2]]
         branches = []
         c = self.expr()
         self.expect("kw", "THEN")
         branches.append((c, self.statements({"ELSIF", "ELSE", "END_IF"})))
         els = []
         while True:
-            if self.accept("kw", "ELSIF"):
+            if tok := self.accept("kw", "ELSIF"):
+                lines.append(tok[2])
                 c = self.expr()
                 self.expect("kw", "THEN")
                 branches.append((c, self.statements({"ELSIF", "ELSE", "END_IF"})))
@@ -372,17 +374,19 @@ class Parser:
                 break
         self.expect("kw", "END_IF")
         self.accept("op", ";")
-        return ("if", branches, els)
+        return ("if", branches, els, lines)
 
     def case_stmt(self):
-        self.expect("kw", "CASE")
+        """("case", 選擇子, [(標籤, 敘述)...], else 敘述, CASE 所在行, [各分支標籤所在行])。"""
+        ln = self.expect("kw", "CASE")[2]
         sel = self.expr()
         self.expect("kw", "OF")
-        arms, els = [], []
+        arms, els, arm_lines = [], [], []
         while not self.is_("kw", "END_CASE"):
             if self.accept("kw", "ELSE"):
                 els = self.statements({"END_CASE"})
                 break
+            arm_lines.append(self.peek()[2])
             labels = []
             while True:
                 lo = self.expr()
@@ -401,7 +405,7 @@ class Parser:
             arms.append((labels, body))
         self.expect("kw", "END_CASE")
         self.accept("op", ";")
-        return ("case", sel, arms, els)
+        return ("case", sel, arms, els, ln, arm_lines)
 
     def _label_ahead(self):
         k, v, _ = self.peek()

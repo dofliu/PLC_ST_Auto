@@ -15,6 +15,9 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 >   是開發輔助,**目前尚未在任何實體 PLC 上驗證過匯入結果**(待驗證項目整理在 `docs/hardware_validation_checklist.md`)。
 > - 方言警告是保守的啟發式規則,「沒有警告」**不代表**目標 IDE 一定能編譯。
 > - Web UI **沒有登入驗證**,只應在本機或可信任的網路使用。
+> - **非安全等級(Non-Safety-Rated)控制邏輯**:本工具產生的是一般控制程式,不是安全等級程式。急停與高風險保護必須實作在
+>   認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援。
+>   「靜態檢查 0 錯、情境全部通過」**不代表**可直接用於實機(工控安全檢查見 [6.1](#61-工控安全檢查safety))。
 
 ## 目錄
 1. [安裝與啟動](#1-安裝與啟動)
@@ -22,7 +25,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 3. [步驟一:需求與點位表](#3-步驟一需求與點位表)
 4. [步驟二:設定 LLM](#4-步驟二設定-llm)
 5. [步驟三:產生 ST](#5-步驟三產生-st)
-6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)
+6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety))
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
 8. [步驟六:情境測試](#8-步驟六情境測試)
 9. [步驟七:匯出到各廠牌](#9-步驟七匯出到各廠牌)
@@ -117,7 +120,7 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 |---|---|---|---|
 | `openai` | `OPENAI_API_KEY` | `gpt-4o` | 可填 `gpt-5-mini` 等;Base URL 可指向相容 OpenAI API 的服務 |
 | `claude` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | |
-| `gemini` | `GEMINI_API_KEY` | `gemini-2.0-flash` | |
+| `gemini` | `GEMINI_API_KEY` | `gemini-2.5-flash` | 原預設 `gemini-2.0-flash` 已被 Google 下架(HTTP 404),1.0 起改為 2.5 |
 | `ollama` | 不需要 | `llama3.1` | 本機模型,Base URL 預設 `http://localhost:11434` |
 | `mock` | 不需要 | `demo` | **離線示範**,不是真的 LLM:依點位表產生簡單自保持程式,初稿故意少一個宣告以展示修正流程 |
 
@@ -183,6 +186,25 @@ Logix 沒有 `T#` 時間常數)。切回 `siemens-s7-1200` 則 0 錯 0 警告。
 **可攜性警告(所有 Profile 都會出現)**:例如 `END_IF without ';'`。IEC 61131-3 規定每個敘述(包含 IF/CASE/FOR/WHILE/REPEAT)都以 `;` 結尾;
 CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM 常省略這個分號(見 [13.3](#133-真實模型產生範例bm-02--gpt-5-mini)),看到警告請補上 `END_IF;`。
 其他同類警告:變數名稱是 IEC 關鍵字(`step`、`r_edge`)、與 OpenPLC 標準庫 FB 同名(`integral`、`pid`)等。
+
+### 6.1 工控安全檢查(safety:)
+
+使用者以真實多軸設備實測時,有一支程式「靜態檢查 0 錯 / 0 警告、情境 10/10 通過」,工程師逐行審查後仍判定**不能上機**。
+以下三種寫法現在由檢查器標出,訊息以 `safety:` 開頭(所有 Profile 都會檢查):
+
+| 規則 | 嚴重度 | 例子 | 為什麼危險 / 怎麼改 |
+|---|---|---|---|
+| CASE 永假/永真分支 | **error**(會回饋 LLM 修正) | `CASE st OF 40:` 分支內寫 `IF st = 110 THEN …` | 進到 40 的分支時 `st` 一定是 40,條件永遠不成立;原意「從 110 啟動時先解除機構鎖定」永遠不會執行,實機會撞壞機構。把判斷移到 CASE 之前或 110 的分支,或另用變數記住前一個狀態。`st <> 110` 永遠成立、ELSE 分支比對其他分支的標籤同理。分支內先改寫了 `st`(含 `=>` 輸出、VAR_IN_OUT)之後的比對不報 |
+| 計時器 / 邊緣偵測 / 計數器只在分支內呼叫 | warning | `CASE st OF 40: tMove(IN := TRUE, PT := T#5s);` | 離開狀態後 `tMove` 不再被呼叫,IN 不會被清成 FALSE,ET 停在舊值;下次回到 40 可能**立刻到期**。改成在分支外每個掃描週期呼叫 `tMove(IN := st = 40, PT := T#5s);`,或在切換狀態時呼叫 `tMove(IN := FALSE);`。R_TRIG/F_TRIG 會漏掉或補發邊緣;內含計時器的自訂 FB 實例同樣適用 |
+| 危險側預設值 | warning | `VAR_INPUT I_EStop : BOOL := TRUE;` | 名稱表示「安全/正常/允許」的 BOOL 輸入(EStop、Safety、Permit、Ok、Clamped、Locked、Interlock…)預設 TRUE:斷線或沒接線時會被當成「正常」。改為預設 FALSE(斷線即安全);`EStopPressed`、`SafetyFault` 這類 TRUE 表示異常的名稱不報 |
+
+![工控安全檢查](screenshots/e1/01_safety_lint.png)
+
+點位表預覽也會對「方向 IN、BOOL、初值 TRUE、名稱像安全訊號」的列顯示 ⚠ 安全提醒(不阻擋產生)。
+產生時只有 error 會回饋 LLM 修正,warning 列在時間軸與問題清單,請人工判斷。
+
+> 這些規則都是**寧可漏報、不誤報**的靜態規則:沒有警告不代表程式安全。30 題題庫參考解與 `examples/` 皆無誤報
+> (`examples/aoi_l5x.st` 有 1 項經判定為真問題的提示,保留作為示範),詳見 `docs/test_report_E1.md`。
 
 ---
 
@@ -258,6 +280,7 @@ CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM �
 ### 9.1 匯出卡片
 「**匯出**」頁開啟時自動檢查每種格式能否匯出,每張卡片顯示:可匯出 / 不支援(附原因)/ 方言警告數(展開可點擊跳行)、檔案大小,
 以及「下載」「預覽」。
+匯出頁與產生頁下方都有「⚠ 非安全等級控制邏輯」提示:匯出的程式不能取代安全 PLC / 安全繼電器。
 
 ![匯出卡片與 PLCopen 預覽](screenshots/D2/10_export_cards.png)
 

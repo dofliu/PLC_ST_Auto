@@ -10,7 +10,7 @@ from .checker import check, Issue
 from .interpreter import STError
 
 DEFAULT_MODELS = {
-    "gemini": "gemini-2.0-flash",
+    "gemini": "gemini-2.5-flash",  # U10:gemini-2.0-flash 已被 Google 下架(HTTP 404)
     "openai": "gpt-4o",
     "claude": "claude-sonnet-5-5",
     "ollama": "llama3.1",
@@ -245,6 +245,9 @@ Rules:
 - Use VAR CONSTANT for fixed limits/setpoints (never assign to them) and VAR RETAIN for values that must survive power loss.
 - Use only standard IEC types and function blocks (TON, TOF, CTU, R_TRIG, F_TRIG) unless told otherwise.
 - Do not invent functions, libraries or instructions. If the requirement is ambiguous, state the assumption in a (* comment *).
+- Call every timer / edge detector / counter instance once per scan OUTSIDE IF/CASE branches, e.g. `tStep(IN := state = 10, PT := T#2s);`, then use tStep.Q inside the branch.
+- Inside `CASE state OF 40:` the selector is already 40: never test `state = <other value>` there (it is always FALSE); keep the previous state in a separate variable if needed.
+- Safety-related BOOL inputs (E-stop, guard, permit, clamped/locked feedback) must default to FALSE (fail-safe), never `:= TRUE`.
 - Target vendor: {vendor}."""
 
 

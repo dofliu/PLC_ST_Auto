@@ -6,6 +6,10 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 
 **📖 操作手冊:[`docs/user_manual.md`](docs/user_manual.md)**(安裝 → 需求 → 產生 → 模擬 → 情境測試 → 匯出,附截圖與指令列對照)
 
+> ⚠ **非安全等級(Non-Safety-Rated)控制邏輯**:本工具產生的是一般控制程式,不是安全等級程式。急停與高風險保護必須實作在
+> 認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查,
+> 並在廠牌官方工具與實機(或 PLCSIM 等廠牌模擬器)上測試。
+
 ## 目標功能
 1. 多種輸入:文字、檔案上傳、點位表格(CSV)
 2. RAG:外部文件向量庫,降低幻覺
@@ -14,19 +18,19 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-08)
+## 目前狀態(2026-12-09)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1。ST 解譯器 / 虛擬 PLC(STRUCT、多維 ARRAY、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 852 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
+- 測試:單元測試 893 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,78 支程式(含題庫參考解 30 支):69 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 44 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
-- 尚未完成:階段 E 功能完整化(E1–E12)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
+- 尚未完成:階段 E 功能完整化(E2–E12)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝
@@ -126,6 +130,14 @@ python -m plc_st eval --provider openai --model gpt-5-mini --suite bench      # 
 輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、耗時、token、分組通過率、題庫未通過項目分類;
 加 `--price 模型=輸入,輸出` 可估算費用)與每一輪產生的 `.st`。`--cases TC-01,BM-04` 可只跑部分案例。
 API 呼叫失敗(網路、額度用完、HTTP 錯誤)記為 **ERROR**,不算模型 FAIL,並顯示服務端錯誤說明。
+
+## 工控安全檢查(E1)
+`check` 另外檢查三種「靜態檢查 0 錯、情境全過,實機卻會出事」的寫法(訊息以 `safety:` 開頭,所有 Profile 都會檢查,詳見手冊 6.1):
+- **error** CASE 永假/永真分支:`CASE st OF 40:` 分支內寫 `IF st = 110 THEN`(進到 40 時 st 一定是 40,條件永不成立);產生時會回饋 LLM 修正。
+- **warning** 計時器 / R_TRIG / 計數器(含內含計時器的自訂 FB 實例)只在 IF/CASE 分支內呼叫:離開狀態後 IN 沒被清成 FALSE,下次進入可能立刻到期。
+- **warning** 名稱表示「安全/正常/允許」的 BOOL 輸入(EStop、Safety、Permit、Ok、Clamped、Locked、Interlock…)預設 TRUE:斷線會被當成正常。點位表預覽同步提醒。
+
+規則寧可漏報、不誤報;30 題題庫參考解與 `examples/` 無誤報(`docs/test_report_E1.md`)。Gemini 預設模型改為 `gemini-2.5-flash`(2.0 已下架)。
 
 ## 注意:「無警告」不等於相容
 `check` 的廠牌方言檢查(`plc_st/dialect.py`)是保守的啟發式規則,只涵蓋少數已知差異。

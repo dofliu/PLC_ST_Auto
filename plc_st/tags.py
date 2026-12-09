@@ -9,6 +9,7 @@ import re
 
 from .interpreter import STError
 from .parser import parse_addr
+from .safety_lint import is_safety_name
 
 SECTIONS = {"IN": "VAR_INPUT", "OUT": "VAR_OUTPUT", "INOUT": "VAR_IN_OUT", "VAR": "VAR",
             "CONST": "VAR CONSTANT", "CONSTANT": "VAR CONSTANT", "RETAIN": "VAR RETAIN"}
@@ -145,10 +146,21 @@ def preview_tags(text):
                 row["error"] = aerr
             if row["name"]:
                 seen.setdefault(row["name"].lower(), i)
+            row["warn"] = None if row["error"] else _safety_warn(row)
             rows.append(row)
     except csv.Error as e:
-        return {"rows": rows, "errors": len([r for r in rows if r["error"]]) + 1, "fatal": f"CSV 格式錯誤:{e}"}
-    return {"rows": rows, "errors": len([r for r in rows if r["error"]]), "fatal": None}
+        return {"rows": rows, "errors": len([r for r in rows if r["error"]]) + 1, "fatal": f"CSV 格式錯誤:{e}",
+                "warnings": len([r for r in rows if r.get("warn")])}
+    return {"rows": rows, "errors": len([r for r in rows if r["error"]]), "fatal": None,
+            "warnings": len([r for r in rows if r.get("warn")])}
+
+
+def _safety_warn(row):
+    """U13:安全相關的 BOOL 輸入點初值為 TRUE(斷線/漏接會被當成「正常」)→ 預覽提醒(不阻擋產生)。"""
+    is_in = row["direction"] == "IN" or (row.get("address") or "").startswith("%I")
+    if is_in and row["type"] == "BOOL" and row["init"].upper() == "TRUE" and is_safety_name(row["name"]):
+        return "安全相關輸入預設 TRUE:斷線或未接線時會被當成「正常/允許」,建議初值改 FALSE(斷線即安全)"
+    return None
 
 
 def validate_tags(text):

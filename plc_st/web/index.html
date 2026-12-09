@@ -133,10 +133,10 @@ nav button.on{background:var(--ac-bg);color:var(--ac);border-color:transparent;f
 #code::selection{background:color-mix(in srgb,var(--ac) 30%,transparent)}
 .t-kw{color:var(--syn-kw);font-weight:600}.t-ty{color:var(--syn-ty)}.t-fb{color:var(--syn-fb)}.t-num{color:var(--syn-num)}.t-str{color:var(--syn-str)}.t-cm{color:var(--syn-cm);font-style:italic}.t-op{color:var(--syn-op)}
 #curpos{margin-left:auto;font-size:var(--fs-sm);color:var(--fg-muted);margin-top:var(--sp-2);font-family:var(--font-code)}
-#chkout .iss{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:4px;padding:1px 6px;margin:0;font:inherit;cursor:pointer}
-#chkout .iss.er{color:var(--er)}#chkout .iss.wn{color:var(--wn)}
-#chkout .iss:hover,#chkout .iss:focus-visible{background:color-mix(in srgb,var(--fg) 8%,transparent)}
-#chkout .iss b{font-weight:600;text-decoration:underline;text-underline-offset:2px}
+#chkout .iss,#genout .iss{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:4px;padding:1px 6px;margin:0;font:inherit;cursor:pointer}
+#chkout .iss.er,#genout .iss.er{color:var(--er)}#chkout .iss.wn,#genout .iss.wn{color:var(--wn)}
+#chkout .iss:hover,#chkout .iss:focus-visible,#genout .iss:hover,#genout .iss:focus-visible{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+#chkout .iss b,#genout .iss b{font-weight:600;text-decoration:underline;text-underline-offset:2px}
 kbd{font:var(--fs-xs) var(--font-code);border:1px solid var(--bd-strong);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
 .codebar{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;flex:none}
 .codebar input[type=file]{width:auto;max-width:230px;margin-top:var(--sp-2)}
@@ -271,6 +271,10 @@ table.scn.tagpv td{font-family:var(--font-code);white-space:nowrap}
 table.scn.tagpv td.cm{font-family:var(--font-ui);white-space:normal;color:var(--fg-muted);overflow-wrap:anywhere}
 table.scn.tagpv tr.bad td{background:color-mix(in srgb,var(--er-bg) 70%,transparent)}
 table.scn.tagpv tr.bad td.cm{color:var(--er)}
+table.scn.tagpv tr.warn td{background:color-mix(in srgb,var(--wn-bg) 70%,transparent)}
+table.scn.tagpv tr.warn td.cm{color:var(--wn)}
+.safenote{margin-top:var(--sp-3);padding:8px 10px;border-left:3px solid var(--wn);border-radius:var(--r-sm);background:var(--wn-bg);color:var(--fg);font-size:var(--fs-sm);line-height:1.5}
+.safenote b:first-child{color:var(--wn)}
 .tlhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-sm);color:var(--fg-muted);margin-top:var(--sp-2)}
 ol.tl{list-style:none;margin:var(--sp-2) 0 0;padding:0}
 ol.tl li{position:relative;padding:0 0 var(--sp-2) 26px}
@@ -415,6 +419,7 @@ END_PROGRAM</textarea></div></div>
   <label class="chk" title="靜態檢查通過後,再用「測試」頁的情境在虛擬 PLC 執行,不符時回饋 LLM 修正"><input type="checkbox" id="usescn" checked> 以「測試」頁情境驗證並修正</label>
   <button id="genbtn" onclick="gen()"><svg class="ico"><use href="#i-gen"/></svg>產生 ST</button><button type="button" id="genstop" class="ghost" onclick="genStop()" hidden title="停止產生(已完成的輪次保留在時間軸)">■ 停止</button><span id="genst" class="inline" aria-live="polite"></span>
   <pre id="genout" hidden></pre>
+  <div class="safenote" role="note" id="gensafe"><b>⚠ 非安全等級(Non-Safety-Rated)控制邏輯</b>:本工具產生的是一般控制程式,<b>不是</b>安全等級程式。急停與高風險保護必須實作在認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查。</div>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-flow"/></svg>產生流程<span class="hint" style="font-weight:400">初稿 → 檢查 → 修正,每輪可比較差異或套用</span></h2>
   <div id="gentl"><div class="empty"><svg class="ico"><use href="#i-gen"/></svg>按「產生 ST」後在此顯示每一輪的檢查結果與耗時(Provider 選 mock 可離線示範)</div></div>
@@ -479,6 +484,7 @@ END_PROGRAM</textarea></div></div>
 <div class="tab" id="tab_exp">
  <div class="card"><h2><svg class="ico"><use href="#i-exp"/></svg>匯出<span class="hint" style="font-weight:400">轉成各廠牌工程軟體可匯入的格式</span><button class="ghost" style="margin-left:auto" onclick="expRefresh()" title="重新檢查" aria-label="重新檢查匯出狀態"><svg class="ico"><use href="#i-reset"/></svg></button></h2>
   <div id="expcards" class="expgrid"><div class="empty">開啟此頁時自動檢查各格式是否可匯出</div></div>
+  <div class="safenote" role="note" id="expsafe"><b>⚠ 非安全等級(Non-Safety-Rated)控制邏輯</b>:本工具產生的是一般控制程式,<b>不是</b>安全等級程式。急停與高風險保護必須實作在認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查。</div>
   <div id="exppvbox" hidden><h3 id="exppvt" style="margin-top:var(--sp-3)"></h3><pre id="exppv" class="exppv"></pre></div>
  </div>
 </div>
@@ -569,7 +575,8 @@ function setSplit(p,save){p=Math.round(Math.max(25,Math.min(75,p)));const a=$('a
  s.addEventListener('dblclick',()=>setSplit(splitDef()));
  s.addEventListener('keydown',e=>{const v=+s.getAttribute('aria-valuenow'),d=e.shiftKey?10:2,m={ArrowLeft:v-d,ArrowRight:v+d,Home:25,End:75,Enter:splitDef()}[e.key];if(m!=null){e.preventDefault();setSplit(m)}})})();
 function pill(id,txt,cls){const e=$(id);e.textContent=txt;e.className='pill '+(cls||'')}
-function llmPill(){pill('st_llm','LLM:'+$('prov').value+($('model').value?'·'+$('model').value:''))}
+let DEFM={};  // U10:各 provider 預設模型(由 /api/version 取得),顯示在 Model 欄位的 placeholder
+function llmPill(){pill('st_llm','LLM:'+$('prov').value+($('model').value?'·'+$('model').value:''));$('model').placeholder=DEFM[$('prov').value]?'預設 '+DEFM[$('prov').value]:''}
 $('prov').onchange=$('model').oninput=llmPill;
 
 // ---- 主題:自動 → 亮 → 暗(只記住主題偏好) ----
@@ -595,7 +602,7 @@ function show(id,html,cls){const e=$(id);e.hidden=false;e.className=cls||'';e.in
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function fileTo(id,target){$(id).onchange=async e=>{const f=e.target.files[0];if(f){$(target).value=await f.text();if(target!='code')$(target).dispatchEvent(new Event('input'));toast('已載入 '+f.name,'info')}}}
 fileTo('reqfile','req');fileTo('tagsfile','tags');fileTo('codefile','code');
-api('/api/version').then(v=>{$('ver').textContent='v'+v.version;$('pyver').textContent=v.python}).catch(()=>{});
+api('/api/version').then(v=>{$('ver').textContent='v'+v.version;$('pyver').textContent=v.python;DEFM=v.default_models||{};llmPill()}).catch(()=>{});
 api('/api/profiles').then(ps=>{$('profile').innerHTML=ps.map(p=>`<option value="${p.name}" title="${esc(p.note)}">${p.name}</option>`).join('');const pf=mem.get('settings',{}).profile;if(pf&&ps.some(p=>p.name==pf))$('profile').value=pf;liveCheck()});
 $('profile').addEventListener('change',liveCheck);
 $('tagfmt').addEventListener('change',tagFmtUI);tagFmtUI();
@@ -743,8 +750,9 @@ async function tagPreview(){const t=$('tags').value,seq=++tagSeq;if(!t.trim()){$
 function renderTagPv(j){const cnt={};j.rows.forEach(r=>{if(!r.error)cnt[tagRole(r)]=(cnt[tagRole(r)]||0)+1});
  const sum=Object.keys(SECL).filter(k=>cnt[k]).map(k=>`<span class="badge ${SECL[k][1]}">${SECL[k][0]} ${cnt[k]}</span>`).join('')
   +(j.errors?`<span class="badge no">✘ ${j.errors} 處錯誤</span>`:j.rows.length?'<span class="badge ok">✔ 可轉成 VAR 宣告</span>':'')
+  +(j.warnings?`<span class="badge wn" id="tagpvwarn">⚠ ${j.warnings} 項安全提醒</span>`:'')
   +(j.fatal?`<span class="iss er">${esc(j.fatal)}</span>`:'');
- const rows=j.rows.map(r=>`<tr class="${r.error?'bad':''}"><td>${r.line}</td><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${r.section&&SECL[tagRole(r)]?esc(SECL[tagRole(r)][0]):esc(r.direction)}</td><td>${esc(r.address||'')}</td><td>${esc(r.init)}</td><td class="cm">${r.error?'✘ '+esc(r.error):esc(r.comment)}</td></tr>`).join('');
+ const rows=j.rows.map(r=>`<tr class="${r.error?'bad':r.warn?'warn':''}"><td>${r.line}</td><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${r.section&&SECL[tagRole(r)]?esc(SECL[tagRole(r)][0]):esc(r.direction)}</td><td>${esc(r.address||'')}</td><td>${esc(r.init)}</td><td class="cm">${r.error?'✘ '+esc(r.error):r.warn?'⚠ '+esc(r.warn)+(r.comment?'<br>'+esc(r.comment):''):esc(r.comment)}</td></tr>`).join('');
  $('tagpv').innerHTML=`<div class="tagsum"><b style="font-size:var(--fs-sm)">點位預覽</b>${sum}</div>`+(rows?`<div class="scnwrap" style="max-height:26vh"><table class="scn tagpv"><thead><tr><th>行</th><th>名稱</th><th>型別</th><th>方向</th><th>位址</th><th>初值</th><th>說明</th></tr></thead><tbody>${rows}</tbody></table></div>`:'')}
 $('tags').addEventListener('input',()=>{clearTimeout(tagT);tagT=setTimeout(tagPreview,250)});
 let genTL=[];

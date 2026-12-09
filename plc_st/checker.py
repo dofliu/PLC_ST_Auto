@@ -7,6 +7,7 @@ from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES
 from .lexer import STError
 from .parser import parse, parse_addr
 from .profiles import get_profile
+from .safety_lint import safety_issues
 
 _NUM = set(INT_RANGES) | {"REAL", "LREAL"}
 _BITS = {"BOOL": 1, "SINT": 8, "USINT": 8, "BYTE": 8, "INT": 16, "UINT": 16, "WORD": 16,
@@ -692,4 +693,5 @@ def check(src, profile="iec"):
         issues += _addr_issues(fn["decls"], prof, f"{'FUNCTION' if fn['kind'] == 'function' else 'FUNCTION_BLOCK'} {fn['name']}")
         stmts(fn["body"])
     issues += [Issue("warning", ln, f"dialect: {m}") for ln, m in dialect_issues(src, prof.name)]
+    issues += [Issue(*x) for x in safety_issues(prog)]  # E1 工控安全 lint(U11–U13)
     return issues

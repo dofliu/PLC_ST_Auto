@@ -71,16 +71,16 @@
 (repo 為公開,原始文件與專案名稱不放進 repo;以下只記錄問題本身。)
 **排序**:2026-12-08 使用者決定**全部併入 v1.0**(功能完整、確認後再發布),執行順序見「階段 E」。
 - [x] U9(P0)大型程式被 `max_tokens = 4096` 截斷並誤報 `no ST code found` → **D2b 已修**(預設 8192、四家截斷偵測、UI「調高最大輸出 tokens」)
-- [ ] **D2d P0 工控安全 Lint + 小修正**(= 階段 E1,預計 12/9)
-  - [ ] U10 Gemini 預設模型 `gemini-2.0-flash` 已被 Google 下架(404)→ 改 `gemini-2.5-flash`(`plc_st/llm.py` 預設、UI 下拉、手冊、測試)
-  - [ ] U11 **CASE 永假分支**:`CASE st OF 40:` 分支內寫 `IF st = 110 THEN …`(進入 40 時 st 已不是 110,條件永不成立 →
+- [x] **D2d P0 工控安全 Lint + 小修正**(= 階段 E1,2026-12-09 完成,結果見階段 E 的 E1)
+  - [x] U10 Gemini 預設模型 `gemini-2.0-flash` 已被 Google 下架(404)→ 改 `gemini-2.5-flash`(`plc_st/llm.py` 預設、UI 下拉、手冊、測試)
+  - [x] U11 **CASE 永假分支**:`CASE st OF 40:` 分支內寫 `IF st = 110 THEN …`(進入 40 時 st 已不是 110,條件永不成立 →
     從 110 狀態啟動時沒有先解除機構鎖定就動作,實機會損壞機構)。規則:`CASE v OF c:` 分支內比對 `v = k`(k 為不在該分支標籤內的常數)、
     且在該敘述之前分支內沒有對 v 賦值(含 `=>` 輸出、VAR_IN_OUT 傳入)→ **error**(可證明永假,會回饋 LLM 修正);`v <> k` 永真同理
-  - [ ] U12 **計時器/邊緣偵測寫在分支內**:`TON`/`TOF`/`TP`/`CTU`/`CTD`/`R_TRIG`/`F_TRIG`(含自訂 FB 內)只在 `CASE`/`IF` 分支內呼叫 →
+  - [x] U12 **計時器/邊緣偵測寫在分支內**:`TON`/`TOF`/`TP`/`CTU`/`CTD`/`R_TRIG`/`F_TRIG`(含自訂 FB 內)只在 `CASE`/`IF` 分支內呼叫 →
     **warning**(跳離狀態後 IN 沒被清成 FALSE,下次進入同一狀態會立刻到期;建議在分支外每週期呼叫,或在狀態切換時以 IN := FALSE 呼叫一次重設)
-  - [ ] U13 **危險側預設值**:名稱含 `EStop`/`Estop`/`Safety`/`Safe`/`Permit`/`Ok`/`DumpOk`/`Clamped`/`Engaged`/`Locked`/`Interlock` 等的 BOOL 輸入
+  - [x] U13 **危險側預設值**:名稱含 `EStop`/`Estop`/`Safety`/`Safe`/`Permit`/`Ok`/`DumpOk`/`Clamped`/`Engaged`/`Locked`/`Interlock` 等的 BOOL 輸入
     (`VAR_INPUT`、`%I` 位址、點位表 IN)初值為 `TRUE` → **warning**(斷線/漏接會被當成「正常」;應預設 FALSE,斷線即安全)
-  - [ ] U20 **非安全等級提示**:產生頁與匯出頁、手冊、README 加上「本工具產生的是非安全等級(Non-Safety-Rated)控制邏輯;急停與高風險保護必須實作在
+  - [x] U20 **非安全等級提示**:產生頁與匯出頁、手冊、README 加上「本工具產生的是非安全等級(Non-Safety-Rated)控制邏輯;急停與高風險保護必須實作在
     認證安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援」
   - 完成條件:三條 lint 各有正例/反例單元測試(含上述實測寫法的最小重現),30 題題庫參考解與 `examples/` 不得出現誤報(若有命中要逐一判定是真問題或規則需收斂);
     U11–U13 的訊息放進 `generate` 修正 prompt(只回饋 error,warning 列在結果區);UI E2E:檢查結果顯示三種新訊息、提示文字;`docs/test_report_D2d.md`
@@ -93,7 +93,7 @@
 - [ ] U19(P2,→ E7)簡易設備回授模型(plant feedback hook):情境/模擬可設定「`Q_BrakeRelease` ON 後 0.5 s 令 `I_BrakeReleased := TRUE`」這類延遲回授,不必手寫數十個事件
 
 ### 階段 E 功能完整化(2026-12-08 使用者決定併入 v1.0;每項 ≤2h,依序做;細節見上方 U 編號與下方「📌 實體 PLC 機型與模組」)
-- [ ] E1 = D2d P0 工控安全 Lint + 小修正(U10 Gemini 預設模型、U11 CASE 永假分支、U12 分支內計時器、U13 危險側預設值、U20 非安全等級提示)(預計 12/9)
+- [x] E1 = D2d P0 工控安全 Lint + 小修正(U10 Gemini 預設模型、U11 CASE 永假分支、U12 分支內計時器、U13 危險側預設值、U20 非安全等級提示)(2026-12-09;新增 `plc_st/safety_lint.py`,訊息以 `safety:` 開頭、所有 Profile 都檢查:**U11 error** CASE 分支內比對選擇子的其他值(`=` 永假、`<>` 永真、單一標籤 `<> 自己`、ELSE 分支比對其他標籤),標籤可含範圍與 VAR CONSTANT,比對前可能改寫選擇子(指派、`=>`、VAR_IN_OUT、呼叫所屬 FB、全域/IN_OUT 別名、迴圈內改寫)一律不報,ELSIF 依 IEC 語意判斷;**U12 warning** TON/TOF/TP/LTON/計數器/R_TRIG/F_TRIG 與**內含計時器的自訂 FB 實例**只在分支內呼叫(每條路徑都呼叫或有 `IN := FALSE` 重設則不報);**U13 warning** 安全名稱(EStop/Safety/Permit/Ok/Clamped/Locked/Interlock…,Pressed/Fault/Open 等異常語意除外)的 BOOL 輸入(VAR_INPUT、`%I`)預設 TRUE,點位表預覽同步「⚠ 安全提醒」;IF/CASE AST 附行號;system prompt 加三條規則;U11 error 進修正 prompt、warning 不進(測試確認);**U10** Gemini 預設 `gemini-2.5-flash`、設定頁 Model 欄顯示各 provider 預設模型(`/api/version` `default_models`);**U20** 產生頁、匯出頁、手冊、README 非安全等級提示;手冊新增 6.1 工控安全檢查;順手修既有缺陷:產生結果的問題清單帶行號時以預設藍色按鈕顯示、文字看不清楚。誤報稽核:30 題參考解 0、examples/ 34 支只有 `aoi_l5x.st` 1 項(判定為真問題,加註保留)、單元測試 796 次 check 0 誤報;既有真實 LLM 輸出 208 段有 44 項 U12 warning(抽查 BM-04 為真問題)。`tests/test_e1.py` 41 項、`tests/ui_e1.js` 18 項(CI 已加入)、單元 893 項(matiec 已建置,0 略過)、UI E2E 23 套 414/414、題庫 30/30、`docs/test_report_E1.md`、截圖 `docs/screenshots/e1/`;本次環境無任何 LLM 金鑰,system prompt 新規則的真實評測留到 E5)
 - [ ] E2 U15 列舉型別:E2a 解析 / 虛擬 PLC / 檢查器(`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE`、`E_State#RUN` 與裸名稱、CASE 標籤、
   與整數比較的規則、I/O 面板與波形顯示名稱、情境可寫名稱);E2b 方言與全格式匯出(PLCopen `<enum>`、SCL、L5X/GX 無列舉 → 轉常數並提示、Sysmac);
   U11 永假分支規則支援列舉常數
@@ -121,7 +121,7 @@
 
 **預估**:階段 E 約 22 次排程、階段 F 2 次;每天一次約到 2027-01 第一週。
 
-**下一步**:階段 D 3/4 完成(D1、D2、D2b、D3),2026-12-08 使用者決定把實測回饋與 S7-1200 機型全部併入 v1.0。**12/9 做 E1(= D2d)**:U10 Gemini 預設模型、U11–U13 工控安全 lint、U20 非安全等級提示(細節與完成條件見「📥 使用者實測回饋 2」)。之後依階段 E 順序 E2 → E12,再做階段 F。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在相關項目有餘裕時順手做。
+**下一步**:階段 E 1/12 完成(E1 = D2d,2026-12-09)。**下一次做 E2a 列舉型別(U15)**:`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE` 解析、`E_State#RUN` 與裸名稱、虛擬 PLC、檢查器(CASE 標籤、與整數比較的規則)、I/O 面板/波形顯示名稱、情境可寫名稱,並讓 E1 的 U11 永假分支規則支援列舉常數(目前標籤不是常數時略過);E2b 再做方言與全格式匯出。之後依階段 E 順序 E3 → E12,再做階段 F。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在相關項目有餘裕時順手做。**金鑰**:2026-12-09 排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` 都沒有設定,真實 LLM 評測暫時無法執行(需使用者確認雲端環境設定)。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。
@@ -129,6 +129,7 @@
 - 2026-12-06 雲端環境金鑰實測:`OPENAI_API_KEY` **可用**(C4 已跑 gpt-5-mini / gpt-4.1-mini);`GEMINI_API_KEY` 有效但 **HTTP 402「prepayment credits are depleted」**(需使用者到 Google AI Studio 加值後才能跑 Gemini);`ANTHROPIC_API_KEY` 仍**沒有**。若某次排程偵測到 Anthropic 金鑰已設定,
   就跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all --repeat 3`(44 題;使用者建議 U8,作為 v1.0 發布頁的多模型對照),
   並與 `docs/eval_report_20261109_haiku_vs_sonnet.md`、`docs/eval_report_20261206_openai.md` 比較。
+- **2026-12-09 金鑰狀態**:本次排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` **都沒有設定**(12/06 時 OpenAI 可用),E1 的真實評測無法執行;不以 mock 代替。之後的排程先檢查金鑰是否存在(只看有無,不印出內容)。
 - 2026-12-07 使用者提供實測建議 U1–U8(見衝刺計畫「📥 使用者實測建議」):P0 在 D2b 修,P1 在 D2c(不得延誤 D3/D4),P2 進 v1.1(2026-12-08 起 P1、P2 併入 v1.0 階段 E)。
 - 2026-12-08 使用者提供大型多軸專案實測回饋 U9–U20(見衝刺計畫「📥 使用者實測回饋 2」):U9 已在 D2b 修;P0(U10–U13、U20)在 12/9 D2d 做;U14–U19 與 H0–H6、U3b、U6、U7 **全部併入 v1.0**(階段 E,使用者 2026-12-08 決定:功能完整、確認後再發布;排程結束日改 2027-01-10,需使用者同步更新排程指示)。repo 公開,不要把原始文件或專案名稱寫進 repo。
 - **暫緩(需要使用者)**:Haiku `unknown variable stop` 的 4 個 .st 檔;Studio 5000 / TIA Portal 等實機匯入確認。
