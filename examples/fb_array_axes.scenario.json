@@ -1,0 +1,18 @@
+{"scan_ms": 10,
+ "invariants": [{"name": "全部到位時沒有軸在動", "expr": "NOT (Q_AllInPos AND Q_Busy)"},
+                {"name": "第 3 軸故障時不顯示到位", "expr": "NOT (ax[3].Fault AND ax[3].InPos)"}],
+ "steps": [
+  {"name": "待機", "cycles": 1, "expect": {"Q_AllInPos": false, "ax[1].Busy": false, "ax[4].InPos": false}},
+  {"name": "啟動 → 四軸移動中", "set": {"I_Start": true}, "ms": 100,
+   "expect": {"Q_Busy": true, "ax[2].Busy": true, "ax[4].InPos": false}},
+  {"name": "300 ms 後全部到位", "set": {"I_Start": false}, "ms": 250,
+   "expect": {"Q_AllInPos": true, "ax[1].InPos": true, "ax[4].InPos": true, "Q_Busy": false}},
+  {"name": "停止", "set": {"I_Stop": true}, "cycles": 1, "expect": {"Q_AllInPos": false, "ax[1].InPos": false}},
+  {"name": "第 3 軸卡住(強制 MoveTime)→ 看門狗故障", "set": {"I_Stop": false, "I_Start": true, "ax[3].MoveTime": "T#3s"},
+   "ms": 1100, "observe": {"ax[3].Busy": [true, false]},
+   "expect": {"Q_Fault": true, "ax[3].Fault": true, "ax[1].Fault": false, "run": false, "ax[1].InPos": false}},
+  {"name": "復歸", "set": {"I_Start": false, "I_Reset": true, "ax[3].MoveTime": "T#300ms"}, "cycles": 2,
+   "expect": {"Q_Fault": false, "ax[3].Fault": false}},
+  {"name": "再啟動 → 全部到位", "set": {"I_Reset": false, "I_Start": true}, "ms": 400,
+   "expect": {"Q_AllInPos": true, "ax[3].InPos": true}}
+ ]}

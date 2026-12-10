@@ -372,40 +372,56 @@ class _CaseLint:
 
 
 # ---------------------------------------------------------------- U12 分支內才呼叫的計時器
-def _calls(body, inst, acc, depth=0):
-    """收集對 inst 的呼叫:(行號, 是否在分支/迴圈內, 是否為重設呼叫, 參數)。"""
+def _hit(s, inst, arr):
+    """敘述 s 是否呼叫 inst(實例陣列:任一元素 `inst[i](...)`)。"""
+    if s[0] != "call":
+        return False
+    t = s[1]
+    if arr:
+        if t[0] != "index":
+            return False
+        while t[0] == "index":
+            t = t[1]
+    return t[0] == "var" and t[1].lower() == inst
+
+
+def _calls(body, inst, acc, depth=0, arr=False):
+    """收集對 inst 的呼叫:(行號, 是否在分支/迴圈內, 參數)。
+    實例陣列(arr):FOR 迴圈逐一呼叫元素是正常寫法,不算分支。"""
     for s in body:
         k = s[0]
-        if k == "call" and s[1][0] == "var" and s[1][1].lower() == inst:
+        if _hit(s, inst, arr):
             acc.append((s[3], depth > 0, s[2]))
         elif k == "if":
             for _, b in s[1]:
-                _calls(b, inst, acc, depth + 1)
-            _calls(s[2], inst, acc, depth + 1)
+                _calls(b, inst, acc, depth + 1, arr)
+            _calls(s[2], inst, acc, depth + 1, arr)
         elif k == "case":
             for _, b in s[2]:
-                _calls(b, inst, acc, depth + 1)
-            _calls(s[3], inst, acc, depth + 1)
+                _calls(b, inst, acc, depth + 1, arr)
+            _calls(s[3], inst, acc, depth + 1, arr)
         elif k == "for":
-            _calls(s[5], inst, acc, depth + 1)
+            _calls(s[5], inst, acc, depth + (0 if arr else 1), arr)
         elif k == "while":
-            _calls(s[2], inst, acc, depth + 1)
+            _calls(s[2], inst, acc, depth + 1, arr)
         elif k == "repeat":
-            _calls(s[1], inst, acc, depth + 1)
+            _calls(s[1], inst, acc, depth + 1, arr)
     return acc
 
 
-def _always(body, inst):
-    """敘述串的每條執行路徑是否都會呼叫 inst(RETURN 之後的不算)。"""
+def _always(body, inst, arr=False):
+    """敘述串的每條執行路徑是否都會呼叫 inst(RETURN 之後的不算;實例陣列的 FOR 迴圈視為會執行)。"""
     for s in body:
         k = s[0]
-        if k == "call" and s[1][0] == "var" and s[1][1].lower() == inst:
+        if _hit(s, inst, arr):
             return True
-        if k == "if" and s[2] and all(_always(b, inst) for _, b in s[1]) and _always(s[2], inst):
+        if k == "if" and s[2] and all(_always(b, inst, arr) for _, b in s[1]) and _always(s[2], inst, arr):
             return True
-        if k == "case" and s[3] and all(_always(b, inst) for _, b in s[2]) and _always(s[3], inst):
+        if k == "case" and s[3] and all(_always(b, inst, arr) for _, b in s[2]) and _always(s[3], inst, arr):
             return True
-        if k == "repeat" and _always(s[1], inst):  # REPEAT 至少執行一次
+        if k == "repeat" and _always(s[1], inst, arr):  # REPEAT 至少執行一次
+            return True
+        if k == "for" and arr and _always(s[5], inst, arr):
             return True
         if k == "return":
             return False
@@ -442,20 +458,19 @@ def _timing_fbs(ufb):
 
 def _branch_calls(decls, body, ufb, timing, out):
     for d in decls:
-        if d.get("array"):
-            continue
+        arr = bool(d.get("array"))  # E3a 實例陣列 `t : ARRAY[1..4] OF TON;`:以元素呼叫 `t[i](...)` 判斷
         t = d["type"].upper()
         user = timing.get(d["type"].lower())
         if t not in _TIMERS and t not in _EDGES and t not in _COUNTERS and not user:
             continue
         inst = d["name"].lower()
-        calls = _calls(body, inst, [])
-        if not calls or _always(body, inst) or any(not br for _, br, _ in calls):
+        calls = _calls(body, inst, [], arr=arr)
+        if not calls or _always(body, inst, arr) or any(not br for _, br, _ in calls):
             continue
         if any(_is_reset(a, t) for _, _, a in calls):
             continue  # 狀態切換時以 IN := FALSE 呼叫重設 = 已處理
         ln = min(c[0] for c in calls)
-        nm = d["name"]
+        nm = d["name"] + ("[i]" if arr else "")
         if t in _TIMERS:
             msg = (f"safety: {t} {nm} is only called inside IF/CASE branches — while the branch is skipped its IN is "
                    f"never reset to FALSE, so ET/Q keep their old values and on re-entry the timer can expire "

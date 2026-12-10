@@ -51,7 +51,10 @@ def _meta(plc, cols):
         key = re.sub(r"\[[^\]]*\]", "", c.lower())
         d = plc.meta.get(key.split(".")[0]) or {}
         ed = plc.enum_of(key)  # E2a 列舉:型別顯示列舉名稱、附成員表供 UI 顯示名稱與下拉選單
-        out.append({"name": c, "type": ed["name"] if ed else plc.types.get(key, ""), "section": plc.section.get(key, "local"),
+        fbm = plc.member_info(c) if key not in plc.types else None  # E3a 實例陣列元素的輸出 `ax[1].busy`
+        typ = ed["name"] if ed else (fbm[0] if fbm else plc.types.get(key, ""))
+        out.append({"name": c, "type": typ, "section": fbm[1] if fbm else plc.section.get(key, "local"),
+                    **({"fb": True} if fbm else {}),
                     **({"enum": [[n, v] for n, v in ed["values"]]} if ed else {}),
                     "addr": d.get("addr"), "const": bool(d.get("const")), "retain": bool(d.get("retain")), "global": bool(d.get("glob")),
                     "shared": [plc.names.get(k, k) for k in plc.image.peers.get(key, [])]})
@@ -101,7 +104,8 @@ def _sim_step(p, state):
             raise STError("restart must be 'warm' or 'cold'")
         plc.restart(warm=p["restart"] == "warm")
     for n, v in sets.items():
-        if plc.section.get(re.sub(r"\[[^\]]*\]", "", n.lower())) == "output":
+        fbm = plc.member_info(n)  # E3a:FB 實例成員依 FB 內的宣告區段判斷
+        if (fbm[1] if fbm else plc.section.get(re.sub(r"\[[^\]]*\]", "", n.lower()))) == "output":
             raise STError(f"{n} is an output; only inputs/locals can be forced")
         plc.set_input(n, v)
     rows = []

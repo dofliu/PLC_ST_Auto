@@ -87,7 +87,7 @@
 - [ ] U14(P1,→ E4)**CASE 狀態覆蓋率**:情境測試結束後列出「未涵蓋的 CASE 狀態與分支」(例:`⚠ 未覆蓋狀態:110, 75, 210`);
   實測中 10/10 PASS 卻因情境從初始狀態出發,沒測到「從 110 啟動 → 40」這條最致命的路徑
 - [x] U15(P1,→ E2)`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE` 列舉型別(解析、`E_State#RUN`、檢查、各格式匯出)— E2a(解析/虛擬 PLC/檢查/情境/UI)2026-12-09 完成,E2b 方言與全格式匯出 2026-12-10 完成
-- [ ] U16(P1,→ E3)功能塊實例陣列 `ARRAY[1..4] OF FB_Axis`,含 `ARRAY OF TON`(目前報「is not a function block instance」);多軸/多泵/多工站必備
+- [ ] U16(P1,→ E3)功能塊實例陣列 `ARRAY[1..4] OF FB_Axis`,含 `ARRAY OF TON`(原本報「is not a function block instance」);多軸/多泵/多工站必備 — E3a(虛擬 PLC/檢查器/外部名稱/UI)2026-12-10 完成,E3b 匯出待做
 - [ ] U17(P2,→ E8)多 POU 工作區:UI 可建立/切換多個 POU(先逐一產生並驗證 FB,再由主程式組裝);system prompt 目前要求「exactly one PROGRAM」,改為允許 FB + PROGRAM
 - [ ] U18(P2,→ E6)長時程模擬:UI 批次上限 5000 週期(100 ms 掃描只有 8.3 分鐘),實測被迫把 10 s 縮成 200 ms → 無輸入事件區間的計時器快轉或可設定的長時程模式(7200 s 等級)
 - [ ] U19(P2,→ E7)簡易設備回授模型(plant feedback hook):情境/模擬可設定「`Q_BrakeRelease` ON 後 0.5 s 令 `I_BrakeReleased := TRUE`」這類延遲回授,不必手寫數十個事件
@@ -101,6 +101,8 @@
   - [x] E2b 方言與全格式匯出(2026-12-10;新增 `plc_st/enumlower.py`:原文層級改寫(`lexer.scan()` 與 lexer 同規則、引用判斷同 `resolve_enums`,成員存取/具名參數/呼叫/同名變數不改,其餘文字與註解原樣保留);**PLCopen** 原生 `<dataType><enum>`(具名值、基底型別、型別預設值,TC6 XSD 通過);**SCL / L5X / GX Works3**(沒有使用者列舉型別)宣告改基底整數型別、引用寫成數值 + 名稱註解 `seq := 90 (*E_Seq#ALARM*);`(CASE 標籤同,不依賴各家「常數可否當 CASE 標籤」規則)、檔頭/MainRoutine 對照表,**未給初值的列舉變數明確補第一個成員的數值**(VAR/INPUT/OUTPUT/TEMP/STRUCT 欄位/陣列;IN_OUT、EXTERNAL、FUNCTION 參數不補),L5X 無號基底改 DINT;**Sysmac** 列舉資料型別表 + 成員名稱引用,不同列舉同名成員或變數遮蔽成員時明確拒絕;方言提示:S7-1200/1500、Rockwell、Mitsubishi 在列舉定義行說明轉換、Omron 同名成員;E2a 的 Rockwell「列舉初值不會匯出到 L5X」誤報移除,新增 Rockwell「STRUCT 欄位初值不會進 L5X UDT」提示(既有靜默丟失,10 支既有範例命中、皆真問題);**原程式 / 數值降轉 / 名稱降轉在虛擬 PLC 上逐週期一致**,降轉輸出經 matiec 交叉驗證 +2 支一致(共 82 支,runner 新增 `matiec_st`);順手修既有缺陷:**一個 TYPE 區塊兩個以上 STRUCT 時 5 種格式匯出全部失敗**(E2a 起允許多定義,匯出仍用單一正規式)、CASE 標籤裸名稱範圍 `MOVE..DWELL:` 解析失敗、編輯器 `E_Seq#ALARM` 只上色到 `E_Seq#A`;範例 `examples/enum_station.st` + 情境 10 步;實機驗證清單 +5 項(HV-S9/R10/M6/O6/C8,共 49 項);稽核:既有 78 支程式 5 種匯出輸出與 main 完全相同;`tests/test_e2b.py` 19 項、`tests/ui_e2b.js` 14 項(CI 已加入)、單元 940 項(matiec 已建置,0 略過)、UI E2E 25 套 443/443、題庫 30/30、範例 24 支 + 4 情境、手冊 6.2 / 9.2、`docs/test_report_E2b.md`、截圖 `docs/screenshots/e2b/`)
 - [ ] E3 U16 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`):E3a 虛擬 PLC / 檢查器 / 外部名稱 `axis[2].busy`(強制、情境、I/O 面板);
   E3b 匯出(PLCopen、SCL 多重背景陣列、L5X AOI/計時器陣列、GX/Sysmac,不支援的明確說明)
+  - [x] E3a 虛擬 PLC / 檢查器 / 外部名稱 / U12(2026-12-10;`FBArray`:每個元素獨立實例(列優先),一維/多維、運算式索引、自訂 FB 內與 VAR_GLOBAL 實例陣列、先寫輸入再無參數呼叫、暖啟動逐元素保留 FB 內 RETAIN,實例陣列初值明確拒絕;外部名稱 `ax[2].busy`、`t[0].ET` 可讀值 / 情境 expect・observe・不變式 / 強制 FB 輸入(`ax[3].MoveTime=T#3s`,情境 set、CLI `--set`、批次事件);**快照 / I/O 面板 / 波形自動列出實例陣列每個元素的純量輸出**(燈號、不可強制,每個陣列前 64 個元素;單一實例維持原行為,既有程式欄位不變);檢查器:常數索引範圍、索引個數 / 型別、`ax(...)` 未加索引、成員不存在、**讀寫成員卻從未呼叫的 FB 實例 warning**(單一實例也適用,全域 / 外部不檢查);U12 支援實例陣列(FOR 迴圈逐一呼叫不算分支);matiec(IEC 第 2 版)**不支援** FB 實例陣列(原計畫寫「支援」有誤)→ 交叉驗證以手動展開版比對 +2 支一致(共 84 支);順手修既有缺陷:標準 FB 寫入不存在的成員 `t.FOO := 1` 靜默新增欄位、讀不存在的成員丟 KeyError、執行期錯誤印出 Python tuple、Web 批次事件不能寫陣列元素 `2:x[1]=true`;範例 `examples/fb_array_axes.st`(四軸定位)+ 情境 7 步;誤報稽核:既有 91 支程式 + 203 支真實 LLM 輸出 0 次;`tests/test_e3a.py` 25 項、`tests/ui_e3a.js` 15 項(CI 已加入)、單元 965 項(matiec 已建置,0 略過)、UI E2E 26 套 458/458、題庫 30/30、範例 25 支 + 5 情境、手冊 6.3、`docs/test_report_E3a.md`、截圖 `docs/screenshots/e3a/`)
+  - [ ] E3b 匯出(PLCopen、SCL 多重背景陣列、L5X AOI/計時器陣列、GX/Sysmac,不支援的明確說明;實機驗證清單補項目)
 - [ ] E4 U14 CASE 狀態覆蓋率:`plc-st test` 與 UI 測試頁列出未涵蓋的 CASE 標籤(含列舉名稱、ELSE、巢狀 CASE、FB 內的 CASE),可選 `--require-coverage`
 - [ ] E5 = D2c:U4 依 Profile 把方言禁忌注入 prompt(含 S7-1200)+ U3a 時間軸每輪與總計 tokens/費用
 - [ ] E6 U18 長時程模擬:無輸入事件區間的計時器快轉(或「快轉到 t」)、UI 批次上限放寬,7200 s 等級情境要能在數秒內跑完且結果與逐週期一致
@@ -123,7 +125,7 @@
 
 **預估**:階段 E 約 22 次排程、階段 F 2 次;每天一次約到 2027-01 第一週。
 
-**下一步**:階段 E 2/12 完成(E1 = D2d,2026-12-09;E2 列舉型別 E2a 2026-12-09、E2b 2026-12-10)。**下一次做 E3a 功能塊實例陣列(U16)**:`ARRAY[1..4] OF FB_Axis`、`ARRAY[0..3] OF TON` 的宣告與呼叫(`ax[i](go := …)`、`t[i](IN := …, PT := …)`)、成員讀取 `ax[i].busy` / `t[i].Q`(含運算式索引、FOR 迴圈)、多維與 VAR_GLOBAL、FB 內部的實例陣列;檢查器(索引超出範圍、未呼叫、型別不符;目前報「is not a function block instance」)、U12 分支內計時器規則支援實例陣列元素;外部名稱 `ax[2].busy` / `t[1].ET` 的強制、讀值、快照、情境、I/O 面板與波形;matiec 交叉驗證(matiec 支援 FB 陣列);E3b 再做匯出(PLCopen、SCL 多重背景陣列、L5X、GX/Sysmac 說明)。之後依階段 E 順序 E4 → E12,再做階段 F。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在相關項目有餘裕時順手做。**金鑰**:2026-12-09、2026-12-10 排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` 都沒有設定,真實 LLM 評測暫時無法執行(需使用者確認雲端環境設定)。
+**下一步**:階段 E 2/12 完成、E3 進行中(E1 = D2d,2026-12-09;E2 列舉型別 E2a 2026-12-09、E2b 2026-12-10;E3a 功能塊實例陣列 2026-12-10)。**下一次做 E3b 實例陣列匯出(U16)**:PLCopen(`<array><baseType><derived name="FB_Axis"/>` 已輸出,需 TC6 XSD 驗證與 CODESYS 匯入說明)、SCL(TIA S7-1200:實例陣列只能放在 FB 的 Static 區當多重背景 → 主程式為 OB 時改成 FB + 背景 DB 或明確說明;`TON` → `TON_TIME`;陣列元素呼叫語法)、L5X(目前把 `ARRAY OF TON` 轉成 `TIMER` 陣列但呼叫寫法 Logix 不接受 → 改 `FBD_TIMER` 陣列或明確拒絕;自訂 FB 陣列目前明確拒絕,評估 AOI 陣列)、GX Works3 / Sysmac(含自訂 FB 時目前拒絕;標準 FB 陣列規則待查,不確定就明確說明);各格式一致性測試、實機驗證清單補項目;評估提供「展開成獨立實例」輸出給 IEC 第 2 版平台(OpenPLC / matiec)。之後依階段 E 順序 E4 → E12,再做階段 F。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在相關項目有餘裕時順手做。**金鑰**:2026-12-09、2026-12-10 排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` 都沒有設定,真實 LLM 評測暫時無法執行(需使用者確認雲端環境設定)。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。
@@ -131,7 +133,7 @@
 - 2026-12-06 雲端環境金鑰實測:`OPENAI_API_KEY` **可用**(C4 已跑 gpt-5-mini / gpt-4.1-mini);`GEMINI_API_KEY` 有效但 **HTTP 402「prepayment credits are depleted」**(需使用者到 Google AI Studio 加值後才能跑 Gemini);`ANTHROPIC_API_KEY` 仍**沒有**。若某次排程偵測到 Anthropic 金鑰已設定,
   就跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all --repeat 3`(44 題;使用者建議 U8,作為 v1.0 發布頁的多模型對照),
   並與 `docs/eval_report_20261109_haiku_vs_sonnet.md`、`docs/eval_report_20261206_openai.md` 比較。
-- **2026-12-09 金鑰狀態**:本次排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` **都沒有設定**(12/06 時 OpenAI 可用),E1 的真實評測無法執行;不以 mock 代替。之後的排程先檢查金鑰是否存在(只看有無,不印出內容)。2026-12-09 第二次排程(E2a)、2026-12-10(E2b)同樣三個都沒有。
+- **2026-12-09 金鑰狀態**:本次排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` **都沒有設定**(12/06 時 OpenAI 可用),E1 的真實評測無法執行;不以 mock 代替。之後的排程先檢查金鑰是否存在(只看有無,不印出內容)。2026-12-09 第二次排程(E2a)、2026-12-10(E2b、E3a)同樣三個都沒有。
 - matiec 交叉驗證:雲端容器預設沒有 flex/bison,`tools/build_matiec.sh` 會失敗(exit 2);先 `apt-get install -y flex bison autoconf automake` 再建置(約 1 分鐘),否則 5 項交叉驗證測試會被略過。
 - 2026-12-07 使用者提供實測建議 U1–U8(見衝刺計畫「📥 使用者實測建議」):P0 在 D2b 修,P1 在 D2c(不得延誤 D3/D4),P2 進 v1.1(2026-12-08 起 P1、P2 併入 v1.0 階段 E)。
 - 2026-12-08 使用者提供大型多軸專案實測回饋 U9–U20(見衝刺計畫「📥 使用者實測回饋 2」):U9 已在 D2b 修;P0(U10–U13、U20)在 12/9 D2d 做;U14–U19 與 H0–H6、U3b、U6、U7 **全部併入 v1.0**(階段 E,使用者 2026-12-08 決定:功能完整、確認後再發布;排程結束日改 2027-01-10,需使用者同步更新排程指示)。repo 公開,不要把原始文件或專案名稱寫進 repo。
