@@ -287,3 +287,133 @@ def dialect_issues(src, profile):
             warn(ln, f"{v} without ';': IEC 61131-3 ends every statement with ';' and matiec/OpenPLC rejects it "
                      f"(some IDEs accept it); write {v};")
     return out
+
+
+# ---------------------------------------------------------------- E5(U4):目標平台規則注入 system prompt
+# 規則來自本模組的方言知識(_RESERVED、_LOGIX_EQUIV、_NO_TEMP、_GLOBAL_HINT、_ENUM_HINT、_FB_ARRAY_HINT、_DEVICE)、
+# profiles.py 的型別表與 export.py 會中止匯出的條件,與 check()/dialect_issues() 同一來源;
+# 程式仍是在虛擬 PLC 上模擬的 IEC 61131-3 ST,規則只要求避開「目標平台沒有、匯出會中止或會出方言警告」的寫法,
+# 不要求寫廠牌專屬指令(例:Rockwell 的 TONR 在這裡不能模擬)。
+_TYPE_ORDER = ("BOOL", "SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT", "BYTE", "WORD", "DWORD",
+               "LWORD", "REAL", "LREAL", "TIME", "LTIME", "TOD", "DATE", "DT", "STRING", "WSTRING", "CHAR")
+_PORTABLE_KEYWORDS = ("STEP", "ACTION", "TRANSITION", "TASK", "ON", "FROM", "R_EDGE", "F_EDGE", "EN", "ENO")
+_NO_TEMP_PROMPT = "no VAR_TEMP (use VAR and assign it at the start of every scan)"
+_NO_GLOBAL_PROMPT = "no VAR_GLOBAL / VAR_EXTERNAL (keep shared data inside the PROGRAM)"
+_VENDORS = ("siemens", "rockwell", "mitsubishi", "omron", "codesys")
+
+
+def _cap(s):
+    return s[:1].upper() + s[1:]
+
+
+def _types_rule(prof):
+    """依 profile 型別表列出可用 / 不可用型別(與 check() 的「type X not supported by profile」同一張表)。"""
+    allowed = [t for t in _TYPE_ORDER if t in prof.types]
+    missing = [t for t in _TYPE_ORDER if t not in prof.types]
+    if not missing:
+        return None
+    return (f"Data types: use only {', '.join(allowed)}. Never declare {', '.join(missing)} "
+            f"(the checker rejects them on {prof.name}).")
+
+
+def _reserved_rule(fam):
+    names = sorted(_RESERVED.get(fam, ()))
+    return f"Do not name variables {', '.join(names)} (reserved on {fam})." if names else None
+
+
+def _family_rules(fam, prof_name):
+    if fam == "siemens":
+        return [
+            "Write IEC 61131-3 ST (PROGRAM ... END_PROGRAM), not TIA Portal SCL source: no '#' before local names, "
+            "no quoted \"tags\" or \"DB\".member access, no REGION, no ORGANIZATION_BLOCK / DATA_BLOCK; "
+            "the SCL export generates the TIA blocks.",
+            "The SCL export turns a PROGRAM P with variables or FB instances into FUNCTION_BLOCK \"P_FB\" + instance DB "
+            "\"P_DB\" + OB \"P\" (TIA OBs have no static area): never use VAR_IN_OUT in the PROGRAM and never name "
+            "another POU P_FB or P_DB.",
+            "Use the IEC names TON, TOF, TP, CTU, CTD, CTUD for timers / counters (the export maps them to TIA's "
+            "TON_TIME, CTU_INT ...); never write TON_TIME, IEC_TIMER or instance DB names in the ST.",
+            "Keep direct addresses in IEC form inside VAR of the PROGRAM (`x AT %IX0.0 : BOOL;`, the export writes "
+            "TIA's %I0.0 to the PLC tag table); never declare AT addresses inside a FUNCTION or FUNCTION_BLOCK.",
+            f"{_cap(_NO_GLOBAL_PROMPT)}: TIA Portal shares data through global DBs.",
+            "Enumeration types (TYPE ... END_TYPE) are allowed; " + _ENUM_HINT["siemens"].partition("; ")[2] + ".",
+        ]
+    if fam == "rockwell":
+        timers = ", ".join(f"{fb} ({_LOGIX_EQUIV[fb].replace('use ', '')})" for fb in ("TON", "TOF", "CTU"))
+        return [
+            "Logix has no TIME type and no T# literal: keep every duration in DINT milliseconds "
+            "(`FillTime_ms : DINT := 5000;`) and pass it to timers as `PT := FillTime_ms` or `PT := 5000`.",
+            "Edge detection: write one-shots as logic (`start_pulse := start AND NOT start_prev; start_prev := start;`) "
+            "instead of R_TRIG / F_TRIG (Logix uses OSRI / OSFI).",
+            "Latches: write boolean logic (`motor := (start OR motor) AND NOT stop;`) instead of RS / SR.",
+            f"TON / TOF / CTU / CTD / CTUD are simulated here and converted by hand for Logix: {timers}; "
+            "never use TP (Logix ST has no pulse timer), never declare arrays of timers / counters.",
+            "Arrays must start at 0 with at most 3 dimensions: `ARRAY[0..9] OF INT` (Logix arrays are 0-based; "
+            "the L5X export stops otherwise).",
+            f"{_cap(_NO_TEMP_PROMPT)}; {_NO_GLOBAL_PROMPT}; no user FUNCTION "
+            "(a FUNCTION_BLOCK becomes an Add-On Instruction whose VAR_INPUT / VAR_OUTPUT must be elementary scalars).",
+            "Do not give STRING, STRUCT-member or FB-instance variables initial values (they are not exported to L5X); "
+            "assign them on the first scan instead. Do not use the ** operator (Logix uses XPY).",
+        ]
+    if fam == "mitsubishi":
+        return [
+            "Label names must not look like MELSEC devices (X0, Y1F, B0, W10, M100, D200, T1, C5 ...): GX Works3 "
+            "rejects them; use descriptive names such as tDelay, cntParts, stepNo.",
+            f"{_cap(_NO_TEMP_PROMPT)}; {_NO_GLOBAL_PROMPT}.",
+            "Write everything in one PROGRAM (STRUCT types are fine): the GX Works3 export does not support user "
+            "FUNCTION / FUNCTION_BLOCK or arrays of function block instances (declare separate instances).",
+            "Enumeration types (TYPE ... END_TYPE) are allowed; " + _ENUM_HINT["mitsubishi"].partition("; ")[2] + ".",
+        ]
+    if fam == "omron":
+        return [
+            "TIME is already 64-bit (nanosecond resolution) on Sysmac; use TIME, never LTIME.",
+            f"{_cap(_NO_TEMP_PROMPT)}; {_NO_GLOBAL_PROMPT}.",
+            "Write everything in one PROGRAM (STRUCT types are fine): the Sysmac export does not support user "
+            "FUNCTION / FUNCTION_BLOCK or arrays of function block instances (declare separate instances).",
+            "Enumeration value names must be unique across all enumeration types (Sysmac references them by bare name).",
+        ]
+    if prof_name == "strict":
+        return ["Integer overflow faults the PLC on this profile: keep arithmetic inside the type range "
+                "(check limits before adding / multiplying, use DINT for sums and counters)."]
+    if prof_name == "saturate":
+        return ["Integer overflow clamps to the type limit on this profile (no wrap-around): do not rely on wrapping."]
+    return []
+
+
+def portability_rules():
+    """所有 profile 共用的可攜性規則(對應 dialect_issues 在任何 profile 都會報的警告)。"""
+    return [
+        "End every statement with ';', including " + "; ".join(sorted(_END_STMT, key=["END_IF", "END_CASE", "END_FOR",
+                                                                                       "END_WHILE", "END_REPEAT"].index))
+        + "; (matiec / OpenPLC reject a missing ';').",
+        "Never name a variable after an IEC keyword or a standard function / type (e.g. "
+        + ", ".join(_PORTABLE_KEYWORDS) + ", TON, MAX, TIME, PID, INTEGRAL); use names such as step_no, r_trig_start.",
+    ]
+
+
+def prompt_rules(profile):
+    """E5(U4):目標平台的 prompt 規則清單(英文);未知 profile 回傳 []。"""
+    from .profiles import PROFILES
+    prof = PROFILES.get((profile or "").lower())
+    if prof is None:
+        return []
+    fam = _family(prof.name)
+    rules = [r for r in (_types_rule(prof),) if r]
+    rules += _family_rules(fam, prof.name)
+    rules += [r for r in (_reserved_rule(fam),) if r]
+    return rules
+
+
+def platform_prompt(profile):
+    """system prompt 的目標平台段落:平台名稱與說明 + 平台規則(覆蓋前面的一般規則)。"""
+    from .profiles import PROFILES
+    prof = PROFILES.get((profile or "").lower())
+    if prof is None:
+        return f"Target vendor: {profile}."
+    head = f"Target platform: {prof.name} ({prof.note})."
+    rules = prompt_rules(prof.name)
+    if not rules:
+        return head
+    where = ("simulated here as IEC 61131-3 ST and then exported for this platform"
+             if _family(prof.name) in _VENDORS else "simulated here as IEC 61131-3 ST")
+    return (head + f"\nPlatform rules for {prof.name} (the code is {where}; these rules take precedence over "
+            "the general rules above):\n" + "\n".join(f"- {r}" for r in rules))

@@ -286,6 +286,7 @@ table.scn.tagpv tr.warn td.cm{color:var(--wn)}
 .safenote{margin-top:var(--sp-3);padding:8px 10px;border-left:3px solid var(--wn);border-radius:var(--r-sm);background:var(--wn-bg);color:var(--fg);font-size:var(--fs-sm);line-height:1.5}
 .safenote b:first-child{color:var(--wn)}
 .tlhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-sm);color:var(--fg-muted);margin-top:var(--sp-2)}
+.tlhead .tok{font-variant-numeric:tabular-nums}.tlhead .tok b{color:var(--fg)}
 ol.tl{list-style:none;margin:var(--sp-2) 0 0;padding:0}
 ol.tl li{position:relative;padding:0 0 var(--sp-2) 26px}
 ol.tl li::before{content:"";position:absolute;left:8px;top:16px;bottom:0;width:2px;background:var(--bd-strong)}
@@ -520,9 +521,12 @@ END_PROGRAM</textarea></div></div>
   <div class="row"><div><label for="rounds">自動修正輪數</label><input id="rounds" type="number" value="3" min="0" max="10"></div>
   <div><label for="maxtok">最大輸出 tokens(空=預設)</label><input id="maxtok" type="number" min="256" max="200000" step="256" placeholder="Claude 8192;其他沿用服務端"></div></div>
   <p class="hint">LLM 單次回應的輸出上限。程式很長(例:200 行以上、數十個點位)而出現「回應被截斷」時調高,例如 16000。</p>
+  <div class="row"><div><label for="pricein">輸入單價(USD / 百萬 tokens,可選)</label><input id="pricein" type="number" min="0" step="0.01" placeholder="例 3"></div>
+  <div><label for="priceout">輸出單價(USD / 百萬 tokens,可選)</label><input id="priceout" type="number" min="0" step="0.01" placeholder="例 15"></div></div>
+  <p class="hint" id="pricehint">產生時間軸會顯示每輪與總計的輸入 / 輸出 tokens(服務端回報值);填入單價後另外估算費用。單價請依 provider 官方價目表自行填寫,本工具不內建價格。</p>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-set"/></svg>介面記憶</h2>
-  <p class="hint">會記住 provider/model/base URL、修正輪數、輸出上限、廠牌 profile、模擬參數、最後的頁籤、分欄寬度與程式碼草稿(只存在這台瀏覽器)。<b>API Key 一律不儲存。</b></p>
+  <p class="hint">會記住 provider/model/base URL、修正輪數、輸出上限、token 單價、廠牌 profile、模擬參數、最後的頁籤、分欄寬度與程式碼草稿(只存在這台瀏覽器)。<b>API Key 一律不儲存。</b></p>
   <div class="row"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="keepcode" checked style="width:auto">記住程式碼草稿</label>
   <button class="s" type="button" onclick="clearMem()" style="flex:0 0 auto"><svg class="ico"><use href="#i-trash"/></svg>清除記憶</button></div>
  </div>
@@ -563,7 +567,7 @@ function mview(v){document.body.classList.toggle('mv-code',v=='code');document.q
  else{const cur=document.querySelector('.tab.on');if(cur)document.querySelectorAll('#nav button:not(.mcode)').forEach(b=>{const on='tab_'+b.dataset.t==cur.id;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false')})}}
 matchMedia('(max-width:820px)').addEventListener('change',e=>{if(!e.matches)mview('tab')});
 // ---- UI7:設定記憶(localStorage,前綴 plcst.;API Key 永不儲存) ----
-const MEM_IDS=['prov','model','base','rounds','maxtok','userag','usescn','embsel','scan','cycles','keepcode','tagfmt','tagaddr','tagslots'],MEM_NEVER=['key','embkey'];
+const MEM_IDS=['prov','model','base','rounds','maxtok','pricein','priceout','userag','usescn','embsel','scan','cycles','keepcode','tagfmt','tagaddr','tagslots'],MEM_NEVER=['key','embkey'];
 const mem={get(k,d){try{const v=localStorage.getItem('plcst.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('plcst.'+k,JSON.stringify(v))}catch(e){}}};
 function memSave(){const o={};for(const id of MEM_IDS){const e=$(id);if(e)o[id]=e.type=='checkbox'?e.checked:e.value}o.profile=$('profile').value||mem.get('settings',{}).profile;mem.set('settings',o)}
 function memLoad(){const o=mem.get('settings',{});for(const id of MEM_IDS){const e=$(id);if(!e||!(id in o)||MEM_NEVER.includes(id))continue;
@@ -608,7 +612,7 @@ function busy(){const ev=window.event,b=ev&&ev.target&&ev.target.closest&&ev.tar
  return()=>{if(b){b.classList.remove('busy');b.disabled=false}}}
 
 async function api(p,b){const r=await fetch(p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});
- const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+ const j=await r.json();if(!r.ok){const er=new Error(j.error||r.status);if(j.usage)er.usage=j.usage;throw er}return j}
 function show(id,html,cls){const e=$(id);e.hidden=false;e.className=cls||'';e.innerHTML=html}
 const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 function fileTo(id,target){$(id).onchange=async e=>{const f=e.target.files[0];if(f){$(target).value=await f.text();if(target!='code')$(target).dispatchEvent(new Event('input'));toast('已載入 '+f.name,'info')}}}
@@ -708,7 +712,7 @@ async function genStream(body,sig,info,tl){const r=await fetch('/api/generate/st
    if(ev.type=='start'){Object.assign(info,ev);genLive(info,tl,true)}
    else if(ev.type=='round'){tl.push(ev);$('code').value=ev.code;setMarks(ev.issues);drawerInfo(ev.issues);chkPill(ev.issues);{const h=$('chkout').hidden;show('chkout',issuesHtml(ev.issues));$('chkout').hidden=h}genLive(info,tl,ev.more)}
    else if(ev.type=='done'){ev.timeline=tl;fin=ev}
-   else if(ev.type=='error')throw new Error(ev.error)}
+   else if(ev.type=='error'){const er=new Error(ev.error);er.usage=ev.usage;throw er}}
   if(done)break}
  if(!fin)throw new Error('串流中斷(伺服器未回傳結果)');return fin}
 // D2-F1:有點位表時,情境直接設定/比對的變數(set/expect/observe 中不含 . 或 [ 的名稱,通常就是 I/O)若既不在點位表、
@@ -740,7 +744,7 @@ async function gen(){if(genCtl)return;const done=busy();genCtl=new AbortControll
  if(mm)toast(`「測試」頁情境用到的變數 ${mmv} 不在點位表也不在需求文字,看起來是別的程式的情境,本次略過情境驗證。請先到「測試」頁載入這個程式的情境`,'wn',7000);
  try{const body=genBody();if(mm)body.scenario='';let j=await genStream(body,genCtl.signal,info,tl);if(!j)j=await api('/api/generate',body);genFinish(j);$('genst').textContent+=mmNote}
  catch(e){if(e.name=='AbortError'){renderTL({...info,timeline:tl,stopped:true});$('genst').textContent=` 已停止(保留 ${tl.length} 輪,${tl.length?'編輯器為最後一輪程式碼':'未產生程式碼'})`;toast('已停止產生','wn')}
-  else{renderTL({...info,timeline:tl,failed:true});$('genst').textContent='';const cut=/被截斷|truncated/.test(e.message);  // U1:回應被截斷 → 一鍵到設定頁調高上限
+  else{renderTL({...info,timeline:tl,failed:true,usage:e.usage});$('genst').textContent='';const cut=/被截斷|truncated/.test(e.message);  // U1:回應被截斷 → 一鍵到設定頁調高上限
    show('genout',esc(e.message)+(cut?'\n<button class="s" type="button" id="gotomaxtok" onclick="tab(\'set\');$(\'maxtok\').focus()">調高「最大輸出 tokens」</button>':''),'er');toast(cut?'產生失敗:LLM 回應達到輸出上限被截斷,請到設定頁調高「最大輸出 tokens」':'產生失敗:'+e.message,'er',cut?8000:5000)}}
  finally{genCtl=null;$('genstop').hidden=true;llmPill();done()}}
 function genStop(){if(genCtl)genCtl.abort()}
@@ -768,13 +772,27 @@ function renderTagPv(j){const cnt={};j.rows.forEach(r=>{if(!r.error)cnt[tagRole(
  $('tagpv').innerHTML=`<div class="tagsum"><b style="font-size:var(--fs-sm)">點位預覽</b>${sum}</div>`+(rows?`<div class="scnwrap" style="max-height:26vh"><table class="scn tagpv"><thead><tr><th>行</th><th>名稱</th><th>型別</th><th>方向</th><th>位址</th><th>初值</th><th>說明</th></tr></thead><tbody>${rows}</tbody></table></div>`:'')}
 $('tags').addEventListener('input',()=>{clearTimeout(tagT);tagT=setTimeout(tagPreview,250)});
 let genTL=[];
-function renderTL(j,pend){genTL=j.timeline||[];const n=genTL.length,tot=genTL.reduce((a,t)=>a+t.ms,0),last=genTL[n-1];
+// U3a:token 用量與估算費用(單價為設定頁的 USD / 百萬 tokens,空白 = 不估算)
+function tokPrice(){const a=parseFloat($('pricein').value),b=parseFloat($('priceout').value);return isFinite(a)&&a>=0&&isFinite(b)&&b>=0?[a,b]:null}
+function tokCost(u,pr){return pr?'$'+((u.input_tokens*pr[0]+u.output_tokens*pr[1])/1e6).toFixed(4):''}
+function tokSum(tl,extra){const u={calls:0,input_tokens:0,output_tokens:0,reported:0};tl.forEach(t=>{const x=t.usage;if(!x)return;u.calls+=x.calls;u.input_tokens+=x.input_tokens;u.output_tokens+=x.output_tokens;u.reported+=x.reported?x.calls:0});
+ return extra&&extra.calls>=u.calls?extra:u}  // 失敗時伺服器回報的總計含未完成那一輪
+function tokHead(u){if(!u||!u.calls)return'';const pr=tokPrice();
+ if(!u.reported)return'<span class="tok" id="tltok" title="此服務的回應沒有附 token 用量">tokens 未回報</span>';
+ return `<span class="tok" id="tltok" title="服務端回報的 token 用量${u.reported<u.calls?`(${u.calls-u.reported} 次呼叫未回報)`:''}">tokens 輸入 ${u.input_tokens.toLocaleString()} / 輸出 ${u.output_tokens.toLocaleString()}${pr?` · 估算 <b>${tokCost(u,pr)}</b>`:''}</span>`}
+function tokRow(x){if(!x||!x.calls)return'';if(!x.reported)return' · tokens 未回報';const pr=tokPrice();
+ return ` · ${x.input_tokens.toLocaleString()} / ${x.output_tokens.toLocaleString()} tokens${pr?' · '+tokCost(x,pr):''}`}
+let genJ=null;
+['pricein','priceout'].forEach(id=>$(id).addEventListener('input',()=>{if(genJ)renderTL(...genJ)}));  // 改單價即時重算
+// U4:依 Profile 注入 prompt 的平台規則(滑過顯示全文)
+function rulesBadge(j){const r=j.platform_rules;if(!r||!r.length)return'';return `<span class="badge" id="tlrules" title="${esc(r.map(x=>'• '+x).join('\n')).replace(/"/g,'&quot;')}">${esc(j.profile||'')} 平台規則 ${r.length} 條</span>`}
+function renderTL(j,pend){genJ=[j,pend];genTL=j.timeline||[];const n=genTL.length,tot=genTL.reduce((a,t)=>a+t.ms,0),last=genTL[n-1];
  const pli=pend?`<li class="pend last" aria-busy="true"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${esc(pend)}</b><span class="hint">等待 LLM 回應</span></div></div></li>`:'';
  if(!n&&!pend&&!j.failed){$('gentl').innerHTML='';$('gendiff').hidden=true;return}
  const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:j.failed?`<span class="badge no">✘ 產生失敗(${n?`第 ${n} 輪修正`:'初稿'}未完成)</span>`:!n?'':last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
- $('gentl').innerHTML=`<div class="tlhead"><span class="badge">${esc(j.provider||'')}${j.model?' · '+esc(j.model):''}</span><span>${n} 輪 · 共 ${tot} ms</span>${fin}</div><ol class="tl">`+genTL.map((t,k)=>{
+ $('gentl').innerHTML=`<div class="tlhead"><span class="badge">${esc(j.provider||'')}${j.model?' · '+esc(j.model):''}</span><span>${n} 輪 · 共 ${tot} ms</span>${tokHead(tokSum(genTL,j.usage))}${rulesBadge(j)}${fin}</div><ol class="tl">`+genTL.map((t,k)=>{
   const st=t.errors?'er':t.warnings?'wn':'ok',errs=t.issues.filter(i=>i.severity=='error'),more=errs.length>3?`<div class="tlmsg">…另 ${errs.length-3} 個</div>`:'';
-  return `<li class="${st}${k==n-1&&!pend?' last':''}" data-k="${k}"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${t.round?'第 '+t.round+' 輪修正':'初稿'}</b><span class="badge ${t.errors?'no':t.warnings?'wn':'ok'}">${t.errors?'✘ '+t.errors+' 錯':'✔ 通過'}${t.warnings?' · '+t.warnings+' 警告':''}</span><span class="hint">${t.ms} ms · ${t.code.split('\n').filter(Boolean).length} 行</span><span class="tlact">${k?`<button type="button" class="ghost" onclick="tlDiff(${k})" title="與上一輪比較">差異</button>`:''}<button type="button" class="ghost" onclick="tlApply(${k})" title="把這一輪的程式碼放進編輯器">套用</button></span></div>`
+  return `<li class="${st}${k==n-1&&!pend?' last':''}" data-k="${k}"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${t.round?'第 '+t.round+' 輪修正':'初稿'}</b><span class="badge ${t.errors?'no':t.warnings?'wn':'ok'}">${t.errors?'✘ '+t.errors+' 錯':'✔ 通過'}${t.warnings?' · '+t.warnings+' 警告':''}</span><span class="hint">${t.ms} ms · ${t.code.split('\n').filter(Boolean).length} 行${tokRow(t.usage)}</span><span class="tlact">${k?`<button type="button" class="ghost" onclick="tlDiff(${k})" title="與上一輪比較">差異</button>`:''}<button type="button" class="ghost" onclick="tlApply(${k})" title="把這一輪的程式碼放進編輯器">套用</button></span></div>`
    +errs.slice(0,3).map(i=>`<div class="tlmsg">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+more+'</div></li>'}).join('')+pli+'</ol>';
  if(n>1)tlDiff(n-1);else $('gendiff').hidden=true}
 function lineDiff(a,b){const A=a.replace(/\n$/,'').split('\n'),B=b.replace(/\n$/,'').split('\n'),n=A.length,m=B.length;
