@@ -39,6 +39,8 @@ fs.mkdirSync(S, { recursive: true });
   await pg.fill('#code', src);
   await T('sim');
   await pg.click('#sim_step'); await pg.waitForSelector('#io .sw[aria-label=run]');
+  // 面板在啟動回應時就建好(週期 0 的值);要等單步回應渲染(週期 1)才讀值,否則在較慢的 CI 上會讀到初值 0
+  await pg.waitForFunction("document.getElementById('simclk').textContent.includes('週期 1 ')");
   const val = async n => pg.evaluate(n => { const r = [...document.querySelectorAll('#io .ior')].find(e => e.querySelector('.nm').textContent == n); if (!r) return null; const l = r.querySelector('.lamp'); return l ? (l.classList.contains('on') ? 'TRUE' : 'FALSE') : r.querySelector('.val').textContent; }, n);
   const stepOnce = async () => { const c = await pg.innerText('#simclk'); await pg.click('#sim_step'); await pg.waitForFunction(c => document.getElementById('simclk').textContent != c, c); };
   ok('A2a-04 BCD:thumb 16#0123 → seg = 246(BCD)', ['582', '16#246', '16#0246'].includes(await val('seg')), `seg=${await val('seg')}`);

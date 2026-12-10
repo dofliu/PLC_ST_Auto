@@ -49,6 +49,7 @@ E3a(本次)完成虛擬 PLC、檢查器、外部名稱(讀值 / 強制 / 快照 
   寫入時依成員型別截斷(與呼叫參數一致)。讀不存在的成員原本丟 Python `KeyError` → `STError`。
 - **Web 批次事件不能寫陣列元素**:`2:x[1]=true` 被判為「事件格式錯誤」(名稱只接受 `[\w.]+`)→ 可寫 `x[1]`、`ax[3].MoveTime`。
 - 執行期錯誤訊息的呼叫目標原本印出 Python tuple(`('index', ('var', 'ax'), …) is not a function block instance`)→ `ax[i]`。
+- **`tests/ui_a2a.js` 競態**(PR #86 的 CI 抓到):第一次按「單步」後只等 I/O 面板出現(面板在啟動回應時就以週期 0 的值建好)就讀 `seg` / `speed` / `lot`,單步回應較慢時讀到初值 → A2a-04–07 失敗。以 Playwright 把 `/api/sim/step` 回應延遲 800 ms 可穩定重現(修正前 7/11、`seg=0`),改為等 `#simclk` 顯示週期 1 再讀值後 11/11;`tests/ui_e3a.js` 的單步也改為等週期變化而非固定延遲。
 
 ### 範例
 `examples/fb_array_axes.st`(四軸定位,自行撰寫的匿名範例):`ax : ARRAY[1..4] OF FB_Axis`,FB 內兩個 TON(模擬移動時間、看門狗),
