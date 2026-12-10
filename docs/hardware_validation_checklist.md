@@ -1,6 +1,7 @@
 # 實機驗證清單(Hardware Validation Checklist)
 
-> v1.0 · 2026-12-08 建立(D3);2026-12-10 E2b 新增列舉匯出 5 項(HV-S9、HV-R10、HV-M6、HV-O6、HV-C8)。
+> v1.0 · 2026-12-08 建立(D3);2026-12-10 E2b 新增列舉匯出 5 項(HV-S9、HV-R10、HV-M6、HV-O6、HV-C8);
+> 2026-12-10 E3b 新增 FB 實例陣列 3 項(HV-S10、HV-R11、HV-C9),**SCL 匯出的 PROGRAM 改為 FB + 背景 DB + OB**(HV-S1–S4、S9 的步驟已同步)。
 > PLC_ST_Auto 的匯出檔與模擬結果目前只經過三種**非實機**驗證:虛擬 PLC、PLCopen TC6 XSD、matiec(OpenPLC 使用的編譯器,
 > 交叉驗證見 [`docs/differential_report.md`](differential_report.md))。**沒有任何一項在實體 PLC 或廠牌軟體上確認過。**
 > 這份清單把散落在 `todo.md` 與各測試報告中標示「待實機」的項目,整理成可以逐項照做、勾選、回報的步驟。
@@ -26,7 +27,8 @@
 
 | 順序 | 項目 | 需要什麼 | 說明 |
 |---|---|---|---|
-| 1 | HV-S1、HV-S2 | TIA 編譯 + PLCSIM | 基本匯入與計時器;不通過的話先回報,其他項目暫停 |
+| 1 | HV-S1、HV-S2 | TIA 編譯 + PLCSIM | 基本匯入(PROGRAM → FB + 背景 DB + OB)與計時器(`TON_TIME` 多重背景);不通過的話先回報,其他項目暫停 |
+| 1b | HV-S10 | TIA 編譯 + PLCSIM | FB 實例陣列(多軸 / 多工站的寫法)→ 多重背景陣列 |
 | 2 | HV-K6、HV-K3 | PLCSIM | 驗證包 `probes/kd6_dint_to_time.scl`、`probes/kd3_round_half.scl`;最可能造成實機事故的兩個差異 |
 | 3 | HV-S3、HV-S4、HV-S8 | TIA 編譯(+ PLCSIM) | 自訂 FC/FB/OB、OB 內 CONSTANT/RETAIN、TOD |
 | 4 | HV-S5 | PLCSIM | 輸入請在 PLCSIM 的 **SIM table** 設定 `%I0.0`/`%I0.1`,不要用強制表(PLCSIM 的強制支援因版本而異) |
@@ -54,6 +56,7 @@
 | HV-S7 | TIA Portal | S7-1200 / S7-1500 型別支援(LTIME、DT) | A2b | `examples/datetime_demo.st` | P3 |
 | HV-S8 | TIA Portal | TOD 型別與常數 BM-29 | C3 | BM-29 | P3 |
 | HV-S9 | TIA Portal | 列舉 → 整數字面量 + 名稱註解(CASE 標籤) | E2b | `examples/enum_station.st` | P2 |
+| HV-S10 | TIA Portal | FB 實例陣列 → 多重背景陣列、PROGRAM → FB + 背景 DB + OB | E3b | `examples/fb_array_axes.st`、`examples/hw_validation/e3b_fb_array0.st` | P1 |
 | HV-R1 | Studio 5000 | 基本匯入 BM-01 → L5X | M13 | BM-01 | P1 |
 | HV-R2 | Studio 5000 | IEC 計時器需改寫 BM-02 → L5X | M30 | BM-02 | P1 |
 | HV-R3 | Studio 5000 | 多維陣列 Tag `Dimensions` 分隔符 | M29 | `examples/hw_validation/l5x_arrays.st` | P2 |
@@ -64,6 +67,7 @@
 | HV-R8 | Studio 5000 | 標籤 CSV(Import Tags) | M38 | `examples/points.csv` | P2 |
 | HV-R9 | Studio 5000 | ALIAS 列(`Local:槽:I.Data.n`) | M39 | `examples/points_addr.csv` | P2 |
 | HV-R10 | Studio 5000 | 列舉 → INT/DINT 標籤 + 數值字面量 | E2b | `examples/enum_station.st` | P3 |
+| HV-R11 | Studio 5000 | 自訂 FB 實例陣列 → AOI 標籤陣列 | E3b | `examples/hw_validation/e3b_fb_array0.st` | P2 |
 | HV-M1 | GX Works3 | 基本匯入 BM-01(標籤表 + ST 貼上) | M14 | BM-01 | P1 |
 | HV-M2 | GX Works3 | 計時器 FB 實例 BM-02 | M14 | BM-02 | P1 |
 | HV-M3 | GX Works3 | 結構體定義表、陣列型別寫法 | M42 | `examples/struct_gx_sysmac.st` | P2 |
@@ -84,6 +88,7 @@
 | HV-C6 | CODESYS / TwinCAT | GVL 標籤表(word 編號) | M38 / M39 | `examples/points_addr.csv` | P2 |
 | HV-C7 | CODESYS / TwinCAT | RETAIN 斷電保持 BM-30 | C3 | BM-30 | P2 |
 | HV-C8 | CODESYS / TwinCAT | PLCopen `<enum>` 匯入、第一個成員非 0 的預設值 | E2b | `examples/enum_station.st` | P2 |
+| HV-C9 | CODESYS / TwinCAT | 自訂 FB 實例陣列 → PLCopen XML | E3b | `examples/fb_array_axes.st` | P2 |
 | HV-K1 | 所有 IEC 平台 | CTD 遞減下限(KD1) | B2 | `examples/hw_validation/kd1_ctd_lower_bound.st` | P3 |
 | HV-K2 | 所有 IEC 平台 | F_TRIG 第一次掃描(KD2) | B2 | `examples/hw_validation/kd2_ftrig_first_scan.st` | P3 |
 | HV-K3 | 所有 IEC 平台 | REAL_TO_INT 遇 .5 的捨入(KD3) | B2 | `examples/hw_validation/kd3_round_half.st` | P1 |
@@ -104,35 +109,42 @@ BM-01 馬達啟停(無計時器,各廠牌都能直接用)是「基本匯入」�
 
 共同步驟(SCL 原始檔):專案樹 →「外部原始檔」→「新增外部檔案」選 `.scl` → 右鍵「從原始檔產生區塊」→ 編譯(軟體,全部重建)。
 SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變數」建立變數(或用 HV-S6 的 xlsx 匯入)。
+**E3b 起的程式結構**:TIA 的 OB 只有 Temp / Constant 區(沒有 Static、沒有 Input/Output 參數),所以有靜態變數或 FB 實例的 PROGRAM `P`
+匯出為 `FUNCTION_BLOCK "P_FB"`(原 VAR / VAR_INPUT / VAR_OUTPUT 與本體)+ 背景 DB `DATA_BLOCK "P_DB"` + `ORGANIZATION_BLOCK "P"`(本體只有 `"P_DB"();`);
+監看表用 `"P_DB".變數`。IEC 計時器 / 計數器型別改為 TIA 名稱(`TON` → `TON_TIME`、`CTU` → `CTU_INT`…),呼叫寫法不變。
+只有 VAR_TEMP / VAR CONSTANT / AT 位址變數的 PROGRAM 仍直接輸出為 OB。
 
 - [ ] **HV-S1 基本匯入:BM-01 → SCL**(P1)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st export plc_st/benchmark_tasks/01_motor_start_stop/reference.st --format scl -o hv_s1_bm01.scl`
-  - 步驟:依共同步驟產生區塊並編譯;在 Main [OB1] 不需呼叫(匯出的程式本身就是 OB)。下載到 PLC/PLCSIM,用監看表操作 `start`、`stop`、`overload`、`reset`。
-  - 預期:產生 `ORGANIZATION_BLOCK "MotorStartStop"`,編譯 0 錯誤;`start` → `motor` = TRUE;`overload` → `motor` = FALSE、`fault_lamp` = TRUE;
-    過載解除後 `reset` → `fault_lamp` = FALSE。(OB 的 VAR_INPUT/VAR_OUTPUT 區段能否被接受,也一併看 HV-S3。)
-  - 不符時記錄:編譯錯誤訊息與行號;若 OB 不接受 VAR_INPUT/VAR_OUTPUT,記下 TIA 的建議寫法。
+  - 步驟:依共同步驟產生區塊並編譯;Main [OB1] 不需修改(匯出檔自帶呼叫背景 DB 的 OB)。下載到 PLC/PLCSIM,
+    用監看表操作 `"MotorStartStop_DB".start`、`.stop`、`.overload`、`.reset`。
+  - 預期:產生 `FUNCTION_BLOCK "MotorStartStop_FB"`、背景 DB `"MotorStartStop_DB"`、`ORGANIZATION_BLOCK "MotorStartStop"`(程式循環 OB),
+    編譯 0 錯誤;`start` → `motor` = TRUE;`overload` → `motor` = FALSE、`fault_lamp` = TRUE;過載解除後 `reset` → `fault_lamp` = FALSE。
+  - 不符時記錄:編譯錯誤訊息與行號;OB 若沒有被建立成「Program cycle」OB(或與 Main [OB1] 衝突),記下 TIA 的訊息與 OB 編號;
+    背景 DB 若需要手動產生,記下步驟。
 
 - [ ] **HV-S2 計時器 FB 實例:BM-02 → SCL**(P1)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st export plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --format scl -o hv_s2_bm02.scl`
-  - 步驟:同 HV-S1。監看表:`fwd_btn` 脈衝 → `fwd` = TRUE;`stop` 脈衝 → `fwd` = FALSE、`wait_lamp` 約 2 s 為 TRUE;等待中按 `rev_btn` 無效,2 s 後才有效。
-  - 預期:`coast : TOF` 以多重背景(multi-instance)建立,`T#2s` 被接受;時序與情境一致(`plc-st test plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st plc_st/benchmark_tasks/02_fwd_rev_interlock/scenario.json` 在虛擬 PLC 上 PASS)。
-  - 不符時記錄:TOF 宣告或呼叫的錯誤訊息(例:要求 `TOF_TIME`、`IEC_TIMER`)。
+  - 步驟:同 HV-S1(監看表變數加上 `"FwdRevInterlock_DB".` 前綴)。`fwd_btn` 脈衝 → `fwd` = TRUE;`stop` 脈衝 → `fwd` = FALSE、`wait_lamp` 約 2 s 為 TRUE;等待中按 `rev_btn` 無效,2 s 後才有效。
+  - 預期:`coast : TOF_TIME` 在 `"FwdRevInterlock_FB"` 的 Static 區以多重背景(multi-instance)建立,`T#2s` 被接受;時序與情境一致(`plc-st test plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st plc_st/benchmark_tasks/02_fwd_rev_interlock/scenario.json` 在虛擬 PLC 上 PASS)。
+  - 不符時記錄:TOF 宣告或呼叫的錯誤訊息(例:要求 `IEC_TIMER`,或 `TOF_TIME` 不被接受)。
 
 - [ ] **HV-S3 自訂 FC / FB / OB**(P2;來源 M33)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st export examples/userpou_export.st --format scl -o hv_s3_userpou.scl`
-  - 預期:產生 `FUNCTION "Scale" : REAL`、`FUNCTION "Clamp" : INT`、`FUNCTION_BLOCK "Latch"`、`ORGANIZATION_BLOCK "Main"`;
-    ① FC 內未加 `#` 的區域變數由 TIA 自動補上;② 呼叫改為具名參數(`"Scale"(raw := …)`)可編譯;③ OB 內 `VAR_INPUT` 區段(既有寫法)是否接受。
-  - 不符時記錄:哪一項不接受;OB 的 VAR_INPUT 若被拒絕,這是匯出器要改的(改放 PLC 變數表),請附錯誤訊息。
+  - 預期:產生 `FUNCTION "Scale" : REAL`、`FUNCTION "Clamp" : INT`、`FUNCTION_BLOCK "Latch"`、`FUNCTION_BLOCK "Main_FB"`、
+    背景 DB `"Main_DB"`、`ORGANIZATION_BLOCK "Main"`(若專案已有 Main [OB1],名稱衝突時記下 TIA 的處理方式);
+    ① FC 內未加 `#` 的區域變數由 TIA 自動補上;② 呼叫改為具名參數(`"Scale"(raw := …)`)可編譯;③ `"Main_FB"` 內的 `VAR_TEMP` 初值已移到本體開頭。
+  - 不符時記錄:哪一項不接受,請附錯誤訊息。
 
 - [ ] **HV-S4 OB 內 VAR CONSTANT / VAR RETAIN、檔頭 PLC 變數表**(P2;來源 M34)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st export examples/qualifiers_m34.st --format scl -o hv_s4_qualifiers.scl`
   - 步驟:先依檔頭建立 PLC 變數 `start %I0.0`、`sensor %I0.1`、`motor %Q0.0`、`speed %QW2`、`full %M1.0`,再產生區塊。
-  - 預期:OB `"Conveyor"` 的 `VAR CONSTANT`(N、MAX_COUNT)被接受;`VAR RETAIN total` —— OB 通常只有 Temp 與 Constant,**預期可能被拒絕**;
-    `slots : ARRAY[0..3] OF INT := [1, 2, 3, 4]` 初值被接受。
+  - 預期:`"Conveyor_FB"` 的 `VAR CONSTANT`(N、MAX_COUNT)、`VAR RETAIN total`(FB 的 Static 區,保持性由背景 DB `"Conveyor_DB"` 決定)被接受;
+    `slots : ARRAY[0..3] OF INT := [1, 2, 3, 4]` 初值被接受;暖啟動後 `"Conveyor_DB".total` 保持原值。
   - 注意:SCL 檔頭位址照原始碼輸出,視為 S7 位元組定址(`%QW2` = 位元組 2–3);原始碼若以 IEC word 編號撰寫,請改用 HV-S6 換算後的位址。
   - 不符時記錄:RETAIN / CONSTANT 區段的錯誤訊息,以及 TIA 建議的寫法(例:改到背景 DB 或全域 DB)。
 
@@ -174,7 +186,20 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 預期:TIA 沒有使用者列舉型別,匯出檔把 `E_Seq` 宣告成 `INT`、引用寫成 `20 (*E_Seq#SETTLE*)`(含 CASE 標籤 `0 (*E_Seq#IDLE*):`),
     檔頭 `//` 註解列出對照表;編譯 0 錯誤;`I_Mode` 初值 1(MANUAL,IEC 規定未給初值的列舉 = 第一個成員,不是 0);
     時序與虛擬 PLC 情境一致(`plc-st test examples/enum_station.st examples/enum_station.scenario.json` PASS)。
-  - 不符時記錄:CASE 標籤後的 `(* *)` 註解、OB 的 `VAR_INPUT` 初值是否被接受(後者同 HV-S3)。
+  - 不符時記錄:CASE 標籤後的 `(* *)` 註解、`"IndexStation_FB"` 的 `VAR_INPUT` 初值是否被接受。監看表變數加上 `"IndexStation_DB".` 前綴。
+
+- [ ] **HV-S10 FB 實例陣列 → 多重背景陣列、PROGRAM → FB + 背景 DB + OB**(P1;來源 E3b;多軸 / 多工站程式的基本寫法)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/fb_array_axes.st --format scl -o hv_s10_fb_array.scl`
+  - 探測:`plc-st export examples/hw_validation/e3b_fb_array0.st --format scl -o hv_s10_probe.scl`
+  - 步驟:依共同步驟產生區塊並編譯(產生 FB `"FB_Axis"`、FB `"MultiAxis_FB"`、背景 DB `"MultiAxis_DB"`、OB `"MultiAxis"`);
+    監看表加入 `"MultiAxis_DB".I_Start`、`I_Stop`、`I_Reset`、`Q_AllInPos`、`Q_Fault`、`ax[3].MoveTime`。按 `I_Start` → 約 300 ms 後 `Q_AllInPos` = TRUE;
+    `I_Stop` → 把 `ax[3].MoveTime` 改為 `T#3s` → 再按 `I_Start` → 約 1 s 後 `Q_Fault` = TRUE、全部停止;`ax[3].MoveTime` 改回 `T#300ms`、`I_Reset` → 故障清除。
+    探測程式另外產生區塊,冷啟動後讀 `"E3B_FbArray0_DB"` 的四個輸出。
+  - 預期:`ax : ARRAY[1..4] OF "FB_Axis"` 在 FB 的 Static 區成為多重背景陣列,`ax[i](...)` 以變數索引呼叫可編譯;`"FB_Axis"` 內 `tMove : TON_TIME`;
+    OB 本體只有 `"MultiAxis_DB"();`;時序與虛擬 PLC 情境一致(`plc-st test examples/fb_array_axes.st examples/fb_array_axes.scenario.json` PASS)。
+    探測程式:`q_sum` = 34、`q_first` = 10、`q_last` = 7、`q_done` = TRUE。
+  - 不符時記錄:多重背景陣列宣告或以變數索引呼叫的錯誤訊息(較舊的 TIA 版本 / CPU 韌體可能不支援,請附版本)、OB 的類型與編號、背景 DB 的產生方式。
 
 ## 3. Rockwell Studio 5000 Logix Designer
 
@@ -253,6 +278,16 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
     MainRoutine 第 0–2 行是 `//` 對照表註解,本體 `seq := 90 (*E_Seq#ALARM*);`、CASE 標籤 `0 (*E_Seq#IDLE*):` 可驗證(Verify)。
     計時器另依 HV-R2 改寫。
   - 不符時記錄:CASE 標籤後註解或 `//` 註解行的錯誤訊息。
+
+- [ ] **HV-R11 自訂 FB 實例陣列 → AOI 標籤陣列**(P2;來源 E3b)
+  - 環境:Studio 5000 V____ ・ 控制器 ________(或 Emulate)・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/hw_validation/e3b_fb_array0.st --format l5x -o hv_r11_aoi_array.L5X`
+  - 虛擬 PLC:`plc-st run examples/hw_validation/e3b_fb_array0.st --cycles 12` → `q_sum=34` `q_first=10` `q_last=7` `q_done=True`
+  - 預期:匯入 AOI `FB_Cnt` 與 Program 標籤 `ax`(DataType `FB_Cnt`、`Dimensions="4"`);MainRoutine 的呼叫改寫為
+    `ax[i].Go := run AND scans > i;` + `FB_Cnt(ax[i]);`(以陣列元素當 AOI 背景標籤、變數索引),Verify 通過;RUN 後監看值同虛擬 PLC。
+  - 注意:Logix 陣列從 0 起算,下界不是 0 的 FB 實例陣列(例 `ARRAY[1..4] OF FB_Axis`)匯出時明確報錯;
+    `ARRAY OF TON` 等標準 FB 陣列不匯出(Logix ST 沒有 IEC 計時器呼叫,需改成 `FBD_TIMER` 陣列 + `TONR`,見 HV-R2)。
+  - 不符時記錄:Verify 錯誤(AOI 背景標籤能否用變數索引的陣列元素)。
 
 ## 4. Mitsubishi GX Works3(iQ-R / iQ-F)
 
@@ -394,6 +429,14 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
     匯出器需改為替列舉變數明確補上初值。
   - 不符時記錄:`I_Mode` 上電後的值、`#` 寫法的編譯錯誤。
 
+- [ ] **HV-C9 FB 實例陣列 → PLCopen XML**(P2;來源 E3b)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/fb_array_axes.st --format plcopen -o hv_c9_fb_array.xml`
+  - 預期:變數 `ax` 的型別 `<array><dimension lower="1" upper="4"/><baseType><derived name="FB_Axis"/></baseType></array>` 匯入為
+    `ARRAY[1..4] OF FB_Axis`(CODESYS / TwinCAT 支援 FB 實例陣列),建置 0 錯誤;時序同 HV-S10。
+    `ARRAY OF TON` 同樣以 `<derived name="TON"/>` 當陣列元素型別輸出(TC6 XSD 已通過)。
+  - 不符時記錄:匯入後 `ax` 的型別、`ax[i](...)` 的建置錯誤。
+
 ## 7. 行為探測程式(所有 IEC 平台)
 
 `examples/hw_validation/*.st` 是不需要接線的小程式:自己產生測試脈衝,把結果放在輸出變數,下載後讀監看表即可。
@@ -478,7 +521,10 @@ OpenPLC Runtime 以 matiec 編譯 ST,不需要授權,適合在沒有商用軟體
 | 項目 | 若結果是… | 後續修改 |
 |---|---|---|
 | HV-x1 / HV-x2 | 基本匯入失敗 | 優先修正該格式的匯出器(`plc_st/export.py`),並在手冊第 9 節註明 |
-| HV-S3 / HV-S4 | OB 不接受 VAR_INPUT / VAR RETAIN | SCL 匯出把這些區段移到 PLC 變數表或全域 DB |
+| HV-S1 / HV-S3 / HV-S4 | 匯出的 OB 不是程式循環 OB、或與 Main [OB1] 衝突 | SCL 匯出改為不產生 OB,檔頭說明在 Main [OB1] 呼叫 `"P_DB"();` |
+| HV-S2 / HV-S10 | `TON_TIME` 不被接受(需 `IEC_TIMER`)或多重背景陣列不支援 | 改 `plc_st/export.py` 的 `_SCL_FBTYPE`;多重背景陣列不支援時 SCL 匯出改為展開成獨立實例或明確拒絕 |
+| HV-R11 | AOI 背景標籤不能用變數索引的陣列元素 | L5X 匯出改為明確拒絕自訂 FB 實例陣列(恢復 E3a 前的行為)或展開成獨立 AOI 標籤 |
+| HV-C9 | 匯入後 FB 實例陣列型別錯誤 | 改 `to_plcopen` 的陣列型別輸出 |
 | HV-S5 / HV-C5 | 位元組順序與預期相反 | 修正 `plc_st/memory.py` 該 profile 的 endian |
 | HV-S7 / HV-M5 / HV-O5 | 型別支援與預期不同 | 修正 `plc_st/profiles.py` 型別表與 `docs/stdlib_coverage.md` |
 | HV-R2 / HV-R6 | Logix 對應建議不正確 | 修正 `plc_st/dialect.py` 的 `_LOGIX_EQUIV` 對應 |

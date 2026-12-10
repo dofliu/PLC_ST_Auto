@@ -124,6 +124,7 @@ jobs:
           node tests/ui_e2a.js "$RUNNER_TEMP/shots/e2a"
           node tests/ui_e2b.js "$RUNNER_TEMP/shots/e2b"
           node tests/ui_e3a.js "$RUNNER_TEMP/shots/e3a"
+          node tests/ui_e3b.js "$RUNNER_TEMP/shots/e3b"
       - name: 上傳截圖
         if: always()
         uses: actions/upload-artifact@v4

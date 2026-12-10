@@ -1,0 +1,72 @@
+[
+ {
+  "name": "E3bUI-01 四軸範例(IEC)靜態檢查 0 錯 0 警告",
+  "pass": true,
+  "detail": "✔ 檢查 0 錯 / 0 警告"
+ },
+ {
+  "name": "E3bUI-02 S7-1200 Profile:ax 宣告行一則「多重背景陣列、PROGRAM → FB + instance DB + OB」提示,無 error",
+  "pass": true,
+  "detail": "warning line 49: dialect: function block instance array ax (ARRAY OF FB_Axis): the SCL export keeps it as a multi-instance array inside an FB (a PROGRAM becomes FB + instance DB + OB, since TIA OBs have no static area; TON → TON_TIME); calling elements with a "
+ },
+ {
+  "name": "E3bUI-03 匯出卡片:plcopen / scl / st 可匯出,l5x(下界須為 0)/ gxworks / sysmac 明確拒絕",
+  "pass": true,
+  "detail": "plcopen:true scl:true l5x:false gxworks:false sysmac:false st:true | Rockwell L5X ✘ 不支援 Studio 5000 Logix Designer · .L5X · 方言 rockwell export l5x: 標籤 ax 陣列須 ≤3 維且下界為 0(Logix 陣列從 0 起算) 方言警告"
+ },
+ {
+  "name": "E3bUI-04 SCL 預覽:FUNCTION_BLOCK \"MultiAxis_FB\"(多重背景陣列 ax : ARRAY[1..4] OF \"FB_Axis\")+ DATA_BLOCK \"MultiAxis_DB\" + OB 只呼叫 \"MultiAxis_DB\"()",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E3bUI-05 SCL 預覽:FB_Axis 內 TON → TON_TIME,呼叫寫法不變",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E3bUI-06 PLCopen 預覽:ax 型別 <array><dimension lower=\"1\" upper=\"4\"/><baseType><derived name=\"FB_Axis\"/>",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E3bUI-07 下載 program.scl:與預覽相同結構(FB + 背景 DB + OB)",
+  "pass": true,
+  "detail": "program.scl"
+ },
+ {
+  "name": "E3bUI-08 探測程式(下界 0):L5X 卡片可匯出",
+  "pass": true,
+  "detail": "Rockwell L5X ⚠ 1 警告 Studio 5000 Logix Designer · .L5X · 4,231 字元 · 方言 rockwell 方言警告 1 項 下載 預覽"
+ },
+ {
+  "name": "E3bUI-09 L5X 預覽:ax 標籤 DataType FB_Cnt、Dimensions 4;呼叫改寫為 ax[i].Go := … / FB_Cnt(ax[i]);",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E3bUI-10 ARRAY OF TON:L5X 卡片「不支援」並說明 FBD_TIMER + TONR(tDeb[i]) 改寫",
+  "pass": true,
+  "detail": "Rockwell L5X ✘ 不支援 Studio 5000 Logix Designer · .L5X · 方言 rockwell export l5x: Debounce.tDeb 為 TON 實例陣列:Logix ST 沒有 IEC TON 呼叫,陣列無法自動轉換(use an FBD_TIMER tag with the TONR instruction;例:標籤 tDeb 改為 FBD_"
+ },
+ {
+  "name": "E3bUI-11 ARRAY OF TON:GX Works3 / Sysmac 卡片「不支援」— 寫法未經實機確認,建議改為獨立實例 tDeb_0…",
+  "pass": true,
+  "detail": "Mitsubishi GX Works3 ✘ 不支援 MELSEC iQ-R / iQ-F · .txt · 方言 mitsubishi export gxworks: tDeb 為 TON 實例陣列(FB 實例陣列),GX Works3 的對應寫法未經實機確認,本工具不輸出;請改為獨立實例(例 tDeb_0、tDeb"
+ },
+ {
+  "name": "E3bUI-12 ARRAY OF TON:SCL 可匯出,宣告為 ARRAY[0..3] OF TON_TIME(FB \"Debounce_FB\" 的多重背景陣列)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E3bUI-13 Rockwell Profile:實例陣列宣告行提示「AOI 標籤陣列、FB_Cnt(ax[i])、從 0 起算」",
+  "pass": true,
+  "detail": "warning line 31: dialect: function block instance array ax (ARRAY OF FB_Cnt): the L5X export makes it an array of Add-On Instruction tags called as FB_Cnt(ax[i]); Logix arrays start at 0, so declare ARRAY[0..n-1]"
+ },
+ {
+  "name": "E3bUI-14 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

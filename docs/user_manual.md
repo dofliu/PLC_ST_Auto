@@ -280,12 +280,23 @@ END_FOR;
   以燈號顯示、不能強制(輸出每次呼叫都會重算);FB 的**輸入**可以強制(情境 `set`、批次事件 `2:ax[3].MoveTime=T#3s`、CLI `--set ax[3].MoveTime=T#3s`)。
   情境 `expect` / `observe` / 不變式都可寫 `ax[2].Busy`;索引超出範圍時明確報錯。單一 FB 實例的輸出(`t.Q`)維持原本做法:不自動列在 I/O 面板,但可在情境中讀取與強制輸入。
 - 完整範例:`examples/fb_array_axes.st`(四軸定位,以強制 `ax[3].MoveTime` 模擬第 3 軸卡住 → 看門狗故障 → 全部停止)與 `examples/fb_array_axes.scenario.json`。
-- 匯出:E3b 會逐家處理(SCL 多重背景陣列、L5X、GX / Sysmac 不支援時明確說明);目前匯出原樣保留陣列宣告與呼叫,匯入前請先確認目標平台支援。
-  另外,IEC 第 2 版的編譯器(matiec / OpenPLC)**不支援** FB 實例陣列。
+- 匯出(E3b):
+  | 格式 | 實例陣列的輸出 |
+  |---|---|
+  | PLCopen XML | `<array><baseType><derived name="FB_Axis"/>`(TC6 XSD 通過;CODESYS / TwinCAT 支援 FB 實例陣列) |
+  | Siemens SCL | **多重背景陣列**:`ax : ARRAY[1..4] OF "FB_Axis"` 放在 FB 的 Static 區,呼叫寫法不變;`ARRAY OF TON` → `ARRAY OF TON_TIME`。PROGRAM 轉成 FB + 背景 DB + OB(見 [9.1](#91-匯出卡片)) |
+  | Rockwell L5X | 自訂 FB 實例陣列 → **AOI 標籤陣列**,`ax[i](Go := x, Done => d)` 改寫為 `ax[i].Go := x;` / `FB_Cnt(ax[i]);` / `d := ax[i].Done;`;Logix 陣列從 0 起算,下界不是 0 時明確報錯。`ARRAY OF TON` 等標準 FB 陣列明確拒絕(Logix ST 沒有 IEC 計時器呼叫,需改成 `FBD_TIMER` 陣列 + `TONR`) |
+  | GX Works3 / Sysmac | 明確拒絕(兩家的 FB 實例陣列寫法未經實機確認);請改成獨立實例(`tm_0`、`tm_1`…)或改用 PLCopen / SCL / ST |
+  選擇 S7-1200/1500、Rockwell、Mitsubishi、Omron Profile 時,靜態檢查會在實例陣列的宣告行提示上述轉換。
+  另外,IEC 第 2 版的編譯器(matiec / OpenPLC)**不支援** FB 實例陣列,需手動展開成獨立實例。
 
 ![實例陣列:I/O 面板自動列出每軸輸出](screenshots/e3a/03_sim_io_fb_array.png)
 
 ![實例陣列:批次波形 — 第 3 軸卡住後看門狗故障、全部停止](screenshots/e3a/04_wave_fb_array.png)
+
+![實例陣列匯出:SCL 的 PROGRAM 轉成 FB + 背景 DB + OB(OB 只呼叫背景 DB)](screenshots/e3b/03_export_scl_db_ob.png)
+
+![ARRAY OF TON:L5X / GX Works3 / Sysmac 明確拒絕並說明改寫方式](screenshots/e3b/05_export_ton_array_rejections.png)
 
 ---
 
@@ -368,19 +379,20 @@ END_FOR;
 | 卡片 | 檔案 | 匯入方式(概要,請以實際軟體版本為準) |
 |---|---|---|
 | PLCopen XML | `program.xml` | CODESYS / TwinCAT 等:匯入 PLCopenXML。輸出通過官方 TC6 v2.01 XSD 驗證 |
-| Siemens SCL | `program.scl` | TIA Portal:外部原始檔 → 新增 → 從原始檔產生區塊;有直接位址時檔頭附 PLC 變數表 |
+| Siemens SCL | `program.scl` | TIA Portal:外部原始檔 → 新增 → 從原始檔產生區塊;有直接位址時檔頭附 PLC 變數表。**PROGRAM 有靜態變數或 FB 實例時輸出 `FUNCTION_BLOCK "P_FB"` + 背景 DB `"P_DB"` + `ORGANIZATION_BLOCK "P"`**(TIA 的 OB 沒有 Static 區;OB 只呼叫 `"P_DB"();`,監看表用 `"P_DB".變數`);`TON` → `TON_TIME`、`CTU` → `CTU_INT` |
 | Rockwell L5X | `program.L5X` | Studio 5000:匯入 Program(L5X 的 TargetType 為 Program);`FUNCTION_BLOCK` 轉 Add-On Instruction |
 | Mitsubishi GX Works3 | `program.txt` | 標籤表(Tab 分隔,可貼上)+ ST 本體;裝置需人工指定 |
 | Omron Sysmac Studio | `program.txt` | 變數表(Tab 分隔)+ ST 本體 |
 | 純 ST | `program.st` | 任何 IEC 61131-3 編輯器 |
 
-匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):49 項,每項有匯入步驟、預期結果與範例檔)。
+匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):52 項,每項有匯入步驟、預期結果與範例檔)。
 `python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行)。
 
 ### 9.2 匯出時常見的不支援原因
 - L5X 不支援自訂 `FUNCTION`(Logix 沒有可在運算式內呼叫的使用者函式),請改寫成 `FUNCTION_BLOCK`。
 - 含 TOD/DATE/DT 的程式不能匯出 L5X 與 GX Works3(兩者沒有對應型別),卡片會說明原因。
 - `VAR_GLOBAL` 目前只匯出到 PLCopen(`<globalVars>`)。
+- FB 實例陣列:L5X 只接受下界 0 的自訂 FB 實例陣列;標準 FB 陣列(`ARRAY OF TON`)不能匯出 L5X / GX Works3 / Sysmac(見 [6.3](#63-功能塊實例陣列多軸多泵多工站))。
 - 列舉型別:Sysmac 以成員名稱直接引用,不同列舉有同名成員(或變數與成員同名)時拒絕並說明;其他格式都可匯出(轉換方式見 [6.2](#62-列舉型別enum))。
 
 ### 9.3 點位表 → 各廠牌標籤表

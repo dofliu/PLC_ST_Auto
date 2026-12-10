@@ -31,7 +31,8 @@ class SclStruct(unittest.TestCase):
 
     def test_no_type_unchanged(self):
         out = export("PROGRAM P VAR x : INT; END_VAR x := 1; END_PROGRAM", "scl")
-        self.assertTrue(out.startswith("ORGANIZATION_BLOCK"))
+        self.assertNotIn("TYPE", out)
+        self.assertTrue(out.startswith("// PROGRAM P → FB"))  # E3b:FB + 背景 DB + OB
 
     def test_function_pou_exported(self):  # M33
         out = export("FUNCTION F : INT END_FUNCTION PROGRAM P END_PROGRAM", "scl")

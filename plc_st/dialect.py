@@ -70,7 +70,9 @@ _GLOBAL_HINT = {
     "mitsubishi": "GX Works3 declares shared data as global labels in the Global Label table, not in ST source",
     "omron": "Sysmac Studio declares shared data in the Global Variable table; POUs reference it as External variables",
 }
-_DEVICE = re.compile(r"^[XYMDLFVBSTCRZW][0-9A-F]+$", re.I)  # MELSEC device labels like X0, D100
+# MELSEC device labels like X0, Y1F, D100:X / Y / B / W 以 16 進位編號,其餘(M、D、T、C…)為 10 進位
+# (E3b 修正:原本全部當 16 進位,`tDeb`、`cAdd` 這類一般名稱被誤判為裝置)
+_DEVICE = re.compile(r"^(?:[XYBW][0-9A-F]+|[MDLFVSTCRZ][0-9]+)$", re.I)
 
 
 def _family(profile):
@@ -138,6 +140,45 @@ def _enum_issues(warn, fam, enums, toks):
             after = False
 
 
+# E3b:FB 實例陣列(IEC 第 3 版)在各平台 / 各匯出格式的對應
+_FB_ARRAY_HINT = {
+    "siemens": "the SCL export keeps it as a multi-instance array inside an FB (a PROGRAM becomes FB + instance DB + OB, "
+               "since TIA OBs have no static area; TON → TON_TIME); calling elements with a variable index needs "
+               "optimized block access, verify on your CPU / TIA version",
+    "mitsubishi": "the GX Works3 export does not support arrays of function block instances; "
+                  "declare separate instances",
+    "omron": "the Sysmac export does not support arrays of function block instances; declare separate instances",
+}
+
+
+def _fb_array_issues(warn, fam, toks):
+    """`x : ARRAY[..] OF <標準 FB 或自訂 FB>` 宣告的平台提示(只在宣告行報一次)。"""
+    if fam not in _FB_ARRAY_HINT and fam != "rockwell":
+        return
+    std = {n.upper() for n in FB_TYPES}
+    user = {toks[i + 1][1].upper() for i, t in enumerate(toks[:-1])
+            if t[:2] == ("kw", "FUNCTION_BLOCK") and toks[i + 1][0] == "id"}
+    for i, (k, v, ln) in enumerate(toks):
+        if not (k == "kw" and v == "ARRAY") or i < 2 or toks[i - 1][:2] != ("op", ":") or toks[i - 2][0] != "id":
+            continue
+        j = i
+        while j < len(toks) and toks[j][:2] not in (("kw", "OF"), ("op", ";")):
+            j += 1
+        if j + 1 >= len(toks) or toks[j][1] != "OF" or toks[j + 1][0] != "id":
+            continue
+        name, et = toks[i - 2][1], toks[j + 1][1].upper()
+        if et not in std and et not in user:
+            continue
+        if fam == "rockwell":
+            msg = (f"Logix ST cannot call IEC {et} elements and the L5X export stops; rewrite it as an array of "
+                   f"Logix tags ({_logix_equiv(et)})" if et in std else
+                   "the L5X export makes it an array of Add-On Instruction tags called as "
+                   f"{toks[j + 1][1]}({name}[i]); Logix arrays start at 0, so declare ARRAY[0..n-1]")
+        else:
+            msg = _FB_ARRAY_HINT[fam]
+        warn(ln, f"function block instance array {name} (ARRAY OF {toks[j + 1][1]}): {msg}")
+
+
 def _l5x_init_warning(warn, ln, block, names, decl_type, enums=()):
     """D3:L5X 只能把基本型別(BOOL/SINT/INT/DINT/LINT/REAL 及其對映)的純量與陣列初值寫進標籤;
     STRING、STRUCT(UDT)、FB 實例的初值匯出時沒有對應寫法,匯入後是空字串 / 0,與虛擬 PLC 不同 → 明確提醒。"""
@@ -168,6 +209,7 @@ def dialect_issues(src, profile):
 
     enums = _enums(src)
     _enum_issues(warn, fam, enums, toks)
+    _fb_array_issues(warn, fam, toks)
 
     reserved = _RESERVED.get(fam, set())
     fb_names = {n.upper() for n in FB_TYPES}
