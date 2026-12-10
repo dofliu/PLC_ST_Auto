@@ -485,7 +485,7 @@ class Parser:
             return True
         if k == "id" and self.t[self.i + 1][1] == "." and self.t[self.i + 2][0] == "id":  # E_State.RUN:
             return self.t[self.i + 3][1] in (":", ",", "..")
-        return k == "id" and self.t[self.i + 1][1] in (":", ",")
+        return k == "id" and self.t[self.i + 1][1] in (":", ",", "..")  # E2b:裸名稱範圍 MOVE..DWELL:
 
     # -- expressions
     def expr(self):

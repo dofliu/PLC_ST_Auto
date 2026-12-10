@@ -117,11 +117,12 @@ class Gate(unittest.TestCase):
                 export(read("examples/userpou_export.st"), fmt)
             self.assertIn("FUNCTION", str(c.exception))
 
-    def test_non_struct_type_rejected(self):
-        src = "TYPE Color : (Red, Green); END_TYPE\nPROGRAM P\nVAR a : INT; END_VAR\na := 1;\nEND_PROGRAM"
-        with self.assertRaises(STError) as c:
-            to_gxworks(src)
-        self.assertIn("列舉", str(c.exception))
+    def test_enum_type_converted(self):
+        # M42 時列舉型別明確拒絕;E2b 起 GX Works3 匯出把列舉轉成基底整數型別 + 數值(見 tests/test_e2b.py)
+        src = "TYPE Color : (Red, Green); END_TYPE\nPROGRAM P\nVAR a : Color := Green; END_VAR\na := Red;\nEND_PROGRAM"
+        out = to_gxworks(src)
+        self.assertIn("VAR\ta\tWord [Signed]\t1", out)
+        self.assertIn("a := 0 (*Color#Red*);", out)
 
     def test_bad_init(self):
         types = "TYPE Pt : STRUCT x : INT; END_STRUCT END_TYPE\n"

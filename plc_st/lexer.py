@@ -125,6 +125,25 @@ def _unescape(body, line=0):
     return "".join(out)
 
 
+def scan(src):
+    """原文層級的 token(E2b:匯出時改寫列舉引用用):[(kind, text, start, end)],略過空白與註解。
+    與 tokenize() 同一套規則(字串、時間字面量、`E#X` 不會被拆開);kind 為 _TOKEN 的群組名稱,
+    識別字是關鍵字時為 'kw';text 保留原文大小寫。"""
+    out, pos, line = [], 0, 1
+    while pos < len(src):
+        m = _TOKEN.match(src, pos)
+        if not m:
+            raise STError(f"line {line}: unexpected character {src[pos]!r}")
+        kind, text = m.lastgroup, m.group()
+        if kind not in ("ws", "bcomment", "lcomment"):
+            if kind == "id" and text.upper() in KEYWORDS:
+                kind = "kw"
+            out.append((kind, text, m.start(), m.end()))
+        line += text.count("\n")
+        pos = m.end()
+    return out
+
+
 def tokenize(src):
     toks, pos, line = [], 0, 1
     while pos < len(src):
