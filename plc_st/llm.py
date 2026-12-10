@@ -24,6 +24,53 @@ TRUNCATION_HINT = ("LLM 回應因達到 max_tokens 上限被截斷,請調高上�
                    "Web UI 設定頁「最大輸出 tokens」)或精簡規格")
 
 
+def usage_of(d):
+    """從各家回應取出 (input_tokens, output_tokens);回應沒有附用量時回傳 None。
+    Claude usage.input/output_tokens、OpenAI usage.prompt/completion_tokens、
+    Gemini usageMetadata(2.5 系列的思考 token thoughtsTokenCount 依官方計價算輸出)、Ollama prompt_eval_count/eval_count。"""
+    if not isinstance(d, dict):
+        return None
+    u, g = d.get("usage"), d.get("usageMetadata")
+    if isinstance(u, dict) and any(k in u for k in ("input_tokens", "prompt_tokens", "output_tokens", "completion_tokens")):
+        return (int(u.get("input_tokens", u.get("prompt_tokens", 0)) or 0),
+                int(u.get("output_tokens", u.get("completion_tokens", 0)) or 0))
+    if isinstance(g, dict) and any(k in g for k in ("promptTokenCount", "candidatesTokenCount", "thoughtsTokenCount")):
+        return (int(g.get("promptTokenCount", 0) or 0),
+                int(g.get("candidatesTokenCount", 0) or 0) + int(g.get("thoughtsTokenCount", 0) or 0))
+    if "prompt_eval_count" in d or "eval_count" in d:
+        return int(d.get("prompt_eval_count", 0) or 0), int(d.get("eval_count", 0) or 0)
+    return None
+
+
+class UsageMeter:
+    """包住 provider.transport,記錄呼叫次數與 token(評測 llm_eval 與 Web 時間軸共用;U3a)。
+    reported = 回應有附用量的呼叫次數(部分 OpenAI 相容服務不回報;mock 不經 transport,calls 為 0)。
+    回應被截斷(LLMTruncated)時 transport 已回傳,該次 token 仍會計入(實際已計費)。"""
+
+    def __init__(self, provider):
+        self.calls = self.tin = self.tout = self.reported = 0
+        inner = getattr(provider, "transport", None)
+        if inner is None:
+            return
+
+        def wrapped(url, headers, payload):
+            d = inner(url, headers, payload)
+            self.calls += 1
+            u = usage_of(d)
+            if u:
+                self.reported += 1
+                self.tin += u[0]
+                self.tout += u[1]
+            return d
+        provider.transport = wrapped
+
+    def snap(self):
+        return self.calls, self.tin, self.tout
+
+    def totals(self):
+        return {"calls": self.calls, "input_tokens": self.tin, "output_tokens": self.tout, "reported": self.reported}
+
+
 class LLMError(STError):
     """LLM 服務呼叫失敗(網路、HTTP 4xx/5xx、額度用完、回應格式不符)。屬於環境/服務問題,
     不是產生的程式有錯;評測(llm_eval)據此把結果記為 ERROR 而不是 FAIL。"""
@@ -248,7 +295,8 @@ Rules:
 - Call every timer / edge detector / counter instance once per scan OUTSIDE IF/CASE branches, e.g. `tStep(IN := state = 10, PT := T#2s);`, then use tStep.Q inside the branch.
 - Inside `CASE state OF 40:` the selector is already 40: never test `state = <other value>` there (it is always FALSE); keep the previous state in a separate variable if needed.
 - Safety-related BOOL inputs (E-stop, guard, permit, clamped/locked feedback) must default to FALSE (fail-safe), never `:= TRUE`.
-- Target vendor: {vendor}."""
+{portability}
+{platform}"""
 
 
 def build_prompt(requirement, tags_text="", vendor="iec", context=None):
@@ -260,7 +308,14 @@ def build_prompt(requirement, tags_text="", vendor="iec", context=None):
     if tags_text.strip():
         parts.append("Tag table (declare these exactly):\n" + tags_text.strip())
     parts.append("Requirement:\n" + requirement.strip())
-    return SYSTEM_PROMPT.format(vendor=vendor), "\n\n".join(parts)
+    return system_prompt(vendor), "\n\n".join(parts)
+
+
+def system_prompt(vendor="iec"):
+    """E5(U4):一般規則 + 所有平台共用的可攜性規則 + 目標 Profile 的平台規則(dialect.platform_prompt)。"""
+    from .dialect import platform_prompt, portability_rules
+    return SYSTEM_PROMPT.format(portability="\n".join(f"- {r}" for r in portability_rules()),
+                                platform=platform_prompt(vendor))
 
 
 def extract_st(text):

@@ -1,0 +1,82 @@
+[
+ {
+  "name": "E5UI-00 設定頁有輸入 / 輸出單價欄位,預設空白(不內建價格)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E5UI-01 Rockwell:LLM 收到的 system prompt 含平台規則(DINT 毫秒、手寫 one-shot、0 起算陣列),修正輪也帶著同一份",
+  "pass": true,
+  "detail": "calls=2"
+ },
+ {
+  "name": "E5UI-02 時間軸標頭顯示總計 tokens 輸入 3,000 / 輸出 360,未填單價時不顯示費用",
+  "pass": true,
+  "detail": "tokens 輸入 3,000 / 輸出 360"
+ },
+ {
+  "name": "E5UI-03 每一輪顯示該輪 tokens(初稿 1,200 / 150、第 1 輪修正 1,800 / 210)",
+  "pass": true,
+  "detail": "16 ms · 10 行 · 1,200 / 150 tokens | 4 ms · 10 行 · 1,800 / 210 tokens"
+ },
+ {
+  "name": "E5UI-04 時間軸顯示「rockwell 平台規則 9 條」徽章,滑過顯示規則全文",
+  "pass": true,
+  "detail": "rockwell 平台規則 9 條"
+ },
+ {
+  "name": "E5UI-05 填入單價後不必重新產生,標頭估算 $0.0111、每輪 $0.0045 / $0.0066(USD / 百萬 tokens)",
+  "pass": true,
+  "detail": "tokens 輸入 3,000 / 輸出 360 · 估算 $0.0111 | 16 ms · 10 行 · 1,200 / 150 tokens · $0.0045 | 4 ms · 10 行 · 1,800 / 210 tokens · $0.0066"
+ },
+ {
+  "name": "E5UI-06 重新整理後記住單價 2.5 / 10,API Key 仍不記住",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E5UI-07 S7-1200:system prompt 含型別限制(LINT / LTIME / DT)與 PROGRAM → FB + DB + OB、TON_TIME 規則;徽章 8 條",
+  "pass": true,
+  "detail": "siemens-s7-1200 平台規則 8 條"
+ },
+ {
+  "name": "E5UI-08 單輪通過:tokens 輸入 900 / 輸出 125 · 估算 $0.0035",
+  "pass": true,
+  "detail": "tokens 輸入 900 / 輸出 125 · 估算 $0.0035"
+ },
+ {
+  "name": "E5UI-09 iec:沒有平台規則段落、不顯示平台規則徽章(可攜性規則仍在)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E5UI-10 服務端回應沒有附用量時,標頭與該輪明確顯示「tokens 未回報」(不顯示 0 或費用)",
+  "pass": true,
+  "detail": "openai · gpt-test\n1 輪 · 共 2 ms\ntokens 未回報\n✔ 初稿即通過"
+ },
+ {
+  "name": "E5UI-11 回應被截斷而產生失敗時,仍顯示已消耗的 tokens 與費用(輸入 1,500 / 輸出 4,096 · 估算 $0.0447)",
+  "pass": true,
+  "detail": "tokens 輸入 1,500 / 輸出 4,096 · 估算 $0.0447"
+ },
+ {
+  "name": "E5UI-12 mock(離線示範)不經 API,不顯示 tokens",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E5UI-13 深色主題下時間軸顯示 tokens 與費用",
+  "pass": true,
+  "detail": "rgb(229, 233, 239)"
+ },
+ {
+  "name": "E5UI-14 手機版(390 px)時間軸標頭(tokens、費用、平台規則徽章)換行顯示,不造成水平捲動",
+  "pass": true,
+  "detail": "{\"sw\":390,\"cw\":390,\"head\":361}"
+ },
+ {
+  "name": "E5UI-15 全程無 JS 例外;錯誤訊息與畫面不含 API 金鑰",
+  "pass": true,
+  "detail": ""
+ }
+]

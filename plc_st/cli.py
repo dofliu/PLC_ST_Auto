@@ -10,12 +10,12 @@ import sys
 
 from . import __version__
 from .checker import check
-from .llm import get_provider, generate_checked
+from .llm import UsageMeter, get_provider, generate_checked
 from .rag import VectorStore
 from .coverage import summary_lines as coverage_lines
 from .scenario import failures, run_scenario_full
 from .interpreter import VirtualPLC, STError
-from .profiles import PROFILES
+from .profiles import PROFILES, get_profile
 from .tags import tags_to_var_blocks, validate_tags
 
 
@@ -69,6 +69,7 @@ def run(args):
 
 
 def gen(args):
+    price = _price(args.price) if args.price else None  # 先驗證,格式錯誤時不呼叫 LLM
     req = args.requirement
     if req.startswith("@"):
         with open(req[1:], encoding="utf-8") as f:
@@ -89,7 +90,12 @@ def gen(args):
     if args.scenario:
         with open(args.scenario, encoding="utf-8") as f:
             scenario = f.read()
-    code, issues, rounds = generate_checked(prov, req, tags, args.profile, ctx, args.max_rounds, scenario)
+    meter = UsageMeter(prov)
+    try:
+        code, issues, rounds = generate_checked(prov, req, tags, args.profile, ctx, args.max_rounds, scenario)
+    finally:  # U3a:失敗(例:回應被截斷)前已呼叫的 token 也已計費,一併列出
+        if meter.calls:
+            print(usage_line(meter.totals(), price), file=sys.stderr)
     if rounds:
         print(f"info: auto-repair used {rounds} round(s)", file=sys.stderr)
     for i in issues:
@@ -100,6 +106,29 @@ def gen(args):
     else:
         sys.stdout.write(code)
     return 1 if any(i.severity == "error" for i in issues) else 0
+
+
+def _price(text):
+    """--price 輸入,輸出(USD / 百萬 token,依官方價目自行填入)→ (float, float)。"""
+    pin, sep, pout = text.partition(",")
+    try:
+        p = (float(pin), float(pout))
+    except ValueError:
+        p = None
+    if not sep or p is None or min(p) < 0:
+        raise STError(f"--price must be INPUT,OUTPUT in USD per million tokens (e.g. 3,15), got {text!r}")
+    return p
+
+
+def usage_line(u, price=None):
+    """U3a:`info: tokens 輸入 1,234 / 輸出 567(2 次呼叫)· 估算 $0.0122`;服務端未回報用量時明確說明。"""
+    if not u.get("reported"):
+        return f"info: tokens 未回報({u['calls']} 次呼叫;此服務的回應沒有附 token 用量)"
+    s = (f"info: tokens 輸入 {u['input_tokens']:,} / 輸出 {u['output_tokens']:,}({u['calls']} 次呼叫"
+         + (f",其中 {u['calls'] - u['reported']} 次未回報用量" if u["reported"] < u["calls"] else "") + ")")
+    if price:
+        s += f" · 估算 ${(u['input_tokens'] * price[0] + u['output_tokens'] * price[1]) / 1e6:.4f}"
+    return s
 
 
 NON_LOCAL_WARNING = ("警告:Web UI 沒有登入驗證,任何連得到此位址的人都能使用;若伺服器環境變數設有 LLM API 金鑰,"
@@ -178,6 +207,8 @@ def build_parser():
     g.add_argument("--max-tokens", type=int, metavar="N",
                    help="LLM 單次回應的輸出 token 上限(Claude 預設 8192,其他 provider 預設沿用服務端設定);回應被截斷時調高")
     g.add_argument("--scenario", help="情境腳本 JSON;check 通過後在虛擬 PLC 驗證,不符則回饋 LLM 修正")
+    g.add_argument("--price", metavar="IN,OUT",
+                   help="估算費用:輸入,輸出 USD/百萬 token(依官方價目自行填入,例 3,15);結束時與 token 用量一起印出")
     g.add_argument("-o", "--output")
     s = sub.add_parser("test", help="以情境腳本(JSON:輸入時序+預期輸出)驗證 ST;有不符則 exit 1;結束後列出 CASE 狀態覆蓋率")
     s.add_argument("file")
@@ -213,6 +244,9 @@ def build_parser():
     ev.add_argument("--max-tokens", type=int, metavar="N", help="同 gen --max-tokens")
     ev.add_argument("--price", action="append", default=[],
                     help="估算費用:模型=輸入USD/百萬token,輸出USD/百萬token(依官方價目自行填入),可重複")
+    ev.add_argument("--profile", default="iec",
+                    help="目標 Profile:產生與檢查都用它(system prompt 帶入平台規則),報告列出方言警告數;"
+                         "TC-07 / TC-08 固定 S7-1200 / Rockwell")
     ev.add_argument("--out", default="eval_out", help="輸出資料夾(會建立時間戳子資料夾)")
     bm = sub.add_parser("bench", help="驗證實務工控題庫參考解(plc_st/benchmark_tasks:點位表、check、情境含逐週期互鎖、多廠牌匯出)")
     bm.add_argument("--tasks", help="只驗證部分題目,逗號分隔,例:BM-01,BM-03")
@@ -312,7 +346,8 @@ def main(argv=None):
                 pin, _, pout = v.partition(",")
                 prices[m] = (float(pin), float(pout))
             results, path = main_eval(a.provider, a.model, a.repeat, ids, a.max_rounds, a.out, prices,
-                                      log=lambda s: print(s, file=sys.stderr), suite=a.suite, max_tokens=a.max_tokens)
+                                      log=lambda s: print(s, file=sys.stderr), suite=a.suite, max_tokens=a.max_tokens,
+                                      profile=get_profile(a.profile).name)
             for r in results:
                 ok = sum(x["status"] == "PASS" for x in r["runs"])
                 print(f"{r['model']}: {ok}/{len(r['runs'])} PASS")

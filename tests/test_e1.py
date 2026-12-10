@@ -349,7 +349,7 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("OUTSIDE IF/CASE branches", system)
         self.assertIn("always FALSE", system)
         self.assertIn("default to FALSE (fail-safe)", system)
-        self.assertIn("{vendor}", SYSTEM_PROMPT)
+        self.assertIn("{platform}", SYSTEM_PROMPT)  # E5:原 {vendor},改為依 Profile 產生的平台規則段落
 
 
 class NonSafetyNoticeTests(unittest.TestCase):

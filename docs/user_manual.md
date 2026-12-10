@@ -24,7 +24,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 2. [介面總覽](#2-介面總覽)
 3. [步驟一:需求與點位表](#3-步驟一需求與點位表)
 4. [步驟二:設定 LLM](#4-步驟二設定-llm)
-5. [步驟三:產生 ST](#5-步驟三產生-st)
+5. [步驟三:產生 ST](#5-步驟三產生-st)(含 [5.1 依廠牌 Profile 的平台規則](#51-依廠牌-profile-的平台規則)、[5.2 token 用量與估算費用](#52-token-用量與估算費用))
 6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety)、[6.2 列舉型別](#62-列舉型別enum)、[6.3 功能塊實例陣列](#63-功能塊實例陣列多軸多泵多工站))
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
 8. [步驟六:情境測試](#8-步驟六情境測試)(含 [8.4 CASE 狀態覆蓋率](#84-case-狀態覆蓋率))
@@ -129,6 +129,8 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 - 「最大輸出 tokens」(空白 = 預設):LLM 單次回應的輸出上限。Claude 預設 8192(v1.0.0rc1 以前固定 4096,約 200 行以上的程式會被截斷);
   OpenAI / Gemini / Ollama 預設沿用服務端設定。回應因達到上限被截斷時,產生頁會直接說明(例:`stop_reason=max_tokens … max_tokens=8192`)
   並提供「調高「最大輸出 tokens」」按鈕;數十個點位、200 行以上的程式建議填 16000。OpenAI 推理模型(gpt-5 系列)的上限包含推理 token。
+- 「輸入單價 / 輸出單價」(USD / 百萬 tokens,可選):填入後「產生流程」時間軸會估算每輪與總計費用(見 [5.2](#52-token-用量與估算費用))。
+  **本工具不內建任何價格**,請依 provider 官方價目表自行填寫;單價會記在這台瀏覽器,改單價時時間軸即時重算。
 - 頁面最下方「關於」顯示版本,回報問題時請附上。
 
 ---
@@ -157,6 +159,40 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 > 實際表現見 [13.3](#133-真實模型產生範例bm-02--gpt-5-mini) 與 `docs/eval_report_20261206_openai.md`。
 
 **產生之後一定要讀程式**:確認互鎖、停止優先、上電狀態等安全條件確實寫在程式裡,而不是只「通過了這次的測試」。
+
+### 5.1 依廠牌 Profile 的平台規則
+
+產生時,頁面右上角選的**廠牌 Profile** 會決定送給 LLM 的 system prompt 多帶哪些「平台規則」(1.0 起;原本只寫一行 `Target vendor: rockwell`,
+實測 LLM 仍照 IEC 習慣寫 `R_TRIG`、`T#5s`,檢查時才冒出一堆方言警告)。規則由檢查器與匯出器使用的同一份方言知識自動產生,
+說的都是「目標平台沒有、匯出會中止或會出方言警告」的寫法;程式仍是在虛擬 PLC 上模擬的 IEC 61131-3 ST,所以**不會**要求 LLM 寫
+廠牌專屬指令(例如 Rockwell 的 `TONR` 在這裡無法模擬)。
+
+| Profile | 主要規則(節錄) |
+|---|---|
+| 所有 Profile | `END_IF;` `END_CASE;` 等每個敘述都要加分號(既有真實 LLM 輸出中最常見的方言警告);不用 `STEP`、`R_EDGE`、`EN`、`PID` 等關鍵字或標準名稱當變數名 |
+| `siemens-s7-1200` | 不宣告 `LINT`/`ULINT`/`LWORD`/`LTIME`/`DT`;寫 IEC ST 而不是 TIA SCL 原始檔(不加 `#`、不寫 `"DB".member`、`REGION`);PROGRAM 會匯出成 `FB "P_FB"` + 背景 DB + OB,所以 PROGRAM 不用 VAR_IN_OUT、其他 POU 不要叫 `P_FB`/`P_DB`;計時器寫 IEC 的 `TON`(匯出改 `TON_TIME`);直接位址只放在 PROGRAM;不用 VAR_GLOBAL;保留字 `DB`、`FB`、`OB`、`REGION`… |
+| `siemens-s7-1500` | 同上,但型別沒有限制 |
+| `rockwell` | 只用 BOOL/SINT/INT/DINT/LINT/REAL/LREAL/STRING;時間一律 DINT 毫秒(`PT := FillTime_ms`,不寫 `T#`);邊緣偵測手寫 one-shot、自保持寫布林式(不用 `R_TRIG`/`RS`);不用 `TP`、不宣告計時器陣列;陣列從 0 起算;沒有 VAR_TEMP / VAR_GLOBAL / 自訂 FUNCTION;STRING / STRUCT 欄位不給初值 |
+| `mitsubishi` | 不宣告 64 位元與日期時間型別;標籤名稱不可像 MELSEC 裝置(`T1`、`C5`、`M100`、`Y1F`…,改 `tDelay`、`cntParts`);全部寫在一個 PROGRAM(匯出不支援自訂 FUNCTION_BLOCK) |
+| `omron` | 用 `TIME`(已是 64 位元),不用 `LTIME`;全部寫在一個 PROGRAM;列舉成員名稱不可重複 |
+| `codesys` / `strict` / `saturate` | 保留字(`THIS`、`POINTER`…)/ 整數溢位會當機 / 溢位會飽和 |
+| `iec` | 只有「所有 Profile」那兩條 |
+
+時間軸標頭的「**rockwell 平台規則 9 條**」徽章表示這次 prompt 帶了幾條規則,滑鼠移上去可看全文;修正輪也帶著同一份 system prompt。
+規則只是降低出錯機率,**產生後仍以檢查器的方言警告為準**;要比較注入前後的差異,見 [13.2](#132-llm-評測) 的 `eval --profile`。
+
+### 5.2 token 用量與估算費用
+
+每一輪右側顯示該輪的「輸入 / 輸出 tokens」,標頭顯示總計;設定頁填了單價時再加上估算費用:
+
+![時間軸 tokens 與估算費用](screenshots/e5/03_timeline_cost.png)
+
+- token 數是**服務端回報的值**(Claude `usage`、OpenAI `usage`、Gemini `usageMetadata`(含 2.5 系列的思考 token)、Ollama `eval_count`),不是估算;
+  服務沒有回報(部分 OpenAI 相容服務)時顯示「**tokens 未回報**」,不會顯示 0。`mock` 不經 API,不顯示 tokens。
+- 估算費用 = 輸入 tokens × 輸入單價 + 輸出 tokens × 輸出單價(單價為 USD / 百萬 tokens)。修正輪會把上一輪程式碼與錯誤一起送出,
+  所以**修正輪的輸入 token 通常比初稿多**;一次就通過能省下大部分費用(使用者實測:RAG 讓一次正確率提高後,估算費用約減少六成)。
+- 回應被截斷或 API 失敗時,已經送出的呼叫(含失敗那一次)仍會計費,時間軸標頭照樣列出。
+- 指令列:`plc-st generate ... --price 3,15` 結束時印出 `info: tokens 輸入 3,000 / 輸出 300(2 次呼叫) · 估算 $0.0135`(見 [第 12 節](#12-指令列完整流程))。
 
 ---
 
@@ -506,8 +542,10 @@ plc-st generate @req.md --tags points.csv --provider mock -o mock.st
 plc-st generate @req.md --tags points.csv --provider openai --model gpt-5-mini --scenario scenario.json -o main.st
 plc-st generate @req.md --tags points.csv --provider claude --index docs.idx.json --top-k 4 -o main.st
 plc-st generate @req.md --tags points.csv --provider claude --max-tokens 16000 -o main.st
+plc-st generate @req.md --tags points.csv --provider openai --model gpt-5-mini --profile rockwell --price 0.25,2 -o main.st
 ```
-產生後自動執行 check;有修正時印出 `info: auto-repair used 1 round(s)`。回應被截斷時印出
+產生後自動執行 check;有修正時印出 `info: auto-repair used 1 round(s)`。`--profile` 決定 prompt 帶入的平台規則(見 [5.1](#51-依廠牌-profile-的平台規則));
+每次結束印出服務端回報的 token 用量,加 `--price 輸入,輸出`(USD / 百萬 tokens)時一併估算費用(見 [5.2](#52-token-用量與估算費用))。回應被截斷時印出
 `error: LLM response truncated (stop_reason=max_tokens; …)`,請用 `--max-tokens` 調高(`eval` 也有同名選項)。
 
 **靜態檢查**(有 error 時 exit 1;警告不影響 exit code)
@@ -597,7 +635,15 @@ PASS  BM-02  馬達正逆轉互鎖 + 換向停頓時間  [匯出 5/5: plcopen✓
 plc-st eval --provider openai --model gpt-5-mini --suite bench
 plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --repeat 3
 ```
-輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、耗時、token、未通過分類)與每一輪的 `.st`。
+輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、耗時、token、未通過分類、方言警告)與每一輪的 `.st`。
+
+`--profile rockwell`(1.0 起)讓題庫以該 Profile 產生與檢查(prompt 帶平台規則,TC-07 / TC-08 固定 S7-1200 / Rockwell),報告「方言警告」一節列出總數與最常見類別。
+與注入平台規則前的輸出比較:
+```
+python tools/dialect_stats.py docs/eval_20261206/results_*.json --profile rockwell   # 注入前(2026-12-06 輸出,iec prompt)
+plc-st eval --provider openai --model gpt-5-mini --suite bench --profile rockwell   # 注入後
+python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwell
+```
 2026-12-06 的實測(每題 1 次):gpt-5-mini **31/44**(題庫 20/30)、gpt-4.1-mini **18/44**(題庫 9/30),
 詳見 `docs/eval_report_20261206_openai.md`。也就是說,**即使是較好的模型,仍有約三分之一的實務題目沒有一次做對**,這正是需要情境測試的原因。
 

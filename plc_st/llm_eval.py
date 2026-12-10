@@ -33,7 +33,7 @@ from .benchmark import MIN_EXPORTS, load_tasks, validate_source
 from .export import export, validate_plcopen
 from .interpreter import VirtualPLC
 from .lexer import STError
-from .llm import LLMError, generate_checked
+from .llm import LLMError, UsageMeter, generate_checked
 from .rag import VectorStore
 from .scenario import run_scenario
 from .tags import tags_to_var_blocks
@@ -449,29 +449,7 @@ _load_bench_cases()
 
 # ---------------------------------------------------------------- runner
 
-class _Usage:
-    """包住 provider.transport,記錄呼叫次數與 token(Claude / OpenAI / Gemini / Ollama 回應格式)。"""
-
-    def __init__(self, provider):
-        self.calls = self.tin = self.tout = 0
-        inner = getattr(provider, "transport", None)
-        if inner is None:
-            return
-
-        def wrapped(url, headers, payload):
-            d = inner(url, headers, payload)
-            self.calls += 1
-            u = d.get("usage") or {} if isinstance(d, dict) else {}
-            g = d.get("usageMetadata") or {} if isinstance(d, dict) else {}
-            self.tin += u.get("input_tokens", u.get("prompt_tokens", 0)) or g.get("promptTokenCount", 0) \
-                or (d.get("prompt_eval_count", 0) if isinstance(d, dict) else 0)
-            self.tout += u.get("output_tokens", u.get("completion_tokens", 0)) or g.get("candidatesTokenCount", 0) \
-                or (d.get("eval_count", 0) if isinstance(d, dict) else 0)
-            return d
-        provider.transport = wrapped
-
-    def snap(self):
-        return self.calls, self.tin, self.tout
+_Usage = UsageMeter  # E5:移到 llm.py 與 Web 時間軸共用(保留舊名)
 
 
 def run_case(c, provider, max_rounds=2, vendor="iec"):
@@ -527,15 +505,16 @@ class _Issue:
         return f"{self.severity}: line {self.line}: {self.msg}"
 
 
-def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=print, suite="all"):
-    """對單一 provider/model 執行所選案例 repeat 次。回傳 summary dict(含每次結果)。"""
+def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=print, suite="all", profile="iec"):
+    """對單一 provider/model 執行所選案例 repeat 次。回傳 summary dict(含每次結果)。
+    profile(E5):產生與檢查用的目標 Profile(system prompt 帶入該平台規則);TC-07 / TC-08 固定 S7-1200 / Rockwell。"""
     cases = select_cases(suite, case_ids)
     usage = _Usage(provider)
     runs = []
     for r in range(1, repeat + 1):
         for c in cases:
             before = usage.snap()
-            res = run_case(c, provider, max_rounds)
+            res = run_case(c, provider, max_rounds, vendor=profile)
             after = usage.snap()
             res.update(suite=c.suite, run=r, api_calls=after[0] - before[0], input_tokens=after[1] - before[1],
                        output_tokens=after[2] - before[2])
@@ -554,7 +533,8 @@ def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=
                         with open(os.path.join(d, f"{base}_round{rl['round']}.st"), "w", encoding="utf-8") as f:
                             f.write(rl["code"])
     return {"provider": provider.name, "model": provider.model, "repeat": repeat, "max_rounds": max_rounds,
-            "max_tokens": getattr(provider, "effective_max_tokens", None), "suite": suite, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
+            "max_tokens": getattr(provider, "effective_max_tokens", None), "suite": suite, "profile": profile,
+            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"), "runs": runs}
 
 
 def _safe(s):
@@ -575,7 +555,26 @@ def summarize(result):
         "api_calls": sum(r.get("api_calls", 0) for r in runs),
         "input_tokens": sum(r.get("input_tokens", 0) for r in runs),
         "output_tokens": sum(r.get("output_tokens", 0) for r in runs),
+        "dialect_warnings": sum(len(dialect_warnings(r.get("warnings") or [])) for r in runs),
     }
+
+
+def dialect_warnings(warnings):
+    """最終程式的方言警告(檢查器以 `dialect:` 標示,E5 用來比較注入平台規則前後)。"""
+    return [w for w in warnings if "dialect: " in w]
+
+
+def dialect_kind(w):
+    """方言警告的類別:取 `dialect:` 之後到第一個「; 」或「: 」為止,直接位址以 %… 取代(同類警告合併計數)。"""
+    import re
+    m = re.split(r"[;:] ", w.split("dialect: ", 1)[-1], maxsplit=1)[0]
+    return re.sub(r"%[A-Za-z]+[\d.]+", "%…", m).strip()
+
+
+def dialect_breakdown(runs, top=3):
+    from collections import Counter
+    c = Counter(dialect_kind(w) for r in runs for w in dialect_warnings(r.get("warnings") or []))
+    return c.most_common(top)
 
 
 def report_md(results, prices=None):
@@ -585,7 +584,9 @@ def report_md(results, prices=None):
     rep = results[0]["repeat"] if results else 0
     o = ["# LLM 產生 ST 對照評測", "",
          f"日期:{time.strftime('%Y-%m-%d %H:%M')}　每案重複:{rep} 次　自動修正上限:{results[0]['max_rounds'] if results else '-'} 輪"
-         + (f"　輸出上限:{results[0]['max_tokens']} tokens" if results and results[0].get("max_tokens") else ""), "",
+         + (f"　輸出上限:{results[0]['max_tokens']} tokens" if results and results[0].get("max_tokens") else "")
+         + (f"　目標 Profile:`{results[0]['profile']}`(TC-07 / TC-08 固定 S7-1200 / Rockwell)"
+            if results and results[0].get("profile", "iec") != "iec" else ""), "",
          "> 判定條件寫在 `plc_st/llm_eval.py`,在看到任何產出之前就固定;PASS = 最終無靜態檢查 error 且所有行為檢查通過。",
          "> 「一次正確」= 第 0 輪就沒有 error(未經修正)。LLM 每次輸出不同,通過率請以重複次數解讀。", "",
          "## 總覽", "",
@@ -628,6 +629,14 @@ def report_md(results, prices=None):
             cnt.insert(3, late)
             exc = sum(1 for x in rs if not x.get("checks"))
             o.append(f"| `{r['model']}` | " + " | ".join(str(c) for c in cnt) + f" | {exc} |")
+    o += ["", "## 方言警告", "",
+          "> 最終程式的 `dialect:` 警告(目標平台上有風險、需人工轉換或匯出時會改寫的寫法);E5 起 system prompt 依 Profile 帶入平台規則,"
+          "可用 `eval --profile rockwell` 等比較注入前後。", "",
+          "| 模型 | 方言警告總數 | 平均每題 | 最常見類別 |", "|---|---|---|---|"]
+    for r, s in zip(results, sums):
+        top = "; ".join(f"{k}({n})" for k, n in dialect_breakdown(r["runs"])) or "—"
+        o.append(f"| `{s['model']}` | {s['dialect_warnings']} | {s['dialect_warnings'] / s['runs'] if s['runs'] else 0:.2f} "
+                 f"| {top.replace('|', '/')} |")
     o += ["", "## 各案例", "", "| 案例 | " + " | ".join(f"`{s['model']}`" for s in sums) + " |",
           "|---|" + "---|" * len(sums)]
     for c in CASES:
@@ -674,7 +683,7 @@ def report_md(results, prices=None):
 
 
 def main_eval(provider_name, models, repeat=1, case_ids=None, max_rounds=2, out="eval_out", prices=None, log=print,
-              provider_factory=None, suite="all", max_tokens=None):
+              provider_factory=None, suite="all", max_tokens=None, profile="iec"):
     """CLI 進入點。provider_factory(model) 可注入(測試用)。max_tokens 為 LLM 單次輸出上限(None = provider 預設)。
     回傳 (results, report_path)。"""
     from .llm import get_provider
@@ -684,7 +693,7 @@ def main_eval(provider_name, models, repeat=1, case_ids=None, max_rounds=2, out=
     for m in models or [None]:
         kw = {k: v for k, v in (("model", m), ("max_tokens", max_tokens)) if v}
         prov = provider_factory(m) if provider_factory else get_provider(provider_name, **kw)
-        res = run_eval(prov, repeat, case_ids, max_rounds, out_dir, log, suite)
+        res = run_eval(prov, repeat, case_ids, max_rounds, out_dir, log, suite, profile)
         results.append(res)
         with open(os.path.join(out_dir, f"results_{_safe(prov.model)}.json"), "w", encoding="utf-8") as f:
             json.dump(res, f, ensure_ascii=False, indent=1)

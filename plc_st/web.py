@@ -16,7 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from . import __version__
 from .checker import check
 from .interpreter import VirtualPLC, STError
-from .llm import DEFAULT_MODELS, get_provider, generate_checked
+from .dialect import prompt_rules
+from .llm import DEFAULT_MODELS, UsageMeter, get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore
 from .scenario import failures, run_scenario_full
@@ -147,25 +148,42 @@ def _generate(p, state, emit=None):
     scenario = p.get("scenario") or None
     max_rounds = int(p.get("max_rounds", 3))
     timeline, t0 = [], [time.monotonic()]
+    meter = UsageMeter(prov)  # U3a:每輪與總計 input/output tokens(服務端回報值)
+    last = [meter.totals()]
+    profile = p.get("profile", "iec")
+    rules = prompt_rules(profile)  # U4:依 Profile 注入 system prompt 的平台規則(UI 顯示條數與內容)
     if emit:
         emit({"type": "start", "provider": prov.name, "model": prov.model, "max_rounds": max_rounds,
-              "rag_passages": len(ctx or [])})
+              "rag_passages": len(ctx or []), "profile": profile, "platform_rules": rules})
 
     def on_round(n, code, issues):  # 每輪(含初稿)的程式碼、問題與耗時,供 UI 時間軸/差異比較
         now = time.monotonic()
         ne = sum(i.severity == "error" for i in issues)
         item = {"round": n, "code": code, "issues": _issues(issues), "errors": ne,
-                "warnings": len(issues) - ne, "ms": round((now - t0[0]) * 1000)}
+                "warnings": len(issues) - ne, "ms": round((now - t0[0]) * 1000), "usage": _usage_delta(meter, last)}
         timeline.append(item)
         if emit:
             # 還有錯誤且尚未用完修正輪數 → 下一輪即將呼叫 LLM,UI 顯示「修正中」
             emit({"type": "round", **item, "more": bool(ne) and n < max_rounds})
         t0[0] = time.monotonic()
 
-    code, issues, rounds = generate_checked(prov, req, tags, p.get("profile", "iec"), ctx,
-                                            max_rounds, scenario, on_round)
+    try:
+        code, issues, rounds = generate_checked(prov, req, tags, profile, ctx, max_rounds, scenario, on_round)
+    except Exception as e:  # 失敗(含回應被截斷)前已呼叫的 token 也已計費 → 附在錯誤事件
+        e.usage = meter.totals()
+        raise
     return {"code": code, "issues": _issues(issues), "rounds": rounds, "rag_passages": len(ctx or []),
-            "timeline": timeline, "provider": prov.name, "model": prov.model}
+            "timeline": timeline, "provider": prov.name, "model": prov.model, "usage": meter.totals(),
+            "profile": profile, "platform_rules": rules}
+
+
+def _usage_delta(meter, last):
+    """自上一輪以來的呼叫次數與 token;該輪沒有呼叫 transport(mock)或服務端未回報用量時 tokens 為 None。"""
+    now = meter.totals()
+    d = {k: now[k] - last[0][k] for k in now}
+    last[0] = now
+    return {"calls": d["calls"], "input_tokens": d["input_tokens"], "output_tokens": d["output_tokens"],
+            "reported": d["reported"] > 0}
 
 
 def generate_stream(payload, state, write):
@@ -185,7 +203,7 @@ def generate_stream(payload, state, write):
     except Exception as e:  # 與 handle() 相同的錯誤分類
         status = 400 if isinstance(e, (STError, ValueError, KeyError, TypeError, OSError)) else 502
         try:
-            emit({"type": "error", "status": status, "error": f"{type(e).__name__}: {e}"})
+            emit({"type": "error", "status": status, "error": f"{type(e).__name__}: {e}", **_err_usage(e)})
         except Cancelled:
             return False
     return True
@@ -330,9 +348,15 @@ def handle(method, path, payload, state):
             return 200, {"total": 0}
         return 404, {"error": "not found"}
     except (STError, ValueError, KeyError, TypeError, OSError) as e:
-        return 400, {"error": f"{type(e).__name__}: {e}"}
+        return 400, {"error": f"{type(e).__name__}: {e}", **_err_usage(e)}
     except Exception as e:  # LLM 網路錯誤等
-        return 502, {"error": f"{type(e).__name__}: {e}"}
+        return 502, {"error": f"{type(e).__name__}: {e}", **_err_usage(e)}
+
+
+def _err_usage(e):
+    """產生失敗時已消耗的 token(_generate 附在例外上);其他 API 的錯誤沒有。"""
+    u = getattr(e, "usage", None)
+    return {"usage": u} if u and u.get("calls") else {}
 
 
 def make_server(host="127.0.0.1", port=8765):
