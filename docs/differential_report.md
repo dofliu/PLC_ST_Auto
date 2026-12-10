@@ -1,7 +1,7 @@
 # 交叉驗證報告:虛擬 PLC vs matiec
 
 > 階段 B(v1.0 衝刺)。以開源 IEC 61131-3 編譯器 **matiec**(beremiz/matiec,OpenPLC 使用;固定 commit `dd35fae`,2026-11-15)
-> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-10(E2b:共 82 支程式)。
+> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-10(E3a:共 84 支程式)。
 
 ## 方法
 - `tools/build_matiec.sh`:clone + autotools 建置 `iec2c`(雲端約 30 秒;需 bison、flex)。
@@ -13,8 +13,8 @@
 
 ## 結果
 
-**總計 82 支程式**:73 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
-其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支);第四批(階段 E)4 支為列舉型別(E2a 2 支 + E2b 匯出降轉 2 支)。
+**總計 84 支程式**:75 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支);第四批(階段 E)6 支為列舉型別(E2a 2 支 + E2b 匯出降轉 2 支)與功能塊實例陣列(E3a 2 支)。
 
 ### 第一批(B2,13 支,`tests/differential/cases_basic.py`)
 | 案例 | 內容 | 結果 |
@@ -119,6 +119,17 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 - 撰寫案例時發現的語意一致性:輸入變數取名 `auto`、`off` 時,`m := AUTO` 的 `AUTO` 是**變數**(識別字不分大小寫),matiec 報型別不符;
   虛擬 PLC 同樣以變數優先,檢查器報「variable auto hides enumeration value E_Mode#AUTO」+ 型別不符 error,三方一致。成員名 `MID` 與標準函式同名時 matiec 拒絕(同 M-D2 保留字),案例改名。
 
+**E3a 功能塊實例陣列(2 支,`tests/differential/cases_e3.py`)**
+| 案例 | 內容 | 結果 |
+|---|---|---|
+| `fb_array_axes` | `ARRAY[1..3] OF FB_Axis`(FB 內 TON + CTU)、FOR 迴圈呼叫與讀輸出、運算式索引 `ax[pick].done`(19 週期 × 11 觀察值) | 一致 |
+| `std_fb_arrays` | TON[0..3](不同 PT,含 ET)、TOF[1..2]、R_TRIG[1..3] + 計數、二維 CTU `cu[1, k]` / `cu[k, 1]`(18 週期 × 13 觀察值) | 一致 |
+
+- matiec 依 IEC 第 2 版**不接受** `ARRAY[..] OF <FB>`(`iec2c`:invalid item data type in array specification;實例陣列是第 3 版才加入)。
+  兩支案例以 `matiec_st` 提供**手動展開版**(`ax_1, ax_2, ax_3 : FB_Axis`、迴圈展開、運算式索引改成 IF),虛擬 PLC 執行陣列版 →
+  證明每個元素是各自保留狀態的獨立實例,FOR 迴圈變數、運算式索引、二維索引都呼叫 / 讀到正確的元素。
+  撰寫時變數 `sel`(標準函式 SEL)、`en`(IEC 關鍵字)被 matiec 拒絕(檢查器本來就會警告),已改名。
+
 ## 交叉驗證發現並已修正的虛擬 PLC 缺陷
 | 編號 | 缺陷 | 判定 | 修正 |
 |---|---|---|---|
@@ -153,7 +164,7 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 ## 執行方式
 ```bash
 bash tools/build_matiec.sh             # 一次,約 30 秒(需 bison、flex、gcc)
-python -m unittest tests.test_differential   # 82 支逐週期比對 + M-D5 修正版比對,約 75 秒
+python -m unittest tests.test_differential   # 84 支逐週期比對 + M-D5 修正版比對,約 75 秒
 ```
 新增案例:在 `tests/differential/cases_more.py` 加一個 dict(格式見 `runner.py` 開頭說明)。
 注意 matiec 保留字(M-D2)與嚴格型別(M-D3)。

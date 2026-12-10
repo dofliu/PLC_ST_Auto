@@ -225,6 +225,58 @@ class UserFB:
         self.plc._exec_in(self.sc, self.d["body"])
 
 
+class FBArray:
+    """E3a 功能塊實例陣列 `ax : ARRAY[1..4] OF FB_Axis;`、`t : ARRAY[0..3] OF TON;`:
+    每個元素是獨立的 FB 實例(各自保留狀態),元素以列優先順序存放。"""
+
+    def __init__(self, tname, dims, items):
+        self.tname, self.dims, self.items = tname, dims, items
+
+    def at(self, idxs, name):
+        if len(idxs) != len(self.dims):
+            raise STError(f"{name} needs {len(self.dims)} index(es), got {len(idxs)}")
+        flat = 0
+        for (lo, hi), ix in zip(self.dims, idxs):
+            if isinstance(ix, bool) or not isinstance(ix, int):
+                raise STError(f"array index of {name} must be an integer, got {ix!r}")
+            if not lo <= ix <= hi:
+                raise STError(f"array index {ix} out of range [{lo}..{hi}] for {name}")
+            flat = flat * (hi - lo + 1) + (ix - lo)
+        return self.items[flat]
+
+    def indexed(self):
+        """[(索引文字 '2' / '1,3', 實例)],列優先順序。"""
+        out = []
+        for k, fb in enumerate(self.items):
+            sub, r = [], k
+            for lo, hi in reversed(self.dims):
+                w = hi - lo + 1
+                sub.append(lo + r % w)
+                r //= w
+            out.append((",".join(map(str, sub[::-1])), fb))
+        return out
+
+
+def _ref_text(e):
+    """呼叫目標 / 成員運算式 → 原始碼樣式文字(錯誤訊息用):`ax[i].busy`。"""
+    if e[0] == "var":
+        return e[1]
+    if e[0] == "member":
+        return f"{_ref_text(e[1])}.{e[2]}"
+    if e[0] == "index":
+        idx, b = [], e
+        while b[0] == "index":
+            i = b[2]
+            idx.append(str(i[1]) if i[0] in ("num", "var") else "…")
+            b = b[1]
+        return f"{_ref_text(b)}[{', '.join(reversed(idx))}]"
+    return "?"
+
+
+_FB_ELEM = re.compile(r"^\s*(\w+)\s*\[([-\d,\s]+)\]\s*\.\s*(\w+)\s*$")
+FB_SNAPSHOT_MAX = 64  # 快照 / I/O 面板 / 波形最多列出每個 FB 實例陣列的前 64 個元素(get/強制不受限)
+
+
 class FB:
     inputs, outputs = (), ()
 
@@ -649,12 +701,25 @@ class VirtualPLC:
                 self.section[n] = d["section"]
                 self.meta[n] = d
                 t = d["type"]
-                if t in FB_TYPES:
-                    self.fbs[n] = FB_TYPES[t]()
-                    self.types[n] = t
-                    continue
-                if t.lower() in self.udefs:
-                    self.fbs[n] = UserFB(self, self.udefs[t.lower()])
+                if t in FB_TYPES or t.lower() in self.udefs:
+                    def make(t=t):
+                        return FB_TYPES[t]() if t in FB_TYPES else UserFB(self, self.udefs[t.lower()])
+                    if d.get("array"):  # E3a 功能塊實例陣列
+                        if d["init"] is not None:
+                            raise STError(f"array of function blocks {d['name']} cannot have an initialiser")
+                        dims, size = [], 1
+                        for dl, dh in d.get("dims") or [d["array"]]:
+                            lo, hi = self.eval(dl), self.eval(dh)
+                            if hi < lo:
+                                raise STError(f"array {d['name']}: upper bound {hi} < lower bound {lo}")
+                            dims.append((lo, hi))
+                            size *= hi - lo + 1
+                        if size > MAX_LOOP:
+                            raise STError(f"array of function blocks {d['name']} is too large ({size} instances)")
+                        disp = t if t in FB_TYPES else self.udefs[t.lower()]["name"]
+                        self.fbs[n] = FBArray(disp, dims, [make() for _ in range(size)])
+                    else:
+                        self.fbs[n] = make()
                     self.types[n] = t
                     continue
                 if t.lower() in self.structs and d.get("array"):
@@ -942,6 +1007,10 @@ class VirtualPLC:
                             new[tbl][k] = v
             elif isinstance(old["fbs"].get(n), UserFB) and isinstance(new["fbs"].get(n), UserFB):
                 self._carry_retain(old["fbs"][n].sc, new["fbs"][n].sc, new["fbs"][n].d["decls"])
+            elif isinstance(old["fbs"].get(n), FBArray) and isinstance(new["fbs"].get(n), FBArray):
+                for a, b in zip(old["fbs"][n].items, new["fbs"][n].items):  # 實例陣列:逐元素保留內部 RETAIN
+                    if isinstance(a, UserFB) and isinstance(b, UserFB):
+                        self._carry_retain(a.sc, b.sc, b.d["decls"])
 
     def _const_guard(self, target):
         b = target
@@ -1124,9 +1193,110 @@ class VirtualPLC:
             raise STError("indexing a non-array expression")
         return name, idx[::-1]
 
+    # -- FB 實例成員(E3a:含實例陣列元素 `ax[2].busy`)
+    def _fb_ref(self, e):
+        """呼叫目標 / 成員存取的基底 → FB 實例:`t`、`ax[i]`、`grid[r, c]`;不是 FB 傳回 None。"""
+        if e[0] == "var":
+            fb = self.fbs.get(e[1].lower())
+            if isinstance(fb, FBArray):
+                raise STError(f"{e[1]} is an array of {fb.tname}; use {e[1]}[i]")
+            return fb
+        if e[0] != "index":
+            return None
+        idx, b = [], e
+        while b[0] == "index":
+            idx.append(b[2])
+            b = b[1]
+        if b[0] != "var":
+            return None
+        fa = self.fbs.get(b[1].lower())
+        if fa is None:
+            return None
+        if not isinstance(fa, FBArray):
+            raise STError(f"{b[1]} is not an array")
+        return fa.at([self.eval(x) for x in reversed(idx)], b[1])
+
+    @staticmethod
+    def _fb_mtype(fb, m):
+        """FB 成員 m 的宣告型別;沒有此成員傳回 None。"""
+        if isinstance(fb, UserFB):
+            return fb.sc["types"].get(m.lower())
+        return {**fb.inputs_t, **fb.outputs_t}.get(m.upper())
+
+    def _fb_get(self, fb, m, owner):
+        if isinstance(fb, UserFB):
+            return fb.v[m]
+        if m.upper() not in fb.v:
+            raise STError(f"{type(fb).__name__} {owner} has no member {m}")
+        return fb.v[m.upper()]
+
+    def _fb_set(self, fb, m, value, owner):
+        if isinstance(fb, UserFB):
+            if m.lower() in fb.sc["arrays"]:
+                raise STError(f"{owner}.{m} is an array; use {owner}.{m}[i]")
+            fb.v[m] = value
+            return
+        t = self._fb_mtype(fb, m)
+        if t is None:  # 舊版會靜默新增欄位(例 t.FOO := 1),實際沒有作用
+            raise STError(f"{type(fb).__name__} {owner} has no member {m}")
+        fb.v[m.upper()] = self.wrap(t, value)
+
+    def _fb_member_ref(self, name):
+        """外部名稱 `t.Q` / `ax[2].busy` / `grid[1,2].done` → (實例, 成員, 基底名稱);不是 FB 成員傳回 None。"""
+        m = _FB_ELEM.match(name)
+        if m and isinstance(self.fbs.get(m[1].lower()), FBArray):
+            try:
+                idx = [int(x) for x in m[2].split(",")]
+            except ValueError:
+                raise STError(f"bad index in {name}") from None
+            return self.fbs[m[1].lower()].at(idx, m[1]), m[3], f"{m[1]}[{m[2].replace(' ', '')}]"
+        base, dot, mem = name.strip().partition(".")
+        fb = self.fbs.get(base.strip().lower()) if dot and re.fullmatch(r"\s*\w+\s*", mem) else None
+        if fb is None:
+            return None
+        if isinstance(fb, FBArray):
+            raise STError(f"{base.strip()} is an array of {fb.tname}; use {base.strip()}[i].{mem.strip()}")
+        return fb, mem.strip(), base.strip()
+
+    def member_info(self, name):
+        """FB 實例成員(`ax[2].busy`、`t.Q`)的 (宣告型別, 區段 input/output/inout/local);不是 FB 成員傳回 None。
+        供 UI I/O 面板與波形顯示型別、決定能否強制。"""
+        try:
+            r = self._fb_member_ref(name)
+        except STError:
+            return None
+        if r is None:
+            return None
+        fb, m, _ = r
+        if isinstance(fb, UserFB):
+            k = m.lower()
+            if k not in fb.sc["types"]:
+                return None
+            d = fb.sc["meta"].get(k) or {}
+            ed = self.enums.get(str(d.get("type", "")).lower())
+            return (ed["name"] if ed else fb.sc["types"][k]), fb.sc["section"].get(k, "local")
+        if m.upper() in fb.outputs_t:
+            return fb.outputs_t[m.upper()], "output"
+        if m.upper() in fb.inputs_t:
+            return fb.inputs_t[m.upper()], "input"
+        return None
+
     def set_input(self, name, value):
         n, idx = self._split_index(name)
         if n not in self.vars:
+            r = self._fb_member_ref(name)
+            if r is not None:  # E3a:強制 FB 實例成員(`ax[2].go`、`t[1].PT`、`t.PT`)
+                fb, m, owner = r
+                t = self._fb_mtype(fb, m)
+                if t is None:
+                    raise STError(f"{owner} has no member {m}")
+                if isinstance(value, str) and t in TIME_TYPES:
+                    value = time_literal(value)
+                value = self.enum_literal(name, value)
+                if isinstance(value, str) and t not in STR_TYPES:
+                    raise STError(f"{name} is {t}; cannot set it to {value!r}")
+                self._fb_set(fb, m, value, owner)
+                return
             raise STError(f"unknown variable {name}")
         if isinstance(value, str) and self.types.get(n) in TIME_TYPES:
             value = time_literal(value)
@@ -1143,6 +1313,10 @@ class VirtualPLC:
             self.vars[n] = self.wrap(self.types[n], value)
 
     def get(self, name):
+        m = _FB_ELEM.match(name)
+        if m and isinstance(self.fbs.get(m[1].lower()), FBArray):  # E3a `ax[2].busy`、`t[0].Q`
+            fb, mem, owner = self._fb_member_ref(name)
+            return self._fb_get(fb, mem, owner)
         n = re.sub(r"^(\w+)\[([^\]]*)\]\.(.+)$", r"\1.\3[\2]", name.lower())
         if n.endswith("]"):
             base, idx = self._split_index(name)
@@ -1150,8 +1324,10 @@ class VirtualPLC:
                 raise STError(f"unknown variable {name}")
             return self.vars[base][self._elem(base, idx)]
         if "." in n and n not in self.vars:
-            fb, field = n.split(".", 1)
-            return self.fbs[fb].v[field.upper()]
+            r = self._fb_member_ref(name)
+            if r is None:
+                raise STError(f"unknown variable {name}")
+            return self._fb_get(*r)
         if n not in self.vars:
             raise STError(f"unknown variable {name}")
         return self.vars[n]
@@ -1181,7 +1357,21 @@ class VirtualPLC:
                         out[f"{self.names.get(n) or self.disp.get(n, n)}[{ix}]"] = x
             else:
                 out[self.names.get(n) or self.disp.get(n, n)] = v
+        for n, fa in self.fbs.items():  # E3a 實例陣列:每個元素的純量輸出(`ax[1].busy`、`t[0].Q`、`t[0].ET`)
+            if isinstance(fa, FBArray):
+                for ix, fb in fa.indexed()[:FB_SNAPSHOT_MAX]:
+                    for m in self._fb_outputs(fb):
+                        out[f"{self.names.get(n, n)}[{ix}].{m}"] = self._fb_get(fb, m, n)
         return out
+
+    @staticmethod
+    def _fb_outputs(fb):
+        """FB 的純量 VAR_OUTPUT 名稱(宣告順序;陣列 / STRUCT 輸出不列)。"""
+        if isinstance(fb, UserFB):
+            return [d["name"] for d in fb.d["decls"]
+                    if d["section"] == "output" and d["name"].lower() in fb.sc["vars"]
+                    and d["name"].lower() not in fb.sc["arrays"]]
+        return list(fb.outputs_t)
 
     def scan(self, cycles=1):
         for _ in range(cycles):
@@ -1355,18 +1545,18 @@ class VirtualPLC:
             if p in self.vars:
                 self.vars[p] = self.wrap(self.types[p], value)
                 return
-            if target[1][0] != "var" or target[1][1].lower() not in self.fbs:
-                raise STError(f"assignment to unknown member {p}")
-            fb = self.fbs[target[1][1].lower()]
-            fb.v[target[2].upper()] = value
+            fb = self._fb_ref(target[1]) if target[1][0] in ("var", "index") else None
+            if fb is None:
+                raise STError(f"assignment to unknown member {p or _ref_text(target)}")
+            self._fb_set(fb, target[2], value, _ref_text(target[1]))
 
     def call_fb(self, target, args):
-        fb = self.fbs.get(target[1].lower()) if target[0] == "var" else None
+        fb = self._fb_ref(target) if target[0] in ("var", "index") else None
         if fb is None and target[0] == "var" and target[1].lower() in self.ufuncs:
             self.call_function(self.ufuncs[target[1].lower()], args)  # function as statement
             return
         if fb is None:
-            raise STError(f"{target} is not a function block instance")
+            raise STError(f"{_ref_text(target)} is not a function block instance")
         outs = []
         for name, op, e in args:
             if op == "=>":
@@ -1429,9 +1619,10 @@ class VirtualPLC:
                 return self.vars[p]
             if e[1][0] == "var" and e[1][1].lower() in self.enums and e[1][1].lower() not in self.fbs:
                 return self._enum_val(e[1][1], e[2])  # E_State.RUN(另行解析的運算式)
-            if e[1][0] != "var" or e[1][1].lower() not in self.fbs:
-                raise STError(f"unknown member {p}")
-            return self.fbs[e[1][1].lower()].v[e[2].upper()]
+            fb = self._fb_ref(e[1]) if e[1][0] in ("var", "index") else None
+            if fb is None:
+                raise STError(f"unknown member {p or _ref_text(e)}")
+            return self._fb_get(fb, e[2], _ref_text(e[1]))
         if k == "not":
             v = self.eval(e[1])
             if isinstance(v, bool):

@@ -1,0 +1,77 @@
+[
+ {
+  "name": "E3aUI-01 四軸範例(ARRAY[1..4] OF FB_Axis、FOR 迴圈 ax[i](...)、ax[i].InPos)靜態檢查 0 錯 0 警告",
+  "pass": true,
+  "detail": "✔ 檢查 0 錯 / 0 警告"
+ },
+ {
+  "name": "E3aUI-02 常數索引超出範圍 ax[5] → error(行號、界限)",
+  "pass": true,
+  "detail": "error line 71: array index 5 out of range [1..4] for ax | error line 72: ax is an array of FB_Axis; call one element: ax[i](...) | error line 73: FB_Axis has no member Moving"
+ },
+ {
+  "name": "E3aUI-03 未加索引呼叫 ax(...) → error 提示 ax[i](...);成員不存在 → error",
+  "pass": true,
+  "detail": "error line 71: array index 5 out of range [1..4] for ax | error line 72: ax is an array of FB_Axis; call one element: ax[i](...) | error line 73: FB_Axis has no member Moving"
+ },
+ {
+  "name": "E3aUI-04 U12:tStep[i] 只在 CASE 分支內呼叫 → safety warning;FOR 迴圈每週期呼叫的 tAll 不報",
+  "pass": true,
+  "detail": "warning line 19: function block instance tNever[i] (TON) is used but never called — its outputs never update; call tNever[i](...) every scan | warning line 15: safety: TON tStep[i] is only called inside IF/CASE branches — while the branch is skipped its IN is never reset to FALSE, so ET/Q keep their"
+ },
+ {
+  "name": "E3aUI-05 讀取輸出卻從未呼叫的 tNever → warning(輸出永遠停在初值)",
+  "pass": true,
+  "detail": "warning line 19: function block instance tNever[i] (TON) is used but never called — its outputs never update; call tNever[i](...) every scan | warning line 15: safety: TON tStep[i] is only called inside IF/CASE branches — while the branch is skipped its IN is never reset to FALSE, so ET/Q keep their"
+ },
+ {
+  "name": "E3aUI-06 I/O 面板自動列出 4 軸 × 3 個輸出(ax[1].Busy … ax[4].Fault)",
+  "pass": true,
+  "detail": "ax[1].Busy,ax[1].InPos,ax[1].Fault,ax[2].Busy,ax[2].InPos,ax[2].Fault,ax[3].Busy,ax[3].InPos,ax[3].Fault,ax[4].Busy,ax[4].InPos,ax[4].Fault"
+ },
+ {
+  "name": "E3aUI-07 FB 輸出以燈號顯示(型別 BOOL、不可強制)",
+  "pass": true,
+  "detail": "{\"ty\":\"BOOL\",\"grp\":\"Q_AllInPosBOOLQ_BusyBOOLQ_FaultBOOLax[1].BusyBOOLax[1].InPosBOOLax[1].FaultBOOLax[2].BusyBOOLax[2].InPosBOOLax[2].FaultBOOLax[3].BusyBOOLax[3].InPosBOOLax[3].FaultBOOLax[4].BusyBOOLax[4].InPosBOOLax[4].FaultBOOL\",\"lamp\":true,\"val\":\"FALSE\"}"
+ },
+ {
+  "name": "E3aUI-08 按啟動 → ax[1].Busy 亮、ax[4].InPos 未亮、Q_Busy 亮",
+  "pass": true,
+  "detail": "{\"ty\":\"BOOL\",\"grp\":\"Q_AllInPosBOOLQ_BusyBOOLQ_FaultBOOLax[1].BusyBOOLax[1].InPosBOOLax[1].FaultBOOLax[2].BusyBOOLax[2].InPosBOOLax[2].FaultBOOLax[3].BusyBOOLax[3].InPosBOOLax[3].FaultBOOLax[4].BusyBOOLax[4].InPosBOOLax[4].FaultBOOL\",\"lamp\":true,\"val\":\"TRUE\"} {\"ty\":\"BOOL\",\"grp\":\"Q_AllInPosBOOLQ_BusyBOOLQ_FaultBOOLax[1].BusyBOOLax[1].InPosBOOLax[1].FaultBOOLax[2].BusyBOOLax[2].InPosBOOLax[2].FaultBOOLax[3].BusyBOOLax[3].InPosBOOLax[3].FaultBOOLax[4].BusyBOOLax[4].InPosBOOLax[4].FaultBOOL\",\"lamp\":true,\"val\":\"FALSE\"}"
+ },
+ {
+  "name": "E3aUI-09 API:強制 FB 輸出 ax[1].Busy 被拒絕;強制 FB 輸入 ax[2].MoveTime 可以;meta 標示 section=output、fb",
+  "pass": true,
+  "detail": "{\"outErr\":\"STError: ax[1].Busy is an output; only inputs/locals can be forced\",\"inOk\":true,\"meta\":{\"name\":\"ax[2].InPos\",\"type\":\"BOOL\",\"section\":\"output\",\"fb\":true,\"addr\":null,\"const\":false,\"retain\":false,\"global\":false,\"shared\":[]}}"
+ },
+ {
+  "name": "E3aUI-10 批次事件可寫 ax[3].MoveTime=T#3s;波形:ax[1].InPos 先到位,約 1 s 後 ax[3].Fault 與 Q_Fault 變 TRUE、全部停止",
+  "pass": true,
+  "detail": "{\"has\":true,\"f1\":103,\"p1\":33,\"q1\":103,\"pLast\":false}"
+ },
+ {
+  "name": "E3aUI-11 範例情境(7 步、2 條不變式含 ax[3].Fault)全部通過",
+  "pass": true,
+  "detail": "PASS · 7/7 步驟 · 21 項檢查"
+ },
+ {
+  "name": "E3aUI-12 逐步結果顯示 ax[2].Busy=TRUE、ax[3].Fault=TRUE",
+  "pass": true,
+  "detail": "✔ Q_AllInPos=FALSE | ✔ ax[1].Busy=FALSE | ✔ ax[4].InPos=FALSE | ✔ Q_Busy=TRUE | ✔ ax[2].Busy=TRUE | ✔ ax[4].InPos=FALSE | ✔ Q_AllInPos=TRUE | ✔ ax[1].InPos=TRUE"
+ },
+ {
+  "name": "E3aUI-13 期望 ax[1].Fault=TRUE 不符 → FAIL 並指出元素名稱",
+  "pass": true,
+  "detail": "FAIL step 第 3 軸卡住(強制 MoveTime)→ 看門狗故障: ax[1].Fault expected true got false"
+ },
+ {
+  "name": "E3aUI-14 情境寫到不存在的元素 ax[7] → 明確錯誤(索引範圍)",
+  "pass": true,
+  "detail": "STError: array index 7 out of range [1..4] for ax"
+ },
+ {
+  "name": "E3aUI-15 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

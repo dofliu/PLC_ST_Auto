@@ -739,7 +739,7 @@ async function ragAdd(){const fs=[...$('ragfile').files];if(!fs.length){$('ragst
 function toB64(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(f)})}
 async function ragClear(){await api('/api/rag/clear',{});$('ragst').textContent=' 已清空';toast('RAG 索引已清空','info')}
 async function ragSearch(){const done=busy();try{const j=await api('/api/rag/search',{query:$('ragq').value});show('ragout',j.hits.length?j.hits.map(h=>`<b>${h.score}</b> [${esc(h.source)}]\n${esc(h.text.slice(0,200))}`).join('\n---\n'):'(無相關片段)')}catch(e){show('ragout',esc(e.message),'er')}finally{done()}}
-function parseEv(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d+):([\w.]+)=(.+)$/);if(!m)throw new Error('事件格式錯誤: '+l);
+function parseEv(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d+):([A-Za-z_][\w.\[\],]*)=(.+)$/);if(!m)throw new Error('事件格式錯誤: '+l);// 可寫陣列元素 / FB 實例陣列成員 ax[2].go
  const x=m[3].trim(),v=/^true$/i.test(x)?true:/^false$/i.test(x)?false:/^[A-Za-z_]\w*([#.][A-Za-z_]\w*)?$/.test(x)||x.includes('#')?x:Number(x);// 列舉名稱 / T#5s 交給虛擬 PLC 依型別解析
  return{cycle:+m[1],name:m[2],value:v}})}
 // ---- UI5 點位表預覽、產生時間軸、修正輪差異 ----

@@ -25,7 +25,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 3. [步驟一:需求與點位表](#3-步驟一需求與點位表)
 4. [步驟二:設定 LLM](#4-步驟二設定-llm)
 5. [步驟三:產生 ST](#5-步驟三產生-st)
-6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety)、[6.2 列舉型別](#62-列舉型別enum))
+6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety)、[6.2 列舉型別](#62-列舉型別enum)、[6.3 功能塊實例陣列](#63-功能塊實例陣列多軸多泵多工站))
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
 8. [步驟六:情境測試](#8-步驟六情境測試)
 9. [步驟七:匯出到各廠牌](#9-步驟七匯出到各廠牌)
@@ -255,6 +255,37 @@ END_CASE;
   完整範例:`examples/enum_station.st`(分度轉盤加壓工站)與 `examples/enum_station.scenario.json`。
 
 ![匯出:SCL 的列舉轉成數值 + 名稱註解](screenshots/e2b/02_export_scl_enum_literals.png)
+
+
+### 6.3 功能塊實例陣列(多軸、多泵、多工站)
+
+同樣的設備有好幾台時,把 FB 實例宣告成陣列,用 FOR 迴圈每個掃描週期呼叫每一個元素:
+```
+VAR
+  ax : ARRAY[1..4] OF FB_Axis;     // 4 個獨立實例,各自保留內部計時器與故障栓鎖
+  tDeb : ARRAY[0..7] OF TON;       // 標準 FB 也可以:TON / TOF / TP / CTU / CTD / CTUD / R_TRIG / F_TRIG / SR / RS
+END_VAR
+FOR i := 1 TO 4 DO
+  ax[i](Enable := TRUE, MoveReq := run, Reset := I_Reset);
+  Q_Fault := Q_Fault OR ax[i].Fault;
+END_FOR;
+```
+- 支援:一維與多維(`ARRAY[1..2, 0..3] OF CTU`、`g[r, c](...)`)、運算式索引(`ax[k + 1].Done`)、自訂 FB 內的實例陣列、
+  VAR_GLOBAL 實例陣列、先寫輸入再呼叫(`ax[2].go := TRUE; ax[2]();`)、RETAIN(暖啟動時每個元素各自保留 FB 內的 RETAIN 變數)。
+  本工具目前不支援實例陣列初值(例 CODESYS 的 `[(PT := T#1s), (PT := T#2s)]`,會明確報錯),請在程式中呼叫時傳入參數。
+- 檢查規則:常數索引超出範圍、索引個數不對、索引不是整數 → error;`ax(...)` 沒加索引 → error(提示 `ax[i](...)`);
+  成員不存在 → error;**讀寫成員卻從未呼叫的實例**(單一實例也適用)→ warning:輸出永遠停在初值(VAR_GLOBAL 實例可能在其他 POU 呼叫,不檢查)。
+  [6.1](#61-工控安全檢查safety) 的「計時器只在分支內呼叫」規則也看實例陣列:FOR 迴圈逐一呼叫是正常寫法不報,只在 IF/CASE 分支內呼叫 `t[i](...)` 才報。
+- 模擬與測試:I/O 面板與波形**自動列出每個元素的輸出**(`ax[1].Busy`、`ax[1].InPos`…、`tDeb[0].Q`、`tDeb[0].ET`;每個陣列最多列前 64 個元素),
+  以燈號顯示、不能強制(輸出每次呼叫都會重算);FB 的**輸入**可以強制(情境 `set`、批次事件 `2:ax[3].MoveTime=T#3s`、CLI `--set ax[3].MoveTime=T#3s`)。
+  情境 `expect` / `observe` / 不變式都可寫 `ax[2].Busy`;索引超出範圍時明確報錯。單一 FB 實例的輸出(`t.Q`)維持原本做法:不自動列在 I/O 面板,但可在情境中讀取與強制輸入。
+- 完整範例:`examples/fb_array_axes.st`(四軸定位,以強制 `ax[3].MoveTime` 模擬第 3 軸卡住 → 看門狗故障 → 全部停止)與 `examples/fb_array_axes.scenario.json`。
+- 匯出:E3b 會逐家處理(SCL 多重背景陣列、L5X、GX / Sysmac 不支援時明確說明);目前匯出原樣保留陣列宣告與呼叫,匯入前請先確認目標平台支援。
+  另外,IEC 第 2 版的編譯器(matiec / OpenPLC)**不支援** FB 實例陣列。
+
+![實例陣列:I/O 面板自動列出每軸輸出](screenshots/e3a/03_sim_io_fb_array.png)
+
+![實例陣列:批次波形 — 第 3 軸卡住後看門狗故障、全部停止](screenshots/e3a/04_wave_fb_array.png)
 
 ---
 

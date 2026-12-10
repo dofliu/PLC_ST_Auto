@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from .dialect import dialect_issues
-from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES
+from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES, _ref_text as _txt
 from .lexer import STError
 from .parser import enum_index, parse, parse_addr
 from .profiles import get_profile
@@ -584,6 +584,13 @@ def check(src, profile="iec"):
             bt = ty(base, ln)
             if bt and bt.lower() in structs:
                 return struct_field(bt, e[2], ln, "")
+            if bt and fb_of(bt) is not None:  # E3a 實例陣列元素 `ax[i].busy`、`t[0].Q`
+                b = base
+                while b[0] == "index":
+                    b = b[1]
+                if b[0] == "var":
+                    fb_used.setdefault(b[1].lower(), ln)
+                return fb_member(fb_of(bt), bt, e[2], ln)
             if bt:
                 err(ln, f"{bt} element has no member {e[2]}")
             return None
@@ -602,11 +609,22 @@ def check(src, profile="iec"):
         if fb is None:
             err(ln, f"{base[1]} is {d['type']}, has no member {e[2]}")
             return None
+        if d.get("array"):
+            err(ln, f"{base[1]} is an array of {fbname(d['type'])}; use {base[1]}[i].{e[2]}")
+            return None
+        fb_used.setdefault(base[1].lower(), ln)
+        return fb_member(fb, d["type"], e[2], ln)
+
+    def fbname(t):
+        """FB 型別的宣告名稱(parser 會把型別名稱轉大寫)。"""
+        return ufb[t.lower()]["name"] if t.lower() in ufb else t
+
+    def fb_member(fb, t, m, ln):
         outs = {**fb.inputs_t, **fb.outputs_t}
-        m = {k.upper(): t for k, t in outs.items()}.get(e[2].upper())
-        if m is None:
-            err(ln, f"{d['type']} has no member {e[2]}")
-        return m
+        mt = {k.upper(): x for k, x in outs.items()}.get(m.upper())
+        if mt is None:
+            err(ln, f"{fbname(t)} has no member {m}")
+        return mt
 
     def stype(x, ln):
         if x[0] == "var":
@@ -782,7 +800,27 @@ def check(src, profile="iec"):
     def call(s):
         ln = s[3]
         tgt = s[1]
-        d = env.get(tgt[1].lower()) if tgt[0] == "var" else None
+        if tgt[0] == "index":  # E3a 實例陣列元素 `ax[i](...)`
+            b = tgt
+            while b[0] == "index":
+                b = b[1]
+            d = env.get(b[1].lower()) if b[0] == "var" else None
+            if d is None or fb_of(d["type"]) is None:
+                what = f"ARRAY OF {d['type']}" if d is not None and d.get("array") else (
+                    "not declared" if d is None and b[0] == "var" else None)
+                err(ln, f"call target {_txt(tgt)} is not a function block instance"
+                        + (f" ({b[1]} is {what})" if what else ""))
+                return
+            if ty(tgt, ln) is None:  # 索引個數 / 型別 / 常數索引範圍
+                return
+            fb_called.add(b[1].lower())
+        else:
+            d = env.get(tgt[1].lower()) if tgt[0] == "var" else None
+            if d is not None and d.get("array") and fb_of(d["type"]) is not None:
+                err(ln, f"{tgt[1]} is an array of {fbname(d['type'])}; call one element: {tgt[1]}[i](...)")
+                return
+            if d is not None:
+                fb_called.add(tgt[1].lower())
         fb = fb_of(d["type"]) if d else None
         if fb is None and d is None and tgt[0] == "var" and tgt[1].lower() in ufn:
             ty(("func", tgt[1], s[2]), ln)  # user function called as a statement
@@ -795,13 +833,13 @@ def check(src, profile="iec"):
         params = getattr(fb, "params", {})
         for name, op, v in s[2]:
             if op != "=>" and name:
-                arg(params.get(name.upper()), v, ln, ufb.get(d["type"].lower(), {}).get("name", d["type"]))
+                arg(params.get(name.upper()), v, ln, fbname(d["type"]))
             else:
                 ty(v, ln)
             if op == "=>" or (name and name.upper() in getattr(fb, "inouts", ())):
                 const_guard(v, ln)
             if name and name.upper() not in (outs if op == "=>" else ins):
-                err(ln, f"{d['type']} has no {'output' if op == '=>' else 'input'} {name}")
+                err(ln, f"{fbname(d['type'])} has no {'output' if op == '=>' else 'input'} {name}")
 
     def enum_inits():
         """列舉變數的初值(例 `st : E_State := 10;`)套用與指派相同的規則。"""
@@ -809,8 +847,24 @@ def check(src, profile="iec"):
             enum_mix(d["type"], ty(d["init"], ln), d["init"], ln, "assign")
         enum_init.clear()
 
+    fb_called, fb_used = set(), {}
+
+    def never_called():
+        """E3a:讀寫成員卻從未呼叫的 FB 實例(含實例陣列)— 輸出永遠停在初值。
+        全域 / 外部實例可能在其他 POU 呼叫,不檢查。"""
+        for n, ln in sorted(fb_used.items(), key=lambda x: x[1]):
+            d = env.get(n)
+            if n in fb_called or d is None or d.get("glob") or d["section"] in ("external", "inout"):
+                continue
+            nm = d["name"] + ("[i]" if d.get("array") else "")
+            err(ln, f"function block instance {nm} ({fbname(d['type'])}) is used but never called — "
+                    f"its outputs never update; call {nm}(...) every scan", "warning")
+        fb_called.clear()
+        fb_used.clear()
+
     enum_inits()
     stmts(prog["body"])
+    never_called()
     for fn in list(ufn.values()) + list(ufb.values()):
         decls = list(fn["decls"])
         if fn["kind"] == "function":
@@ -821,6 +875,7 @@ def check(src, profile="iec"):
         enum_inits()
         issues += _addr_issues(ebase(fn["decls"]), prof, f"{'FUNCTION' if fn['kind'] == 'function' else 'FUNCTION_BLOCK'} {fn['name']}")
         stmts(fn["body"])
+        never_called()
     issues += [Issue("warning", ln, f"dialect: {m}") for ln, m in dialect_issues(src, prof.name)]
     issues += [Issue(*x) for x in safety_issues(prog)]  # E1 工控安全 lint(U11–U13)
     return issues
