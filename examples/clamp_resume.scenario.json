@@ -1,0 +1,28 @@
+{"scan_ms": 100,
+ "steps": [
+  {"name": "上電:待機", "set": {"I_EStopOk": true}, "cycles": 1, "expect": {"st": "IDLE", "Q_Alarm": false}},
+  {"name": "啟動 → 夾緊", "set": {"I_Start": true}, "cycles": 1, "expect": {"st": "CLAMP", "Q_Clamp": true}},
+  {"name": "夾緊到位 → 上升", "set": {"I_Start": false, "I_Clamped": true}, "cycles": 1, "expect": {"st": "LIFT", "Q_Lift": true}},
+  {"name": "上升到位 → 移載", "set": {"I_LiftUp": true}, "cycles": 1, "expect": {"st": "MOVE", "Q_Move": true}},
+  {"name": "移載中斷電再上電 → RESUME(不續跑移載)", "restart": "warm",
+   "set": {"I_EStopOk": true, "I_Clamped": true, "I_LiftUp": true}, "cycles": 1,
+   "expect": {"st": "RESUME", "Q_Move": false, "Q_Clamp": false, "Q_Lift": false}},
+  {"name": "放下並打開 → 回待機", "set": {"I_LiftUp": false, "I_Clamped": false}, "cycles": 1, "expect": {"st": "IDLE"}},
+  {"name": "第 2 輪:啟動 → 夾緊", "set": {"I_Start": true}, "cycles": 1, "expect": {"st": "CLAMP"}},
+  {"name": "夾緊 → 上升", "set": {"I_Start": false, "I_Clamped": true}, "cycles": 1, "expect": {"st": "LIFT"}},
+  {"name": "上升 → 移載", "set": {"I_LiftUp": true}, "cycles": 1, "expect": {"st": "MOVE"}},
+  {"name": "到放置位 → 放開", "set": {"I_AtPlace": true}, "cycles": 1, "expect": {"st": "RELEASE", "Q_Clamp": false, "Q_Move": false}},
+  {"name": "放開並下降 → 待機", "set": {"I_Clamped": false, "I_LiftUp": false, "I_AtPlace": false}, "cycles": 1,
+   "expect": {"st": "IDLE"}},
+  {"name": "第 3 輪:夾不到 5 s 逾時 → 警報", "set": {"I_Start": true}, "ms": 5300,
+   "observe": {"st": ["CLAMP", "ALARM"]}, "expect": {"st": "ALARM", "Q_Alarm": true, "Q_Clamp": false}},
+  {"name": "按住啟動時不可復歸", "set": {"I_Reset": true}, "cycles": 2, "expect": {"st": "ALARM"}},
+  {"name": "放開啟動後復歸 → RESUME → 待機", "set": {"I_Start": false}, "cycles": 2,
+   "observe": {"st": ["RESUME", "IDLE"]}, "expect": {"st": "IDLE", "Q_Alarm": false}},
+  {"name": "急停斷線 → 警報", "set": {"I_Reset": false, "I_EStopOk": false}, "cycles": 1, "expect": {"st": "ALARM", "Q_Alarm": true}}
+ ],
+ "invariants": [
+  {"name": "移載時必須夾緊且上升", "expr": "NOT Q_Move OR (Q_Clamp AND Q_Lift)"},
+  {"name": "警報時輸出全部關閉", "expr": "NOT Q_Alarm OR NOT (Q_Clamp OR Q_Lift OR Q_Move)"}
+ ]
+}

@@ -3,6 +3,7 @@ python -m plc_st tags points.csv   # 輸出 VAR 宣告
 `pip install .` 後同樣的指令可用 `plc-st run …`(pyproject.toml 的 console script)。"""
 import argparse
 import csv
+import json
 import os
 import re
 import sys
@@ -11,7 +12,8 @@ from . import __version__
 from .checker import check
 from .llm import get_provider, generate_checked
 from .rag import VectorStore
-from .scenario import run_scenario
+from .coverage import summary_lines as coverage_lines
+from .scenario import failures, run_scenario_full
 from .interpreter import VirtualPLC, STError
 from .profiles import PROFILES
 from .tags import tags_to_var_blocks, validate_tags
@@ -110,6 +112,36 @@ def _prog():
     return "plc-st" if name.startswith("plc-st") else "python -m plc_st"
 
 
+def test_cmd(a):
+    """plc-st test:情境結果 + CASE 狀態覆蓋率(E4);--require-coverage 未達門檻時 exit 1。"""
+    if a.require_coverage is not None and not 0 <= a.require_coverage <= 100:
+        raise STError("--require-coverage must be between 0 and 100")
+    with open(a.file, encoding="utf-8") as f:
+        src = f.read()
+    with open(a.scenario, encoding="utf-8") as f:
+        res = run_scenario_full(src, f.read(), profile=a.profile)
+    fails, cov = failures(res["steps"]), res["coverage"]
+    low = (a.require_coverage is not None and cov["percent"] is not None
+           and cov["percent"] < a.require_coverage)
+    if a.json:
+        print(json.dumps({"passed": not fails, "failures": fails, "coverage": cov, "steps": res["steps"]},
+                         ensure_ascii=False, indent=1, default=str))
+        return 1 if fails or low else 0
+    for x in fails:
+        if "cycle" in x:
+            print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
+        else:
+            got = x.get("actual_text", x["actual"])  # 列舉變數顯示成員名稱
+            print(f"FAIL step {x['step']}: {x['var']} expected {x['expected']!r} got {got!r}")
+    print("PASS" if not fails else f"{len(fails)} failure(s)")
+    if cov["total"] or a.require_coverage is not None:
+        for line in coverage_lines(cov):
+            print(line)
+    if low:
+        print(f"FAIL coverage: {cov['percent']:g}% < {a.require_coverage:g}%")
+    return 1 if fails or low else 0
+
+
 def build_parser():
     """指令列 parser(D2:手冊的指令範例以它逐行解析,確保文件裡的旗標都存在)。"""
     p = argparse.ArgumentParser(prog=_prog(), description="PLC Structured Text(IEC 61131-3)產生、檢查、模擬、情境測試與多廠牌匯出")
@@ -147,10 +179,13 @@ def build_parser():
                    help="LLM 單次回應的輸出 token 上限(Claude 預設 8192,其他 provider 預設沿用服務端設定);回應被截斷時調高")
     g.add_argument("--scenario", help="情境腳本 JSON;check 通過後在虛擬 PLC 驗證,不符則回饋 LLM 修正")
     g.add_argument("-o", "--output")
-    s = sub.add_parser("test", help="以情境腳本(JSON:輸入時序+預期輸出)驗證 ST;有不符則 exit 1")
+    s = sub.add_parser("test", help="以情境腳本(JSON:輸入時序+預期輸出)驗證 ST;有不符則 exit 1;結束後列出 CASE 狀態覆蓋率")
     s.add_argument("file")
     s.add_argument("scenario")
     s.add_argument("--profile")
+    s.add_argument("--require-coverage", type=float, nargs="?", const=100.0, metavar="PCT",
+                   help="CASE 狀態覆蓋率未達 PCT%%(預設 100)時 exit 1")
+    s.add_argument("--json", action="store_true", help="以 JSON 輸出 passed / failures / steps / coverage")
     ix = sub.add_parser("index", help="把文件(檔案/資料夾)建成 RAG 索引 JSON")
     ix.add_argument("paths", nargs="+")
     ix.add_argument("-o", "--output", required=True)
@@ -254,18 +289,7 @@ def main(argv=None):
                 print(f"{sc:.3f}\t{src}\t{text[:80]!r}")
             return 0
         if a.cmd == "test":
-            with open(a.file, encoding="utf-8") as f:
-                src = f.read()
-            with open(a.scenario, encoding="utf-8") as f:
-                fails = run_scenario(src, f.read(), profile=a.profile)
-            for x in fails:
-                if "cycle" in x:
-                    print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
-                else:
-                    got = x.get("actual_text", x["actual"])  # 列舉變數顯示成員名稱
-                    print(f"FAIL step {x['step']}: {x['var']} expected {x['expected']!r} got {got!r}")
-            print("PASS" if not fails else f"{len(fails)} failure(s)")
-            return 1 if fails else 0
+            return test_cmd(a)
         if a.cmd == "generate":
             return gen(a)
         if a.cmd == "bench":

@@ -1,0 +1,92 @@
+[
+ {
+  "name": "E4UI-01 正常流程情境 6/6 PASS",
+  "pass": true,
+  "detail": "PASS · 6/6 步驟 · 12 項檢查"
+ },
+ {
+  "name": "E4UI-02 覆蓋率卡片:5/7 個標籤 · 71.4%(黃色)",
+  "pass": true,
+  "detail": "CASE 狀態覆蓋率\n⚠ 5/7 個標籤 · 71.4%\n2 個未覆蓋\n整個情境期間每個 CASE 走過的標籤與 ELSE;FUNCTION_BLOCK 內的 CASE 合併所有實例。未覆蓋的狀態請補情境步驟(例如 restart 或設定輸"
+ },
+ {
+  "name": "E4UI-03 列出 CASE 位置 clamp_resume 第 46 行 CASE st",
+  "pass": true,
+  "detail": "[\"clamp_resume 第 46 行 CASE st\"]"
+ },
+ {
+  "name": "E4UI-04 標籤逐一標示:IDLE/CLAMP/LIFT/MOVE/RELEASE ✔、RESUME/ALARM ⚠(含行號)",
+  "pass": true,
+  "detail": "[\"ok:E_Clamp#IDLE@47\",\"ok:E_Clamp#CLAMP@51\",\"ok:E_Clamp#LIFT@57\",\"ok:E_Clamp#MOVE@63\",\"ok:E_Clamp#RELEASE@69\",\"no:E_Clamp#RESUME@75\",\"no:E_Clamp#ALARM@81\"]"
+ },
+ {
+  "name": "E4UI-05 未覆蓋提示「⚠ 未覆蓋狀態:E_Clamp#RESUME, E_Clamp#ALARM」與補情境建議",
+  "pass": true,
+  "detail": "CASE 狀態覆蓋率 | ⚠ 5/7 個標籤 · 71.4% | 2 個未覆蓋 | 整個情境期間每個 CASE 走過的標籤與 ELSE;FUNCTION_BLOCK 內的 CASE 合併所有實例。未覆蓋的狀態請補情境步驟(例如 restart 或設定輸入直接進入該狀態)。 | clamp_resume 第 46 行 CASE st | ✔ E_Clamp#IDLE | ✔ E_Clamp#CLAMP | ✔ E_Clamp#LIFT | ✔ E_Clamp#MOVE | ✔ E_Clamp#RELEASE | ⚠ "
+ },
+ {
+  "name": "E4UI-06 狀態列 pill:「✔ 情境 PASS 6/6 · CASE 71.4%」且為警告色",
+  "pass": true,
+  "detail": "✔ 情境 PASS 6/6 · CASE 71.4% (pill wn)"
+ },
+ {
+  "name": "E4UI-07 點「⚠ E_Clamp#RESUME」→ 編輯器選取第 75 行(RESUME 分支)",
+  "pass": true,
+  "detail": "{\"line\":75,\"text\":\"  E_Clamp#RESUME:         (* 放下、打開夾爪,確認回到原點才回 IDLE *)\"}"
+ },
+ {
+  "name": "E4UI-08 完整情境(斷電再上電、逾時、急停)15/15 PASS",
+  "pass": true,
+  "detail": "PASS · 15/15 步驟 · 28 項檢查"
+ },
+ {
+  "name": "E4UI-09 覆蓋率 7/7 = 100%(綠色)、沒有未覆蓋提示",
+  "pass": true,
+  "detail": "CASE 狀態覆蓋率\n✔ 7/7 個標籤 · 100%\n整個情境期間每個 CASE 走過的標籤與 ELSE;FUNCTION_BLOCK 內的 CASE 合併所有實例。未覆蓋的狀態請補情境步驟(例如 restart 或設定輸入直接進入該狀態"
+ },
+ {
+  "name": "E4UI-10 pill:「✔ 情境 PASS 15/15 · CASE 100%」綠色",
+  "pass": true,
+  "detail": "✔ 情境 PASS 15/15 · CASE 100% (pill ok)"
+ },
+ {
+  "name": "E4UI-11 標籤提示顯示走過的掃描次數(RESUME)",
+  "pass": true,
+  "detail": "走過 3 次(掃描) · 第 75 行"
+ },
+ {
+  "name": "E4UI-12 沒有 CASE 的程式:顯示「程式沒有 CASE 敘述」、pill 不帶覆蓋率",
+  "pass": true,
+  "detail": "CASE 狀態覆蓋率:程式沒有 CASE 敘述 | ✔ 情境 PASS 4/4"
+ },
+ {
+  "name": "E4UI-13 FUNCTION_BLOCK 內的 CASE 以 FB 名稱列出(3 個實例合併):FB_Pump 第 4 行,標籤 2 未覆蓋",
+  "pass": true,
+  "detail": "[\"FB_Pump 第 4 行 CASE cmd\"] [\"ok:0@5\",\"ok:1@6\",\"no:2@7\"]"
+ },
+ {
+  "name": "E4UI-14 沒有 ELSE:選擇子出現未定義值 7 → 提示「沒有對應標籤的值(無 ELSE…):7」",
+  "pass": true,
+  "detail": "CASE 狀態覆蓋率 | ⚠ 2/3 個標籤 · 66.7% | 1 個未覆蓋 | 整個情境期間每個 CASE 走過的標籤與 ELSE;FUNCTION_BLOCK 內的 CASE 合併所有實例。未覆蓋的狀態請補情境步驟(例如 restart 或設定輸入直接進入該狀態)。 | FB_Pump 第 4 行 CASE cmd | ✔ 0 | ✔ 1 | ⚠ 2 | ⚠ 未覆蓋狀態:2 | ⚠ 選擇子出現沒有對應標籤的值(無 ELSE,不執行任何分支):7"
+ },
+ {
+  "name": "E4UI-15 情境執行期錯誤 → 覆蓋率卡片隱藏(不顯示舊結果)",
+  "pass": true,
+  "detail": "true"
+ },
+ {
+  "name": "E4UI-16 深色主題下顯示覆蓋率卡片",
+  "pass": true,
+  "detail": "rgb(232, 173, 72) on rgb(48, 37, 26)"
+ },
+ {
+  "name": "E4UI-17 手機版(390 px)覆蓋率卡片不造成水平捲動",
+  "pass": true,
+  "detail": "{\"sw\":390,\"cw\":390,\"box\":361}"
+ },
+ {
+  "name": "E4UI-18 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

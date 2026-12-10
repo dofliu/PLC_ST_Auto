@@ -27,7 +27,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 5. [步驟三:產生 ST](#5-步驟三產生-st)
 6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety)、[6.2 列舉型別](#62-列舉型別enum)、[6.3 功能塊實例陣列](#63-功能塊實例陣列多軸多泵多工站))
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
-8. [步驟六:情境測試](#8-步驟六情境測試)
+8. [步驟六:情境測試](#8-步驟六情境測試)(含 [8.4 CASE 狀態覆蓋率](#84-case-狀態覆蓋率))
 9. [步驟七:匯出到各廠牌](#9-步驟七匯出到各廠牌)
 10. [RAG 文件庫](#10-rag-文件庫)
 11. [手機、平板與寬螢幕](#11-手機平板與寬螢幕)
@@ -365,6 +365,46 @@ END_FOR;
 
 情境 JSON 欄位見 [15.2](#152-情境-json)。
 
+### 8.4 CASE 狀態覆蓋率
+情境全部 PASS 不代表每個狀態都測過。實測中一支狀態機 10/10 PASS,但情境都從初始狀態出發,
+從來沒有走過「停在動作中途斷電 → 再上電」這條最危險的路徑。執行情境後,「測試」頁下方的
+「**CASE 狀態覆蓋率**」卡片會列出程式裡每個 `CASE` 敘述走過與沒走過的標籤:
+
+![CASE 狀態覆蓋率:正常流程 6/6 PASS,但 RESUME 與 ALARM 未覆蓋](screenshots/e4/01_coverage_partial.png)
+
+- 範例 `examples/clamp_resume.st`(夾持移載站,列舉狀態 + RETAIN)搭配只走正常流程的 `examples/clamp_resume.happy.json`:
+  6/6 PASS,但覆蓋率只有 **5/7 個標籤(71.4%)**,`⚠ E_Clamp#RESUME`(斷電再上電後先回安全位置)與 `⚠ E_Clamp#ALARM`(逾時 / 急停)沒有走過;
+  狀態列顯示「✔ 情境 PASS 6/6 · CASE 71.4%」(黃色)。
+- 每個標籤一個晶片:✔ 走過(滑鼠移上去顯示走過幾次掃描)、⚠ 沒走過;**點晶片跳到該分支所在行**,點「… 第 n 行 CASE st」跳到 CASE。
+- 計算方式:每個標籤算一項(`10, 20:` 算兩項;範圍 `100..199:` 算一項,落在範圍內任一值即可);有寫 `ELSE` 時 ELSE 也算一項。
+  巢狀 CASE、從未執行到的分支裡的 CASE、FUNCTION 內的 CASE 都會列出;**FUNCTION_BLOCK 內的 CASE 合併所有實例**(含實例陣列每個元素),
+  任一實例走過就算涵蓋;宣告了卻從未呼叫的 FB 實例,其 CASE 標籤全部未覆蓋。
+- 沒有 `ELSE` 時,若選擇子出現不屬於任何標籤的值,另外提示「⚠ 選擇子出現沒有對應標籤的值(無 ELSE,不執行任何分支):7」——
+  常見原因是漏寫狀態或寫錯狀態編號。
+
+補上「移載中斷電再上電(`"restart": "warm"`)」、「夾不到 5 s 逾時」、「急停斷線」等步驟(`examples/clamp_resume.scenario.json`,15 步)後為 7/7 = 100%:
+
+![CASE 狀態覆蓋率 100%](screenshots/e4/03_coverage_full.png)
+
+指令列 `plc-st test` 在結果後印出覆蓋率(程式沒有 CASE 時不印);加 `--require-coverage`(預設 100,也可寫 `--require-coverage 80`)
+時覆蓋率未達門檻也會 exit 1,可放進 CI;`--json` 輸出 `passed` / `failures` / `coverage` / `steps`:
+```
+plc-st test examples/clamp_resume.st examples/clamp_resume.happy.json --require-coverage
+plc-st test examples/clamp_resume.st examples/clamp_resume.scenario.json --require-coverage
+```
+```
+PASS
+CASE 覆蓋率 5/7 個標籤(71.4%)
+⚠ 未覆蓋狀態:clamp_resume 第 46 行 CASE st:E_Clamp#RESUME, E_Clamp#ALARM
+FAIL coverage: 71.4% < 100%
+exit 1
+PASS
+CASE 覆蓋率 7/7 個標籤(100%)
+exit 0
+```
+(`exit n` 為指令結束碼。)覆蓋率 100% 只表示每個狀態**至少進去過一次**,不代表每條轉移、每個條件組合都測過;
+要特別補「從每個狀態斷電再上電」、「每個狀態下急停」這類異常路徑。
+
 ---
 
 ## 9. 步驟七:匯出到各廠牌
@@ -493,7 +533,7 @@ cycle,time_ms,fwd_btn,rev_btn,stop,fwd,rev,wait_lamp
 ...
 ```
 
-**情境測試**(不符時列出 FAIL 並 exit 1,可放進 CI)
+**情境測試**(不符時列出 FAIL 並 exit 1,可放進 CI;程式有 CASE 時另印 CASE 狀態覆蓋率,`--require-coverage` 見 [8.4](#84-case-狀態覆蓋率))
 ```
 plc-st test main.st scenario.json
 ```

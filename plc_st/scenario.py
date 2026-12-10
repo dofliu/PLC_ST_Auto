@@ -10,10 +10,13 @@
 每個不變式在每個步驟只記錄第一次違反。
 
 step 選用 "observe": {"lamp": [true, false]}:該步驟期間(每個掃描週期結束時取樣)變數必須**出現過**清單中的每個值
-(閃爍、脈波等不易以單一時間點判定的行為);未出現的值記為 var "lamp(observe)"、expected 該值、actual 實際出現過的值清單。"""
+(閃爍、脈波等不易以單一時間點判定的行為);未出現的值記為 var "lamp(observe)"、expected 該值、actual 實際出現過的值清單。
+
+E4:`run_scenario_full` 另回傳 CASE 狀態覆蓋率(整個情境期間每個 CASE 走過哪些標籤 / ELSE,見 plc_st.coverage)。"""
 import json
 import math
 
+from .coverage import report as case_report
 from .interpreter import VirtualPLC, STError, time_literal
 from .parser import Parser
 
@@ -76,11 +79,17 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=Fal
     probe_late=True(評測診斷用,不影響判定):expect 不符時複製 PLC、以相同輸入多掃描 1 週期再比對,
     該 check 多一個 "late_ok"(True = 只是晚 1 個掃描週期才達到期望值)。
     執行期錯誤時拋出 STError,其 `step_index` 屬性為出錯步驟(0 起算;建立 PLC 階段為 None)。"""
+    return run_scenario_full(source, spec, profile, scan_ms, probe_late)["steps"]
+
+
+def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False):
+    """{"steps": 同 run_scenario_detail, "coverage": CASE 狀態覆蓋率(E4,見 plc_st.coverage.report)}。"""
     spec = _load(spec)
     scan_ms = scan_ms or spec.get("scan_ms", 10)
     if not isinstance(scan_ms, int) or isinstance(scan_ms, bool) or scan_ms <= 0:
         raise STError("scan_ms must be a positive integer")
     plc = VirtualPLC(source, scan_ms=scan_ms, profile=profile or spec.get("profile", "iec"))
+    plc.coverage = {}
     inv_all = _invariants(spec.get("invariants"), "scenario")
     out, total = [], 0
     for i, st in enumerate(spec["steps"]):
@@ -157,7 +166,7 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=Fal
         out.append({"index": i, "step": label, "cycles": cycles, "t_ms": total * scan_ms,
                     "set": dict(st.get("set") or {}), "checks": checks,
                     "passed": all(c["pass"] for c in checks)})
-    return out
+    return {"steps": out, "coverage": case_report(plc.ast, plc.coverage)}
 
 
 def _enum_text(plc, name, v):
@@ -185,9 +194,14 @@ def _at(err, i):
     return err
 
 
-def run_scenario(source, spec, profile=None, scan_ms=None):
-    """回傳失敗清單(空=全部通過)。每筆: dict(step, var, expected, actual)。"""
+def failures(steps):
+    """逐步結果 → 失敗清單。每筆: dict(step, var, expected, actual[, cycle][, actual_text])。"""
     return [dict({"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]},
                  **({"cycle": c["cycle"]} if "cycle" in c else {}),
                  **({"actual_text": c["actual_text"]} if "actual_text" in c else {}))
-            for s in run_scenario_detail(source, spec, profile, scan_ms) for c in s["checks"] if not c["pass"]]
+            for s in steps for c in s["checks"] if not c["pass"]]
+
+
+def run_scenario(source, spec, profile=None, scan_ms=None):
+    """回傳失敗清單(空=全部通過)。每筆: dict(step, var, expected, actual)。"""
+    return failures(run_scenario_detail(source, spec, profile, scan_ms))
