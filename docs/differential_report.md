@@ -1,7 +1,7 @@
 # 交叉驗證報告:虛擬 PLC vs matiec
 
 > 階段 B(v1.0 衝刺)。以開源 IEC 61131-3 編譯器 **matiec**(beremiz/matiec,OpenPLC 使用;固定 commit `dd35fae`,2026-11-15)
-> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-09(E2a:共 80 支程式)。
+> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-10(E2b:共 82 支程式)。
 
 ## 方法
 - `tools/build_matiec.sh`:clone + autotools 建置 `iec2c`(雲端約 30 秒;需 bison、flex)。
@@ -13,8 +13,8 @@
 
 ## 結果
 
-**總計 80 支程式**:71 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
-其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支);第四批(階段 E)2 支為列舉型別。
+**總計 82 支程式**:73 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支);第四批(階段 E)4 支為列舉型別(E2a 2 支 + E2b 匯出降轉 2 支)。
 
 ### 第一批(B2,13 支,`tests/differential/cases_basic.py`)
 | 案例 | 內容 | 結果 |
@@ -105,14 +105,17 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 - **可攜性發現 C-P4**:初版參考解把 R_TRIG 實例取名 `f_edge`,matiec 編譯失敗(`R_EDGE`/`F_EDGE` 是 IEC 邊緣偵測修飾關鍵字)。檢查器原本就會警告
   (`test_references_have_no_warnings` 也會擋下),改名 `fault_trig`/`pulse_trig`;警告訊息改為「edge-detection qualifier」並建議 `f_edge_trig`(原本誤寫成 SFC/configuration、建議 `_no`)。
 
-### 第四批(階段 E,2 支,`tests/differential/cases_e2.py`)
+### 第四批(階段 E,4 支,`tests/differential/cases_e2.py`)
 | 案例 | 內容 | 結果 |
 |---|---|---|
 | `enum_state_machine` | 列舉狀態機:裸名稱與 `E#X` 標籤、指派、`seq := E_Step#FAULT` 優先、`last := seq`(12 週期) | 一致 |
 | `enum_default_fb_function` | 型別預設值 `TYPE E_Mode : (OFF, MAN, AUTO) := MAN`(未給初值的變數為 MAN = 1)、FUNCTION 回傳列舉、FB 列舉輸入/輸出、`=`/`<>` 比較(8 週期) | 一致 |
+| `enum_lowered_station` | **E2b**:虛擬 PLC 執行 `examples/enum_station.st`(具名值、第一個成員非 0 的 `E_Mode`、TON),matiec 編譯 `lower_enums()` 降轉後的整數程式(SCL / L5X / GX 匯出用的同一份改寫)(35 週期:模式、分度、穩定、加壓、急停、復歸) | 一致 |
+| `enum_lowered_fb_function` | **E2b**:負值成員 `ERR := -1`(`0 - ERR` → `0 - (-1)`)、DINT 基底 + 型別預設值、CASE 範圍 `E#A..E#B`、`E.X` 寫法、STRUCT 欄位與陣列補第一個成員初值、FUNCTION 回傳與 FB 輸出(12 週期) | 一致 |
 
 - matiec 依 IEC 第 2 版:列舉成員**不能指定數值**(`(IDLE := 0, RUN := 10)` 是第 3 版具名值寫法,`iec2c` 報「')' missing at the end of enumerated specification」)、
   不接受 CODESYS 的 `E.X` 限定寫法 → 交叉驗證案例用 `(A, B, C)` 與 `E#X`,觀察列舉變數時比對成員序號(兩邊都從 0 起算)。給值與 `E.X` 寫法由單元測試涵蓋(`tests/test_e2a.py`)。
+- E2b 的兩支案例以 `matiec_st` 指定 matiec 編譯的原文(降轉後的整數程式),虛擬 PLC 仍執行原程式 → 證明匯出降轉不改變行為。VAR_TEMP 不放進案例:降轉會補 `tmp : INT := 10`,IEC 第 2 版 / matiec 不接受 VAR_TEMP 初值(實際匯出時各格式都把 VAR_TEMP 初值移到本體開頭指派,由單元測試涵蓋)。撰寫時另發現測試程式把 FB 輸出取名 `step`(IEC 關鍵字,matiec 拒絕;檢查器本來就會警告),已改名。
 - 撰寫案例時發現的語意一致性:輸入變數取名 `auto`、`off` 時,`m := AUTO` 的 `AUTO` 是**變數**(識別字不分大小寫),matiec 報型別不符;
   虛擬 PLC 同樣以變數優先,檢查器報「variable auto hides enumeration value E_Mode#AUTO」+ 型別不符 error,三方一致。成員名 `MID` 與標準函式同名時 matiec 拒絕(同 M-D2 保留字),案例改名。
 
@@ -150,7 +153,7 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 ## 執行方式
 ```bash
 bash tools/build_matiec.sh             # 一次,約 30 秒(需 bison、flex、gcc)
-python -m unittest tests.test_differential   # 80 支逐週期比對 + M-D5 修正版比對,約 75 秒
+python -m unittest tests.test_differential   # 82 支逐週期比對 + M-D5 修正版比對,約 75 秒
 ```
 新增案例:在 `tests/differential/cases_more.py` 加一個 dict(格式見 `runner.py` 開頭說明)。
 注意 matiec 保留字(M-D2)與嚴格型別(M-D3)。

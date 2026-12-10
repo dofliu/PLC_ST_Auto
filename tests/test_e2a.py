@@ -1,5 +1,5 @@
 """E2a(U15):列舉型別 — 解析、虛擬 PLC、檢查器、情境/CLI/Web 以名稱給值與顯示、U11 安全 lint 支援列舉常數。
-各廠牌匯出(PLCopen <enum>、SCL/L5X/GX 轉常數…)在 E2b;E2a 期間非 st 格式明確拒絕。"""
+各廠牌匯出(PLCopen <enum>、SCL/L5X/GX 轉常數…)在 E2b(tests/test_e2b.py)。"""
 import io
 import json
 import os
@@ -362,10 +362,11 @@ class TestScenarioCliWeb(unittest.TestCase):
 
 
 class TestExportInterim(unittest.TestCase):
-    def test_non_st_formats_refuse_until_e2b(self):
+    def test_all_formats_export_since_e2b(self):
+        # E2a 期間非 st 格式明確拒絕;E2b 起全部可匯出(細節見 tests/test_e2b.py)
         for fmt in ("plcopen", "scl", "l5x", "gxworks", "sysmac"):
-            with self.subTest(fmt=fmt), self.assertRaisesRegex(STError, "E2b"):
-                export(DEMO, fmt)
+            with self.subTest(fmt=fmt):
+                self.assertTrue(export(DEMO, fmt))
         self.assertIn("E_Step#WORK", export(DEMO, "st"))
 
     def test_struct_with_string_length_is_not_mistaken_for_enum(self):

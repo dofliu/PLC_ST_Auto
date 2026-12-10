@@ -1,0 +1,72 @@
+[
+ {
+  "name": "E2bUI-01 範例 enum_station.st(IEC)靜態檢查 0 錯 0 警告",
+  "pass": true,
+  "detail": "✔ 檢查 0 錯 / 0 警告"
+ },
+ {
+  "name": "E2bUI-02 S7-1200 Profile:E_Mode、E_Seq 各一則「TIA Portal 沒有使用者列舉型別 → SCL 匯出寫成整數字面量」提示",
+  "pass": true,
+  "detail": "warning line 6: dialect: enumeration E_Mode: TIA Portal has no user-defined enumeration types; the SCL export writes each value as an integer literal with the name in a comment (alternatively define the values as constan"
+ },
+ {
+  "name": "E2bUI-03 匯出卡片:6 種格式全部可匯出",
+  "pass": true,
+  "detail": "plcopen:true scl:true l5x:true gxworks:true sysmac:true st:true"
+ },
+ {
+  "name": "E2bUI-04 Siemens SCL 卡片的方言警告含列舉提示",
+  "pass": true,
+  "detail": "Siemens SCL ⚠ 2 警告 TIA Portal(S7-1200/1500) · .scl · 1,902 字元 · 方言 siemens-s7-1500 方言警告 2 項 line 6: enumeration E_Mode: TIA Portal has no user-defined enumerati"
+ },
+ {
+  "name": "E2bUI-05 SCL 預覽:檔頭列出對照表、seq : INT、I_Mode 補初值 1(MANUAL)、CASE 標籤為數值 + 名稱註解",
+  "pass": true,
+  "detail": "// Enumerations converted for TIA Portal SCL (no user-defined enumeration types): each value is written as its integer literal followed by the enumeration name in a comment | //   E_Mode (INT): MANUAL"
+ },
+ {
+  "name": "E2bUI-06 PLCopen 預覽:<enum><values> 具名值與 INT 基底、變數型別 <derived name=\"E_Seq\"/>",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E2bUI-07 Sysmac 預覽:Enumerations 表、變數型別 E_Seq / 初值 IDLE、本體以成員名稱引用",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E2bUI-08 L5X 預覽:seq 標籤 DataType INT、I_Mode 初值 1、MainRoutine 開頭為對照表註解",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E2bUI-09 GX Works3 預覽:標籤 Word [Signed]、I_Mode 初值 1、本體為整數字面量",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E2bUI-14 編輯器上色:E_Seq#ALARM、E_Mode#AUTO 整段為常數,16#/T# 不受影響",
+  "pass": true,
+  "detail": "1 2 0 10 20 30 40 90"
+ },
+ {
+  "name": "E2bUI-10 下載 program.scl:與預覽同內容(含 ORGANIZATION_BLOCK 與對照表)",
+  "pass": true,
+  "detail": "program.scl"
+ },
+ {
+  "name": "E2bUI-11 同名成員 STOP:Sysmac 卡片「✘ 不支援」並說明需改名,SCL 仍可匯出",
+  "pass": true,
+  "detail": "Omron Sysmac Studio ✘ 不支援 NJ / NX 系列 · .txt · 方言 omron export sysmac: enumeration value E_A#STOP also exists in E_B; Sysmac Studio references enumerators by bare name, so they must be unique — rename "
+ },
+ {
+  "name": "E2bUI-12 範例情境(模式預設 MANUAL、加壓逾時、急停)10 步全部通過",
+  "pass": true,
+  "detail": "PASS · 10/10 步驟 · 20 項檢查"
+ },
+ {
+  "name": "E2bUI-13 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

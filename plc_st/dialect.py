@@ -5,7 +5,7 @@ Rules are conservative approximations; they never produce errors.
 import re
 
 from .interpreter import FB_TYPES, FUNCS
-from .lexer import tokenize
+from .lexer import STError, tokenize
 
 _IEC_NAMES = set(FUNCS) | {n.upper() for n in FB_TYPES} | {
     "INT", "DINT", "REAL", "BOOL", "TIME", "STRING", "BYTE", "WORD", "DWORD",
@@ -77,7 +77,68 @@ def _family(profile):
     return profile.split("-")[0]
 
 
-def _l5x_init_warning(warn, ln, block, names, decl_type):
+# E2b:沒有使用者列舉型別的平台,匯出時以整數字面量取代(名稱留在註解)
+_ENUM_HINT = {
+    "siemens": "TIA Portal has no user-defined enumeration types; the SCL export writes each value as an integer "
+               "literal with the name in a comment (alternatively define the values as constants in the PLC tag table)",
+    "rockwell": "Logix has no enumeration types; the L5X export writes each value as an integer literal "
+                "with the name in a comment",
+    "mitsubishi": "GX Works3 has no enumeration types; the GX Works3 export writes each value as an integer literal "
+                  "with the name in a comment",
+}
+
+
+def _enums(src):
+    """程式的列舉定義 {小寫名稱: 定義};語法錯誤時回傳 {}(由檢查器報錯)。"""
+    if "TYPE" not in src.upper():
+        return {}
+    from .parser import parse
+    try:
+        return parse(src).get("enums") or {}
+    except STError:
+        return {}
+
+
+def _enum_issues(warn, fam, enums, toks):
+    for ed in sorted(enums.values(), key=lambda e: e["line"]):
+        if fam in _ENUM_HINT:
+            warn(ed["line"], f"enumeration {ed['name']}: {_ENUM_HINT[fam]}")
+    if fam == "omron":
+        seen = {}
+        for ed in sorted(enums.values(), key=lambda e: e["line"]):
+            for vn, _ in ed["values"]:
+                other = seen.setdefault(vn.upper(), ed)
+                if other is not ed:
+                    warn(ed["line"], f"enumeration value {vn} exists in both {other['name']} and {ed['name']}: "
+                                     "Sysmac Studio references enumerators by bare name, so they must be unique "
+                                     "(the Sysmac export stops); rename one of them")
+    if fam != "rockwell":
+        return
+    # Logix UDT 成員沒有預設值:STRUCT 欄位初值(含列舉欄位隱含的非 0 預設成員)匯入後都是 0
+    in_struct, after, ftype, finit = False, False, None, False
+    for k, v, ln in toks:
+        if k == "kw" and v in ("STRUCT", "END_STRUCT"):
+            in_struct, after = v == "STRUCT", False
+        elif not in_struct:
+            continue
+        elif k == "op" and v == ":":
+            after, ftype, finit = True, None, False
+        elif k == "op" and v == ":=" and after:
+            finit = True
+            warn(ln, "STRUCT member initial value is not exported to L5X: Logix UDT members have no default value "
+                     "and start at 0 after import; assign it on the first scan (IF S:FS THEN ... END_IF)")
+        elif k == "id" and after and not finit:
+            ftype = v
+        elif k == "op" and v == ";":
+            ed = enums.get((ftype or "").lower())
+            if after and not finit and ed and dict(ed["values"])[ed["default"]] != 0:
+                warn(ln, f"STRUCT member of enumeration type {ed['name']} starts at {ed['default']} "
+                         f"({dict(ed['values'])[ed['default']]}) in IEC but at 0 after L5X import "
+                         "(Logix UDT members have no default value); assign it on the first scan")
+            after = False
+
+
+def _l5x_init_warning(warn, ln, block, names, decl_type, enums=()):
     """D3:L5X 只能把基本型別(BOOL/SINT/INT/DINT/LINT/REAL 及其對映)的純量與陣列初值寫進標籤;
     STRING、STRUCT(UDT)、FB 實例的初值匯出時沒有對應寫法,匯入後是空字串 / 0,與虛擬 PLC 不同 → 明確提醒。"""
     from .export import _L5X_ATOMIC, _L5X_TYPE
@@ -85,8 +146,8 @@ def _l5x_init_warning(warn, ln, block, names, decl_type):
         return
     up = [t.upper() for t in decl_type]
     base = decl_type[up.index("OF") + 1] if "ARRAY" in up and "OF" in up[:-1] else decl_type[0]
-    if _L5X_TYPE.get(base.upper(), base.upper()) in _L5X_ATOMIC:
-        return
+    if _L5X_TYPE.get(base.upper(), base.upper()) in _L5X_ATOMIC or base.lower() in enums:
+        return  # E2b:列舉匯出為基底整數型別,初值是整數字面量
     who = ", ".join(n for n, _ in names) or "?"
     warn(ln, f"initial value of {who} ({base}{' array' if 'ARRAY' in up else ''}) is not exported to L5X: "
              "Logix STRING / UDT / instance tags start empty or 0 after import; set the value in Studio 5000 "
@@ -104,6 +165,9 @@ def dialect_issues(src, profile):
         if (ln, msg) not in seen:
             seen.add((ln, msg))
             out.append((ln, msg))
+
+    enums = _enums(src)
+    _enum_issues(warn, fam, enums, toks)
 
     reserved = _RESERVED.get(fam, set())
     fb_names = {n.upper() for n in FB_TYPES}
@@ -138,7 +202,7 @@ def dialect_issues(src, profile):
             if fam == "rockwell" and after_colon and not init_seen:
                 if k == "op" and v == ":=":
                     init_seen = True
-                    _l5x_init_warning(warn, ln, block, names, decl_type)
+                    _l5x_init_warning(warn, ln, block, names, decl_type, enums)
                 elif k in ("id", "kw"):
                     decl_type.append(v)
             if k == "op" and v == ":":

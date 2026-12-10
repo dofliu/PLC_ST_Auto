@@ -86,7 +86,7 @@
     U11–U13 的訊息放進 `generate` 修正 prompt(只回饋 error,warning 列在結果區);UI E2E:檢查結果顯示三種新訊息、提示文字;`docs/test_report_D2d.md`
 - [ ] U14(P1,→ E4)**CASE 狀態覆蓋率**:情境測試結束後列出「未涵蓋的 CASE 狀態與分支」(例:`⚠ 未覆蓋狀態:110, 75, 210`);
   實測中 10/10 PASS 卻因情境從初始狀態出發,沒測到「從 110 啟動 → 40」這條最致命的路徑
-- [ ] U15(P1,→ E2)`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE` 列舉型別(解析、`E_State#RUN`、檢查、各格式匯出)— E2a(解析/虛擬 PLC/檢查/情境/UI)2026-12-09 完成,E2b 匯出待做
+- [x] U15(P1,→ E2)`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE` 列舉型別(解析、`E_State#RUN`、檢查、各格式匯出)— E2a(解析/虛擬 PLC/檢查/情境/UI)2026-12-09 完成,E2b 方言與全格式匯出 2026-12-10 完成
 - [ ] U16(P1,→ E3)功能塊實例陣列 `ARRAY[1..4] OF FB_Axis`,含 `ARRAY OF TON`(目前報「is not a function block instance」);多軸/多泵/多工站必備
 - [ ] U17(P2,→ E8)多 POU 工作區:UI 可建立/切換多個 POU(先逐一產生並驗證 FB,再由主程式組裝);system prompt 目前要求「exactly one PROGRAM」,改為允許 FB + PROGRAM
 - [ ] U18(P2,→ E6)長時程模擬:UI 批次上限 5000 週期(100 ms 掃描只有 8.3 分鐘),實測被迫把 10 s 縮成 200 ms → 無輸入事件區間的計時器快轉或可設定的長時程模式(7200 s 等級)
@@ -94,11 +94,11 @@
 
 ### 階段 E 功能完整化(2026-12-08 使用者決定併入 v1.0;每項 ≤2h,依序做;細節見上方 U 編號與下方「📌 實體 PLC 機型與模組」)
 - [x] E1 = D2d P0 工控安全 Lint + 小修正(U10 Gemini 預設模型、U11 CASE 永假分支、U12 分支內計時器、U13 危險側預設值、U20 非安全等級提示)(2026-12-09;新增 `plc_st/safety_lint.py`,訊息以 `safety:` 開頭、所有 Profile 都檢查:**U11 error** CASE 分支內比對選擇子的其他值(`=` 永假、`<>` 永真、單一標籤 `<> 自己`、ELSE 分支比對其他標籤),標籤可含範圍與 VAR CONSTANT,比對前可能改寫選擇子(指派、`=>`、VAR_IN_OUT、呼叫所屬 FB、全域/IN_OUT 別名、迴圈內改寫)一律不報,ELSIF 依 IEC 語意判斷;**U12 warning** TON/TOF/TP/LTON/計數器/R_TRIG/F_TRIG 與**內含計時器的自訂 FB 實例**只在分支內呼叫(每條路徑都呼叫或有 `IN := FALSE` 重設則不報);**U13 warning** 安全名稱(EStop/Safety/Permit/Ok/Clamped/Locked/Interlock…,Pressed/Fault/Open 等異常語意除外)的 BOOL 輸入(VAR_INPUT、`%I`)預設 TRUE,點位表預覽同步「⚠ 安全提醒」;IF/CASE AST 附行號;system prompt 加三條規則;U11 error 進修正 prompt、warning 不進(測試確認);**U10** Gemini 預設 `gemini-2.5-flash`、設定頁 Model 欄顯示各 provider 預設模型(`/api/version` `default_models`);**U20** 產生頁、匯出頁、手冊、README 非安全等級提示;手冊新增 6.1 工控安全檢查;順手修既有缺陷:產生結果的問題清單帶行號時以預設藍色按鈕顯示、文字看不清楚。誤報稽核:30 題參考解 0、examples/ 34 支只有 `aoi_l5x.st` 1 項(判定為真問題,加註保留)、單元測試 796 次 check 0 誤報;既有真實 LLM 輸出 208 段有 44 項 U12 warning(抽查 BM-04 為真問題)。`tests/test_e1.py` 41 項、`tests/ui_e1.js` 18 項(CI 已加入)、單元 893 項(matiec 已建置,0 略過)、UI E2E 23 套 414/414、題庫 30/30、`docs/test_report_E1.md`、截圖 `docs/screenshots/e1/`;本次環境無任何 LLM 金鑰,system prompt 新規則的真實評測留到 E5)
-- [ ] E2 U15 列舉型別:E2a 解析 / 虛擬 PLC / 檢查器(`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE`、`E_State#RUN` 與裸名稱、CASE 標籤、
+- [x] E2 U15 列舉型別(2026-12-10 完成):E2a 解析 / 虛擬 PLC / 檢查器(`TYPE E_State : (IDLE := 0, RUN := 10); END_TYPE`、`E_State#RUN` 與裸名稱、CASE 標籤、
   與整數比較的規則、I/O 面板與波形顯示名稱、情境可寫名稱);E2b 方言與全格式匯出(PLCopen `<enum>`、SCL、L5X/GX 無列舉 → 轉常數並提示、Sysmac);
   U11 永假分支規則支援列舉常數
   - [x] E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI(2026-12-09;語法:成員可省略數值、基底型別寫在前或後、型別預設值、一個 TYPE 區塊多個定義;引用 `E#X`、`E.X`、裸名稱統一改寫為 enum 節點(同名變數優先、多個列舉同名成員為不明確);虛擬 PLC 以基底整數儲存、**未給初值為第一個成員**(IEC);STRUCT 欄位/陣列/FB 參數/FUNCTION 回傳/VAR_GLOBAL/`AT %MW` 皆可;檢查器:非成員整數 → error(指派/比較/CASE 標籤,列出成員與數值)、成員整數 → 建議 `E#X`、不同列舉 → error、INT ↔ 列舉與列舉算術 → warning、不明確/遮蔽/未知成員;**U11 永假分支支援列舉常數**、訊息用名稱;情境 set/expect/observe、CLI `--set`、批次事件可寫名稱,結果附 `actual_text`;UI I/O 面板列舉輸入下拉選單、波形匯流排顯示名稱;E2b 前非 st 匯出明確拒絕(原本 PLCopen/SCL/L5X 會靜默丟掉 TYPE);順手修既有缺陷:IF/ELSIF 條件內的錯誤沒有行號、CLI `--set x=abc` 直接丟 ValueError;matiec 交叉驗證 +2 支一致(共 80 支);`tests/test_e2a.py` 28 項、`tests/ui_e2a.js` 15 項(CI 已加入)、單元 921 項(matiec 已建置,0 略過)、UI E2E 24 套 429/429、題庫 30/30、手冊 6.2、`docs/test_report_E2a.md`、截圖 `docs/screenshots/e2a/`)
-  - [ ] E2b 方言(S7-1200/1500 SCL、Logix、GX 沒有使用者列舉 → 提示)與全格式匯出(PLCopen `<enum>`/`<derived>`、SCL/L5X/GX 轉常數、Sysmac 列舉);完成後把列舉範例(含情境)加入 `examples/`
+  - [x] E2b 方言與全格式匯出(2026-12-10;新增 `plc_st/enumlower.py`:原文層級改寫(`lexer.scan()` 與 lexer 同規則、引用判斷同 `resolve_enums`,成員存取/具名參數/呼叫/同名變數不改,其餘文字與註解原樣保留);**PLCopen** 原生 `<dataType><enum>`(具名值、基底型別、型別預設值,TC6 XSD 通過);**SCL / L5X / GX Works3**(沒有使用者列舉型別)宣告改基底整數型別、引用寫成數值 + 名稱註解 `seq := 90 (*E_Seq#ALARM*);`(CASE 標籤同,不依賴各家「常數可否當 CASE 標籤」規則)、檔頭/MainRoutine 對照表,**未給初值的列舉變數明確補第一個成員的數值**(VAR/INPUT/OUTPUT/TEMP/STRUCT 欄位/陣列;IN_OUT、EXTERNAL、FUNCTION 參數不補),L5X 無號基底改 DINT;**Sysmac** 列舉資料型別表 + 成員名稱引用,不同列舉同名成員或變數遮蔽成員時明確拒絕;方言提示:S7-1200/1500、Rockwell、Mitsubishi 在列舉定義行說明轉換、Omron 同名成員;E2a 的 Rockwell「列舉初值不會匯出到 L5X」誤報移除,新增 Rockwell「STRUCT 欄位初值不會進 L5X UDT」提示(既有靜默丟失,10 支既有範例命中、皆真問題);**原程式 / 數值降轉 / 名稱降轉在虛擬 PLC 上逐週期一致**,降轉輸出經 matiec 交叉驗證 +2 支一致(共 82 支,runner 新增 `matiec_st`);順手修既有缺陷:**一個 TYPE 區塊兩個以上 STRUCT 時 5 種格式匯出全部失敗**(E2a 起允許多定義,匯出仍用單一正規式)、CASE 標籤裸名稱範圍 `MOVE..DWELL:` 解析失敗、編輯器 `E_Seq#ALARM` 只上色到 `E_Seq#A`;範例 `examples/enum_station.st` + 情境 10 步;實機驗證清單 +5 項(HV-S9/R10/M6/O6/C8,共 49 項);稽核:既有 78 支程式 5 種匯出輸出與 main 完全相同;`tests/test_e2b.py` 19 項、`tests/ui_e2b.js` 14 項(CI 已加入)、單元 940 項(matiec 已建置,0 略過)、UI E2E 25 套 443/443、題庫 30/30、範例 24 支 + 4 情境、手冊 6.2 / 9.2、`docs/test_report_E2b.md`、截圖 `docs/screenshots/e2b/`)
 - [ ] E3 U16 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`):E3a 虛擬 PLC / 檢查器 / 外部名稱 `axis[2].busy`(強制、情境、I/O 面板);
   E3b 匯出(PLCopen、SCL 多重背景陣列、L5X AOI/計時器陣列、GX/Sysmac,不支援的明確說明)
 - [ ] E4 U14 CASE 狀態覆蓋率:`plc-st test` 與 UI 測試頁列出未涵蓋的 CASE 標籤(含列舉名稱、ELSE、巢狀 CASE、FB 內的 CASE),可選 `--require-coverage`
@@ -123,7 +123,7 @@
 
 **預估**:階段 E 約 22 次排程、階段 F 2 次;每天一次約到 2027-01 第一週。
 
-**下一步**:階段 E 1/12 完成(E1 = D2d,2026-12-09),E2 進行中(E2a 完成,2026-12-09)。**下一次做 E2b 列舉的方言與全格式匯出**:Profile 方言提示(S7-1200/1500 SCL 沒有使用者列舉型別、Rockwell Logix 與 GX Works3 沒有列舉 → 匯出時轉成 DINT/INT 常數並提示;CODESYS/TwinCAT/Sysmac 有列舉);PLCopen `<dataType><enum><values>`(含具名值;TC6 XSD 驗證)、SCL/L5X/GX 轉常數(`E_Step#WORK` → 常數名或數值)、Sysmac 列舉資料型別表;移除 E2a 的暫行拒絕,列舉範例 + 情境加入 `examples/`(`tools/ci_examples.py` 會做 PLCopen 匯出);rockwell 對列舉初值的「不會匯出到 L5X」提示一併檢討。之後依階段 E 順序 E3 → E12,再做階段 F。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在相關項目有餘裕時順手做。**金鑰**:2026-12-09 排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` 都沒有設定,真實 LLM 評測暫時無法執行(需使用者確認雲端環境設定)。
+**下一步**:階段 E 2/12 完成(E1 = D2d,2026-12-09;E2 列舉型別 E2a 2026-12-09、E2b 2026-12-10)。**下一次做 E3a 功能塊實例陣列(U16)**:`ARRAY[1..4] OF FB_Axis`、`ARRAY[0..3] OF TON` 的宣告與呼叫(`ax[i](go := …)`、`t[i](IN := …, PT := …)`)、成員讀取 `ax[i].busy` / `t[i].Q`(含運算式索引、FOR 迴圈)、多維與 VAR_GLOBAL、FB 內部的實例陣列;檢查器(索引超出範圍、未呼叫、型別不符;目前報「is not a function block instance」)、U12 分支內計時器規則支援實例陣列元素;外部名稱 `ax[2].busy` / `t[1].ET` 的強制、讀值、快照、情境、I/O 面板與波形;matiec 交叉驗證(matiec 支援 FB 陣列);E3b 再做匯出(PLCopen、SCL 多重背景陣列、L5X、GX/Sysmac 說明)。之後依階段 E 順序 E4 → E12,再做階段 F。D3 留下的小缺陷(`SHR(INT)` 可攜性警告、語法錯誤一次列出、巢狀註解訊息、可攜性警告進修正 prompt)在相關項目有餘裕時順手做。**金鑰**:2026-12-09、2026-12-10 排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` 都沒有設定,真實 LLM 評測暫時無法執行(需使用者確認雲端環境設定)。
 
 ## 📌 排程備忘(每次排程先讀這裡)
 - **2026-11-09 起使用者暫時無法在本機執行**:排程自行往下推進,只做不需要使用者的工作。
@@ -131,7 +131,7 @@
 - 2026-12-06 雲端環境金鑰實測:`OPENAI_API_KEY` **可用**(C4 已跑 gpt-5-mini / gpt-4.1-mini);`GEMINI_API_KEY` 有效但 **HTTP 402「prepayment credits are depleted」**(需使用者到 Google AI Studio 加值後才能跑 Gemini);`ANTHROPIC_API_KEY` 仍**沒有**。若某次排程偵測到 Anthropic 金鑰已設定,
   就跑 `python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all --repeat 3`(44 題;使用者建議 U8,作為 v1.0 發布頁的多模型對照),
   並與 `docs/eval_report_20261109_haiku_vs_sonnet.md`、`docs/eval_report_20261206_openai.md` 比較。
-- **2026-12-09 金鑰狀態**:本次排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` **都沒有設定**(12/06 時 OpenAI 可用),E1 的真實評測無法執行;不以 mock 代替。之後的排程先檢查金鑰是否存在(只看有無,不印出內容)。2026-12-09 第二次排程(E2a)同樣三個都沒有。
+- **2026-12-09 金鑰狀態**:本次排程環境 `OPENAI_API_KEY`、`GEMINI_API_KEY`、`ANTHROPIC_API_KEY` **都沒有設定**(12/06 時 OpenAI 可用),E1 的真實評測無法執行;不以 mock 代替。之後的排程先檢查金鑰是否存在(只看有無,不印出內容)。2026-12-09 第二次排程(E2a)、2026-12-10(E2b)同樣三個都沒有。
 - matiec 交叉驗證:雲端容器預設沒有 flex/bison,`tools/build_matiec.sh` 會失敗(exit 2);先 `apt-get install -y flex bison autoconf automake` 再建置(約 1 分鐘),否則 5 項交叉驗證測試會被略過。
 - 2026-12-07 使用者提供實測建議 U1–U8(見衝刺計畫「📥 使用者實測建議」):P0 在 D2b 修,P1 在 D2c(不得延誤 D3/D4),P2 進 v1.1(2026-12-08 起 P1、P2 併入 v1.0 階段 E)。
 - 2026-12-08 使用者提供大型多軸專案實測回饋 U9–U20(見衝刺計畫「📥 使用者實測回饋 2」):U9 已在 D2b 修;P0(U10–U13、U20)在 12/9 D2d 做;U14–U19 與 H0–H6、U3b、U6、U7 **全部併入 v1.0**(階段 E,使用者 2026-12-08 決定:功能完整、確認後再發布;排程結束日改 2027-01-10,需使用者同步更新排程指示)。repo 公開,不要把原始文件或專案名稱寫進 repo。

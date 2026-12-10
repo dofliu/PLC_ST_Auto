@@ -616,7 +616,7 @@ const ST_KW=new Set(('PROGRAM END_PROGRAM FUNCTION END_FUNCTION FUNCTION_BLOCK E
  'TYPE END_TYPE STRUCT END_STRUCT ARRAY OF IF THEN ELSIF ELSE END_IF CASE END_CASE FOR TO BY DO END_FOR WHILE END_WHILE REPEAT UNTIL END_REPEAT EXIT RETURN AND OR XOR NOT MOD TRUE FALSE').split(' '));
 const ST_TY=new Set('BOOL BYTE WORD DWORD LWORD SINT INT DINT LINT USINT UINT UDINT ULINT REAL LREAL TIME DATE TOD DT TIME_OF_DAY DATE_AND_TIME STRING WSTRING'.split(' '));
 const ST_FB=new Set('TON TOF TP CTU CTD CTUD R_TRIG F_TRIG SR RS'.split(' '));
-const ST_RE=/(\(\*[\s\S]*?(?:\*\)|$))|(\/\/[^\n]*)|('(?:\$.|[^'$\n])*'?|"(?:\$.|[^"$\n])*"?)|\b((?:T|TIME|LT|D|DATE|TOD|DT)#[\w.:+-]+|\w+#[0-9A-Fa-f_.]+(?:[eE][+-]?\d+)?|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(:=|=>|<>|<=|>=|\*\*|[-+*\/<>=&;:,.()[\]^])/g;
+const ST_RE=/(\(\*[\s\S]*?(?:\*\)|$))|(\/\/[^\n]*)|('(?:\$.|[^'$\n])*'?|"(?:\$.|[^"$\n])*"?)|\b((?:T|TIME|LT|D|DATE|TOD|DT)#[\w.:+-]+|\w+#(?:[0-9A-Fa-f_.]+(?:[eE][+-]?\d+)?(?!\w)|[A-Za-z_]\w*)|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)|([A-Za-z_]\w*)|(:=|=>|<>|<=|>=|\*\*|[-+*\/<>=&;:,.()[\]^])/g;
 function stTokens(src){const out=[];let last=0,m;ST_RE.lastIndex=0;
  while((m=ST_RE.exec(src))){if(!m[0]){ST_RE.lastIndex++;continue}if(m.index>last)out.push(['',src.slice(last,m.index)]);
   let c='';if(m[1]||m[2])c='cm';else if(m[3])c='str';else if(m[4])c='num';else if(m[6])c='op';

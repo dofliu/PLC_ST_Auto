@@ -1,0 +1,22 @@
+{"scan_ms": 10,
+ "steps": [
+  {"name": "上電:模式預設 MANUAL", "set": {"I_EStopOk": true, "I_PressUp": true}, "cycles": 1,
+   "expect": {"I_Mode": "MANUAL", "seq": "IDLE", "Q_Index": false}},
+  {"name": "手動模式按啟動不動作", "set": {"I_Start": true}, "cycles": 3, "expect": {"seq": "IDLE"}},
+  {"name": "切自動 → 分度", "set": {"I_Mode": "AUTO"}, "cycles": 1, "expect": {"seq": "INDEX", "Q_Index": true}},
+  {"name": "到位 → 穩定", "set": {"I_Start": false, "I_InPos": true}, "cycles": 1, "expect": {"seq": "SETTLE", "Q_Index": false}},
+  {"name": "穩定 200 ms → 加壓", "ms": 250, "observe": {"seq": ["SETTLE", "PRESS"]}, "expect": {"seq": "PRESS", "Q_Press": true}},
+  {"name": "壓到下限 → 上升", "set": {"I_InPos": false, "I_PressUp": false, "I_PressDown": true}, "cycles": 1,
+   "expect": {"seq": "LIFT", "Q_Press": false}},
+  {"name": "回到上限 → 完成 1 件", "set": {"I_PressDown": false, "I_PressUp": true}, "cycles": 1,
+   "expect": {"seq": "IDLE", "done": 1}},
+  {"name": "第 2 件:加壓逾時 3 s → 警報", "set": {"I_Start": true, "I_InPos": true}, "ms": 3500,
+   "observe": {"seq": ["INDEX", "SETTLE", "PRESS", "ALARM"]}, "expect": {"seq": "ALARM", "Q_Alarm": true, "done": 1}},
+  {"name": "急停斷線中不可復歸", "set": {"I_Start": false, "I_EStopOk": false, "I_Reset": true}, "cycles": 2,
+   "expect": {"seq": "ALARM"}},
+  {"name": "急停恢復後復歸", "set": {"I_EStopOk": true}, "cycles": 1, "expect": {"seq": "IDLE", "Q_Alarm": false}}
+ ],
+ "invariants": [
+  {"name": "分度與加壓不同時", "expr": "NOT (Q_Index AND Q_Press)"},
+  {"name": "急停斷線時不加壓", "expr": "I_EStopOk OR NOT Q_Press"}
+ ]}

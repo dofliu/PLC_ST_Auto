@@ -6,6 +6,7 @@ import re
 from datetime import datetime, timezone
 from xml.sax.saxutils import escape, quoteattr
 
+from .enumlower import enum_defs, enum_notes, lower_enums
 from .lexer import STError, parse_time
 from .parser import Parser
 
@@ -239,7 +240,40 @@ def _tc6_type(t):
     return f"<{u}/>" if u in _BASE else f"<derived name={quoteattr(t)}/>"
 
 
-_TYPEDEF = re.compile(r"TYPE\s+(\w+)\s*:\s*STRUCT(.*?)END_STRUCT\s*;?\s*END_TYPE", re.S | re.I)
+_TYPEBLK = re.compile(r"\bTYPE\b(.*?)\bEND_TYPE\b", re.S | re.I)
+_TDNAME = re.compile(r"\s*(\w+)\s*:\s*")
+_TDSTRUCT = re.compile(r"STRUCT\b(.*?)\bEND_STRUCT\b\s*;?", re.S | re.I)
+
+
+def _typedefs(src):
+    """TYPE 區塊內的每個定義(E2a 起一個區塊可含多個定義):[(名稱, "struct"|"enum", 欄位區間)]。
+    STRUCT 的欄位區間為 END_STRUCT 之前的文字(在 _views 的遮罩文字上切,字串/註解不影響);列舉為 None。
+    原本以單一正規式比對 `TYPE x : STRUCT … END_STRUCT END_TYPE`,一個區塊有兩個 STRUCT 時欄位會吃到下一個定義。"""
+    masked = _views(src)[1]
+    out = []
+    for b in _TYPEBLK.finditer(masked):
+        pos, end = b.start(1), b.end(1)
+        while True:
+            m = _TDNAME.match(masked, pos, end)
+            if not m:
+                break
+            s = _TDSTRUCT.match(masked, m.end(), end)
+            if s:
+                out.append((m.group(1), "struct", s.span(1)))
+                pos = s.end()
+                continue
+            depth, j = 0, m.end()
+            while j < end and not (depth == 0 and masked[j] == ";"):
+                depth += (masked[j] == "(") - (masked[j] == ")")
+                j += 1
+            out.append((m.group(1), "enum", None))
+            pos = j + 1
+    return out
+
+
+def _structs(src):
+    """[(STRUCT 名稱, 欄位區間起, 迄)]。"""
+    return [(n, a, b) for n, k, sp in _typedefs(src) if k == "struct" for a, b in [sp]]
 
 
 def _split_top(text):
@@ -361,18 +395,57 @@ def _tc6_vartype(t, where="", consts=None):
 def _datatypes(src):
     """TYPE ... STRUCT → TC6 <dataType>(欄位型別含 ARRAY / 巢狀 STRUCT / 初始值)。"""
     nocom, masked = _views(src)
+    defs = _typedefs(src)
+    enums = {ed["name"].lower(): ed for ed in enum_defs(src)} if any(k == "enum" for _, k, _ in defs) else {}
     out = []
-    for m in _TYPEDEF.finditer(masked):
+    for tname, kind, span in defs:
+        if kind == "enum":  # E2b:<enum><values><value name value/>…</values><baseType/></enum>
+            ed = enums[tname.lower()]
+            vals = "".join(f"<value name={quoteattr(vn)} value=\"{v}\"/>" for vn, v in ed["values"])
+            iv = (f'<initialValue><simpleValue value={quoteattr(ed["default"])}/></initialValue>'
+                  if ed["default"] != ed["values"][0][0] else "")  # 型別預設值(未給時 IEC 為第一個成員)
+            out.append(f"<dataType name={quoteattr(ed['name'])}><baseType><enum><values>{vals}</values>"
+                       f"<baseType>{_tc6_type(ed['base'])}</baseType></enum></baseType>{iv}</dataType>")
+            continue
         fields = []
-        for names, typ, init in _decls(nocom, masked, *m.span(2), what=" STRUCT 欄位"):
+        for names, typ, init in _decls(nocom, masked, *span, what=" STRUCT 欄位"):
             iv = f"<initialValue>{_tc6_value(init)}</initialValue>" if init else ""
             for n in names:
-                fields.append(f"<variable name={quoteattr(n)}><type>{_tc6_vartype(typ, f'{m.group(1)}.{n}')}</type>{iv}</variable>")
-        out.append(f"<dataType name={quoteattr(m.group(1))}><baseType><struct>{''.join(fields)}</struct></baseType></dataType>")
+                fields.append(f"<variable name={quoteattr(n)}><type>{_tc6_vartype(typ, f'{tname}.{n}')}</type>{iv}</variable>")
+        out.append(f"<dataType name={quoteattr(tname)}><baseType><struct>{''.join(fields)}</struct></baseType></dataType>")
     return out
 
 
 _POUTYPE = {"function": "function", "fb": "functionBlock", "program": "program"}
+
+
+def _enum_prep(src, fmt):
+    """E2b:沒有使用者列舉型別的平台(SCL / L5X / GX Works3)→ (改寫後原文, 對照表註解行);
+    Sysmac → 成員名稱寫法。沒有列舉時原樣傳回、對照表為空。"""
+    if not any(k == "enum" for _, k, _ in _typedefs(src)):
+        return src, []
+    defs = enum_defs(src)
+    platform = {"scl": "TIA Portal SCL", "l5x": "Logix", "gxworks": "GX Works3", "sysmac": "Sysmac Studio"}[fmt]
+    if fmt == "sysmac":
+        return lower_enums(src, "name"), []
+    head = [f"Enumerations converted for {platform} (no user-defined enumeration types): "
+            "each value is written as its integer literal followed by the enumeration name in a comment"]
+    base = _l5x_enum_base if fmt == "l5x" else None
+    notes = enum_notes(defs)
+    if base:  # 對照表寫實際使用的 Logix 型別
+        notes = [n.replace(f"({ed['base']})", f"({base(ed)})", 1) for n, ed in zip(notes, defs)]
+    return lower_enums(src, "num", base=base), head + ["  " + x for x in notes]
+
+
+def _l5x_enum_base(ed):
+    """Logix 只有有號整數:有號基底沿用;無號 / 位元字串基底改用 DINT(值放不下時 LINT,再放不下報錯)。"""
+    if ed["base"] in ("SINT", "INT", "DINT", "LINT"):
+        return ed["base"]
+    for t in ("DINT", "LINT"):
+        lo, hi = _L5X_RANGE[t]
+        if all(lo <= v <= hi for _, v in ed["values"]):
+            return t
+    raise STError(f"export l5x: enumeration {ed['name']} ({ed['base']}) has values beyond Logix LINT")
 
 
 def to_plcopen(src, project="PLC_ST_Auto"):
@@ -449,15 +522,15 @@ def _scl_quote(text, names):
 def _scl_types(src):
     """TYPE ... STRUCT → SCL `TYPE "Name" ... END_TYPE`(UDT)。回傳 (名稱清單, 文字)。"""
     nocom, masked = _views(src)
-    defs = list(_TYPEDEF.finditer(masked))
-    names = [m.group(1) for m in defs]
+    defs = _structs(src)
+    names = [d[0] for d in defs]
     out = []
-    for m in defs:
+    for tname, a, b in defs:
         fields = []
-        for fnames, typ, init in _decls(nocom, masked, *m.span(2), what=" STRUCT 欄位"):
+        for fnames, typ, init in _decls(nocom, masked, a, b, what=" STRUCT 欄位"):
             stmt = f"{', '.join(fnames)} : {_scl_quote(': ' + typ, names)[2:]}" + (f" := {init}" if init else "")
             fields.append("      " + stmt + ";")
-        out.append(f'TYPE "{m.group(1)}"\nVERSION : 0.1\n   STRUCT\n' + "\n".join(fields)
+        out.append(f'TYPE "{tname}"\nVERSION : 0.1\n   STRUCT\n' + "\n".join(fields)
                    + "\n   END_STRUCT;\nEND_TYPE\n")
     return names, "\n".join(out)
 
@@ -593,7 +666,9 @@ def _scl_tagrefs(body, tags):
 
 def to_scl(src):
     """Siemens TIA(SCL 外部來源檔 .scl):TYPE STRUCT → UDT、FUNCTION → FC、FUNCTION_BLOCK → FB、
-    PROGRAM → ORGANIZATION_BLOCK;依原始順序輸出(被呼叫者在前)。"""
+    PROGRAM → ORGANIZATION_BLOCK;依原始順序輸出(被呼叫者在前)。
+    列舉(E2b):TIA 沒有使用者列舉型別 → 基底整數型別 + 數值字面量(名稱寫在註解),檔頭列出對照表。"""
+    src, notes = _enum_prep(src, "scl")
     pous = split_pous(src)
     names, types = _scl_types(src)
     names = names + [p["name"] for p in pous if p["kind"] == "fb"]
@@ -616,6 +691,8 @@ def to_scl(src):
             out.insert(0, "\n".join(head) + "\n")
         out.append(f'{block} "{p["name"]}"\n{{ S7_Optimized_Access := \'TRUE\' }}\nVERSION : 0.1\n'
                    f'{decl}\nBEGIN\n{body}\nEND_{block}\n')
+    if notes:
+        out.insert(0, "\n".join("// " + x for x in notes) + "\n")
     return _STRN_ANY.sub(lambda m: f"String[{m.group(1)}]", "\n".join(out))
 
 
@@ -629,10 +706,9 @@ def _l5x_datatypes(src):
     限制:Logix 成員陣列為一維且從 0 起算;STRUCT 欄位初始值無對應(UDT 不帶預設值)。"""
     nocom, masked = _views(src)
     out = []
-    for m in _TYPEDEF.finditer(masked):
-        tname = m.group(1)
+    for tname, a, b in _structs(src):
         members = []  # (name, dtype, dim)
-        for names, typ, _ in _decls(nocom, masked, *m.span(2), what=" STRUCT 欄位"):
+        for names, typ, _ in _decls(nocom, masked, a, b, what=" STRUCT 欄位"):
             where = f"{tname}.{names[0]}"
             dim = 0
             arr = _array_type(typ, where)
@@ -934,7 +1010,9 @@ def _l5x_aoi(p, fbs, now):
 
 def to_l5x(src, project="PLC_ST_Auto"):
     """Rockwell Studio 5000:Program(Tags + ST Routine)L5X 匯入檔。
-    型別對映:TON/TOF→TIMER、CTU/CTD→COUNTER、TIME→DINT 等;函式塊呼叫語法需在 Logix 端人工調整(見 dialect 警告)。"""
+    型別對映:TON/TOF→TIMER、CTU/CTD→COUNTER、TIME→DINT 等;函式塊呼叫語法需在 Logix 端人工調整(見 dialect 警告)。
+    列舉(E2b):Logix 沒有列舉型別 → 基底整數型別 + 數值字面量,對照表寫在 MainRoutine 開頭的 // 註解。"""
+    src, notes = _enum_prep(src, "l5x")
     name, blocks, _, body = split_program(src)
     dts = _l5x_datatypes(src)
     now = datetime.now(timezone.utc).strftime("%a %b %d %H:%M:%S %Y")
@@ -952,7 +1030,7 @@ def to_l5x(src, project="PLC_ST_Auto"):
          "<Programs>",
          f'<Program Use="Target" Name={quoteattr(name)} MainRoutineName="MainRoutine"><Tags>']
     consts = _consts(blocks, name)
-    pre = _temp_init(blocks, name, "Logix 區域標籤會保留上一次掃描的值", consts)
+    pre = ["// " + x for x in notes] + _temp_init(blocks, name, "Logix 區域標籤會保留上一次掃描的值", consts)
     for kind, decls in blocks:
         usage = {"VAR_INPUT": "Input", "VAR_OUTPUT": "Output", "VAR_IN_OUT": "InOut"}.get(kind, "Local")
         const = "CONSTANT" in kind.mods
@@ -1001,18 +1079,14 @@ _MELSEC_CLASS = {"VAR_INPUT": "VAR_GLOBAL", "VAR_OUTPUT": "VAR_GLOBAL", "VAR_IN_
 
 
 def _struct_defs(src):
-    """TYPE ... STRUCT → [(型別名稱, [(欄位名稱, 型別, 初值|None)])](依原始順序)。
-    非 STRUCT 的 TYPE(列舉、別名…)GX Works3 / Sysmac 匯出尚未支援,直接報錯。"""
+    """TYPE ... STRUCT → [(型別名稱, [(欄位名稱, 型別, 初值|None)])](依原始順序)。"""
     nocom, masked = _views(src)
-    defs = list(_TYPEDEF.finditer(masked))
-    if len(re.findall(r"(?im)^\s*TYPE\s+\w+\s*:", masked)) != len(defs):
-        raise STError("export: 僅支援 TYPE ... STRUCT 型別定義(列舉/別名型別尚未支援)")
     out = []
-    for m in defs:
+    for tname, a, b in _structs(src):  # 列舉已在 to_gxworks / to_sysmac 開頭由 lower_enums 移除
         fields = []
-        for names, typ, init in _decls(nocom, masked, *m.span(2), what=" STRUCT 欄位"):
+        for names, typ, init in _decls(nocom, masked, a, b, what=" STRUCT 欄位"):
             fields += [(n, typ, init) for n in names]
-        out.append((m.group(1), fields))
+        out.append((tname, fields))
     return out
 
 
@@ -1061,12 +1135,14 @@ def _is_struct(t, types, where, consts):
 def to_gxworks(src, project="PLC_ST_Auto"):
     """Mitsubishi GX Works3:標籤表(Tab 分隔,可貼入 Label Setting)+ ST 本體(貼入 ST 程式編輯器)。
     型別對映:INT→Word [Signed]、DINT→Double Word [Signed]、REAL→FLOAT (Single Precision) 等;
-    FB(TON/CTU…)在 GX Works3 為 Timer/Counter 函式塊,需於標籤表手動確認實例型別。"""
+    FB(TON/CTU…)在 GX Works3 為 Timer/Counter 函式塊,需於標籤表手動確認實例型別。
+    列舉(E2b):GX Works3 沒有列舉型別 → 基底整數型別 + 數值字面量,檔頭列出對照表。"""
+    src, notes = _enum_prep(src, "gxworks")
     name, blocks, _, body = split_program(src)
     consts = _consts(blocks, name)
     defs = _struct_defs(src)
     types = {n.lower(): f for n, f in defs}
-    o = [f"(* GX Works3 export: {project} / {name} *)"]
+    o = [f"(* GX Works3 export: {project} / {name} *)", *(f"(* {x} *)" for x in notes)]
     if defs:  # 結構體定義:於「資料型別 → 結構體」新增後,將欄位列貼入成員表(尚未以實機確認欄位順序)
         o += ["(* === Structured Data Types(Tab 分隔:Structure / Label Name / Data Type / Initial Value)=== *)",
               "Structure\tLabel Name\tData Type\tInitial Value"]
@@ -1109,11 +1185,19 @@ _OMRON_CLASS = {"VAR": "Internal", "VAR_INPUT": "Input", "VAR_OUTPUT": "Output",
 
 def to_sysmac(src, project="PLC_ST_Auto"):
     """Omron Sysmac Studio:變數表(Tab 分隔,可貼入 Global/Local Variables)+ ST 本體。
-    Sysmac 為 IEC 61131-3 型別;TON/TOF/CTU 等 FB 於變數表型別保持原名,需確認實例。"""
+    Sysmac 為 IEC 61131-3 型別;TON/TOF/CTU 等 FB 於變數表型別保持原名,需確認實例。
+    列舉(E2b):Data Types / Enumerations 表(成員與數值),程式中以成員名稱直接引用(`E_Step#WORK` → `WORK`),
+    未給初值的列舉變數補上預設成員(IEC:第一個成員)。"""
+    enums = enum_defs(src) if any(k == "enum" for _, k, _ in _typedefs(src)) else []
+    src, _ = _enum_prep(src, "sysmac")
     name, blocks, _, body = split_program(src)
     consts = _consts(blocks, name)
     defs = _struct_defs(src)
     o = [f"(* Sysmac Studio export: {project} / {name} *)"]
+    if enums:  # Data Types → Enumerations:新增列舉後貼入成員(尚未以實機確認欄位順序,見實機驗證清單)
+        o += ["(* === Data Types / Enumerations(Tab 分隔:Enumeration / Enumerator / Value)=== *)",
+              "Enumeration\tEnumerator\tValue"]
+        o += [f"{ed['name']}\t{vn}\t{v}" for ed in enums for vn, v in ed["values"]]
     if defs:  # Data Types → Structures:新增結構體後貼入成員(尚未以實機確認欄位順序)
         o += ["(* === Data Types / Structures(Tab 分隔:Structure / Member / Base Type / Initial Value)=== *)",
               "Structure\tMember\tBase Type\tInitial Value"]
@@ -1163,21 +1247,8 @@ _NO_TYPES = {
 }
 
 
-def _has_enums(src):
-    """程式是否定義列舉型別(以語法分析器判斷;語法錯誤時交給後續匯出流程報錯)。"""
-    from .parser import parse
-    try:
-        return bool(parse(src).get("enums"))
-    except STError:
-        return False
-
-
 def export(src, fmt):
     masked = _views(src)[1]
-    if fmt != "st" and fmt in FORMATS and _has_enums(src):
-        # E2a:列舉型別已可模擬與檢查;各廠牌格式的匯出(PLCopen <enum>、SCL/L5X/GX 轉常數…)在 E2b 完成
-        raise STError(f"export {fmt}: 含列舉型別(TYPE … : (A, B, …) END_TYPE),此格式的匯出尚未支援(排定 E2b);"
-                      "目前請改用 st,或把列舉改寫為 INT 與 VAR CONSTANT 常數")
     if fmt in _NO_TYPES:
         m = re.search(r":\s*(?:ARRAY\s*\[[^\]]*\]\s*OF\s*)?(" + "|".join(_NO_TYPES[fmt]) + r")\b", masked, re.I)
         if m:

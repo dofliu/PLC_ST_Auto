@@ -1,6 +1,6 @@
 # 實機驗證清單(Hardware Validation Checklist)
 
-> v1.0 · 2026-12-08 建立(D3)。
+> v1.0 · 2026-12-08 建立(D3);2026-12-10 E2b 新增列舉匯出 5 項(HV-S9、HV-R10、HV-M6、HV-O6、HV-C8)。
 > PLC_ST_Auto 的匯出檔與模擬結果目前只經過三種**非實機**驗證:虛擬 PLC、PLCopen TC6 XSD、matiec(OpenPLC 使用的編譯器,
 > 交叉驗證見 [`docs/differential_report.md`](differential_report.md))。**沒有任何一項在實體 PLC 或廠牌軟體上確認過。**
 > 這份清單把散落在 `todo.md` 與各測試報告中標示「待實機」的項目,整理成可以逐項照做、勾選、回報的步驟。
@@ -53,6 +53,7 @@
 | HV-S6 | TIA Portal | PLC 變數表 xlsx 匯入與位址換算 | M38 / M39 | `examples/points_addr.csv` | P2 |
 | HV-S7 | TIA Portal | S7-1200 / S7-1500 型別支援(LTIME、DT) | A2b | `examples/datetime_demo.st` | P3 |
 | HV-S8 | TIA Portal | TOD 型別與常數 BM-29 | C3 | BM-29 | P3 |
+| HV-S9 | TIA Portal | 列舉 → 整數字面量 + 名稱註解(CASE 標籤) | E2b | `examples/enum_station.st` | P2 |
 | HV-R1 | Studio 5000 | 基本匯入 BM-01 → L5X | M13 | BM-01 | P1 |
 | HV-R2 | Studio 5000 | IEC 計時器需改寫 BM-02 → L5X | M30 | BM-02 | P1 |
 | HV-R3 | Studio 5000 | 多維陣列 Tag `Dimensions` 分隔符 | M29 | `examples/hw_validation/l5x_arrays.st` | P2 |
@@ -62,16 +63,19 @@
 | HV-R7 | Studio 5000 | 純量 `<Data>` 初值與 Constant 標籤 | M34 | `examples/qualifiers_m34.st` | P2 |
 | HV-R8 | Studio 5000 | 標籤 CSV(Import Tags) | M38 | `examples/points.csv` | P2 |
 | HV-R9 | Studio 5000 | ALIAS 列(`Local:槽:I.Data.n`) | M39 | `examples/points_addr.csv` | P2 |
+| HV-R10 | Studio 5000 | 列舉 → INT/DINT 標籤 + 數值字面量 | E2b | `examples/enum_station.st` | P3 |
 | HV-M1 | GX Works3 | 基本匯入 BM-01(標籤表 + ST 貼上) | M14 | BM-01 | P1 |
 | HV-M2 | GX Works3 | 計時器 FB 實例 BM-02 | M14 | BM-02 | P1 |
 | HV-M3 | GX Works3 | 結構體定義表、陣列型別寫法 | M42 | `examples/struct_gx_sysmac.st` | P2 |
 | HV-M4 | GX Works3 | 全域標籤表貼上 | M38 | `examples/points.csv` | P2 |
 | HV-M5 | GX Works3 | iQ-F 型別支援(無日期時間型別) | A2b | `examples/datetime_demo.st` | P3 |
+| HV-M6 | GX Works3 | 列舉 → Word [Signed] 標籤 + 數值字面量 | E2b | `examples/enum_station.st` | P3 |
 | HV-O1 | Sysmac Studio | 基本匯入 BM-01(變數表 + ST 貼上) | M15 | BM-01 | P1 |
 | HV-O2 | Sysmac Studio | 計時器 FB 實例 BM-02 | M15 | BM-02 | P1 |
 | HV-O3 | Sysmac Studio | 結構體成員初值、STRUCT 整體賦值 | M42 | `examples/struct_gx_sysmac.st` | P2 |
 | HV-O4 | Sysmac Studio | 全域變數表貼上 | M38 | `examples/points.csv` | P2 |
 | HV-O5 | Sysmac Studio | 型別支援(無 LTIME)與 TOD BM-29 | A2b / C3 | `examples/datetime_demo.st`、BM-29 | P3 |
+| HV-O6 | Sysmac Studio | 列舉資料型別表、成員名稱引用 | E2b | `examples/enum_station.st` | P2 |
 | HV-C1 | CODESYS / TwinCAT | 基本匯入 BM-01 → PLCopen XML | M12 | BM-01 | P1 |
 | HV-C2 | CODESYS / TwinCAT | 計時器 FB 實例 BM-02 → PLCopen XML | M12 | BM-02 | P1 |
 | HV-C3 | CODESYS / TwinCAT | 自訂 FUNCTION / FUNCTION_BLOCK | M33 | `examples/userpou_export.st` | P2 |
@@ -79,6 +83,7 @@
 | HV-C5 | CODESYS / TwinCAT | %MX 與 %MW 位元對應 | M37 | `examples/shared_memory.st` | P2 |
 | HV-C6 | CODESYS / TwinCAT | GVL 標籤表(word 編號) | M38 / M39 | `examples/points_addr.csv` | P2 |
 | HV-C7 | CODESYS / TwinCAT | RETAIN 斷電保持 BM-30 | C3 | BM-30 | P2 |
+| HV-C8 | CODESYS / TwinCAT | PLCopen `<enum>` 匯入、第一個成員非 0 的預設值 | E2b | `examples/enum_station.st` | P2 |
 | HV-K1 | 所有 IEC 平台 | CTD 遞減下限(KD1) | B2 | `examples/hw_validation/kd1_ctd_lower_bound.st` | P3 |
 | HV-K2 | 所有 IEC 平台 | F_TRIG 第一次掃描(KD2) | B2 | `examples/hw_validation/kd2_ftrig_first_scan.st` | P3 |
 | HV-K3 | 所有 IEC 平台 | REAL_TO_INT 遇 .5 的捨入(KD3) | B2 | `examples/hw_validation/kd3_round_half.st` | P1 |
@@ -161,6 +166,16 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 預期:`TOD`(TIA 為 `Time_Of_Day`)與 `TOD#18:00:00` 常數被接受;跨午夜時段(例 22:00 → 06:00)判斷與情境一致。
   - 不符時記錄:TOD 宣告或比較運算的錯誤訊息。
 
+- [ ] **HV-S9 列舉 → 整數字面量 + 名稱註解**(P2;來源 E2b;S7-1200 狀態機最常用的寫法)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/enum_station.st --format scl -o hv_s9_enum.scl`
+  - 步驟:依共同步驟產生區塊並編譯;監看表:`I_EStopOk`、`I_PressUp` = TRUE,`I_Mode` 先維持初值,按 `I_Start` → `seq` 不動;
+    `I_Mode` = 2 → `seq` = 10;`I_InPos` = TRUE → 20 → 約 200 ms 後 30。
+  - 預期:TIA 沒有使用者列舉型別,匯出檔把 `E_Seq` 宣告成 `INT`、引用寫成 `20 (*E_Seq#SETTLE*)`(含 CASE 標籤 `0 (*E_Seq#IDLE*):`),
+    檔頭 `//` 註解列出對照表;編譯 0 錯誤;`I_Mode` 初值 1(MANUAL,IEC 規定未給初值的列舉 = 第一個成員,不是 0);
+    時序與虛擬 PLC 情境一致(`plc-st test examples/enum_station.st examples/enum_station.scenario.json` PASS)。
+  - 不符時記錄:CASE 標籤後的 `(* *)` 註解、OB 的 `VAR_INPUT` 初值是否被接受(後者同 HV-S3)。
+
 ## 3. Rockwell Studio 5000 Logix Designer
 
 共同步驟:匯出的 L5X 是 **Program**(`TargetType="Program"`)。在控制器的 Task(例 MainTask)上右鍵 →「Add」→「Import Program…」→ 選 `.L5X`;
@@ -231,6 +246,14 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 預期:`start` → `Local:1:I.Data.0`、`sensor` → `Local:1:I.Data.1`、`motor` → `Local:2:O.Data.0` 的 ALIAS 標籤;`speed` 為一般 INT 標籤。
   - 不符時記錄:ALIAS 列(`SPECIFIER` 欄)的錯誤訊息;模組資料成員名稱若不是 `Data`,記下實際名稱。
 
+- [ ] **HV-R10 列舉 → INT / DINT 標籤 + 數值字面量**(P3;來源 E2b)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/enum_station.st --format l5x -o hv_r10_enum.L5X`
+  - 預期:Logix 沒有列舉型別,`seq`、`I_Mode` 為 `INT` 標籤(無號基底的列舉改用 `DINT`),`I_Mode` 的 `<Data>` 初值 1;
+    MainRoutine 第 0–2 行是 `//` 對照表註解,本體 `seq := 90 (*E_Seq#ALARM*);`、CASE 標籤 `0 (*E_Seq#IDLE*):` 可驗證(Verify)。
+    計時器另依 HV-R2 改寫。
+  - 不符時記錄:CASE 標籤後註解或 `//` 註解行的錯誤訊息。
+
 ## 4. Mitsubishi GX Works3(iQ-R / iQ-F)
 
 共同步驟:匯出的 `.txt` 分三段——結構體定義(若有)、**標籤表**(Tab 分隔)、**ST 本體**。標籤表各段直接從文字編輯器複製,
@@ -266,6 +289,13 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 檢查器:`plc-st check examples/datetime_demo.st --profile mitsubishi`(預期 `TOD`、`DATE`、`DT`、`LTIME` 共 5 個型別錯誤)
   - 預期:iQ-F 也不接受這些型別(日期時間以時鐘函式處理);若 GX Works3 其實接受某些型別,記下來修正 `plc_st/profiles.py`。
 
+- [ ] **HV-M6 列舉 → Word [Signed] 標籤 + 數值字面量**(P3;來源 E2b)
+  - 環境:GX Works3 V____ ・ CPU ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/enum_station.st --format gxworks -o hv_m6_enum.gx.txt`
+  - 預期:GX Works3 沒有列舉型別,`seq`、`I_Mode` 為 `Word [Signed]` 標籤(`I_Mode` 初值 1);ST 本體的 `90 (*E_Seq#ALARM*)`、
+    CASE 標籤 `0 (*E_Seq#IDLE*):` 轉換 0 錯誤;檔頭的對照表是 `(* *)` 註解,不必貼上。
+  - 不符時記錄:CASE 標籤寫法的轉換錯誤。
+
 ## 5. Omron Sysmac Studio(NJ / NX)
 
 共同步驟:匯出的 `.txt` 含**變數表**(Tab 分隔)與 **ST 本體**。變數表貼到 POU 的區域變數表(或全域變數表),ST 本體貼到 ST 編輯器;建置(Build)。
@@ -297,6 +327,15 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 檢查器:`plc-st check examples/datetime_demo.st --profile omron`(預期只有 `LTIME` 一個型別錯誤;Sysmac 的 TIME 已是 64 位元 ns)
   - 檔案:`plc-st export plc_st/benchmark_tasks/29_lighting_tod/reference.st --format sysmac -o hv_o5_bm29.sysmac.txt`
   - 預期:`TIME_OF_DAY` 變數與 `TOD#` 常數被接受;CHAR 型別確實不存在。
+
+- [ ] **HV-O6 列舉資料型別表、成員名稱引用**(P2;來源 E2b)
+  - 環境:Sysmac Studio V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/enum_station.st --format sysmac -o hv_o6_enum.sysmac.txt`
+  - 步驟:Data Types → Enumerations 依 `Enumeration / Enumerator / Value` 表新增 `E_Mode`、`E_Seq`,再貼變數表與 ST 本體。
+  - 預期:列舉值可指定數值(MANUAL = 1、ALARM = 90);本體以成員名稱引用(`seq := ALARM;`、CASE 標籤 `IDLE:`)可建置;
+    變數表 `I_Mode` 初值 `MANUAL`;時序同 HV-S9。
+  - 不符時記錄:列舉值欄位能否指定數值、成員名稱是否必須全專案唯一(匯出器目前遇到不同列舉同名成員會拒絕)、
+    是否接受 `E_Seq#ALARM` 限定寫法。
 
 ## 6. CODESYS V3 / TwinCAT 3(PLCopen XML)
 
@@ -346,6 +385,14 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 步驟:`running` = TRUE 運轉約 10 s → 記下 `total_s`、`starts` → 暖重啟(Reset warm,或斷電再上電)→ 再讀。
   - 預期:暖重啟後 `total_s`、`svc_s`、`starts` 保持原值(VAR RETAIN),`run_t`、`frac` 回初值;冷重啟(Reset cold)全部歸零。
   - 不符時記錄:重啟後的值,以及使用的重啟方式。
+
+- [ ] **HV-C8 PLCopen `<enum>` 匯入、第一個成員非 0 的預設值**(P2;來源 E2b)
+  - 環境:CODESYS / TwinCAT 版本 ____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/enum_station.st --format plcopen -o hv_c8_enum.xml`
+  - 預期:匯入後產生 DUT `E_Mode`、`E_Seq`(具名值、基底 INT);本體 `E_Seq#ALARM` 寫法可編譯(CODESYS 慣用 `E_Seq.ALARM`,
+    兩種都應接受);**`I_Mode` 未給初值時為 MANUAL(1)**——IEC 規定為第一個成員,虛擬 PLC 亦同;若平台初始化為 0(不是任何成員),
+    匯出器需改為替列舉變數明確補上初值。
+  - 不符時記錄:`I_Mode` 上電後的值、`#` 寫法的編譯錯誤。
 
 ## 7. 行為探測程式(所有 IEC 平台)
 

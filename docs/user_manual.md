@@ -240,8 +240,21 @@ END_CASE;
 
 ![列舉:I/O 面板下拉選單與波形](screenshots/e2a/04_wave_enum.png)
 
-> 匯出:含列舉的程式目前只能匯出「純 ST」;PLCopen(`<enum>`)、SCL、L5X、GX Works3、Sysmac 的列舉匯出排定在 E2b,
-> 在那之前匯出卡片會說明原因。
+- 匯出(E2b):各廠牌對使用者列舉型別的支援不同,匯出器依平台轉換,轉換前後在虛擬 PLC 與 matiec 上逐週期一致:
+
+| 格式 | 列舉怎麼匯出 |
+|---|---|
+| PLCopen XML(CODESYS / TwinCAT) | 原生 `<dataType><enum>`(具名值、基底型別、型別預設值),程式本體不改 |
+| Siemens SCL(S7-1200 / 1500) | **TIA 沒有使用者列舉型別** → 宣告改為基底整數型別(`seq : INT`),引用寫成數值並把名稱留在註解:`seq := 90 (*E_Seq#ALARM*);`、CASE 標籤 `0 (*E_Seq#IDLE*):`;檔頭 `//` 註解列出對照表 |
+| Rockwell L5X | 同上(Logix 沒有列舉);無號基底(USINT/UINT…)改用 `DINT`;對照表寫在 MainRoutine 開頭 |
+| Mitsubishi GX Works3 | 同上(`Word [Signed]` 標籤) |
+| Omron Sysmac Studio | `Data Types / Enumerations` 表(成員與數值)+ 程式中以成員名稱引用(`seq := ALARM;`);不同列舉有同名成員、或變數與成員同名時無法以裸名稱區分,匯出會說明原因 |
+
+  未給初值的列舉變數在轉成整數的格式中會**明確補上第一個成員的數值**(例 `I_Mode : INT := 1 (*E_Mode#MANUAL*);`),
+  否則平台會初始化成 0(不是任何成員)。選 S7-1200 / Rockwell / Mitsubishi Profile 時,檢查器在每個列舉定義行提示上述轉換。
+  完整範例:`examples/enum_station.st`(分度轉盤加壓工站)與 `examples/enum_station.scenario.json`。
+
+![匯出:SCL 的列舉轉成數值 + 名稱註解](screenshots/e2b/02_export_scl_enum_literals.png)
 
 ---
 
@@ -330,14 +343,14 @@ END_CASE;
 | Omron Sysmac Studio | `program.txt` | 變數表(Tab 分隔)+ ST 本體 |
 | 純 ST | `program.st` | 任何 IEC 61131-3 編輯器 |
 
-匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):44 項,每項有匯入步驟、預期結果與範例檔)。
+匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):49 項,每項有匯入步驟、預期結果與範例檔)。
 `python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行)。
 
 ### 9.2 匯出時常見的不支援原因
 - L5X 不支援自訂 `FUNCTION`(Logix 沒有可在運算式內呼叫的使用者函式),請改寫成 `FUNCTION_BLOCK`。
 - 含 TOD/DATE/DT 的程式不能匯出 L5X 與 GX Works3(兩者沒有對應型別),卡片會說明原因。
 - `VAR_GLOBAL` 目前只匯出到 PLCopen(`<globalVars>`)。
-- 含列舉型別(`TYPE E : (A, B) END_TYPE`)的程式目前只能匯出純 ST(各廠牌格式排定 E2b,見 [6.2](#62-列舉型別enum))。
+- 列舉型別:Sysmac 以成員名稱直接引用,不同列舉有同名成員(或變數與成員同名)時拒絕並說明;其他格式都可匯出(轉換方式見 [6.2](#62-列舉型別enum))。
 
 ### 9.3 點位表 → 各廠牌標籤表
 「產生」頁需求卡片的「匯出標籤表」:選格式後按「下載」。下方列出提醒(本例 6 個點位都沒有填位址,TIA 自動配置為 `%I0.0`…`%Q0.2`)。

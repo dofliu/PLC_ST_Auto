@@ -1,5 +1,5 @@
 // E2a UI 測試:列舉型別(U15)— 靜態檢查的列舉規則、I/O 面板顯示成員名稱與下拉選單強制、波形以名稱標示、
-// 情境測試以名稱給值/比對與失敗訊息顯示名稱、批次事件寫名稱、U11 安全 lint 訊息使用列舉名稱、匯出頁 E2b 前的說明。
+// 情境測試以名稱給值/比對與失敗訊息顯示名稱、批次事件寫名稱、U11 安全 lint 訊息使用列舉名稱、匯出頁(E2b 起全部格式可匯出)。
 // 先啟動 `python -m plc_st serve --port 8765`,再執行:NODE_PATH=$(npm root -g) node tests/ui_e2a.js [截圖資料夾]
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -153,14 +153,14 @@ const SCN = JSON.stringify({ scan_ms: 10, steps: [
   const eo = await pg.innerText('#tstout');
   ok('E2aUI-13 不存在的成員名稱 → 明確錯誤(列出可用成員)', /WORKING is not a value of E_Step \(IDLE, CLAMP, WORK, UNCLAMP, FAULT\)/.test(eo), eo.slice(0, 160));
 
-  // ---- 6. 匯出頁:E2b 前非 st 格式說明 ----
+  // ---- 6. 匯出頁:E2a 時 5 種廠牌格式明確拒絕;E2b 起全部可匯出(細節見 tests/ui_e2b.js)----
   await T('exp');
   await pg.waitForSelector('#expcards .xcard[data-fmt=plcopen]'); await pg.waitForTimeout(900);
   const card = f => pg.evaluate(f => { const c = document.querySelector(`#expcards .xcard[data-fmt=${f}]`); return { ok: c.classList.contains('ok'), text: c.innerText }; }, f);
   const cs = await Promise.all(['plcopen', 'scl', 'l5x', 'gxworks', 'sysmac', 'st'].map(card));
-  ok('E2aUI-14 匯出卡片:5 種廠牌格式說明「列舉匯出排定 E2b」,純 ST 可匯出',
-     cs.slice(0, 5).every(c => !c.ok && /列舉型別/.test(c.text)) && cs[5].ok, cs.map(c => c.ok + ':' + c.text.replace(/\n/g, ' ').slice(0, 40)).join(' | '));
-  await shot('07_export_interim.png');
+  ok('E2aUI-14 匯出卡片:6 種格式全部可匯出(E2b)',
+     cs.every(c => c.ok), cs.map(c => c.ok + ':' + c.text.replace(/\n/g, ' ').slice(0, 40)).join(' | '));
+  await shot('07_export_all_formats.png');
 
   ok('E2aUI-15 全程無 JS 例外', errs.length === 0, errs.join(' | ').slice(0, 200));
   await b.close();

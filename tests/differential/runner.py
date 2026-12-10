@@ -11,6 +11,8 @@ matiec(beremiz/matiec,OpenPLC 使用)把 ST 編譯成 C;這裡自動產生 CONFI
     scan_ms  掃描週期(預設 10)
     tol      REAL 相對誤差(預設 1e-6)
     expect_diff  已知差異 {變數: 說明};這些變數允許(且必須)出現不一致,見 docs/differential_report.md
+    matiec_st    (選用)matiec 編譯的另一份原文;虛擬 PLC 仍執行 st。E2b 用來證明「匯出降轉後的程式」
+                 (列舉 → 整數字面量)在獨立實作上與原程式逐週期一致
     matiec_fix   已知 matiec 缺陷編號(例 "M-D5");`compare(case, fixed=True)` 以修正後的 matiec 標頭編譯,
                  必須完全一致 → 證明差異全部來自該缺陷(見 MATIEC_FIXES)
 """
@@ -163,7 +165,7 @@ def run_matiec(case, workdir=None, fixed=False):
     home = matiec_home()
     if home is None:
         raise MatiecError("找不到 matiec(先執行 tools/build_matiec.sh)")
-    st, scan = case["st"], case.get("scan_ms", 10)
+    st, scan = case.get("matiec_st") or case["st"], case.get("scan_ms", 10)
     plc = VirtualPLC(st, scan_ms=scan)  # 只用來取得變數型別與陣列界限
     prog = _program_name(st)
     src = st + f"""
