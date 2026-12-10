@@ -141,7 +141,13 @@ class ErrorTests(unittest.TestCase):
         self.err(prog("f : F;", "f();", fb), "系統參數")
 
     def test_instance_array(self):
-        self.err(prog("cs : ARRAY[0..1] OF Cnt; a : DINT;", "a := a;"), "實例陣列")
+        # E3b:自訂 FB 實例陣列改為 AOI 標籤陣列(原本明確拒絕);未加索引呼叫、下界非 0 仍明確報錯
+        root = ET.fromstring(export(prog("cs : ARRAY[0..1] OF Cnt; a : DINT; i : INT;",
+                                         "FOR i := 0 TO 1 DO cs[i](en := TRUE, acc := a); END_FOR;"), "l5x"))
+        self.assertEqual(root.find(".//Tag[@Name='cs']").get("Dimensions"), "2")
+        self.assertIn("Cnt(cs[i], a);", "\n".join(lines(root, "MainRoutine")))
+        self.err(prog("cs : ARRAY[0..1] OF Cnt; a : DINT;", "cs(acc := a);"), "實例陣列")
+        self.err(prog("cs : ARRAY[1..2] OF Cnt; a : DINT;", "cs[1](acc := a);"), "下界為 0")
 
     def test_located_var_in_fb(self):
         fb = "FUNCTION_BLOCK F\nVAR x AT %IX0.0 : BOOL; END_VAR\nEND_FUNCTION_BLOCK\n"

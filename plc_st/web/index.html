@@ -1002,8 +1002,9 @@ async function expRefresh(){const seq=++xp.seq,code=$('code').value;try{const j=
  if(xp.pv){const f=j.formats.find(x=>x.format==xp.pv);if(f&&f.ok)expPreview(xp.pv);else{$('exppvbox').hidden=true;xp.pv=null}}}
  catch(e){if(seq==xp.seq)$('expcards').innerHTML=`<div class="empty er">${esc(e.message)}</div>`}}
 async function exp(f){const done=busy();try{const j=await api('/api/export',{code:$('code').value,format:f});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.text],{type:'text/plain'}));a.download='program.'+j.ext;a.click();toast('已匯出 '+a.download+'('+j.text.length+' 字元)','ok')}catch(e){show('chkout',esc(e.message),'er');toast('匯出失敗:'+e.message,'er')}finally{done()}}
+const PV_MAX=400; // E3b:SCL 的 PROGRAM 轉成 FB + 背景 DB + OB 後,OB 在檔尾;原本只顯示前 80 行看不到
 async function expPreview(f){xp.pv=f;try{const j=await api('/api/export',{code:$('code').value,format:f}),ls=j.text.split('\n');
- $('exppvbox').hidden=false;$('exppvt').textContent=`預覽 program.${j.ext}(${ls.length} 行${ls.length>80?',顯示前 80 行':''})`;$('exppv').textContent=ls.slice(0,80).join('\n');
+ $('exppvbox').hidden=false;$('exppvt').textContent=`預覽 program.${j.ext}(${ls.length} 行${ls.length>PV_MAX?`,顯示前 ${PV_MAX} 行`:''})`;$('exppv').textContent=ls.slice(0,PV_MAX).join('\n');
  document.querySelectorAll('.xcard').forEach(c=>c.classList.toggle('sel',c.dataset.fmt==f))}catch(e){toast('預覽失敗:'+e.message,'er')}}
 ['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{if($('tab_exp').matches('.on,.on2')){clearTimeout(xp.timer);xp.timer=setTimeout(expRefresh,700)}}));
 setTheme(document.documentElement.dataset.theme||'auto');

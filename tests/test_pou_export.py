@@ -83,7 +83,7 @@ class SclTests(unittest.TestCase):
         self.assertEqual(idx, sorted(idx))
         for end in ("END_FUNCTION\n", "END_FUNCTION_BLOCK\n", "END_ORGANIZATION_BLOCK\n"):
             self.assertIn(end, self.out)
-        self.assertEqual(self.out.count("BEGIN"), 4)
+        self.assertEqual(self.out.count("BEGIN"), 6)  # FC×2、FB Latch、E3b:Main_FB + 背景 DB + OB
 
     def test_function_locals_become_temp_with_init_in_body(self):
         fc = self.out[:self.out.index('FUNCTION "Clamp"')]
@@ -157,7 +157,10 @@ class GateTests(unittest.TestCase):
 
     def test_program_only_output_unchanged_shape(self):
         out = export("PROGRAM P VAR x : INT; END_VAR x := 1; END_PROGRAM", "scl")
-        self.assertTrue(out.startswith("ORGANIZATION_BLOCK"))
+        self.assertTrue(out.startswith("// PROGRAM P → FB"))  # E3b:有靜態變數 → FB + 背景 DB + OB
+        self.assertTrue(out.endswith("END_ORGANIZATION_BLOCK\n"))
+        out = export("PROGRAM P VAR_TEMP x : INT; END_VAR x := 1; END_PROGRAM", "scl")
+        self.assertTrue(out.startswith("ORGANIZATION_BLOCK"))  # 只有 VAR_TEMP → 維持直接輸出 OB
         self.assertTrue(out.endswith("END_ORGANIZATION_BLOCK\n"))
 
 

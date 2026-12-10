@@ -31,7 +31,11 @@ class TestExport(unittest.TestCase):
 
     def test_scl_and_errors(self):
         scl = export(SRC, "scl")
-        self.assertTrue(scl.startswith('ORGANIZATION_BLOCK "Motor"'))
+        # E3b:PROGRAM 有靜態變數 / FB 實例 → FB "Motor_FB" + 背景 DB + OB "Motor"(TIA 的 OB 沒有靜態區)
+        self.assertIn('FUNCTION_BLOCK "Motor_FB"', scl)
+        self.assertIn('DATA_BLOCK "Motor_DB"', scl)
+        self.assertTrue(scl.endswith('ORGANIZATION_BLOCK "Motor"\n{ S7_Optimized_Access := \'TRUE\' }\nVERSION : 0.1\n'
+                                     'BEGIN\n"Motor_DB"();\nEND_ORGANIZATION_BLOCK\n'))
         self.assertIn("BEGIN", scl)
         with self.assertRaises(STError):
             export(SRC, "nope")

@@ -648,6 +648,42 @@ def _scl_block(p, names):
     return _scl_quote(text.strip(), names), pre, tags
 
 
+# E3b:TIA 的 IEC 計時器 / 計數器多重背景型別名稱(S7-1200 V4 起 / S7-1500);型別化變體(TON_LTIME、CTU_DINT…)原樣保留
+_SCL_FBTYPE = {"TON": "TON_TIME", "TOF": "TOF_TIME", "TP": "TP_TIME",
+               "LTON": "TON_LTIME", "LTOF": "TOF_LTIME", "LTP": "TP_LTIME",
+               "CTU": "CTU_INT", "CTD": "CTD_INT", "CTUD": "CTUD_INT"}
+
+
+def _scl_fbtypes(decl):
+    """宣告中的標準 FB 型別(單一實例與 `ARRAY[..] OF TON`)改為 TIA 名稱;初值、註解、字串不動。"""
+    return _sub_code(r"(:\s*|\bOF\s+)(" + "|".join(_SCL_FBTYPE) + r")\b(?![\w\"])",
+                     lambda m: m.group(1) + _SCL_FBTYPE[m.group(2).upper()], decl, re.I)
+
+
+def _scl_taghead(tags):
+    head = ["// === PLC 變數表(PLC tags):匯入本檔前,請先在 TIA Portal 建立下列變數 ===",
+            "// Name\tData Type\tLogical Address"]
+    for n, t, a, init in tags:
+        head.append(f'// {n}\t{_SCL_TAGTYPE.get(t.upper(), t)}\t{_scl_addr(a)}'
+                    + (f"\t(初始值 {init} 未匯出:PLC 變數無初值)" if init else ""))
+    return "\n".join(head) + "\n"
+
+
+def _scl_program_fb(p):
+    """E3b:TIA 的 OB 只有 Temp / Constant 區(沒有 Static、Input/Output 參數),
+    PROGRAM 若有需要跨掃描保存的變數(VAR / VAR_INPUT / VAR_OUTPUT,含 FB 實例與實例陣列)→ 改成 FB + 背景 DB,
+    由同名 OB 呼叫。只有 VAR_TEMP / VAR CONSTANT / AT 位址變數的 PROGRAM 維持直接輸出為 OB。"""
+    need = False
+    for kind, decls in p["blocks"]:
+        if kind == "VAR_IN_OUT" and decls:
+            raise STError(f'export scl: PROGRAM {p["name"]} 的 VAR_IN_OUT 無法對應到 TIA(OB 沒有參數,'
+                          "背景 DB 呼叫也沒有實際參數可傳),請改為 VAR 或移到 FUNCTION_BLOCK")
+        if kind in ("VAR", "VAR_INPUT", "VAR_OUTPUT") and "CONSTANT" not in kind.mods \
+                and any(n not in kind.addrs for n, _, _ in decls):
+            need = True
+    return need
+
+
 def _scl_tagrefs(body, tags):
     """本體中引用 PLC 變數表變數處加雙引號(`start` → `"start"`);FB 呼叫的具名參數(`IN := …`)不動。"""
     if not tags:
@@ -667,6 +703,8 @@ def _scl_tagrefs(body, tags):
 def to_scl(src):
     """Siemens TIA(SCL 外部來源檔 .scl):TYPE STRUCT → UDT、FUNCTION → FC、FUNCTION_BLOCK → FB、
     PROGRAM → ORGANIZATION_BLOCK;依原始順序輸出(被呼叫者在前)。
+    E3b:PROGRAM 有靜態變數 / FB 實例時(TIA 的 OB 沒有 Static 區)→ `FUNCTION_BLOCK "<P>_FB"` + 背景 DB `"<P>_DB"`
+    + `ORGANIZATION_BLOCK "<P>"`(本體只呼叫 `"<P>_DB"();`);FB 實例陣列成為多重背景陣列;TON → TON_TIME 等。
     列舉(E2b):TIA 沒有使用者列舉型別 → 基底整數型別 + 數值字面量(名稱寫在註解),檔頭列出對照表。"""
     src, notes = _enum_prep(src, "scl")
     pous = split_pous(src)
@@ -681,14 +719,27 @@ def to_scl(src):
             continue
         block = "FUNCTION_BLOCK" if p["kind"] == "fb" else "ORGANIZATION_BLOCK"
         decl, pre, tags = _scl_block(p, names)
+        decl = _scl_fbtypes(decl)
         body = "\n".join(pre + [_scl_tagrefs(_scl_calls(p["body"], funcs), tags)])
+        if p["kind"] == "program" and _scl_program_fb(p):
+            pn = p["name"]
+            taken = {n.lower() for n in names} | {q["name"].lower() for q in pous}
+            for extra in (f"{pn}_FB", f"{pn}_DB"):
+                if extra.lower() in taken:
+                    raise STError(f"export scl: PROGRAM {pn} 需轉成 FB {pn}_FB + 背景 DB {pn}_DB,但名稱 {extra} 已被使用,請改名")
+            if tags:
+                out.insert(0, _scl_taghead(tags))
+            out.append(f"// PROGRAM {pn} → FB \"{pn}_FB\" + 背景 DB \"{pn}_DB\" + OB \"{pn}\":TIA 的 OB 沒有靜態區,\n"
+                       f"// 需跨掃描保存的變數與 FB 實例(含實例陣列 = 多重背景)放在 FB 的背景 DB;監看表用 \"{pn}_DB\".<變數>。\n"
+                       f'FUNCTION_BLOCK "{pn}_FB"\n{{ S7_Optimized_Access := \'TRUE\' }}\nVERSION : 0.1\n'
+                       f'{decl}\nBEGIN\n{body}\nEND_FUNCTION_BLOCK\n')
+            out.append(f'DATA_BLOCK "{pn}_DB"\n{{ S7_Optimized_Access := \'TRUE\' }}\nVERSION : 0.1\n'
+                       f'"{pn}_FB"\nBEGIN\nEND_DATA_BLOCK\n')
+            out.append(f'ORGANIZATION_BLOCK "{pn}"\n{{ S7_Optimized_Access := \'TRUE\' }}\nVERSION : 0.1\n'
+                       f'BEGIN\n"{pn}_DB"();\nEND_ORGANIZATION_BLOCK\n')
+            continue
         if tags:
-            head = ["// === PLC 變數表(PLC tags):匯入本檔前,請先在 TIA Portal 建立下列變數 ===",
-                    "// Name\tData Type\tLogical Address"]
-            for n, t, a, init in tags:
-                head.append(f'// {n}\t{_SCL_TAGTYPE.get(t.upper(), t)}\t{_scl_addr(a)}'
-                            + (f"\t(初始值 {init} 未匯出:PLC 變數無初值)" if init else ""))
-            out.insert(0, "\n".join(head) + "\n")
+            out.insert(0, _scl_taghead(tags))
         out.append(f'{block} "{p["name"]}"\n{{ S7_Optimized_Access := \'TRUE\' }}\nVERSION : 0.1\n'
                    f'{decl}\nBEGIN\n{body}\nEND_{block}\n')
     if notes:
@@ -845,16 +896,32 @@ def _l5x_fbinfo(pous):
 
 
 def _l5x_instances(blocks, fbs, where):
-    """宣告中自訂 FB 型別的實例 {小寫實例名: FB 小寫名};FB 實例陣列無法轉成 AOI 呼叫,報錯。"""
+    """宣告中自訂 FB 型別的實例 {小寫實例名: (FB 小寫名, 是否為實例陣列)}。
+    E3b:自訂 FB 實例陣列 → AOI 標籤陣列(下界須為 0,由標籤檢查報錯);標準 FB(TON/CTU/R_TRIG…)實例陣列
+    在 Logix ST 沒有可自動轉換的寫法(IEC 呼叫語法不被接受),明確拒絕並說明改寫方式。"""
+    from .interpreter import FB_TYPES
+    std = {k.upper() for k in FB_TYPES}
     out = {}
     for _, decls in blocks:
         for n, t, _ in decls:
             arr = re.match(r"(?is)ARRAY\s*\[.*\]\s*OF\s+(\w+)\s*$", t)
+            if arr and arr.group(1).upper() in std:
+                fb = arr.group(1).upper()
+                ins = {"TON": "TONR", "TOF": "TOFR"}.get(re.sub(r"^L|_LTIME$", "", fb))
+                ex = (f";例:標籤 {n} 改為 FBD_TIMER 陣列,本體 `{n}[i].PRE := 毫秒; {n}[i].TimerEnable := 條件; "
+                      f"{ins}({n}[i]);`、`.Q` 改讀 `.DN`" if ins else "")
+                raise STError(f"export l5x: {where}.{n} 為 {fb} 實例陣列:Logix ST 沒有 IEC {fb} 呼叫,"
+                              f"陣列無法自動轉換({_logix_hint(fb)}{ex}),或改用 plcopen / scl / st")
             if arr and arr.group(1).lower() in fbs:
-                raise STError(f"export l5x: {where}.{n} 為 FUNCTION_BLOCK 實例陣列,AOI 呼叫需個別實例,尚未支援")
-            if t.strip().lower() in fbs:
-                out[n.lower()] = t.strip().lower()
+                out[n.lower()] = (arr.group(1).lower(), True)
+            elif t.strip().lower() in fbs:
+                out[n.lower()] = (t.strip().lower(), False)
     return out
+
+
+def _logix_hint(fb):
+    from .dialect import _logix_equiv
+    return _logix_equiv(fb)
 
 
 def _l5x_fbcalls(body, insts, fbs, where):
@@ -865,11 +932,17 @@ def _l5x_fbcalls(body, insts, fbs, where):
         return body
     nocom, masked = _views(body)
     out, pos = [], 0
-    for m in re.finditer(r"(?<![\w.#])(\w+)\s*\(", masked):
-        fbkey = insts.get(m.group(1).lower())
-        if m.start() < pos or not fbkey:
+    # E3b:實例陣列元素呼叫 `ax[i + 1](...)`(索引可含一層巢狀方括號)→ `FB_Axis(ax[i + 1]);`
+    for m in re.finditer(r"(?<![\w.#])(\w+)\s*(\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s*\(", masked):
+        hit = insts.get(m.group(1).lower())
+        if m.start() < pos or not hit:
             continue
-        fb, inst = fbs[fbkey], m.group(1)
+        fbkey, is_arr = hit
+        if is_arr != bool(m.group(2)):
+            raise STError(f"export l5x: {where} 中 {m.group(1)} "
+                          + ("是實例陣列,請呼叫單一元素 " + m.group(1) + "[i](...)" if is_arr else "不是實例陣列,不可加索引"))
+        fb = fbs[fbkey]
+        inst = m.group(1) + (re.sub(r"\s+", " ", nocom[m.start(2):m.end(2)]) if m.group(2) else "")
         depth, j = 1, m.end()
         while j < len(masked) and depth:
             depth += (masked[j] == "(") - (masked[j] == ")")
@@ -1261,6 +1334,15 @@ def export(src, fmt):
     if fmt in ("gxworks", "sysmac") and _FUNCPOU.search(masked):
         raise STError(f"export {fmt}: 含自訂 FUNCTION/FUNCTION_BLOCK,此格式尚未支援"
                       "(TYPE STRUCT 已支援;FUNCTION/FUNCTION_BLOCK 請改用 plcopen / scl / st)")
+    if fmt in ("gxworks", "sysmac"):  # E3b:標準 FB 實例陣列(ARRAY OF TON…)在這兩個平台的寫法未經實機確認 → 不輸出
+        from .interpreter import FB_TYPES
+        m = re.search(r"(\w+)\s*:\s*ARRAY\s*\[[^\]]*\]\s*OF\s+(" + "|".join(sorted(FB_TYPES, key=len, reverse=True))
+                      + r")\b", masked, re.I)
+        if m:
+            tool = {"gxworks": "GX Works3", "sysmac": "Sysmac Studio"}[fmt]
+            raise STError(f"export {fmt}: {m.group(1)} 為 {m.group(2).upper()} 實例陣列(FB 實例陣列),"
+                          f"{tool} 的對應寫法未經實機確認,本工具不輸出;請改為獨立實例(例 {m.group(1)}_0、{m.group(1)}_1…),"
+                          "或改用 plcopen / scl / st")
     if fmt == "l5x" and _FUNCONLY.search(masked):
         raise STError("export l5x: 含自訂 FUNCTION;Logix 無可在運算式中呼叫的使用者函式,尚未支援"
                       "(可改寫為 FUNCTION_BLOCK 以 Add-On Instruction 匯出,或改用 plcopen / scl / st)")
