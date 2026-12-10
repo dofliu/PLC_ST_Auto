@@ -19,7 +19,7 @@ from .interpreter import VirtualPLC, STError
 from .llm import DEFAULT_MODELS, get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore
-from .scenario import run_scenario_detail
+from .scenario import failures, run_scenario_full
 from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
 MAX_CYCLES = 5000
@@ -222,16 +222,14 @@ def _rag_add(p, state):
 
 
 def _test(p):
-    """情境測試:回傳 passed、failures(相容舊版)與逐步結果 steps;執行期錯誤回 400 並附 step(0 起算)。"""
+    """情境測試:回傳 passed、failures(相容舊版)、逐步結果 steps 與 CASE 狀態覆蓋率 coverage(E4);
+    執行期錯誤回 400 並附 step(0 起算)。"""
     try:
-        steps = run_scenario_detail(_need(p, "code"), _need(p, "scenario"), profile=p.get("profile") or None)
+        res = run_scenario_full(_need(p, "code"), _need(p, "scenario"), profile=p.get("profile") or None)
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
-    fails = [dict({"step": s["step"], "var": c["var"], "expected": c["expected"], "actual": c["actual"]},
-                  **({"cycle": c["cycle"]} if "cycle" in c else {}),
-                  **({"actual_text": c["actual_text"]} if "actual_text" in c else {}))
-             for s in steps for c in s["checks"] if not c["pass"]]
-    return 200, {"passed": not fails, "failures": fails, "steps": steps}
+    fails = failures(res["steps"])
+    return 200, {"passed": not fails, "failures": fails, "steps": res["steps"], "coverage": res["coverage"]}
 
 
 # 匯出卡片:格式 → (顯示名稱, 廠牌/軟體, 方言警告所用 profile)

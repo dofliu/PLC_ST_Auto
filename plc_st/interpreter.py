@@ -6,6 +6,7 @@ from .lexer import STError, DAY_MS
 from .parser import parse, enum_index, enum_value
 from .memory import LocatedVars, ProcessImage
 from .profiles import get_profile
+from .coverage import record as record_case
 
 INT_RANGES = {
     "SINT": (-2**7, 2**7 - 1), "INT": (-2**15, 2**15 - 1), "DINT": (-2**31, 2**31 - 1),
@@ -653,6 +654,7 @@ class VirtualPLC:
         self.disp = {}
         self.ufuncs = dict(self.ast.get("functions", {}))
         self.depth = 0
+        self.coverage = None  # E4:設為 {} 後記錄每個 CASE 走過的標籤(plc_st.coverage)
         self.cycles = 0
         self.time_ms = 0
         self.gdecls = {d["name"].lower(): d for d in self.ast["decls"] if d.get("glob")}
@@ -1409,11 +1411,18 @@ class VirtualPLC:
                     self.run(s[2])
             elif op == "case":
                 v = self.eval(s[1])
-                for labels, body in s[2]:
-                    if any((self.eval(lo) <= v <= self.eval(hi)) if hi else v == self.eval(lo)
-                           for lo, hi in labels):
-                        self.run(body)
+                hit = None
+                for ai, (labels, body) in enumerate(s[2]):
+                    for li, (lo, hi) in enumerate(labels):
+                        if (self.eval(lo) <= v <= self.eval(hi)) if hi else v == self.eval(lo):
+                            hit = (ai, li)
+                            break
+                    if hit:
                         break
+                if self.coverage is not None:  # E4 CASE 狀態覆蓋率(情境測試時啟用)
+                    record_case(self.coverage, s, hit if hit else ("else" if s[3] else None), v)
+                if hit:
+                    self.run(s[2][hit[0]][1])
                 else:
                     self.run(s[3])
             elif op == "for":

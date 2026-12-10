@@ -253,6 +253,16 @@ table.scn tr.rrow td{border-top:0}table.scn tr.main.pass td,table.scn tr.main.fa
 .badge.ok{color:var(--ok);background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .badge.no{color:var(--er);background:var(--er-bg);border-color:color-mix(in srgb,var(--er) 40%,transparent)}
 .badge.wn{color:var(--wn);background:var(--wn-bg);border-color:color-mix(in srgb,var(--wn) 40%,transparent)}
+/* E4 CASE 狀態覆蓋率 */
+.covbox{margin-top:var(--sp-2);border:1px solid var(--bd);border-radius:8px;padding:8px 10px;background:var(--surface-2);font-size:var(--fs-sm)}
+.covbox .covhd{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.covbox .covhd .hint{flex-basis:100%}
+.covbox .covcase{margin-top:6px;display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.covbox .covsite{margin:0;padding:1px 6px;background:transparent;border:0;color:var(--fg);font:600 var(--fs-xs) var(--font-code);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.covbox .cv{margin:0;padding:1px 8px;font:var(--fs-xs) var(--font-code);border-radius:var(--r-pill);border:1px solid var(--bd);background:var(--surface);cursor:pointer}
+.covbox .cv.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
+.covbox .cv.no{color:var(--wn);border-color:color-mix(in srgb,var(--wn) 55%,transparent);background:var(--wn-bg);font-weight:600}
+.covbox .covmiss{flex-basis:100%;color:var(--wn);font-size:var(--fs-xs)}
 .xcard details summary{cursor:pointer;font-size:var(--fs-sm);color:var(--wn)}
 .xcard details .iss{font-size:var(--fs-xs);display:block;width:100%;text-align:left;background:transparent;border:0;padding:1px 4px;margin:0;color:var(--wn);cursor:pointer;font-family:var(--font-ui)}
 .xcard details .iss:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
@@ -479,6 +489,7 @@ END_PROGRAM</textarea></div></div>
   </div>
   <label for="scnfile">載入情境 JSON 檔</label><input type="file" id="scnfile" accept=".json" aria-label="上傳情境 JSON">
   <pre id="tstout" hidden></pre>
+  <div id="tstcov" class="covbox" hidden aria-live="polite"></div>
  </div>
 </div>
 <div class="tab" id="tab_exp">
@@ -980,13 +991,23 @@ function scnVars(){const src=$('code').value.replace(/\(\*[\s\S]*?\*\)|\/\/[^\n]
 $('scnvars').addEventListener('click',e=>{const b=e.target.closest('button[data-v]');if(!b)return;let t=scn.focus;
  if(!t||!t.isConnected){const last=scn.rows.length-1;if(last<0)return;t=$('scnbody').querySelector(`input[data-i="${last}"][data-k="${b.classList.contains('out')?'expect':'set'}"]`)}
  const add=`${b.dataset.v}=${b.dataset.b?'TRUE':'0'}`;t.value=t.value.trim()?t.value.replace(/;?\s*$/,'; ')+add:add;t.dispatchEvent(new Event('input',{bubbles:true}));t.focus();scn.focus=t});
+// E4 CASE 狀態覆蓋率:每個 CASE 列出標籤(✔ 走過 / ⚠ 未覆蓋),點標籤跳到該分支所在行
+function covRender(c){const box=$('tstcov');if(!c){box.hidden=true;box.innerHTML='';return}box.hidden=false;
+ if(!c.total){box.innerHTML='<span class="hint">CASE 狀態覆蓋率:程式沒有 CASE 敘述</span>';return}
+ const full=c.covered==c.total,miss=c.cases.filter(x=>x.uncovered.length);
+ box.innerHTML=`<div class="covhd"><b>CASE 狀態覆蓋率</b><span class="badge ${full?'ok':'wn'}" id="covbadge">${full?'✔':'⚠'} ${c.covered}/${c.total} 個標籤 · ${c.percent}%</span>${miss.length?`<span class="badge wn">${miss.reduce((a,x)=>a+x.uncovered.length,0)} 個未覆蓋</span>`:''}<span class="hint">整個情境期間每個 CASE 走過的標籤與 ELSE;FUNCTION_BLOCK 內的 CASE 合併所有實例。未覆蓋的狀態請補情境步驟(例如 <code>restart</code> 或設定輸入直接進入該狀態)。</span></div>`+
+ c.cases.map(x=>`<div class="covcase" data-pou="${esc(x.pou)}" data-line="${x.line}"><button type="button" class="covsite iss" data-line="${x.line}" title="跳到第 ${x.line} 行">${esc(x.pou)} 第 ${x.line} 行 CASE ${esc(x.selector)}</button>`+
+  x.items.map(it=>`<button type="button" class="cv iss ${it.covered?'ok':'no'}" data-line="${it.line}" title="${it.covered?`走過 ${it.hits} 次(掃描)`:'情境沒有走過這個狀態'} · 第 ${it.line} 行">${it.covered?'✔':'⚠'} ${esc(it.label)}</button>`).join('')+
+  (x.uncovered.length?`<span class="covmiss">⚠ 未覆蓋狀態:${x.uncovered.map(esc).join(', ')}</span>`:'')+
+  (x.unmatched.length?`<span class="covmiss">⚠ 選擇子出現沒有對應標籤的值(無 ELSE,不執行任何分支):${x.unmatched.map(v=>esc(String(v))).join(', ')}</span>`:'')+'</div>').join('')}
 async function tst(){if(scn.mode=='table'){const bad=scnToJson();if(bad){scnRender();toast(`情境表格有 ${bad} 個欄位格式錯誤(紅框)`,'er');return}}else if(!scnFromJson())return;
  const done=busy();try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:$('profile').value})}),j=await r.json();
- if(!r.ok){scn.res=null;if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
- scn.res=j.steps;scnRender();const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length;
+ if(!r.ok){scn.res=null;covRender(null);if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
+ scn.res=j.steps;scnRender();covRender(j.coverage);const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length,cv=j.coverage,cvp=cv&&cv.total?` · CASE ${cv.percent}%`:'',cvlow=cv&&cv.total&&cv.covered<cv.total;
  show('tstout',j.passed?`PASS · ${nok}/${j.steps.length} 步驟 · ${nchk} 項檢查`:j.failures.map(f=>f.cycle!=null?`FAIL step ${esc(f.step)}: ${esc(f.var)} 違反 @第 ${f.cycle} 週期`:`FAIL step ${esc(f.step)}: ${esc(f.var)} expected ${JSON.stringify(f.expected)} got ${JSON.stringify(f.actual_text??f.actual)}`).join('\n'),j.passed?'ok':'er');
- pill('st_tst',j.passed?`✔ 情境 PASS ${nok}/${j.steps.length}`:`✘ 情境 FAIL ${j.failures.length}`,j.passed?'ok':'er');toast(j.passed?'情境測試全部通過':`情境測試失敗 ${j.failures.length} 項`,j.passed?'ok':'er')}
- catch(e){show('tstout',esc(e.message),'er');pill('st_tst','✘ 情境錯誤','er');toast(e.message,'er')}finally{done()}}
+ pill('st_tst',j.passed?`✔ 情境 PASS ${nok}/${j.steps.length}${cvp}`:`✘ 情境 FAIL ${j.failures.length}${cvp}`,j.passed?(cvlow?'wn':'ok'):'er');
+ toast(j.passed?(cvlow?`情境測試全部通過 · ⚠ ${cv.total-cv.covered} 個 CASE 狀態未覆蓋`:'情境測試全部通過'):`情境測試失敗 ${j.failures.length} 項`,j.passed?(cvlow?'wn':'ok'):'er')}
+ catch(e){show('tstout',esc(e.message),'er');covRender(null);pill('st_tst','✘ 情境錯誤','er');toast(e.message,'er')}finally{done()}}
 scnFromJson(true);scnVars();['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{clearTimeout(scn.vt);scn.vt=setTimeout(scnVars,500)}));
 
 // ---- UI6 匯出卡片:每個格式是否可匯出 / 不支援原因 / 方言警告,一鍵下載或預覽 ----

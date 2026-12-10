@@ -449,13 +449,15 @@ class Parser:
         return ("if", branches, els, lines)
 
     def case_stmt(self):
-        """("case", 選擇子, [(標籤, 敘述)...], else 敘述, CASE 所在行, [各分支標籤所在行])。"""
+        """("case", 選擇子, [(標籤, 敘述)...], else 敘述, CASE 所在行, [各分支標籤所在行], ELSE 所在行或 0)。"""
         ln = self.expect("kw", "CASE")[2]
         sel = self.expr()
         self.expect("kw", "OF")
-        arms, els, arm_lines = [], [], []
+        arms, els, arm_lines, else_ln = [], [], [], 0
         while not self.is_("kw", "END_CASE"):
-            if self.accept("kw", "ELSE"):
+            if self.is_("kw", "ELSE"):
+                else_ln = self.peek()[2]
+                self.accept("kw", "ELSE")
                 els = self.statements({"END_CASE"})
                 break
             arm_lines.append(self.peek()[2])
@@ -477,7 +479,7 @@ class Parser:
             arms.append((labels, body))
         self.expect("kw", "END_CASE")
         self.accept("op", ";")
-        return ("case", sel, arms, els, ln, arm_lines)
+        return ("case", sel, arms, els, ln, arm_lines, else_ln)
 
     def _label_ahead(self):
         k, v, _ = self.peek()
