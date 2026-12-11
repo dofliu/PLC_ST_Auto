@@ -1,0 +1,20 @@
+{"scan_ms": 100,
+ "steps": [
+  {"name": "上電:待機", "set": {"I_EStopOk": true}, "cycles": 1, "expect": {"st": "IDLE", "Q_Heater": false}},
+  {"name": "啟動 → 升溫", "set": {"I_Start": true}, "ms": 200, "expect": {"st": "HEAT", "Q_Heater": true}},
+  {"name": "升溫 40 min(未逾時)", "set": {"I_Start": false}, "ms": 2400000, "expect": {"st": "HEAT", "Q_Alarm": false}},
+  {"name": "溫度到達 → 保溫", "set": {"I_TempReached": true}, "ms": 100, "expect": {"st": "SOAK", "Q_Heater": true}},
+  {"name": "保溫 1 h 59 min 59.8 s:仍在保溫", "ms": 7199800, "expect": {"st": "SOAK", "tSoak.Q": false}, "observe": {"Q_Heater": [true]}},
+  {"name": "保溫滿 2 h → 冷卻", "ms": 300, "expect": {"st": "COOL", "Q_Heater": false, "Q_Fan": true}},
+  {"name": "冷卻 30 min → 完成", "set": {"I_TempReached": false}, "ms": 1800200, "expect": {"st": "DONE", "Q_Fan": false, "Q_Done": true}},
+  {"name": "再次啟動,溫度一直未到", "set": {"I_Start": true}, "ms": 100, "expect": {"st": "HEAT"}},
+  {"name": "升溫逾時 45 min → 警報", "set": {"I_Start": false}, "ms": 2700100, "expect": {"st": "ALARM", "Q_Alarm": true, "Q_Heater": false}},
+  {"name": "復歸 → 待機", "set": {"I_Reset": true}, "ms": 100, "expect": {"st": "IDLE", "Q_Alarm": false}},
+  {"name": "放開復歸、啟動", "set": {"I_Reset": false, "I_Start": true}, "ms": 100, "expect": {"st": "HEAT"}},
+  {"name": "升溫中急停 → 警報", "set": {"I_Start": false, "I_EStopOk": false}, "ms": 600000, "expect": {"st": "ALARM", "Q_Heater": false}}
+ ],
+ "invariants": [
+  {"name": "加熱器與冷卻風扇互斥", "expr": "NOT (Q_Heater AND Q_Fan)"},
+  {"name": "急停時加熱器關閉", "expr": "I_EStopOk OR NOT Q_Heater"}
+ ]
+}

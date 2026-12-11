@@ -1,0 +1,97 @@
+[
+ {
+  "name": "E6UI-01 時間長度 4h、掃描 100 ms → 「= 144,000 個掃描週期(4 h 0 min 0 s)」並提示自動改用長時程模式",
+  "pass": true,
+  "detail": "= 144,000 個掃描週期(4 h 0 min 0 s) · 超過 5,000 週期,執行時自動改用長時程模式"
+ },
+ {
+  "name": "E6UI-02 無法辨識的時間長度 → 紅字說明格式",
+  "pass": true,
+  "detail": "{\"t\":\"時間長度 2 小時 無法辨識(例:2h、7200s、90min、500ms)\",\"c\":\"hint er\"}"
+ },
+ {
+  "name": "E6UI-03 事件可寫時間(600s / 40min / 1.5h / 250ms)換算為週期,原本的週期寫法不變",
+  "pass": true,
+  "detail": "[{\"cycle\":6000,\"name\":\"a\",\"value\":true},{\"cycle\":24000,\"name\":\"b\",\"value\":1},{\"cycle\":54000,\"name\":\"c\",\"value\":false},{\"cycle\":3,\"name\":\"d\",\"value\":\"T#5s\"},{\"cycle\":7,\"name\":\"e\",\"value\":\"RUN\"}]"
+ },
+ {
+  "name": "E6UI-04 沒有單位的小數週期 → 事件格式錯誤",
+  "pass": true,
+  "detail": "事件格式錯誤: 1.5:a=true"
+ },
+ {
+  "name": "E6UI-05 144,000 週期 > 5,000:自動勾選長時程模式並提示",
+  "pass": true,
+  "detail": "144,000 個週期超過一般批次上限 5,000,已改用長時程模式(計時器快轉、只保留變化點)"
+ },
+ {
+  "name": "E6UI-06 結果列:144,000 週期(4 h 0 min 0 s)· 快轉跳過 99.x% · 變化點 n 列 · 耗時",
+  "pass": true,
+  "detail": "144,000 週期(4 h 0 min 0 s)· 快轉跳過 99.98% · 變化點 11 列 · 耗時 0.003 s"
+ },
+ {
+  "name": "E6UI-07 最終狀態:第 144,000 週期、14,400,000 ms、升溫逾時 → 警報(st = ALARM)",
+  "pass": true,
+  "detail": "{\"cycle\":144000,\"time_ms\":14400000,\"I_Start\":false,\"I_Reset\":false,\"I_EStopOk\":true,\"I_TempReached\":false,\"Q_Heater\":false,\"Q_Fan\":false,\"Q_Done\":false,\"Q_Alarm\":true,\"T_HEAT_MAX\":2700000,\"T_SOAK\":7200000,\"T_COOL\":1800000,\"st\":900}"
+ },
+ {
+  "name": "E6UI-08 波形只有變化點(< 40 列),狀態列 pill「✔ 模擬 4 h 0 min 0 s」",
+  "pass": true,
+  "detail": "11 列 · ✔ 模擬 4 h 0 min 0 s"
+ },
+ {
+  "name": "E6UI-09 波形說明:「n 個變化點 · 虛線 = 快轉/無變化區間」",
+  "pass": true,
+  "detail": "週期 1–144000(11 個變化點 · 虛線 = 快轉/無變化區間)"
+ },
+ {
+  "name": "E6UI-10 快轉區間含保溫 2 h、升溫 40 min、冷卻 30 min、逾時 45 min(波形軸標示 +2h / +40m / +30m / +45m)",
+  "pass": true,
+  "detail": "[\"200 ms\",\"40 min 0 s\",\"2 h 0 min 0 s\",\"30 min 0 s\",\"1 min 40 s\",\"1 min 40 s\",\"300 ms\",\"45 min 0 s\",\"1 min 40 s\"]"
+ },
+ {
+  "name": "E6UI-11 游標讀值顯示「游標 週期 n · x h y min z s」",
+  "pass": true,
+  "detail": "游標 週期 96002 · 2 h 40 min 0 s"
+ },
+ {
+  "name": "E6UI-12 一般批次(80 週期、未勾長時程):逐週期 80 列、結果文字與之前相同",
+  "pass": true,
+  "detail": "80 週期 / 80"
+ },
+ {
+  "name": "E6UI-13 同一批次勾選長時程:只有變化點、最終狀態與逐週期相同",
+  "pass": true,
+  "detail": "80 週期(800 ms)· 快轉跳過 78.75% · 變化點 13 列 · 耗時 0 s / 13"
+ },
+ {
+  "name": "E6UI-14 soak_oven 情境(約 4 h)12/12 PASS,數秒內完成",
+  "pass": true,
+  "detail": "PASS · 12/12 步驟 · 25 項檢查 · 0.084s"
+ },
+ {
+  "name": "E6UI-15 結果顯示「⏩ 長時程:模擬 4 h 5 min 1 s(147,011 個掃描週期,快轉跳過 … 個,結果與逐週期相同)」",
+  "pass": true,
+  "detail": "PASS · 12/12 步驟 · 25 項檢查 | ⏩ 長時程:模擬 4 h 5 min 1 s(147,011 個掃描週期,快轉跳過 146,987 個,結果與逐週期相同)"
+ },
+ {
+  "name": "E6UI-16 狀態列「✔ 情境 PASS 12/12 · CASE 100%」",
+  "pass": true,
+  "detail": "✔ 情境 PASS 12/12 · CASE 100%"
+ },
+ {
+  "name": "E6UI-17 深色主題長時程波形",
+  "pass": true,
+  "detail": "144,000 週期(4 h 0 min 0 s)· 快轉跳過 99.98% · 變化點 11 列 · 耗時 0.003 s"
+ },
+ {
+  "name": "E6UI-18 手機版(390 px)長時程批次可執行、不造成水平捲動",
+  "pass": true,
+  "detail": "{\"sw\":390,\"cw\":390} 144,000 週期(4 h 0 min 0 s)· 快轉跳過 99.98% · 變化點 11 列 · 耗時 0.002 s"
+ },
+ {
+  "name": "E6UI-19 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]
