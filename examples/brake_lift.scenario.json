@@ -1,0 +1,42 @@
+{"scan_ms": 100,
+ "feedback": [
+  {"name": "煞車放開", "when": "Q_BrakeRelease", "target": "I_BrakeReleased", "delay": "500ms", "off_delay": "200ms"},
+  {"name": "下降到底", "when": "Q_MotorDown OR (I_AtBottom AND NOT Q_MotorUp)", "target": "I_AtBottom", "delay": "3s", "off_delay": "300ms"},
+  {"name": "上升到頂", "when": "Q_MotorUp OR (I_AtTop AND NOT Q_MotorDown)", "target": "I_AtTop", "delay": "3s", "off_delay": "300ms", "initial": true},
+  {"name": "夾爪夾緊", "when": "Q_Grip", "target": "I_Gripped", "delay": "400ms", "off_delay": "300ms"}
+ ],
+ "invariants": [
+  {"name": "馬達上下互斥", "expr": "NOT (Q_MotorUp AND Q_MotorDown)"},
+  {"name": "煞車確認放開才可驅動馬達", "expr": "I_BrakeReleased OR NOT (Q_MotorUp OR Q_MotorDown)"},
+  {"name": "急停時馬達停止", "expr": "I_EStopOk OR NOT (Q_MotorUp OR Q_MotorDown)"}
+ ],
+ "steps": [
+  {"name": "上電:待機(在上極限)", "set": {"I_EStopOk": true}, "ms": 500, "expect": {"st": "IDLE", "I_AtTop": true, "I_BrakeReleased": false}},
+  {"name": "啟動 → 放煞車", "set": {"I_Start": true}, "ms": 300, "expect": {"st": "RELEASE", "Q_BrakeRelease": true, "Q_MotorDown": false}},
+  {"name": "完成一個循環(回授自動跟隨)", "set": {"I_Start": false}, "ms": 9000,
+   "expect": {"st": "IDLE", "nDone": 1, "I_AtTop": true, "I_Gripped": false, "I_BrakeReleased": false},
+   "observe": {"st": ["RELEASE", "DOWN", "GRIP", "UP", "ENGAGE", "IDLE"], "I_AtBottom": [true, false]}},
+  {"name": "故障:煞車放不開 → 逾時警報", "feedback": {"煞車放開": false}, "set": {"I_Start": true}, "ms": 2500,
+   "expect": {"st": "ALARM", "alarmAt": "RELEASE", "Q_BrakeRelease": false, "Q_MotorDown": false, "Q_Alarm": true}},
+  {"name": "修好煞車、復歸(在上極限 → 待機)", "feedback": {"煞車放開": true}, "set": {"I_Start": false, "I_Reset": true}, "ms": 200,
+   "expect": {"st": "IDLE", "Q_Alarm": false}},
+  {"name": "啟動 → 下降中", "set": {"I_Reset": false, "I_Start": true}, "ms": 1500, "expect": {"st": "DOWN", "Q_MotorDown": true}},
+  {"name": "故障:下降中煞車確認訊號斷線 → 停馬達、逾時警報", "feedback": {"煞車放開": false}, "set": {"I_Start": false, "I_BrakeReleased": false}, "ms": 6000,
+   "expect": {"st": "ALARM", "alarmAt": "DOWN", "Q_MotorDown": false, "I_AtBottom": false}},
+  {"name": "修好、復歸 → 回原點 → 待機", "feedback": {"煞車放開": true}, "set": {"I_Reset": true}, "ms": 5000,
+   "expect": {"st": "IDLE", "I_AtTop": true, "nDone": 1}, "observe": {"st": ["HOME", "ENGAGE", "IDLE"]}},
+  {"name": "故障:夾爪感測器斷線 → 夾取逾時", "feedback": {"夾爪夾緊": false}, "set": {"I_Reset": false, "I_Start": true}, "ms": 6000,
+   "expect": {"st": "ALARM", "alarmAt": "GRIP", "I_AtBottom": true, "Q_Grip": false, "carrying": false}},
+  {"name": "修好感測器、復歸 → 回原點", "feedback": {"夾爪夾緊": true}, "set": {"I_Start": false, "I_Reset": true}, "ms": 300,
+   "expect": {"st": "HOME", "Q_BrakeRelease": true}},
+  {"name": "回原點完成 → 待機(不計數)", "set": {"I_Reset": false}, "ms": 5000,
+   "expect": {"st": "IDLE", "I_AtTop": true, "nDone": 1}, "observe": {"st": ["HOME", "ENGAGE", "IDLE"]}},
+  {"name": "第二個循環:上升中", "set": {"I_Start": true}, "ms": 5500, "expect": {"st": "UP", "carrying": true, "Q_MotorUp": true}},
+  {"name": "上升途中急停 → 保持夾緊、鎖煞車", "set": {"I_Start": false, "I_EStopOk": false}, "ms": 1000,
+   "expect": {"st": "ALARM", "alarmAt": "UP", "Q_Grip": true, "Q_MotorUp": false, "Q_BrakeRelease": false, "I_BrakeReleased": false, "I_AtTop": false}},
+  {"name": "急停解除、復歸 → 回原點 → 送達計數", "set": {"I_EStopOk": true, "I_Reset": true}, "ms": 5000,
+   "expect": {"st": "IDLE", "nDone": 2, "carrying": false, "I_AtTop": true}},
+  {"name": "待機 2 h(長時程快轉)", "set": {"I_Reset": false}, "ms": 7200000,
+   "expect": {"st": "IDLE", "nDone": 2, "Q_BrakeRelease": false, "I_Gripped": false}}
+ ]
+}

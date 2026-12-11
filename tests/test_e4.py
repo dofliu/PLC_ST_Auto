@@ -239,7 +239,8 @@ class TestScenarioCoverage(unittest.TestCase):
     def test_manual_section_matches_cli(self):
         """手冊 8.4 的指令列輸出與實際執行結果相同。"""
         man = _read(os.path.join(ROOT, "docs", "user_manual.md"))
-        sec = man[man.index("### 8.4 CASE 狀態覆蓋率"):man.index("## 9. 步驟七")]
+        i = man.index("### 8.4 CASE 狀態覆蓋率")
+        sec = man[i:man.index("\n#", i + 1)]  # 到下一個標題(E7 起 8.4 後面接 8.5)
         blocks = sec.split("```")[1::2]
         cmds = [b.strip() for b in blocks if b.strip().startswith("plc-st test")]
         self.assertEqual(len(cmds), 1)

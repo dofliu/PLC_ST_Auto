@@ -17,11 +17,16 @@ E4:`run_scenario_full` 另回傳 CASE 狀態覆蓋率(整個情境期間每個 C
 E6 長時程模擬:預設啟用計時器快轉(`VirtualPLC.ff_begin/ff_end`),`"ms": 7200000` 這類步驟在狀態只剩計時器
 經過時間變化的區間直接跳到下一個計時器到期前;每步結果、不變式違反週期、observe、覆蓋率與逐週期執行完全相同。
 情境 `"fast_forward": false`(或 run_scenario_* 的 fast=False)改回逐週期執行。`run_scenario_full` 另回傳
-`fast_forward: {"enabled", "cycles", "skipped", "jumps"}`。"""
+`fast_forward: {"enabled", "cycles", "skipped", "jumps"}`。
+
+E7 設備回授模型:情境頂層 `"feedback": [{"name", "when", "target", "delay", "off_delay"}, ...]`(格式見 plc_st.feedback),
+每個掃描週期結束後依延遲規則改寫輸入;步驟 `"feedback": {"規則名稱": false}` 停用 / 啟用規則(模擬設備故障)。
+`run_scenario_full` 另回傳 `feedback`:每條規則的狀態與觸發次數。"""
 import json
 import math
 
 from .coverage import report as case_report
+from .feedback import FeedbackModel
 from .interpreter import VirtualPLC, STError, time_literal
 from .parser import Parser
 
@@ -101,6 +106,7 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
     plc = VirtualPLC(source, scan_ms=scan_ms, profile=profile or spec.get("profile", "iec"))
     plc.coverage = {}
     inv_all = _invariants(spec.get("invariants"), "scenario")
+    fbm = FeedbackModel(plc, spec.get("feedback"), "scenario feedback").start()
     out, total = [], 0
     for i, st in enumerate(spec["steps"]):
         if not isinstance(st, dict):
@@ -111,7 +117,14 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                 if st["restart"] not in ("warm", "cold"):
                     raise STError(f"step {label}: restart must be 'warm' or 'cold'")
                 plc.restart(warm=st["restart"] == "warm")
+                fbm.apply()  # 設備狀態不受 PLC 斷電影響
+            if st.get("feedback") is not None:
+                fbm.toggle(st["feedback"], f"step {label}: feedback")
             for n, v in (st.get("set") or {}).items():
+                rule = fbm.driven(n)
+                if rule:
+                    raise STError(f"step {label}: {n} is driven by feedback rule {rule!r}; "
+                                  f'disable it first with "feedback": {{"{rule}": false}}')
                 plc.set_input(n, v)
             if "ms" in st:
                 if not isinstance(st["ms"], (int, float)) or isinstance(st["ms"], bool) or st["ms"] < 0:
@@ -127,7 +140,7 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                 raise STError(f"step {label}: observe must map variable names to non-empty lists")
             got_vals = {n: [] for n in obs}
             checks = []
-            if invs or obs:  # 逐週期檢查安全/互鎖條件、收集 observe 取樣
+            if invs or obs or fbm:  # 逐週期檢查安全/互鎖條件、收集 observe 取樣、設備回授(E7)
                 seen = set()
                 c = 0
                 while c < cycles:
@@ -147,9 +160,11 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                             seen.add(name)
                             checks.append({"var": "⚠ " + name, "expected": True, "actual": False, "pass": False,
                                            "cycle": total + c + 1, "expr": text})
+                    if fbm:  # E7:回授規則在探測範圍內求值;快轉不越過下一個回授到期的週期
+                        fbm.after_scan()
                     c += 1
                     if probe:
-                        c += plc.ff_end(cycles - c)
+                        c += plc.ff_end(fbm.limit(cycles - c))
                 for n, wants in obs.items():
                     for w in wants:
                         wv = plc.enum_literal(n, w)  # 列舉可寫名稱(E2a)
@@ -184,7 +199,7 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                     "set": dict(st.get("set") or {}), "checks": checks,
                     "passed": all(c["pass"] for c in checks)})
     return {"steps": out, "coverage": case_report(plc.ast, plc.coverage),
-            "fast_forward": {"enabled": ff, "cycles": total, **plc.ff_stats}}
+            "fast_forward": {"enabled": ff, "cycles": total, **plc.ff_stats}, "feedback": fbm.summary()}
 
 
 LONG_CYCLES = 10000  # 超過這個週期數的情境 / 批次視為長時程:CLI 另印模擬時間與快轉統計

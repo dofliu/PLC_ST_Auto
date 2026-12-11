@@ -17,6 +17,7 @@ from . import __version__
 from .checker import check
 from .interpreter import VirtualPLC, STError
 from .dialect import prompt_rules
+from .feedback import FeedbackModel, rules_of
 from .llm import DEFAULT_MODELS, UsageMeter, get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore
@@ -82,14 +83,32 @@ def _row(plc, cols):
     return [plc.cycles, plc.time_ms] + [snap[k] for k in cols]
 
 
+def _feedback(plc, p):
+    """E7:payload 的 "feedback"(規則清單,或含 feedback 的情境物件)→ 已套用初始穩態的 FeedbackModel。"""
+    return FeedbackModel(plc, rules_of(p.get("feedback")), "feedback").start()
+
+
+def _fb_info(fbm):
+    """UI 用:被回授驅動的變數(I/O 面板不可強制)與規則摘要。"""
+    return {"driven": fbm.driven_targets(), "rules": fbm.summary()} if fbm else None
+
+
+def _no_driven(fbm, name, where=""):
+    rule = fbm.driven(name)
+    if rule:
+        raise STError(f"{where}{name} is driven by feedback rule {rule!r}; it cannot be forced")
+
+
 def _sim_start(p, state):
     plc = VirtualPLC(_need(p, "code"), scan_ms=int(p.get("scan_ms", 10)), profile=p.get("profile", "iec"))
+    fbm = _feedback(plc, p)
     cols = list(plc.snapshot())
     sid = secrets.token_hex(8)
-    state.sims[sid] = (plc, cols)
+    state.sims[sid] = (plc, cols, fbm)
     while len(state.sims) > MAX_SIMS:
         state.sims.popitem(last=False)
-    return {"id": sid, "columns": ["cycle", "time_ms"] + cols, "meta": _meta(plc, cols), "row": _row(plc, cols)}
+    return {"id": sid, "columns": ["cycle", "time_ms"] + cols, "meta": _meta(plc, cols), "row": _row(plc, cols),
+            "feedback": _fb_info(fbm)}
 
 
 def _sim_get(p, state):
@@ -101,7 +120,7 @@ def _sim_get(p, state):
 
 
 def _sim_step(p, state):
-    plc, cols = _sim_get(p, state)
+    plc, cols, fbm = _sim_get(p, state)
     sets = p.get("set") or {}
     if not isinstance(sets, dict):
         raise STError("set must be an object {name: value}")
@@ -109,15 +128,18 @@ def _sim_step(p, state):
         if p["restart"] not in ("warm", "cold"):
             raise STError("restart must be 'warm' or 'cold'")
         plc.restart(warm=p["restart"] == "warm")
+        fbm.apply()  # E7:設備狀態不受 PLC 斷電影響
     for n, v in sets.items():
-        fbm = plc.member_info(n)  # E3a:FB 實例成員依 FB 內的宣告區段判斷
-        if (fbm[1] if fbm else plc.section.get(re.sub(r"\[[^\]]*\]", "", n.lower()))) == "output":
+        mi = plc.member_info(n)  # E3a:FB 實例成員依 FB 內的宣告區段判斷
+        if (mi[1] if mi else plc.section.get(re.sub(r"\[[^\]]*\]", "", n.lower()))) == "output":
             raise STError(f"{n} is an output; only inputs/locals can be forced")
+        _no_driven(fbm, n)
         plc.set_input(n, v)
     rows = []
     for _ in range(_cycles(p, 1)):
         plc.scan(1)
-        rows.append(_row(plc, cols))
+        rows.append(_row(plc, cols))  # 波形取樣:這個週期讀到的輸入與產生的輸出(回授寫入在下一列出現)
+        fbm.after_scan()
     return {"rows": rows}
 
 
@@ -126,9 +148,12 @@ def _run(p):
     long_mode = bool(p.get("long"))
     cycles = _cycles(p, limit=MAX_LONG_CYCLES if long_mode else MAX_CYCLES)
     events = [(int(e.get("cycle", 0)), e["name"], e["value"]) for e in p.get("events", [])]
+    fbm = _feedback(plc, p)
+    for c, n, v in events:
+        _no_driven(fbm, n, f"event {c}:")
     cols = list(plc.snapshot())
     if long_mode:
-        return _run_long(plc, cols, cycles, events)
+        return _run_long(plc, cols, cycles, events, fbm)
     rows = []
     for cyc in range(cycles):
         for c, n, v in events:
@@ -136,15 +161,19 @@ def _run(p):
                 plc.set_input(n, v)
         plc.scan(1)
         rows.append(_row(plc, cols))
-    return {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols)}
+        fbm.after_scan()
+    out = {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols)}
+    if fbm:
+        out["feedback"] = _fb_info(fbm)
+    return out
 
 
-def _run_long(plc, cols, cycles, events):
+def _run_long(plc, cols, cycles, events, fbm=None):
     """E6 長時程批次:輸入事件之間以計時器快轉執行(結果與逐週期相同),只回傳數值有變化的週期
     (變化點;第一個與最後一個週期一定列出)。超過 LONG_MAX_ROWS 列後不再記錄(truncated),
     超過 LONG_BUDGET_S 秒停止(stopped_at)。"""
     evs = sorted(events, key=lambda e: e[0])
-    rows, last, ei, cyc = [], None, 0, 0
+    rows, last, ei, cyc, cur = [], None, 0, 0, None
     truncated, stopped = False, None
     t0 = time.monotonic()
     while cyc < cycles:
@@ -158,12 +187,14 @@ def _run_long(plc, cols, cycles, events):
         cyc += 1
         for k in (0, 1):  # 探測週期本身的變化點(例:剛套用的輸入事件),再來是快轉後(計時器 ET 欄位)
             if k:
-                skipped = plc.ff_end(limit - 1) if probe else 0
+                if fbm:  # E7:回授在取樣後寫入(下一列出現),快轉不越過下一個回授到期的週期
+                    fbm.after_scan()
+                skipped = plc.ff_end(fbm.limit(limit - 1) if fbm else limit - 1) if probe else 0
                 if not skipped:
                     break
                 cyc += skipped
             snap = plc.snapshot()
-            vals = [snap[c] for c in cols]
+            vals = cur = [snap[c] for c in cols]
             if vals != last:
                 if len(rows) < LONG_MAX_ROWS:
                     rows.append([plc.cycles, plc.time_ms] + vals)
@@ -173,11 +204,14 @@ def _run_long(plc, cols, cycles, events):
         if time.monotonic() - t0 > LONG_BUDGET_S and cyc < cycles:
             stopped = cyc
             break
-    if not rows or rows[-1][0] != plc.cycles:  # 最後一個週期一定列出(最終狀態)
-        rows.append([plc.cycles, plc.time_ms] + [plc.snapshot()[k] for k in cols])
+    if not rows or rows[-1][0] != plc.cycles:  # 最後一個週期一定列出(最終狀態;回授寫入前的取樣,同逐週期批次)
+        rows.append([plc.cycles, plc.time_ms] + cur)
     info = {"cycles": plc.cycles, "time_ms": plc.time_ms, "rows": len(rows), **plc.ff_stats,
             "seconds": round(time.monotonic() - t0, 3), "truncated": truncated, "stopped_at": stopped}
-    return {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols), "long": info}
+    out = {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols), "long": info}
+    if fbm:
+        out["feedback"] = _fb_info(fbm)
+    return out
 
 
 class Cancelled(Exception):
@@ -297,7 +331,7 @@ def _test(p):
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
     fails = failures(res["steps"])
     return 200, {"passed": not fails, "failures": fails, "steps": res["steps"], "coverage": res["coverage"],
-                 "fast_forward": res["fast_forward"]}
+                 "fast_forward": res["fast_forward"], "feedback": res["feedback"]}
 
 
 # 匯出卡片:格式 → (顯示名稱, 廠牌/軟體, 方言警告所用 profile)

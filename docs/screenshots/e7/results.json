@@ -1,0 +1,112 @@
+[
+ {
+  "name": "E7UI-01 情境 JSON 的 4 條回授規則載入規則表(有規則時自動展開)",
+  "pass": true,
+  "detail": "4 條"
+ },
+ {
+  "name": "E7UI-02 欄位:名稱 / 條件 / 目標 / ON 延遲 / OFF 延遲",
+  "pass": true,
+  "detail": "[\"煞車放開\",\"Q_BrakeRelease\",\"I_BrakeReleased\",\"500ms\",\"200ms\"]"
+ },
+ {
+  "name": "E7UI-03 停用 / 啟用規則的步驟有 🔌 標記",
+  "pass": true,
+  "detail": "🛡 🔌停 🔌啟 🔌停 🛡 🔌啟 🔌停 🔌啟 🛡"
+ },
+ {
+  "name": "E7UI-04 brake_lift 情境 15/15 PASS(約 2 h,含 3 種故障注入)",
+  "pass": true,
+  "detail": "PASS · 15/15 步驟 · 55 項檢查"
+ },
+ {
+  "name": "E7UI-05 結果顯示「🔌 設備回授 4 條規則 · 觸發 31 次(…)」",
+  "pass": true,
+  "detail": "PASS · 15/15 步驟 · 55 項檢查 | 🔌 設備回授 4 條規則 · 觸發 31 次(煞車放開 13、下降到底 6、上升到頂 8、夾爪夾緊 4) | ⏩ 長時程:模擬 2 h 0 min 48 s(72,478 個掃描週期,快轉跳過 72,288 個,結果與逐週期相同)"
+ },
+ {
+  "name": "E7UI-06 規則表「觸發」欄顯示每條規則的次數",
+  "pass": true,
+  "detail": "13 次,6 次,8 次,4 次"
+ },
+ {
+  "name": "E7UI-07 狀態列 PASS 且 CASE 100%",
+  "pass": true,
+  "detail": "✔ 情境 PASS 15/15 · CASE 100%"
+ },
+ {
+  "name": "E7UI-08 修改 ON 延遲 → 情境 JSON 同步(\"delay\": \"2s\"),其他欄位與步驟保留",
+  "pass": true,
+  "detail": "{\"name\":\"煞車放開\",\"when\":\"Q_BrakeRelease\",\"target\":\"I_BrakeReleased\",\"delay\":\"2s\",\"off_delay\":\"200ms\"}"
+ },
+ {
+  "name": "E7UI-09 延遲格式錯誤以紅框提示",
+  "pass": true,
+  "detail": "延遲格式:500ms、2s、1.5min、T#1s"
+ },
+ {
+  "name": "E7UI-10 純數字延遲存成毫秒數字",
+  "pass": true,
+  "detail": "500"
+ },
+ {
+  "name": "E7UI-11 「新增回授規則」新增第 5 條並寫入 JSON",
+  "pass": true,
+  "detail": "{\"name\":\"rule5\",\"when\":\"Q_Alarm\",\"target\":\"I_Reset\",\"delay\":\"500ms\",\"off_delay\":0}"
+ },
+ {
+  "name": "E7UI-12 刪除規則",
+  "pass": true,
+  "detail": "4"
+ },
+ {
+  "name": "E7UI-13 模擬頁顯示「套用設備回授規則」與測試頁的 4 條規則",
+  "pass": true,
+  "detail": "「測試」頁情境 4 條:I_BrakeReleased ← Q_BrakeRelease、I_AtBottom ← Q_MotorDown OR (I_AtBottom AND NOT Q_MotorUp)、I_AtTop ← Q_MotorUp OR (I_AtTop AND NOT Q_MotorDown)、I_Gripped ← Q_Grip"
+ },
+ {
+  "name": "E7UI-14 I/O 面板:4 個被驅動的輸入標「回授」且開關停用,其餘輸入可切換",
+  "pass": true,
+  "detail": "[{\"n\":\"I_Start\",\"fb\":false,\"dis\":false,\"on\":\"false\"},{\"n\":\"I_Reset\",\"fb\":false,\"dis\":false,\"on\":\"false\"},{\"n\":\"I_EStopOk\",\"fb\":false,\"dis\":false,\"on\":\"false\"},{\"n\":\"I_BrakeReleased\",\"fb\":true,\"dis\":true,\"on\":\"false\"},{\"n\":\"I_AtBottom\",\"fb\":true,\"dis\":true,\"on\":\"false\"},{\"n\":\"I_AtTop\",\"fb\":true,\"dis\":true,\"on\":\"true\"},{\"n\":\"I_Gripped\",\"fb\":true,\"dis\":true,\"on\":\"false\"}]"
+ },
+ {
+  "name": "E7UI-15 初始穩態:上極限 I_AtTop 一開始為 ON(initial: true)",
+  "pass": true,
+  "detail": "{\"n\":\"I_AtTop\",\"fb\":true,\"dis\":true,\"on\":\"true\"}"
+ },
+ {
+  "name": "E7UI-16 互動模擬:放煞車 0.5 s 後 I_BrakeReleased 自動 ON、馬達開始下降",
+  "pass": true,
+  "detail": "{\"br\":\"true\",\"md\":true,\"clk\":\"週期 9 · 900 ms\"}"
+ },
+ {
+  "name": "E7UI-17 長時程批次 2 h 套用 4 條規則:一個完整循環(nDone = 1、回到 IDLE),摘要列出觸發次數",
+  "pass": true,
+  "detail": " 72,000 週期(2 h 0 min 0 s)· 快轉跳過 99.95% · 變化點 19 列 · 耗時 0.004 s · 🔌 設備回授 4 條(觸發 8 次) / rows 19"
+ },
+ {
+  "name": "E7UI-18 取消「套用設備回授規則」後重設:沒有「回授」標記、I_AtTop 可手動切換",
+  "pass": true,
+  "detail": "{\"fb\":0,\"dis\":false}"
+ },
+ {
+  "name": "E7UI-19 啟用中規則的目標被 set:步驟列顯示錯誤並提示先停用規則",
+  "pass": true,
+  "detail": "1\n ms週期\n \n ↑↓錯誤 step oops: I_AtTop is driven by feedback rule '上升到頂'; disable it first with \"feedback\": {\"上升到頂\": false}"
+ },
+ {
+  "name": "E7UI-20 深色主題規則表",
+  "pass": true,
+  "detail": "rgb(30, 36, 46)"
+ },
+ {
+  "name": "E7UI-21 手機版(390 px)規則表在框內橫向捲動、條件欄可編輯、頁面不水平捲動",
+  "pass": true,
+  "detail": "{\"sw\":390,\"cw\":390,\"rows\":4,\"when\":182}"
+ },
+ {
+  "name": "E7UI-22 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]
