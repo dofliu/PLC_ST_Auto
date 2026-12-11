@@ -7,13 +7,14 @@ import json
 import os
 import re
 import sys
+import time
 
 from . import __version__
 from .checker import check
 from .llm import UsageMeter, get_provider, generate_checked
 from .rag import VectorStore
 from .coverage import summary_lines as coverage_lines
-from .scenario import failures, run_scenario_full
+from .scenario import LONG_CYCLES, failures, long_run_line, run_scenario_full
 from .interpreter import VirtualPLC, STError
 from .profiles import PROFILES, get_profile
 from .tags import tags_to_var_blocks, validate_tags
@@ -148,14 +149,18 @@ def test_cmd(a):
     with open(a.file, encoding="utf-8") as f:
         src = f.read()
     with open(a.scenario, encoding="utf-8") as f:
-        res = run_scenario_full(src, f.read(), profile=a.profile)
-    fails, cov = failures(res["steps"]), res["coverage"]
+        t0 = time.monotonic()
+        res = run_scenario_full(src, f.read(), profile=a.profile, fast=not a.no_fast)
+        secs = time.monotonic() - t0
+    fails, cov, ff = failures(res["steps"]), res["coverage"], res["fast_forward"]
     low = (a.require_coverage is not None and cov["percent"] is not None
            and cov["percent"] < a.require_coverage)
     if a.json:
-        print(json.dumps({"passed": not fails, "failures": fails, "coverage": cov, "steps": res["steps"]},
-                         ensure_ascii=False, indent=1, default=str))
+        print(json.dumps({"passed": not fails, "failures": fails, "coverage": cov, "steps": res["steps"],
+                          "fast_forward": ff}, ensure_ascii=False, indent=1, default=str))
         return 1 if fails or low else 0
+    if ff["cycles"] >= LONG_CYCLES:  # E6 長時程情境:印出模擬時間與快轉統計(短情境輸出與之前相同)
+        print(long_run_line(ff, res["steps"][-1]["t_ms"] if res["steps"] else 0, secs))
     for x in fails:
         if "cycle" in x:
             print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
@@ -217,6 +222,8 @@ def build_parser():
     s.add_argument("--require-coverage", type=float, nargs="?", const=100.0, metavar="PCT",
                    help="CASE 狀態覆蓋率未達 PCT%%(預設 100)時 exit 1")
     s.add_argument("--json", action="store_true", help="以 JSON 輸出 passed / failures / steps / coverage")
+    s.add_argument("--no-fast", action="store_true",
+                   help="關閉計時器快轉(E6),每個掃描週期都實際執行(結果相同,只是較慢;用於比對)")
     ix = sub.add_parser("index", help="把文件(檔案/資料夾)建成 RAG 索引 JSON")
     ix.add_argument("paths", nargs="+")
     ix.add_argument("-o", "--output", required=True)

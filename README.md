@@ -20,12 +20,12 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 
 ## 目前狀態(2026-12-10)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E5。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E6。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 1047 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
+- 測試:單元測試 1069 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,84 支程式(含題庫參考解 30 支、列舉 4 支、FB 實例陣列 2 支):75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
@@ -124,6 +124,20 @@ FAIL coverage: 71.4% < 100%
 完整情境 `examples/clamp_resume.scenario.json`(含 `"restart": "warm"`、逾時、急停)為 7/7。細節見手冊 8.4、`docs/test_report_E4.md`。
 
 ![CASE 狀態覆蓋率](docs/screenshots/e4/01_coverage_partial.png)
+
+長時程模擬(E6,U18):保溫 2 h、冷卻 30 min 這類數小時的情境以**計時器快轉**執行 —— 某個掃描週期除了計時器經過時間以外狀態完全不變時,
+直接跳到下一個計時器到期前(程式 / 不變式讀取計時中的 ET 時自動退回逐週期),結果與逐週期執行完全相同(30 題題庫與範例情境、隨機輸入逐段比對完整內部狀態)。
+情境預設啟用(`"fast_forward": false` 或 `--no-fast` 關閉);Web UI 批次執行可填「時間長度」`4h`、事件寫成 `40min:I_TempReached=true`,
+勾「長時程模式」後波形只保留變化點(上限 1,000 萬週期):
+```
+python -m plc_st test examples/soak_oven.st examples/soak_oven.scenario.json
+模擬 4 h 5 min 1 s(147,011 個掃描週期;快轉跳過 146,987 個 = 99.98%)· 耗時 0.00 s
+PASS
+CASE 覆蓋率 6/6 個標籤(100%)
+```
+`--no-fast` 逐週期執行同一個情境約 5 秒、結果相同。細節見手冊 7.3、`docs/test_report_E6.md`。
+
+![長時程模擬](docs/screenshots/e6/01_long_batch.png)
 
 ## 實務工控題庫 (C1)
 ```

@@ -24,6 +24,10 @@ from .scenario import failures, run_scenario_full
 from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
 MAX_CYCLES = 5000
+# E6 長時程批次(計時器快轉 + 只回傳有變化的週期):週期上限、回傳列數上限、單次執行時間上限
+MAX_LONG_CYCLES = 10_000_000
+LONG_MAX_ROWS = 20000
+LONG_BUDGET_S = 30.0
 MAX_SIMS = 16  # 互動模擬 session 上限(超過時淘汰最久未用的)
 INDEX_HTML = os.path.join(os.path.dirname(__file__), "web", "index.html")
 
@@ -62,13 +66,14 @@ def _meta(plc, cols):
     return out
 
 
-def _cycles(p, default=50):
+def _cycles(p, default=50, limit=MAX_CYCLES):
     try:
         cycles = int(p.get("cycles", default))
     except (TypeError, ValueError):
-        raise STError(f"cycles must be an integer 1..{MAX_CYCLES}, got {p.get('cycles')!r}")
-    if not 0 < cycles <= MAX_CYCLES:
-        raise STError(f"cycles must be 1..{MAX_CYCLES}")
+        raise STError(f"cycles must be an integer 1..{limit}, got {p.get('cycles')!r}")
+    if not 0 < cycles <= limit:
+        hint = "; use long mode for longer runs" if limit == MAX_CYCLES else ""
+        raise STError(f"cycles must be 1..{limit}{hint}")
     return cycles
 
 
@@ -118,9 +123,12 @@ def _sim_step(p, state):
 
 def _run(p):
     plc = VirtualPLC(_need(p, "code"), scan_ms=int(p.get("scan_ms", 10)), profile=p.get("profile", "iec"))
-    cycles = _cycles(p)
+    long_mode = bool(p.get("long"))
+    cycles = _cycles(p, limit=MAX_LONG_CYCLES if long_mode else MAX_CYCLES)
     events = [(int(e.get("cycle", 0)), e["name"], e["value"]) for e in p.get("events", [])]
     cols = list(plc.snapshot())
+    if long_mode:
+        return _run_long(plc, cols, cycles, events)
     rows = []
     for cyc in range(cycles):
         for c, n, v in events:
@@ -129,6 +137,47 @@ def _run(p):
         plc.scan(1)
         rows.append(_row(plc, cols))
     return {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols)}
+
+
+def _run_long(plc, cols, cycles, events):
+    """E6 長時程批次:輸入事件之間以計時器快轉執行(結果與逐週期相同),只回傳數值有變化的週期
+    (變化點;第一個與最後一個週期一定列出)。超過 LONG_MAX_ROWS 列後不再記錄(truncated),
+    超過 LONG_BUDGET_S 秒停止(stopped_at)。"""
+    evs = sorted(events, key=lambda e: e[0])
+    rows, last, ei, cyc = [], None, 0, 0
+    truncated, stopped = False, None
+    t0 = time.monotonic()
+    while cyc < cycles:
+        while ei < len(evs) and evs[ei][0] <= cyc:
+            if evs[ei][0] == cyc:
+                plc.set_input(evs[ei][1], evs[ei][2])
+            ei += 1
+        limit = min(evs[ei][0] if ei < len(evs) else cycles, cycles) - cyc  # 到下一個事件前可連續執行的週期數
+        probe = limit > 1 and plc.ff_begin()
+        plc.scan(1)
+        cyc += 1
+        for k in (0, 1):  # 探測週期本身的變化點(例:剛套用的輸入事件),再來是快轉後(計時器 ET 欄位)
+            if k:
+                skipped = plc.ff_end(limit - 1) if probe else 0
+                if not skipped:
+                    break
+                cyc += skipped
+            snap = plc.snapshot()
+            vals = [snap[c] for c in cols]
+            if vals != last:
+                if len(rows) < LONG_MAX_ROWS:
+                    rows.append([plc.cycles, plc.time_ms] + vals)
+                else:
+                    truncated = True
+                last = vals
+        if time.monotonic() - t0 > LONG_BUDGET_S and cyc < cycles:
+            stopped = cyc
+            break
+    if not rows or rows[-1][0] != plc.cycles:  # 最後一個週期一定列出(最終狀態)
+        rows.append([plc.cycles, plc.time_ms] + [plc.snapshot()[k] for k in cols])
+    info = {"cycles": plc.cycles, "time_ms": plc.time_ms, "rows": len(rows), **plc.ff_stats,
+            "seconds": round(time.monotonic() - t0, 3), "truncated": truncated, "stopped_at": stopped}
+    return {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols), "long": info}
 
 
 class Cancelled(Exception):
@@ -247,7 +296,8 @@ def _test(p):
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
     fails = failures(res["steps"])
-    return 200, {"passed": not fails, "failures": fails, "steps": res["steps"], "coverage": res["coverage"]}
+    return 200, {"passed": not fails, "failures": fails, "steps": res["steps"], "coverage": res["coverage"],
+                 "fast_forward": res["fast_forward"]}
 
 
 # 匯出卡片:格式 → (顯示名稱, 廠牌/軟體, 方言警告所用 profile)

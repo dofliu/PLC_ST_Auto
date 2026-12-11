@@ -474,6 +474,7 @@ def _typed_fb(base, name, **types):
 
 
 FB_TYPES = {c.__name__: c for c in (TON, TOF, TP, CTU, CTD, CTUD, R_TRIG, F_TRIG, RS, SR)}
+_TIMERS = (TON, TOF, TP)  # 含 LTON / TON_LTIME 等子類別;E6 快轉只針對這些 FB 的經過時間 el
 for _b in (TON, TOF, TP):  # CODESYS LTON / IEC 第 3 版 TON_LTIME
     for _n in (f"L{_b.__name__}", f"{_b.__name__}_LTIME"):
         FB_TYPES[_n] = _typed_fb(_b, _n, PT="LTIME", ET="LTIME")
@@ -657,6 +658,9 @@ class VirtualPLC:
         self.coverage = None  # E4:設為 {} 後記錄每個 CASE 走過的標籤(plc_st.coverage)
         self.cycles = 0
         self.time_ms = 0
+        self.ff_stats = {"jumps": 0, "skipped": 0}  # E6 快轉:跳躍次數、跳過的週期數
+        self._ff_wait = self._ff_back = 0
+        self._ff0 = self._ff_cov0 = self._et_watch = None
         self.gdecls = {d["name"].lower(): d for d in self.ast["decls"] if d.get("glob")}
         self.gnames = set(self.gdecls)
         self.gscope = None
@@ -1230,6 +1234,8 @@ class VirtualPLC:
             return fb.v[m]
         if m.upper() not in fb.v:
             raise STError(f"{type(fb).__name__} {owner} has no member {m}")
+        if self._et_watch is not None and m.upper() == "ET":  # E6:讀取計時器 ET 的實例不可快轉
+            self._et_watch.add(id(fb))
         return fb.v[m.upper()]
 
     def _fb_set(self, fb, m, value, owner):
@@ -1362,8 +1368,8 @@ class VirtualPLC:
         for n, fa in self.fbs.items():  # E3a 實例陣列:每個元素的純量輸出(`ax[1].busy`、`t[0].Q`、`t[0].ET`)
             if isinstance(fa, FBArray):
                 for ix, fb in fa.indexed()[:FB_SNAPSHOT_MAX]:
-                    for m in self._fb_outputs(fb):
-                        out[f"{self.names.get(n, n)}[{ix}].{m}"] = self._fb_get(fb, m, n)
+                    for m in self._fb_outputs(fb):  # 顯示用,不算程式讀取 ET(E6)
+                        out[f"{self.names.get(n, n)}[{ix}].{m}"] = fb.v[m] if isinstance(fb, UserFB) else fb.v[m.upper()]
         return out
 
     @staticmethod
@@ -1375,17 +1381,127 @@ class VirtualPLC:
                     and d["name"].lower() not in fb.sc["arrays"]]
         return list(fb.outputs_t)
 
-    def scan(self, cycles=1):
-        for _ in range(cycles):
-            self._reinit_temps(self._get_scope(), self.ast["decls"])
+    def scan(self, cycles=1, fast=False):
+        """執行 cycles 個掃描週期。fast=True(E6 長時程模擬):狀態只剩計時器經過時間在變的區間直接快轉,
+        結果(所有變數、FB 內部狀態、CASE 覆蓋率、週期數 / 時間)與逐週期執行完全相同,見 ff_begin / ff_end。"""
+        n = 0
+        while n < cycles:
+            probe = fast and cycles - n > 1 and self.ff_begin()
             try:
-                self.run(self.ast["body"])
-            except _Return:
-                pass
-            except _Exit:
-                raise STError("EXIT used outside of a loop")
-            self.cycles += 1
-            self.time_ms += self.scan_ms
+                self._scan1()
+            except BaseException:
+                self._ff0 = self._et_watch = None
+                raise
+            n += 1
+            if probe:
+                n += self.ff_end(cycles - n)
+
+    def _scan1(self):
+        self._reinit_temps(self._get_scope(), self.ast["decls"])
+        try:
+            self.run(self.ast["body"])
+        except _Return:
+            pass
+        except _Exit:
+            raise STError("EXIT used outside of a loop")
+        self.cycles += 1
+        self.time_ms += self.scan_ms
+
+    # -- E6 長時程模擬:計時器快轉
+    # 探測:記下掃描前的完整狀態 → 執行一個真正的掃描週期 →(情境可在此求值不變式 / observe)→ 比對。
+    # 若除了「計時器(TON/TOF/TP 與 LTON 等變體)的經過時間 el / ET 往前走」以外狀態完全相同,
+    # 且沒有任何程式碼 / 不變式 / observe 讀取前進中計時器的 ET,下一個週期必然走完全相同的路徑、
+    # 只差計時器再前進同樣的量 → 直接跳到「下一個計時器到期(Q 改變)之前」,到期那一週期照常逐週期執行。
+    # 狀態完全不變(沒有計時器在走)時可跳過全部剩餘週期。無法保證時(讀取 ET、浮點時間、計時器倒退……)不快轉。
+    FF_BACKOFF_MAX = 16
+    FF_MIN_GAIN = 4
+
+    def ff_begin(self):
+        """開始探測(呼叫端接著執行 1 個掃描週期,再呼叫 ff_end)。近期探測失敗時暫不探測,傳回 False。"""
+        if self._ff_wait > 0:
+            self._ff_wait -= 1
+            return False
+        self._ff0 = self._ff_capture()
+        self._ff_cov0 = ({sid: dict(rec["hits"]) for sid, rec in self.coverage.items()}
+                         if self.coverage is not None else None)
+        self._et_watch = set()
+        return True
+
+    def ff_end(self, max_skip):
+        """結束探測;條件成立時跳過最多 max_skip 個週期,傳回實際跳過的週期數(0 = 不快轉)。"""
+        watch, self._et_watch = self._et_watch, None
+        (s0, t0), self._ff0 = self._ff0, None
+        k = self._ff_skip(s0, t0, watch, max_skip) if max_skip > 0 else 0
+        if k <= 0:
+            if max_skip > 0:
+                self._ff_wait = min(self.FF_BACKOFF_MAX, self._ff_back * 2 or 1)
+                self._ff_back = self._ff_wait
+            return 0
+        # 跳得很短(例:500 ms 閃爍計時器)時探測成本高於節省,比照失敗暫緩探測;跳躍本身仍有效
+        self._ff_back = 0 if k >= self.FF_MIN_GAIN else min(self.FF_BACKOFF_MAX, self._ff_back * 2 or 1)
+        self._ff_wait = self._ff_back
+        return k
+
+    def _ff_skip(self, s0, t0, watch, max_skip):
+        s1, t1 = self._ff_capture()
+        if s0 != s1 or len(t0) != len(t1):
+            return 0
+        k, moving = max_skip, []
+        for (fa, e0), (fb, e1) in zip(t0, t1):
+            if fa is not fb or type(e0) is not int or type(e1) is not int:
+                return 0
+            d = e1 - e0
+            if d == 0:
+                continue
+            pt = fb.v["PT"]
+            if d < 0 or id(fb) in watch or type(pt) is not int or e1 >= pt or fb.v["ET"] != e1:
+                return 0
+            k = min(k, (pt - e1 - 1) // d)  # 最大的 k 使 e1 + k·d < PT(跳過的週期內 Q 都不會改變)
+            moving.append((fb, d))
+        if k <= 0:
+            return 0
+        for fb, d in moving:
+            fb.el += k * d
+            fb.v["ET"] = fb.el
+        if self._ff_cov0 is not None:  # CASE 覆蓋率命中次數:每個跳過的週期與探測週期相同
+            for sid, rec in self.coverage.items():
+                before = self._ff_cov0.get(sid, {})
+                for h, c in list(rec["hits"].items()):
+                    if c > before.get(h, 0):
+                        rec["hits"][h] = c + k * (c - before.get(h, 0))
+        self.cycles += k
+        self.time_ms += k * self.scan_ms
+        self.ff_stats["jumps"] += 1
+        self.ff_stats["skipped"] += k
+        return k
+
+    def _ff_capture(self):
+        """(非計時器時間的完整狀態清單, [(計時器實例, el)])。"""
+        out, timers = [], []
+        self._ff_walk(self._get_scope(), out, timers)
+        return out, timers
+
+    def _ff_walk(self, sc, out, timers):
+        for k, v in dict.items(sc["vars"]):  # _Linked:只列本地(全域在程式 scope 已列過)
+            out.append((k, v.copy() if isinstance(v, list) else v))
+        for k, fb in dict.items(sc["fbs"]):
+            out.append(k)
+            self._ff_fb(fb, out, timers)
+
+    def _ff_fb(self, fb, out, timers):
+        if isinstance(fb, FBArray):
+            for x in fb.items:
+                self._ff_fb(x, out, timers)
+        elif isinstance(fb, UserFB):
+            self._ff_walk(fb.sc, out, timers)
+        else:
+            if isinstance(fb, _TIMERS):
+                timers.append((fb, fb.el))
+                el = fb.el
+                # ET 與 el 的差(正常為 0)也列入:程式直接改寫 ET 時不會被誤判為不變
+                out.append(fb.v["ET"] - el if type(fb.v["ET"]) is int and type(el) is int else (fb.v["ET"], el))
+            out.append(tuple(x for x in fb.v.items() if x[0] != "ET" or not isinstance(fb, _TIMERS)))
+            out.append(tuple(x for x in vars(fb).items() if x[0] not in ("v", "el")))
 
     # -- execution
     def run(self, stmts):
@@ -1585,6 +1701,8 @@ class VirtualPLC:
         for name, e in outs:
             if isinstance(fb, FB) and (name or "").upper() not in fb.outputs_t:
                 raise STError(f"{type(fb).__name__} has no output {name}")
+            if self._et_watch is not None and (name or "").upper() == "ET":
+                self._et_watch.add(id(fb))
             self.assign(e, fb.v[name.upper()])
         if isinstance(fb, UserFB):
             ins = [d["name"].lower() for d in fb.d["decls"] if d["section"] in ("input", "inout")]

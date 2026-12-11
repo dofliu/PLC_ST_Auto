@@ -454,10 +454,13 @@ END_PROGRAM</textarea></div></div>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-sim"/></svg>波形<span class="hint" style="font-weight:400">滾輪縮放 · 拖曳平移 · 移動讀值 · 雙擊全覽</span></h2>
   <details class="batch" id="batchbox"><summary>批次執行(輸入事件腳本)</summary>
-  <label for="events">輸入事件(每行 <code>週期:變數=值</code>;值可寫 TRUE/FALSE、數字、T#5s 或列舉名稱)</label>
+  <label for="events">輸入事件(每行 <code>週期:變數=值</code>,或以時間 <code>600s:變數=值</code>、<code>1.5h:</code>、<code>90min:</code>、<code>250ms:</code>;值可寫 TRUE/FALSE、數字、T#5s 或列舉名稱)</label>
   <textarea id="events" style="min-height:70px">2:start=true
 40:start=false
 60:stop=true</textarea>
+  <div class="row longrow"><div><label for="dur">時間長度(選填,優先於批次週期數)</label><input id="dur" placeholder="例 2h、7200s、90min" oninput="longUi()"></div>
+  <label class="chk" title="E6:沒有輸入事件、狀態只剩計時器在走的區間直接快轉到下一個計時器到期前(結果與逐週期執行相同);波形只保留數值有變化的週期,上限 1,000 萬週期"><input type="checkbox" id="longmode" onchange="longUi()"> 長時程模式(計時器快轉 · 只保留變化點)</label></div>
+  <div id="durinfo" class="hint"></div>
   <button id="batchbtn" onclick="runPlc()"><svg class="ico"><use href="#i-play"/></svg>執行並繪製波形</button><span id="runst" class="inline"></span>
   </details>
   <div class="wavebar">
@@ -567,7 +570,7 @@ function mview(v){document.body.classList.toggle('mv-code',v=='code');document.q
  else{const cur=document.querySelector('.tab.on');if(cur)document.querySelectorAll('#nav button:not(.mcode)').forEach(b=>{const on='tab_'+b.dataset.t==cur.id;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false')})}}
 matchMedia('(max-width:820px)').addEventListener('change',e=>{if(!e.matches)mview('tab')});
 // ---- UI7:設定記憶(localStorage,前綴 plcst.;API Key 永不儲存) ----
-const MEM_IDS=['prov','model','base','rounds','maxtok','pricein','priceout','userag','usescn','embsel','scan','cycles','keepcode','tagfmt','tagaddr','tagslots'],MEM_NEVER=['key','embkey'];
+const MEM_IDS=['prov','model','base','rounds','maxtok','pricein','priceout','userag','usescn','embsel','scan','cycles','dur','longmode','keepcode','tagfmt','tagaddr','tagslots'],MEM_NEVER=['key','embkey'];
 const mem={get(k,d){try{const v=localStorage.getItem('plcst.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('plcst.'+k,JSON.stringify(v))}catch(e){}}};
 function memSave(){const o={};for(const id of MEM_IDS){const e=$(id);if(e)o[id]=e.type=='checkbox'?e.checked:e.value}o.profile=$('profile').value||mem.get('settings',{}).profile;mem.set('settings',o)}
 function memLoad(){const o=mem.get('settings',{});for(const id of MEM_IDS){const e=$(id);if(!e||!(id in o)||MEM_NEVER.includes(id))continue;
@@ -754,9 +757,21 @@ async function ragAdd(){const fs=[...$('ragfile').files];if(!fs.length){$('ragst
 function toB64(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(f)})}
 async function ragClear(){await api('/api/rag/clear',{});$('ragst').textContent=' 已清空';toast('RAG 索引已清空','info')}
 async function ragSearch(){const done=busy();try{const j=await api('/api/rag/search',{query:$('ragq').value});show('ragout',j.hits.length?j.hits.map(h=>`<b>${h.score}</b> [${esc(h.source)}]\n${esc(h.text.slice(0,200))}`).join('\n---\n'):'(無相關片段)')}catch(e){show('ragout',esc(e.message),'er')}finally{done()}}
-function parseEv(t){return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d+):([A-Za-z_][\w.\[\],]*)=(.+)$/);if(!m)throw new Error('事件格式錯誤: '+l);// 可寫陣列元素 / FB 實例陣列成員 ax[2].go
- const x=m[3].trim(),v=/^true$/i.test(x)?true:/^false$/i.test(x)?false:/^[A-Za-z_]\w*([#.][A-Za-z_]\w*)?$/.test(x)||x.includes('#')?x:Number(x);// 列舉名稱 / T#5s 交給虛擬 PLC 依型別解析
- return{cycle:+m[1],name:m[2],value:v}})}
+// E6:事件可寫週期(40:)或時間(600s: / 1.5h: / 90min: / 250ms:,換算為 round(時間 / 掃描週期) 個週期之前套用)
+const DUR_U={ms:1,s:1e3,min:6e4,h:36e5};
+function parseDur(t){const m=String(t).trim().match(/^(\d+(?:\.\d+)?)\s*(ms|s|min|h)$/i);return m?+m[1]*DUR_U[m[2].toLowerCase()]:null}
+function fmtDur(ms){if(ms<1000)return ms+' ms';const s=ms/1000;if(s<60)return +s.toFixed(3)+' s';const t=Math.round(s),h=Math.floor(t/3600),mi=Math.floor(t%3600/60),se=t%60;
+ return [h?h+' h':'',mi||h?mi+' min':'',se+' s'].filter(Boolean).join(' ')}
+function fmtDurS(ms){if(ms<1000)return ms+'ms';if(ms<60000)return +(ms/1000).toFixed(1)+'s';const t=Math.round(ms/1000),h=Math.floor(t/3600),mi=Math.floor(t%3600/60),se=t%60;
+ return (h?h+'h':'')+(mi?mi+'m':'')+(se?se+'s':'')}// 波形軸上的精簡寫法:+2h、+40m、+1m40s
+function parseEv(t,scan){scan=scan||+$('scan').value||10;return t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(\d+(?:\.\d+)?)(ms|s|min|h)?:([A-Za-z_][\w.\[\],]*)=(.+)$/i);if(!m||(!m[2]&&m[1].includes('.')))throw new Error('事件格式錯誤: '+l);// 可寫陣列元素 / FB 實例陣列成員 ax[2].go
+ const x=m[4].trim(),v=/^true$/i.test(x)?true:/^false$/i.test(x)?false:/^[A-Za-z_]\w*([#.][A-Za-z_]\w*)?$/.test(x)||x.includes('#')?x:Number(x);// 列舉名稱 / T#5s 交給虛擬 PLC 依型別解析
+ return{cycle:m[2]?Math.round(+m[1]*DUR_U[m[2].toLowerCase()]/scan):+m[1],name:m[3],value:v}})}
+const MAX_BATCH=5000,MAX_LONG=10000000;
+function batchCycles(){const scan=+$('scan').value||10,d=$('dur').value.trim();if(!d)return +$('cycles').value;const ms=parseDur(d);
+ if(ms==null)throw new Error(`時間長度 ${d} 無法辨識(例:2h、7200s、90min、500ms)`);return Math.max(1,Math.ceil(ms/scan))}
+function longUi(){const el=$('durinfo');let n;try{n=batchCycles()}catch(e){el.textContent=e.message;el.className='hint er';return}const scan=+$('scan').value||10;
+ el.className='hint';el.textContent=n>0?`= ${n.toLocaleString()} 個掃描週期(${fmtDur(n*scan)})`+(n>MAX_BATCH&&!$('longmode').checked?' · 超過 5,000 週期,執行時自動改用長時程模式':''):''}
 // ---- UI5 點位表預覽、產生時間軸、修正輪差異 ----
 const SECL={VAR_INPUT:['輸入','in'],VAR_OUTPUT:['輸出','ok'],VAR_IN_OUT:['輸入輸出','wn'],'VAR CONSTANT':['常數',''],'VAR RETAIN':['保持',''],VAR:['內部','']};
 const tagRole=r=>r.address&&!r.error?({I:'VAR_INPUT',Q:'VAR_OUTPUT'}[r.address[1]]||'VAR'):r.section;
@@ -882,8 +897,14 @@ async function simReset(){simStopLoop();if(sim.id)api('/api/sim/stop',{id:sim.id
 document.addEventListener('keydown',e=>{if(!e.altKey||e.ctrlKey||e.metaKey)return;const k=(e.code||'').replace('Key','').toLowerCase();
  if(k=='r'){e.preventDefault();sim.run?simPause():simRun()}else if(k=='s'){e.preventDefault();simStep()}else if(k=='p'){e.preventDefault();simPause()}});
 
-async function runPlc(){const done=busy();simStopLoop();try{const j=await api('/api/run',{code:$('code').value,profile:$('profile').value,cycles:+$('cycles').value,scan_ms:+$('scan').value,events:parseEv($('events').value)});
- $('runst').textContent=` ${j.rows.length} 週期`;$('runst').className='';pill('st_run',`✔ 模擬 ${j.rows.length} 週期`,'ok');
+async function runPlc(){const done=busy();simStopLoop();try{const cycles=batchCycles();let long=$('longmode').checked;
+ if(!long&&cycles>MAX_BATCH){long=true;$('longmode').checked=true;longUi();toast(`${cycles.toLocaleString()} 個週期超過一般批次上限 5,000,已改用長時程模式(計時器快轉、只保留變化點)`,'info',6000)}
+ const j=await api('/api/run',{code:$('code').value,profile:$('profile').value,cycles,scan_ms:+$('scan').value,events:parseEv($('events').value),long});
+ if(j.long){const L=j.long,pct=L.cycles?L.skipped*100/L.cycles:0;
+  $('runst').textContent=` ${L.cycles.toLocaleString()} 週期(${fmtDur(L.time_ms)})· 快轉跳過 ${+pct.toPrecision(4)}% · 變化點 ${L.rows.toLocaleString()} 列 · 耗時 ${L.seconds} s`+
+   (L.truncated?' · ⚠ 變化點超過 20,000 列,之後只列出最終狀態':'')+(L.stopped_at!=null?` · ⚠ 超過 30 秒,停在第 ${L.stopped_at.toLocaleString()} 週期`:'');
+  $('runst').className=L.truncated||L.stopped_at!=null?'wn':'';pill('st_run',`✔ 模擬 ${fmtDur(L.time_ms)}`,'ok')}
+ else{$('runst').textContent=` ${j.rows.length} 週期`;$('runst').className='';pill('st_run',`✔ 模擬 ${j.rows.length} 週期`,'ok')}
  if(sim.id)api('/api/sim/stop',{id:sim.id}).catch(()=>{});sim.id=null;sim.pend={};simMode('replay');ioBuild(j.meta,false);
  wv.follow=false;wv.i0=0;wv.span=j.rows.length;wv.cur=null;draw(j);ioShow(j.rows[j.rows.length-1])}catch(e){$('runst').textContent=' '+e.message;$('runst').className='er';pill('st_run','✘ 模擬錯誤','er');
  const lm=/line (\d+)/.exec(e.message);if(lm){setMarks([{severity:'error',line:+lm[1],msg:e.message}]);show('chkout',issuesHtml([{severity:'error',line:+lm[1],msg:e.message}]))}toast('模擬錯誤:'+e.message,'er')}finally{done()}}
@@ -896,7 +917,7 @@ function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('wave
  const c=$('wave'),box=$('wavebox'),dpr=window.devicePixelRatio||1,cs=getComputedStyle(document.documentElement),tk=v=>cs.getPropertyValue(v).trim();
  const C={fg:tk('--fg'),mut:tk('--fg-muted'),wave:tk('--wave'),grid:tk('--wave-grid'),bd:tk('--bd'),ok:tk('--ok'),ac:tk('--ac'),sf:tk('--surface'),sf2:tk('--surface-2'),wn:tk('--wn')};
  const cols=j.columns.slice(2),meta=j.meta||cols.map(nm=>({name:nm,type:'',section:'local'}));regEnums(meta);
- const W=Math.max(320,box.clientWidth||600),LM=wv.LM,RM=10,AX=22,pw=W-LM-RM;
+ const W=Math.max(320,box.clientWidth||600),LM=wv.LM,RM=10,AX=j.long?40:22,AY=H0=>H0-AX+11,pw=W-LM-RM;
  const[i0,span]=wvRange(n),sw=pw/span,X=i=>LM+(i-i0)*sw;
  let y=4;wv.lanes=cols.map((nm,k)=>{const vals=j.rows.slice(i0,i0+span).map(r=>r[k+2]),kind=laneKind(meta[k],vals),h=kind=='num'?46:26,l={k,nm,kind,y,h,vals,m:meta[k]};y+=h;return l});
  const H=y+AX;c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.height=H+'px';
@@ -905,8 +926,8 @@ function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('wave
  // 時間軸刻度
  const steps=[1,2,5,10,20,50,100,200,500,1000,2000,5000],st=steps.find(s=>s*sw>=60)||10000;
  g.fillStyle=C.mut;g.strokeStyle=C.grid;g.lineWidth=1;
- for(let i=Math.ceil(i0/st)*st;i<i0+span;i+=st){const x=X(i)+.5;g.beginPath();g.moveTo(x,4);g.lineTo(x,H-AX);g.stroke();g.fillText(String(j.rows[i][0]),x+2,H-AX/2)}
- g.fillText('週期',4,H-AX/2);
+ for(let i=Math.ceil(i0/st)*st;i<i0+span;i+=st){const x=X(i)+.5;g.beginPath();g.moveTo(x,4);g.lineTo(x,H-AX);g.stroke();g.fillText(String(j.rows[i][0]),x+2,AY(H))}
+ g.fillText('週期',4,AY(H));if(j.long)g.fillText('快轉 / 無變化',4,H-9);
  wv.lanes.forEach(l=>{const{y,h,vals,kind,m}=l,top=y+5,bot=y+h-5,mid=(top+bot)/2;
   g.strokeStyle=C.grid;g.beginPath();g.moveTo(0,y+h+.5);g.lineTo(W,y+h+.5);g.stroke();
   const sec=m&&m.section;g.fillStyle=sec=='input'||sec=='inout'?C.ac:sec=='output'?C.ok:C.fg;
@@ -922,6 +943,12 @@ function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('wave
    const seg=(a,b2)=>{const xa=X(i0+a),xb=X(i0+b2),d=Math.min(4,(xb-xa)/2);g.beginPath();g.moveTo(xa,mid);g.lineTo(xa+d,top);g.lineTo(xb-d,top);g.lineTo(xb,mid);g.lineTo(xb-d,bot);g.lineTo(xa+d,bot);g.closePath();g.stroke();
     const t=fit(fmtV(vals[a],m&&m.type),xb-xa-10);if(xb-xa>18&&t!='…'){g.fillStyle=C.fg;g.fillText(t,xa+6,mid)}};
    for(let i=1;i<=vals.length;i++)if(i==vals.length||vals[i]!==vals[s0]){seg(s0,i);s0=i}}});
+ // E6 長時程(只保留變化點):相鄰兩列的週期不連續處畫虛線並標示中間經過的時間
+ if(j.long){g.strokeStyle=C.wn;g.lineWidth=1;g.setLineDash([2,3]);let lx=-1e9;
+  for(let i=Math.max(i0,1);i<i0+span;i++){if(j.rows[i][0]-j.rows[i-1][0]<=1)continue;const x=X(i)+.5;g.beginPath();g.moveTo(x,0);g.lineTo(x,H-AX);g.stroke();
+   const t='+'+fmtDurS(j.rows[i][1]-j.rows[i-1][1]),tw=g.measureText(t).width,tx=Math.max(LM,Math.min(W-RM-tw,x-tw/2));
+   if(tx>lx+6){g.fillStyle=C.wn;g.fillText(t,tx,H-9);lx=tx+tw}}
+  g.setLineDash([])}
  // 左側標籤區分隔線
  g.strokeStyle=C.bd;g.beginPath();g.moveTo(LM-4.5,0);g.lineTo(LM-4.5,H);g.stroke();
  // 游標
@@ -929,8 +956,8 @@ function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('wave
  if(ci!=null){const x=X(ci)+sw/2;g.strokeStyle=C.wn;g.lineWidth=1;g.setLineDash([4,3]);g.beginPath();g.moveTo(x,0);g.lineTo(x,H-AX);g.stroke();g.setLineDash([]);
   wv.lanes.forEach(l=>{const t=fmtV(j.rows[ci][l.k+2],l.m&&l.m.type),tw=g.measureText(t).width+8,bx=x+tw+8>W?x-tw-4:x+4,by=l.y+l.h/2-8;
    g.fillStyle=C.sf;g.globalAlpha=.92;g.fillRect(bx,by,tw,16);g.globalAlpha=1;g.strokeStyle=C.bd;g.strokeRect(bx+.5,by+.5,tw,16);g.fillStyle=C.fg;g.fillText(t,bx+4,by+8)});
-  $('wavecur').textContent=`游標 週期 ${j.rows[ci][0]} · ${j.rows[ci][1]} ms`}
- else $('wavecur').textContent=`週期 ${j.rows[i0][0]}–${j.rows[i0+span-1][0]}(共 ${n})`}
+  $('wavecur').textContent=`游標 週期 ${j.rows[ci][0]} · ${j.long?fmtDur(j.rows[ci][1]):j.rows[ci][1]+' ms'}`}
+ else $('wavecur').textContent=j.long?`週期 ${j.rows[i0][0]}–${j.rows[i0+span-1][0]}(${n} 個變化點 · 虛線 = 快轉/無變化區間)`:`週期 ${j.rows[i0][0]}–${j.rows[i0+span-1][0]}(共 ${n})`}
 function wvIdx(ev){const c=$('wave'),r=c.getBoundingClientRect(),n=lastWave.rows.length,[i0,span]=wvRange(n),pw=r.width-wv.LM-10;
  return Math.floor(i0+(ev.clientX-r.left-wv.LM)/(pw/span))}
 function wvZoom(f,at){if(!lastWave)return;const n=lastWave.rows.length,[i0,span]=wvRange(n),ns=Math.max(4,Math.min(n,Math.round(span*f))),c=at==null?i0+span/2:at;
@@ -1022,7 +1049,8 @@ async function tst(){if(scn.mode=='table'){const bad=scnToJson();if(bad){scnRend
  const done=busy();try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:$('profile').value})}),j=await r.json();
  if(!r.ok){scn.res=null;covRender(null);if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
  scn.res=j.steps;scnRender();covRender(j.coverage);const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length,cv=j.coverage,cvp=cv&&cv.total?` · CASE ${cv.percent}%`:'',cvlow=cv&&cv.total&&cv.covered<cv.total;
- show('tstout',j.passed?`PASS · ${nok}/${j.steps.length} 步驟 · ${nchk} 項檢查`:j.failures.map(f=>f.cycle!=null?`FAIL step ${esc(f.step)}: ${esc(f.var)} 違反 @第 ${f.cycle} 週期`:`FAIL step ${esc(f.step)}: ${esc(f.var)} expected ${JSON.stringify(f.expected)} got ${JSON.stringify(f.actual_text??f.actual)}`).join('\n'),j.passed?'ok':'er');
+ const ff=j.fast_forward,tEnd=j.steps.length?j.steps[j.steps.length-1].t_ms:0,ffl=ff&&ff.cycles>=10000?`\n⏩ 長時程:模擬 ${fmtDur(tEnd)}(${ff.cycles.toLocaleString()} 個掃描週期`+(ff.enabled?`,快轉跳過 ${ff.skipped.toLocaleString()} 個,結果與逐週期相同)`:',逐週期執行)'):'';
+ show('tstout',(j.passed?`PASS · ${nok}/${j.steps.length} 步驟 · ${nchk} 項檢查`:j.failures.map(f=>f.cycle!=null?`FAIL step ${esc(f.step)}: ${esc(f.var)} 違反 @第 ${f.cycle} 週期`:`FAIL step ${esc(f.step)}: ${esc(f.var)} expected ${JSON.stringify(f.expected)} got ${JSON.stringify(f.actual_text??f.actual)}`).join('\n'))+esc(ffl),j.passed?'ok':'er');
  pill('st_tst',j.passed?`✔ 情境 PASS ${nok}/${j.steps.length}${cvp}`:`✘ 情境 FAIL ${j.failures.length}${cvp}`,j.passed?(cvlow?'wn':'ok'):'er');
  toast(j.passed?(cvlow?`情境測試全部通過 · ⚠ ${cv.total-cv.covered} 個 CASE 狀態未覆蓋`:'情境測試全部通過'):`情境測試失敗 ${j.failures.length} 項`,j.passed?(cvlow?'wn':'ok'):'er')}
  catch(e){show('tstout',esc(e.message),'er');covRender(null);pill('st_tst','✘ 情境錯誤','er');toast(e.message,'er')}finally{done()}}
@@ -1049,7 +1077,7 @@ async function expPreview(f){xp.pv=f;try{const j=await api('/api/export',{code:$
 setTheme(document.documentElement.dataset.theme||'auto');
 edRender();edCaret();
 // ---- UI7:還原記憶(設定、分欄、程式碼草稿、最後頁籤) ----
-memLoad();tagFmtUI();llmPill();setSplit(mem.get('split',50),false);
+memLoad();tagFmtUI();llmPill();setSplit(mem.get('split',50),false);longUi();['scan','cycles'].forEach(id=>$(id).addEventListener('input',longUi));
 {const c=mem.get('code',null);if($('keepcode').checked&&typeof c=='string'&&c.trim())$('code').value=c}
 {let mt;['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{clearTimeout(mt);mt=setTimeout(memCode,400)}))}
 {const t2=mem.get('tab2',null);if(TABS.includes(t2))tab2=t2}
