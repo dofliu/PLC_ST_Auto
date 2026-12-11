@@ -14,6 +14,7 @@ from .checker import check
 from .llm import UsageMeter, get_provider, generate_checked
 from .rag import VectorStore
 from .coverage import summary_lines as coverage_lines
+from .feedback import FeedbackModel, rules_of
 from .scenario import LONG_CYCLES, failures, long_run_line, run_scenario_full
 from .interpreter import VirtualPLC, STError
 from .profiles import PROFILES, get_profile
@@ -52,6 +53,18 @@ def run(args):
     with open(args.file, encoding="utf-8") as f:
         plc = VirtualPLC(f.read(), scan_ms=args.scan_ms, profile=args.profile)
     events = [parse_assign(a) for a in args.set] + [parse_assign(a, True) for a in args.at]
+    fbm = FeedbackModel(plc, [], "feedback")
+    if args.feedback:  # E7 設備回授規則:JSON 規則清單,或含 "feedback" 的情境檔
+        with open(args.feedback, encoding="utf-8") as f:
+            try:
+                spec = json.load(f)
+            except json.JSONDecodeError as e:
+                raise STError(f"bad feedback JSON: {e}")
+        fbm = FeedbackModel(plc, rules_of(spec), "feedback").start()
+        for c, n, v in events:
+            rule = fbm.driven(n)
+            if rule:
+                raise STError(f"{n} is driven by feedback rule {rule!r}; it cannot be set")
     cols = list(plc.snapshot())
     rows = []
     for cyc in range(args.cycles):
@@ -60,6 +73,7 @@ def run(args):
                 plc.set_input(n, v)
         plc.scan(1)
         rows.append([plc.cycles, plc.time_ms] + [plc.snapshot()[k] for k in cols])
+        fbm.after_scan()
     out = open(args.trace, "w", newline="", encoding="utf-8") if args.trace else sys.stdout
     w = csv.writer(out)
     w.writerow(["cycle", "time_ms"] + cols)
@@ -157,10 +171,12 @@ def test_cmd(a):
            and cov["percent"] < a.require_coverage)
     if a.json:
         print(json.dumps({"passed": not fails, "failures": fails, "coverage": cov, "steps": res["steps"],
-                          "fast_forward": ff}, ensure_ascii=False, indent=1, default=str))
+                          "fast_forward": ff, "feedback": res["feedback"]}, ensure_ascii=False, indent=1, default=str))
         return 1 if fails or low else 0
     if ff["cycles"] >= LONG_CYCLES:  # E6 長時程情境:印出模擬時間與快轉統計(短情境輸出與之前相同)
         print(long_run_line(ff, res["steps"][-1]["t_ms"] if res["steps"] else 0, secs))
+    if res["feedback"]:  # E7:有設備回授規則時印出規則數與觸發次數
+        print(feedback_line(res["feedback"]))
     for x in fails:
         if "cycle" in x:
             print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
@@ -176,6 +192,14 @@ def test_cmd(a):
     return 1 if fails or low else 0
 
 
+def feedback_line(rules):
+    """`設備回授 2 條規則 · 觸發 6 次(煞車放開 4、夾爪到位 2)· 結束時停用:煞車放開`。"""
+    n = sum(x["fires"] for x in rules)
+    s = f"設備回授 {len(rules)} 條規則 · 觸發 {n} 次(" + "、".join(f"{x['name']} {x['fires']}" for x in rules) + ")"
+    off = [x["name"] for x in rules if not x["enabled"]]
+    return s + (f"· 結束時停用:{'、'.join(off)}" if off else "")
+
+
 def build_parser():
     """指令列 parser(D2:手冊的指令範例以它逐行解析,確保文件裡的旗標都存在)。"""
     p = argparse.ArgumentParser(prog=_prog(), description="PLC Structured Text(IEC 61131-3)產生、檢查、模擬、情境測試與多廠牌匯出")
@@ -189,6 +213,7 @@ def build_parser():
     r.add_argument("--at", action="append", default=[], metavar="CYCLE:NAME=VALUE", help="指定週期前設定")
     r.add_argument("--profile", default="iec", help="廠牌 profile(見 `profiles` 指令)")
     r.add_argument("--trace", help="寫入 CSV 檔(預設 stdout)")
+    r.add_argument("--feedback", metavar="JSON", help="設備回授規則(JSON 規則清單,或含 \"feedback\" 的情境檔)")
     c = sub.add_parser("check", help="靜態檢查 ST(未宣告變數、型別、輸入被寫入、廠牌型別限制)")
     c.add_argument("file")
     c.add_argument("--profile", default="iec")

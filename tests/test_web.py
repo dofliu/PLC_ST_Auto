@@ -122,7 +122,8 @@ class UiLayout(unittest.TestCase):
         self.assertIn("@media(max-width:820px)", self.html)
 
     def test_run_status_resets_error_class(self):
-        self.assertIn("週期`;$('runst').className=''", self.html)
+        # E7:週期數之後可接設備回授摘要(`+fbt`),錯誤樣式仍要清除
+        self.assertRegex(self.html, r"週期`(\+fbt)?;\$\('runst'\)\.className=''")
 
 
 if __name__ == "__main__":

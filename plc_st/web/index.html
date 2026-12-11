@@ -185,6 +185,16 @@ nav button.on2{color:var(--ac);border-color:var(--ac);border-style:dashed}
 .ior .ad~.ty{display:none} /* 有位址標記時型別改由 tooltip 顯示,留空間給名稱 */
 .ior .ad.sh{color:var(--ac);border-color:var(--ac);padding:0 3px;cursor:help}
 .ior .ad.q{color:var(--wn);border-color:var(--wn)}
+.ior .ad.fbd{color:var(--info);border-color:var(--info);cursor:help}
+.fbbox{margin-top:var(--sp-3);border:1px solid var(--bd);border-radius:var(--r-md);padding:6px 10px;background:var(--surface-2)}
+.fbbox summary{cursor:pointer;font-size:var(--fs-sm);font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.fbbox summary .hint{font-weight:400}
+.fbbox .scnwrap{max-height:30vh;background:var(--surface)}
+table.fbt{min-width:600px}table.fbt .c-s{width:80px}table.fbt .c-r{width:112px}table.fbt .c-d{width:64px}table.fbt .c-a{width:34px}
+table.fbt .c-f{width:54px;font-size:var(--fs-xs);color:var(--fg-muted);white-space:nowrap}
+table.fbt td.c-f{padding-top:8px}table.fbt tr.off td{opacity:.6}
+.fbrow{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2);font-size:var(--fs-sm)}
+.fbrow .chk{margin:0}
 .ior .val{font:600 var(--fs-sm) var(--font-code);min-width:44px;text-align:right}
 .ior input{width:84px;padding:2px 6px;font:var(--fs-sm) var(--font-code);text-align:right}
 .ior input.pend,.sw.pend{box-shadow:0 0 0 2px var(--wn-bg),0 0 0 3px var(--wn)}
@@ -450,6 +460,7 @@ END_PROGRAM</textarea></div></div>
   </div>
   <div class="row"><div><label for="scan">掃描週期 ms</label><input id="scan" type="number" value="10" min="1"></div>
   <div><label for="cycles">批次週期數</label><input id="cycles" type="number" value="80" min="1"></div></div>
+  <div class="fbrow" id="fbrow" hidden><label class="chk" title="E7:以「測試」頁情境的設備回授規則模擬現場設備(PLC 輸出 → 延遲 → 寫回輸入);互動模擬與批次執行共用"><input type="checkbox" id="usefb" checked onchange="fbSimInfo()"> 套用設備回授規則</label><span id="fbsim" class="hint"></span><button type="button" class="ghost" onclick="tab('test');const b=$('fbbox');if(b)b.open=true" title="到「測試」頁編輯設備回授規則">編輯規則</button></div>
   <div id="io" class="io"><div class="empty" style="grid-column:1/-1"><svg class="ico"><use href="#i-cpu"/></svg>按「執行」或「單步」開始互動模擬;輸入用開關切換,輸出以燈號/數值顯示</div></div>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-sim"/></svg>波形<span class="hint" style="font-weight:400">滾輪縮放 · 拖曳平移 · 移動讀值 · 雙擊全覽</span></h2>
@@ -484,6 +495,10 @@ END_PROGRAM</textarea></div></div>
    <div class="scnwrap"><table class="scn" id="scntbl"><thead><tr><th class="c-n">#</th><th class="c-s">步驟名稱</th><th>設定輸入</th><th class="c-w">等待</th><th>預期輸出</th><th class="c-a"><span class="sr">操作</span></th></tr></thead><tbody id="scnbody"></tbody></table></div>
    <div class="scnfoot"><button class="s" type="button" onclick="scnAdd()"><svg class="ico"><use href="#i-plus"/></svg>新增步驟</button><span class="hint">格式 <code>變數=值; 變數=值</code>,值:<code>TRUE</code> / <code>FALSE</code>、數字、<code>'文字'</code>。點下方變數可插入到目前欄位。</span></div>
    <div id="scnvars" class="vchips"></div>
+   <details class="fbbox" id="fbbox"><summary>🔌 設備回授規則<span class="badge" id="fbn">0 條</span><span class="hint">PLC 輸出 → 延遲 → 寫回輸入,模擬現場設備回應(煞車、氣缸、極限開關…),不必逐一手寫輸入事件</span></summary>
+    <div class="scnwrap"><table class="scn fbt" id="fbtbl"><thead><tr><th class="c-s">名稱</th><th>條件(ST 運算式)</th><th class="c-r">目標輸入</th><th class="c-d">ON 延遲</th><th class="c-d">OFF 延遲</th><th class="c-f">觸發</th><th class="c-a"><span class="sr">操作</span></th></tr></thead><tbody id="fbbody"></tbody></table></div>
+    <div class="scnfoot"><button class="s" type="button" onclick="fbAdd()"><svg class="ico"><use href="#i-plus"/></svg>新增回授規則</button><span class="hint">條件成立後經過 ON 延遲,目標設為 TRUE;不成立後經過 OFF 延遲設回 FALSE(延遲寫 <code>500ms</code>、<code>2s</code>、<code>1.5min</code>)。模擬故障:在 JSON 模式的步驟加 <code>"feedback": {"名稱": false}</code> 停用規則。</span></div>
+   </details>
   </div>
   <div id="scnview_j" hidden>
   <textarea id="scn" style="min-height:190px" aria-label="情境 JSON">{"scan_ms": 100, "steps": [
@@ -542,7 +557,7 @@ END_PROGRAM</textarea></div></div>
 <div id="toasts" aria-live="polite"></div>
 <script>
 const $=id=>document.getElementById(id);
-function tabHook(t){if(t=='exp'&&typeof expRefresh=='function')expRefresh();if(t=='test'&&typeof scnVars=='function')scnVars()}
+function tabHook(t){if(t=='exp'&&typeof expRefresh=='function')expRefresh();if(t=='test'&&typeof scnVars=='function')scnVars();if(t=='sim'&&typeof fbSimInfo=='function')fbSimInfo()}
 function tab(t){if(t=='code'){mview('code');return}mview('tab');
  if(dualOn()&&t==tab2){const e=$('tab_'+t);e.classList.remove('ping');void e.offsetWidth;e.classList.add('ping');tabHook(t);return}
  mem.set('tab',t);tabHook(t);document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('on',e.id=='tab_'+t));document.querySelectorAll('#nav button').forEach(e=>{const on=e.dataset.t==t;e.classList.toggle('on',on);e.setAttribute('aria-current',on?'page':'false')});if(typeof dualPaint=='function')dualPaint()}
@@ -727,6 +742,7 @@ function scnMismatch(){if(!$('usescn').checked)return null;let s;try{s=JSON.pars
  const known=new Set(ls.slice(1).map(l=>(l.split(',')[ni]||'').trim().toLowerCase()).filter(Boolean));if(!known.size)return null;
  ($('req').value.match(/[A-Za-z_]\w*/g)||[]).forEach(w=>known.add(w.toLowerCase()));
  const vs=new Set();(Array.isArray(s.steps)?s.steps:[]).forEach(st=>['set','expect','observe'].forEach(k=>{if(st&&st[k]&&typeof st[k]=='object')Object.keys(st[k]).forEach(n=>{n=n.trim();if(/^[A-Za-z_]\w*$/.test(n))vs.add(n)})}));
+ (Array.isArray(s.feedback)?s.feedback:[]).forEach(r=>{const n=String(r&&r.target||'').trim();if(/^[A-Za-z_]\w*$/.test(n))vs.add(n)});// E7 回授規則的目標
  const bad=[...vs].filter(v=>v&&!known.has(v.toLowerCase()));return bad.length?bad:null}
 // U2:點位表預覽有錯誤(多出的逗號、重複名稱…)時不送 LLM —— 錯的點位表只會讓產生結果跟著錯,還浪費 API 費用。
 // 回傳 true = 可以產生。顯示錯誤清單、選取第一個錯誤行並把預覽表捲到錯誤列。預覽 API 失敗時放行,交給伺服器端 validate_tags。
@@ -830,7 +846,13 @@ let lastWave=null;
 // ---- UI4 模擬儀表板 ----
 const sim={id:null,key:'',run:false,busy:false,pend:{},meta:[],cols:[],rows:[],mode:'stop'};
 const MAXROWS=5000;
-function simKey(){return [$('code').value,$('profile').value,$('scan').value].join('\u0000')}
+function simKey(){return [$('code').value,$('profile').value,$('scan').value,JSON.stringify(fbSim()||null)].join('\u0000')}
+// E7 設備回授規則:來源是「測試」頁情境的 "feedback"(互動模擬、批次執行、情境測試共用同一份)
+function fbRulesOf(){try{const j=JSON.parse($('scn').value);return Array.isArray(j.feedback)?j.feedback:[]}catch(e){return[]}}
+function fbSim(){const r=fbRulesOf();return $('usefb').checked&&r.length?r:undefined}
+function fbSimInfo(){const r=fbRulesOf(),n=r.length,c=$('usefb');c.disabled=!n;$('fbrow').hidden=!n;// 測試頁情境沒有規則時不顯示
+ $('fbsim').textContent=n?`「測試」頁情境 ${n} 條:`+r.map(x=>`${x.target} ← ${x.when}`).join('、'):'「測試」頁情境沒有設備回授規則'}
+const isDriven=(drv,name)=>drv&&Object.keys(drv).find(t=>t.replace(/\s+/g,'').toLowerCase()==name.toLowerCase())
 function simMode(m,txt){sim.mode=m;const b=$('simmode');b.className='badge '+({run:'run',pause:'pause',err:'err'}[m]||'');
  b.textContent=txt||{stop:'停止',run:'執行中',pause:'暫停',replay:'批次回放',err:'錯誤'}[m];
  $('sim_run').disabled=m=='run';$('sim_pause').disabled=m!='run';$('sim_step').disabled=m=='run'}
@@ -845,14 +867,14 @@ function nmHtml(name){const i=name.lastIndexOf('.'),b=name.indexOf('[');if(name.
  const e=b>0&&b<i?name.indexOf(']',b):-1,seg=(c,t)=>t?`<span class="${c}">${esc(t)}</span>`:'';
  return e>0&&e<i?`<span class="nm mid">${seg('h',name.slice(0,b))}${seg('t',name.slice(b,e+1))}${seg('h',name.slice(e+1,i))}${seg('t',name.slice(i))}</span>`
   :`<span class="nm mid">${seg('h',name.slice(0,i))}${seg('t',name.slice(i))}</span>`}
-function ioBuild(meta,live){regEnums(meta);const g={input:[],output:[],local:[]};meta.forEach((m,k)=>{(g[m.section=='output'?'output':m.section=='input'||m.section=='inout'?'input':'local']).push([m,k])});
- const row=([m,k],kind)=>{const n=esc(m.name),isB=m.type=='BOOL';let ctl;
-  if(kind=='input')ctl=isB?`<button type="button" class="sw" role="switch" aria-checked="false" aria-label="${n}" data-k="${k}" ${live?'':'disabled'}></button>`
-   :m.enum?`<select data-k="${k}" aria-label="${n}" ${live?'':'disabled'}>${m.enum.map(([en,ev])=>`<option value="${esc(en)}">${esc(en)} (${ev})</option>`).join('')}</select>`
-   :`<input data-k="${k}" aria-label="${n}" ${m.type=='STRING'?'':'type="number" step="any"'} ${live?'':'disabled'}>`;
+function ioBuild(meta,live,drv){regEnums(meta);const g={input:[],output:[],local:[]};meta.forEach((m,k)=>{(g[m.section=='output'?'output':m.section=='input'||m.section=='inout'?'input':'local']).push([m,k])});
+ const row=([m,k],kind)=>{const n=esc(m.name),isB=m.type=='BOOL',dt=kind=='input'&&isDriven(drv,m.name),on=live&&!dt;let ctl;
+  if(kind=='input')ctl=isB?`<button type="button" class="sw" role="switch" aria-checked="false" aria-label="${n}" data-k="${k}" ${on?'':'disabled'}></button>`
+   :m.enum?`<select data-k="${k}" aria-label="${n}" ${on?'':'disabled'}>${m.enum.map(([en,ev])=>`<option value="${esc(en)}">${esc(en)} (${ev})</option>`).join('')}</select>`
+   :`<input data-k="${k}" aria-label="${n}" ${m.type=='STRING'?'':'type="number" step="any"'} ${on?'':'disabled'}>`;
   else if(kind=='output'&&isB)ctl=`<span class="lamp" data-k="${k}" role="img" aria-label="${n}"></span>`;
   else ctl=`<span class="val" data-k="${k}"></span>`;
-  return `<div class="ior" title="${n} : ${esc(m.type)}">${nmHtml(m.name)}${m.addr?`<span class="ad" title="直接位址">${esc(m.addr)}</span>`:''}${m.shared&&m.shared.length?`<span class="ad sh" title="與 ${esc(m.shared.join(', '))} 共用記憶體(位址重疊):寫入任一個,其他立即同步" aria-label="共用記憶體:${esc(m.shared.join(', '))}">⇄</span>`:''}${m.global?'<span class="ad q gl" title="VAR_GLOBAL:所有 POU 共用(FUNCTION_BLOCK 以 VAR_EXTERNAL 參照)">GLOBAL</span>':''}${m.const?'<span class="ad q" title="VAR CONSTANT:不可寫入">CONST</span>':''}${m.retain?'<span class="ad q" title="VAR RETAIN:斷電重啟後保留">RETAIN</span>':''}<span class="ty">${esc(m.type)}</span>${ctl}</div>`};
+  return `<div class="ior" title="${n} : ${esc(m.type)}">${nmHtml(m.name)}${m.addr?`<span class="ad" title="直接位址">${esc(m.addr)}</span>`:''}${m.shared&&m.shared.length?`<span class="ad sh" title="與 ${esc(m.shared.join(', '))} 共用記憶體(位址重疊):寫入任一個,其他立即同步" aria-label="共用記憶體:${esc(m.shared.join(', '))}">⇄</span>`:''}${m.global?'<span class="ad q gl" title="VAR_GLOBAL:所有 POU 共用(FUNCTION_BLOCK 以 VAR_EXTERNAL 參照)">GLOBAL</span>':''}${m.const?'<span class="ad q" title="VAR CONSTANT:不可寫入">CONST</span>':''}${m.retain?'<span class="ad q" title="VAR RETAIN:斷電重啟後保留">RETAIN</span>':''}${dt?`<span class="ad fbd" title="由設備回授規則「${esc(drv[dt])}」驅動(不可手動切換;在「測試」頁停用規則或取消「套用設備回授規則」)">回授</span>`:''}<span class="ty">${esc(m.type)}</span>${ctl}</div>`};
  const grp=(kind,title,ico)=>g[kind].length?`<div class="iog" data-g="${kind}"><h3><svg class="ico"><use href="#${ico}"/></svg>${title}<span class="n">${g[kind].length}</span></h3><div class="list">${g[kind].map(x=>row(x,kind)).join('')}</div></div>`:'';
  $('io').innerHTML=grp('input','輸入','i-play')+grp('output','輸出','i-check')+grp('local','內部變數','i-cpu')||'<div class="empty" style="grid-column:1/-1">程式沒有可顯示的變數</div>';
  $('io').querySelectorAll('.sw').forEach(b=>b.onclick=()=>{const k=+b.dataset.k,v=b.getAttribute('aria-checked')!='true';sim.pend[meta[k].name]=v;b.setAttribute('aria-checked',v);b.classList.add('pend');if(sim.mode=='stop')simStep()});
@@ -869,10 +891,10 @@ function simErr(e){simStopLoop();simMode('err');pill('st_run','✘ 模擬錯誤'
  if(lm){setMarks([{severity:'error',line:+lm[1],msg:e.message}]);show('chkout',issuesHtml([{severity:'error',line:+lm[1],msg:e.message}]))}toast('模擬錯誤:'+e.message,'er',5000)}
 async function simEnsure(){if(sim.id&&sim.key==simKey()&&sim.mode!='err'&&sim.mode!='replay')return true;
  if(sim.id)api('/api/sim/stop',{id:sim.id}).catch(()=>{});sim.id=null;
- const j=await api('/api/sim/start',{code:$('code').value,profile:$('profile').value,scan_ms:+$('scan').value||10});
- Object.assign(sim,{id:j.id,key:simKey(),meta:j.meta,cols:j.columns,rows:[j.row]});
- const keep=sim.pend;sim.pend={};ioBuild(j.meta,true);
- for(const[n,v]of Object.entries(keep)){const k=j.meta.findIndex(m=>m.name==n);if(k>=0&&j.meta[k].section!='output')sim.pend[n]=v}
+ const j=await api('/api/sim/start',{code:$('code').value,profile:$('profile').value,scan_ms:+$('scan').value||10,feedback:fbSim()});
+ const drv=j.feedback&&j.feedback.driven||{};Object.assign(sim,{id:j.id,key:simKey(),meta:j.meta,cols:j.columns,rows:[j.row],drv});
+ const keep=sim.pend;sim.pend={};ioBuild(j.meta,true,drv);fbSimInfo();
+ for(const[n,v]of Object.entries(keep)){const k=j.meta.findIndex(m=>m.name==n);if(k>=0&&j.meta[k].section!='output'&&!isDriven(drv,n))sim.pend[n]=v}
  wv.follow=true;wv.span=200;lastWave={columns:j.columns,rows:sim.rows,meta:j.meta};draw(lastWave);ioShow(j.row);simMode('pause');return true}
 async function simTick(n){const set=sim.pend;sim.pend={};
  const j=await api('/api/sim/step',{id:sim.id,cycles:n,set});
@@ -899,13 +921,14 @@ document.addEventListener('keydown',e=>{if(!e.altKey||e.ctrlKey||e.metaKey)retur
 
 async function runPlc(){const done=busy();simStopLoop();try{const cycles=batchCycles();let long=$('longmode').checked;
  if(!long&&cycles>MAX_BATCH){long=true;$('longmode').checked=true;longUi();toast(`${cycles.toLocaleString()} 個週期超過一般批次上限 5,000,已改用長時程模式(計時器快轉、只保留變化點)`,'info',6000)}
- const j=await api('/api/run',{code:$('code').value,profile:$('profile').value,cycles,scan_ms:+$('scan').value,events:parseEv($('events').value),long});
+ const j=await api('/api/run',{code:$('code').value,profile:$('profile').value,cycles,scan_ms:+$('scan').value,events:parseEv($('events').value),long,feedback:fbSim()});
+ const fbt=j.feedback?` · 🔌 設備回授 ${j.feedback.rules.length} 條(觸發 ${j.feedback.rules.reduce((a,x)=>a+x.fires,0)} 次)`:'';fbSimInfo();
  if(j.long){const L=j.long,pct=L.cycles?L.skipped*100/L.cycles:0;
   $('runst').textContent=` ${L.cycles.toLocaleString()} 週期(${fmtDur(L.time_ms)})· 快轉跳過 ${+pct.toPrecision(4)}% · 變化點 ${L.rows.toLocaleString()} 列 · 耗時 ${L.seconds} s`+
-   (L.truncated?' · ⚠ 變化點超過 20,000 列,之後只列出最終狀態':'')+(L.stopped_at!=null?` · ⚠ 超過 30 秒,停在第 ${L.stopped_at.toLocaleString()} 週期`:'');
+   (L.truncated?' · ⚠ 變化點超過 20,000 列,之後只列出最終狀態':'')+(L.stopped_at!=null?` · ⚠ 超過 30 秒,停在第 ${L.stopped_at.toLocaleString()} 週期`:'')+fbt;
   $('runst').className=L.truncated||L.stopped_at!=null?'wn':'';pill('st_run',`✔ 模擬 ${fmtDur(L.time_ms)}`,'ok')}
- else{$('runst').textContent=` ${j.rows.length} 週期`;$('runst').className='';pill('st_run',`✔ 模擬 ${j.rows.length} 週期`,'ok')}
- if(sim.id)api('/api/sim/stop',{id:sim.id}).catch(()=>{});sim.id=null;sim.pend={};simMode('replay');ioBuild(j.meta,false);
+ else{$('runst').textContent=` ${j.rows.length} 週期`+fbt;$('runst').className='';pill('st_run',`✔ 模擬 ${j.rows.length} 週期`,'ok')}
+ if(sim.id)api('/api/sim/stop',{id:sim.id}).catch(()=>{});sim.id=null;sim.pend={};simMode('replay');ioBuild(j.meta,false,j.feedback&&j.feedback.driven);
  wv.follow=false;wv.i0=0;wv.span=j.rows.length;wv.cur=null;draw(j);ioShow(j.rows[j.rows.length-1])}catch(e){$('runst').textContent=' '+e.message;$('runst').className='er';pill('st_run','✘ 模擬錯誤','er');
  const lm=/line (\d+)/.exec(e.message);if(lm){setMarks([{severity:'error',line:+lm[1],msg:e.message}]);show('chkout',issuesHtml([{severity:'error',line:+lm[1],msg:e.message}]))}toast('模擬錯誤:'+e.message,'er')}finally{done()}}
 
@@ -990,15 +1013,35 @@ function scnFromJson(quiet){let j;try{j=JSON.parse($('scn').value)}catch(e){if(!
  const{steps,scan_ms,...extra}=j;scn.extra=extra;{const iv=Array.isArray(extra.invariants)?extra.invariants:[],e=$('scninv');e.hidden=!iv.length;
  e.textContent=`🛡 全域不變式 ${iv.length} 條(每個掃描週期檢查)`;e.title=iv.map(x=>typeof x=='string'?x:(x.name?x.name+':':'')+x.expr).join('\n')}if(Number.isInteger(scan_ms)&&scan_ms>0)$('scnscan').value=scan_ms;
  scn.rows=steps.map(st=>{const{name,set,expect,ms,cycles,...rest}=st||{};return{name:name??'',set:fmtMap(set),expect:fmtMap(expect),
-  unit:ms!=null?'ms':'cyc',n:ms??cycles??1,rest}});scn.res=null;scnRender();return true}
+  unit:ms!=null?'ms':'cyc',n:ms??cycles??1,rest}});scn.res=null;scn.fbres=null;scnRender();fbSimInfo();return true}
 function scnToJson(){const steps=[];let bad=0;scn.rows.forEach(r=>{const st={};if(r.name!=='')st.name=r.name;const o={};
  for(const f of['set','expect'])try{o[f]=parseMap(r[f]);r[f+'Err']=''}catch(e){o[f]={};r[f+'Err']=e.message;bad++}
  if(Object.keys(o.set).length)st.set=o.set;const n=Number(r.n),ok=Number.isFinite(n)&&n>=0;
  if(r.unit=='ms')st.ms=ok?n:0;else st.cycles=ok?Math.round(n):1;st.expect=o.expect;Object.assign(st,r.rest);steps.push(st)});
  const sm=parseInt($('scnscan').value,10),one=v=>JSON.stringify(v,null,1).replace(/\n\s*/g,' '),head=one({...scn.extra,scan_ms:sm>0?sm:100}).slice(1,-2);
  $('scn').value=`{${head}, "steps": [\n`+steps.map(x=>' '+one(x)).join(',\n')+'\n]}';
- return bad}
-function scnRender(){const tb=$('scnbody');tb.innerHTML=scn.rows.map((r,i)=>{const rs=scn.res&&scn.res[i];
+ fbSimInfo();return bad}
+// E7 設備回授規則編輯(表格模式):資料在 scn.extra.feedback,編輯後同步回 JSON
+const FB_DUR=/^\s*(\d+(\.\d+)?\s*(ms|s|sec|min|m|h|d)?|(L?T|L?TIME)#\S+)\s*$/i;
+function fbRender(){const R=Array.isArray(scn.extra.feedback)?scn.extra.feedback:[],res=scn.fbres||[];$('fbn').textContent=`${R.length} 條`;
+ if(R.length&&!scn.fbOpened){$('fbbox').open=true;scn.fbOpened=true}
+ const dv=v=>v==null?'':typeof v=='number'?v+'ms':String(v);
+ const f=(i,k,ph,v,bad)=>`<input data-fi="${i}" data-fk="${k}" value="${esc(v).replace(/"/g,'&quot;')}" placeholder="${ph}"${bad?` class="bad" title="${esc(bad)}"`:''} aria-label="回授規則 ${i+1} ${ph}">`;
+ $('fbbody').innerHTML=R.map((r,i)=>{const x=res.find(q=>q.name==(r.name||`${r.target} ← ${r.when}`));const off=r.enabled===false;
+  return`<tr class="${off?'off':''}"><td>${f(i,'name','名稱',r.name??'')}</td><td>${f(i,'when','Q_BrakeRelease',r.when??'')}</td><td>${f(i,'target','I_BrakeReleased',r.target??'')}</td>
+  <td>${f(i,'delay','0',dv(r.delay),r.delay!=null&&!FB_DUR.test(dv(r.delay))?'延遲格式:500ms、2s、1.5min、T#1s':'')}</td><td>${f(i,'off_delay','0',dv(r.off_delay),r.off_delay!=null&&!FB_DUR.test(dv(r.off_delay))?'延遲格式:500ms、2s、1.5min、T#1s':'')}</td>
+  <td class="c-f" title="${x?`情境結束時${x.enabled?'啟用':'停用'}中,目標 = ${x.state?'ON':'OFF'}`:'執行情境後顯示觸發次數'}">${x?`${x.fires} 次${x.enabled?'':' · 停用'}`:off?'停用':'—'}</td>
+  <td class="c-a"><button class="ghost" type="button" data-fdel="${i}" title="刪除" aria-label="刪除回授規則 ${i+1}"><svg class="ico"><use href="#i-trash"/></svg></button></td></tr>`}).join('')
+  ||'<tr><td colspan="7"><div class="empty" style="margin:0">尚無回授規則 — 例:<code>Q_BrakeRelease</code> ON 0.5 s 後令 <code>I_BrakeReleased</code> = TRUE</div></td></tr>'}
+function fbAdd(){if(scn.mode!='table')scnMode('table');if(!Array.isArray(scn.extra.feedback))scn.extra.feedback=[];
+ scn.extra.feedback.push({name:'rule'+(scn.extra.feedback.length+1),when:'',target:'',delay:'500ms',off_delay:0});scn.fbres=null;scnToJson();fbRender();$('fbbox').open=true;
+ const q=$('fbbody').querySelector(`input[data-fi="${scn.extra.feedback.length-1}"][data-fk="when"]`);if(q)q.focus()}
+$('fbbody').addEventListener('input',e=>{const t=e.target,i=+t.dataset.fi,k=t.dataset.fk;if(!k)return;const r=scn.extra.feedback[i],v=t.value.trim();
+ if(k=='delay'||k=='off_delay'){if(v==='')delete r[k];else r[k]=/^\d+$/.test(v)?Number(v):v;const bad=v!==''&&!FB_DUR.test(v);t.classList.toggle('bad',bad);t.title=bad?'延遲格式:500ms、2s、1.5min、T#1s':''}
+ else if(k=='name'&&v==='')delete r.name;else r[k]=v;scnToJson()});
+$('fbbody').addEventListener('click',e=>{const b=e.target.closest('button[data-fdel]');if(!b)return;scn.extra.feedback.splice(+b.dataset.fdel,1);
+ if(!scn.extra.feedback.length)delete scn.extra.feedback;scn.fbres=null;scnToJson();fbRender()});
+function scnRender(){fbRender();const tb=$('scnbody');tb.innerHTML=scn.rows.map((r,i)=>{const rs=scn.res&&scn.res[i];
  const cls=rs?rs.err?'err':rs.passed?'pass':'fail':'';
  let res='';
  if(rs&&rs.err)res=`<b class="wn"><svg class="ico"><use href="#i-warn"/></svg>錯誤</b> <span class="wn ck">${esc(rs.err)}</span>`;
@@ -1007,7 +1050,7 @@ function scnRender(){const tb=$('scnbody');tb.innerHTML=scn.rows.map((r,i)=>{con
    :/\(observe\)$/.test(c.var)?`<span class="er ck" title="步驟期間必須出現過 ${esc(scV(c.expected))}">✘ ${esc(c.var)} 未出現 ${esc(scV(c.expected))}(出現過 ${esc((c.actual_text||c.actual.map(scV)).join(', ')||'—')})</span>`
    :`<span class="${c.pass?'ok':'er'} ck" title="預期 ${esc(scV(c.expected))}">${c.pass?'✔':'✘'} ${esc(c.var)}=${esc(c.actual_text??scV(c.actual))}${c.pass?'':` (預期 ${esc(scV(c.expected))})`}</span>`).join('')}
  const f=(k,ph)=>`<input data-i="${i}" data-k="${k}" value="${esc(r[k]).replace(/"/g,'&quot;')}" placeholder="${ph}"${r[k+'Err']?` class="bad" title="${esc(r[k+'Err']).replace(/"/g,'&quot;')}"`:''} aria-label="步驟 ${i+1} ${ph}">`;
- return`<tr class="main ${cls}" data-row="${i}"><td class="c-n">${i+1}${r.rest&&(r.rest.invariants||r.rest.observe)?`<span class="pwr" title="此步驟另有${r.rest.invariants?' 不變式(每週期檢查)':''}${r.rest.observe?' observe(期間須出現的值)':''};於 JSON 模式編輯">🛡</span>`:''}${r.rest&&r.rest.restart?`<span class="pwr" title="此步驟先模擬斷電再上電(${r.rest.restart=='warm'?'暖啟動:RETAIN 保留':'冷啟動:全部回初值'});於 JSON 模式以 &quot;restart&quot; 設定">⏻${r.rest.restart=='warm'?'暖':'冷'}</span>`:''}</td><td>${f('name','名稱')}</td><td>${f('set','start=TRUE')}</td>
+ return`<tr class="main ${cls}" data-row="${i}"><td class="c-n">${i+1}${r.rest&&(r.rest.invariants||r.rest.observe)?`<span class="pwr" title="此步驟另有${r.rest.invariants?' 不變式(每週期檢查)':''}${r.rest.observe?' observe(期間須出現的值)':''};於 JSON 模式編輯">🛡</span>`:''}${r.rest&&r.rest.feedback?`<span class="pwr" title="此步驟${Object.entries(r.rest.feedback).map(([k,v])=>`${v?'啟用':'停用'}回授規則「${esc(k)}」`).join('、')}(模擬設備故障 / 修復);於 JSON 模式編輯">🔌${Object.values(r.rest.feedback).some(v=>!v)?'停':'啟'}</span>`:''}${r.rest&&r.rest.restart?`<span class="pwr" title="此步驟先模擬斷電再上電(${r.rest.restart=='warm'?'暖啟動:RETAIN 保留':'冷啟動:全部回初值'});於 JSON 模式以 &quot;restart&quot; 設定">⏻${r.rest.restart=='warm'?'暖':'冷'}</span>`:''}</td><td>${f('name','名稱')}</td><td>${f('set','start=TRUE')}</td>
  <td class="c-w"><div class="wait"><input data-i="${i}" data-k="n" type="number" min="0" value="${esc(r.n)}" aria-label="步驟 ${i+1} 等待"><select data-i="${i}" data-k="unit" aria-label="步驟 ${i+1} 等待單位"><option value="ms"${r.unit=='ms'?' selected':''}>ms</option><option value="cyc"${r.unit!='ms'?' selected':''}>週期</option></select></div></td>
  <td>${f('expect','motor=TRUE')}</td>
  <td class="c-a"><button class="ghost" type="button" data-act="up" data-i="${i}" title="上移" aria-label="步驟 ${i+1} 上移"${i?'':' disabled'}>↑</button><button class="ghost" type="button" data-act="down" data-i="${i}" title="下移" aria-label="步驟 ${i+1} 下移"${i<scn.rows.length-1?'':' disabled'}>↓</button><button class="ghost" type="button" data-act="del" data-i="${i}" title="刪除" aria-label="刪除步驟 ${i+1}"><svg class="ico"><use href="#i-trash"/></svg></button></td></tr>`+
@@ -1025,7 +1068,7 @@ function scnAdd(){if(scn.mode!='table')scnMode('table');scn.rows.push({name:'ste
 function scnMode(m){if(m==scn.mode)return;if(m=='table'&&!scnFromJson())return;if(m=='json')scnToJson();scn.mode=m;
  $('scnview_t').hidden=m!='table';$('scnview_j').hidden=m!='json';
  for(const[id,on]of[['scnmode_t',m=='table'],['scnmode_j',m=='json']]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-selected',on)}}
-$('scn').addEventListener('input',()=>{const j=(()=>{try{return JSON.parse($('scn').value)}catch(e){}})();if(j&&Number.isInteger(j.scan_ms)&&j.scan_ms>0)$('scnscan').value=j.scan_ms});
+$('scn').addEventListener('input',()=>{const j=(()=>{try{return JSON.parse($('scn').value)}catch(e){}})();if(j&&Number.isInteger(j.scan_ms)&&j.scan_ms>0)$('scnscan').value=j.scan_ms;fbSimInfo()});
 $('scnfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('scn').value=await f.text();if(scnFromJson())toast('已載入 '+f.name,'info');else scnMode('json')};
 // 變數晶片:由程式 VAR_INPUT / VAR_OUTPUT 擷取,點一下插入到最後聚焦的「設定/預期」欄
 function scnVars(){const src=$('code').value.replace(/\(\*[\s\S]*?\*\)|\/\/[^\n]*/g,''),out=[],re=/\b(VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT|VAR)\b([\s\S]*?)\bEND_VAR\b/gi;let m;
@@ -1047,9 +1090,10 @@ function covRender(c){const box=$('tstcov');if(!c){box.hidden=true;box.innerHTML
   (x.unmatched.length?`<span class="covmiss">⚠ 選擇子出現沒有對應標籤的值(無 ELSE,不執行任何分支):${x.unmatched.map(v=>esc(String(v))).join(', ')}</span>`:'')+'</div>').join('')}
 async function tst(){if(scn.mode=='table'){const bad=scnToJson();if(bad){scnRender();toast(`情境表格有 ${bad} 個欄位格式錯誤(紅框)`,'er');return}}else if(!scnFromJson())return;
  const done=busy();try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:$('profile').value})}),j=await r.json();
- if(!r.ok){scn.res=null;covRender(null);if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
- scn.res=j.steps;scnRender();covRender(j.coverage);const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length,cv=j.coverage,cvp=cv&&cv.total?` · CASE ${cv.percent}%`:'',cvlow=cv&&cv.total&&cv.covered<cv.total;
- const ff=j.fast_forward,tEnd=j.steps.length?j.steps[j.steps.length-1].t_ms:0,ffl=ff&&ff.cycles>=10000?`\n⏩ 長時程:模擬 ${fmtDur(tEnd)}(${ff.cycles.toLocaleString()} 個掃描週期`+(ff.enabled?`,快轉跳過 ${ff.skipped.toLocaleString()} 個,結果與逐週期相同)`:',逐週期執行)'):'';
+ if(!r.ok){scn.res=null;scn.fbres=null;covRender(null);if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
+ scn.res=j.steps;scn.fbres=j.feedback;scnRender();covRender(j.coverage);const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length,cv=j.coverage,cvp=cv&&cv.total?` · CASE ${cv.percent}%`:'',cvlow=cv&&cv.total&&cv.covered<cv.total;
+ const fbl=j.feedback&&j.feedback.length?`\n🔌 設備回授 ${j.feedback.length} 條規則 · 觸發 ${j.feedback.reduce((a,x)=>a+x.fires,0)} 次(`+j.feedback.map(x=>`${x.name} ${x.fires}`).join('、')+')':'';
+ const ff=j.fast_forward,tEnd=j.steps.length?j.steps[j.steps.length-1].t_ms:0,ffl=fbl+(ff&&ff.cycles>=10000?`\n⏩ 長時程:模擬 ${fmtDur(tEnd)}(${ff.cycles.toLocaleString()} 個掃描週期`+(ff.enabled?`,快轉跳過 ${ff.skipped.toLocaleString()} 個,結果與逐週期相同)`:',逐週期執行)'):'');
  show('tstout',(j.passed?`PASS · ${nok}/${j.steps.length} 步驟 · ${nchk} 項檢查`:j.failures.map(f=>f.cycle!=null?`FAIL step ${esc(f.step)}: ${esc(f.var)} 違反 @第 ${f.cycle} 週期`:`FAIL step ${esc(f.step)}: ${esc(f.var)} expected ${JSON.stringify(f.expected)} got ${JSON.stringify(f.actual_text??f.actual)}`).join('\n'))+esc(ffl),j.passed?'ok':'er');
  pill('st_tst',j.passed?`✔ 情境 PASS ${nok}/${j.steps.length}${cvp}`:`✘ 情境 FAIL ${j.failures.length}${cvp}`,j.passed?(cvlow?'wn':'ok'):'er');
  toast(j.passed?(cvlow?`情境測試全部通過 · ⚠ ${cv.total-cv.covered} 個 CASE 狀態未覆蓋`:'情境測試全部通過'):`情境測試失敗 ${j.failures.length} 項`,j.passed?(cvlow?'wn':'ok'):'er')}
