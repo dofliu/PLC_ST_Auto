@@ -91,7 +91,7 @@ FB 步驟多寫的 PROGRAM 丟掉(warning);缺少目標 POU → error `the answe
 | 項目 | 結果 |
 |---|---|
 | 單元測試 | 1139 項通過(6 項略過 = 本機未建置 matiec 的交叉驗證,CI differential job 會執行) |
-| UI E2E(31 套,本次無介面變更,回歸確認) | UI_RESULT |
+| UI E2E(31 套,本次無介面變更,回歸確認) | 31 套 547/547 通過(產生相關的 ui_e5 / ui_d2b / ui_e1 / ui_d2 / ui_e2e / ui_ui8 在最終程式碼上重跑亦全數通過) |
 | 題庫 `plc-st bench` | 30/30 |
 | 範例 `tools/ci_examples.py` | 28 支範例 + 8 個情境 + 1 個多 POU 工作區,失敗 0 |
 
