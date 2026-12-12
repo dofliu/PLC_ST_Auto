@@ -179,6 +179,8 @@ const wv_x = (bx, idx, n) => 132 + (idx + 0.5) * (bx.width - 142) / n;
   // 縮放 / 平移 / 游標
   const sp0 = await pg.evaluate(() => wv.span);
   await pg.click('[aria-label=放大]'); const sp1 = await pg.evaluate(() => wv.span);
+  // 先把波形捲進畫面再取座標(原本依前面頁籤留下的捲動位置,畫布可能剛好在視窗底下,滑鼠座標落在視窗外 → 偶發失敗)
+  await pg.locator('#wave').scrollIntoViewIfNeeded();
   const box = await pg.locator('#wave').boundingBox();
   await pg.mouse.move(box.x + box.width * 0.6, box.y + 20); await pg.mouse.wheel(0, 200); await pg.waitForTimeout(100);
   const sp2 = await pg.evaluate(() => wv.span);

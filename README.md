@@ -20,8 +20,8 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 
 ## 目前狀態(2026-12-10)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8a 多 POU 工作區後端(先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式;CLI `workspace` / `merge` / `test --pou`)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E7、E8a。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E8。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
@@ -154,7 +154,7 @@ CASE 覆蓋率 8/8 個標籤(100%)
 
 ![設備回授規則](docs/screenshots/e7/01_rules_and_result.png)
 
-多 POU 工作區(E8a,U17):大型設備不必一次叫 LLM 寫完整支程式 —— 工作區 JSON 列出 POU(`fb` / `function` / `type` / `program`),
+多 POU 工作區(E8,U17):大型設備不必一次叫 LLM 寫完整支程式 —— 工作區 JSON 列出 POU(`fb` / `function` / `type` / `program`),
 **依序逐一產生、逐一驗證**(每個 FB 各自 check + 選用的**單元情境**,情境直接用 FB 的參數名稱),後面的 POU 只看到已驗證 POU 的**介面**,
 LLM 重寫已驗證 FB 時保留已驗證版本;任何一個 POU 驗證失敗就停止,最後組裝 PROGRAM 並合併成一份可 check / 模擬 / 匯出的原始碼。
 既有 FB 可直接給檔案(只驗證不呼叫 LLM)。單一程式產生時 system prompt 也允許在 PROGRAM 前定義 FUNCTION_BLOCK,
@@ -168,7 +168,13 @@ python -m plc_st workspace examples/workspace/tank_ws.json -o tank.st
 python -m plc_st test examples/workspace/fb_valve.st examples/workspace/fb_valve.unit.json --pou FB_Valve
 python -m plc_st merge main.st fb_valve.st types.st -o all.st
 ```
-LLM 版見 `examples/workspace/tank_llm.json`(`--provider openai` 等)。Web UI 的 POU 分頁在 E8b。細節見手冊 5.3、`docs/test_report_E8a.md`。
+LLM 版見 `examples/workspace/tank_llm.json`(`--provider openai` 等)。
+Web UI(E8b):「產生」頁切到 **多 POU 工作區**,每個 POU 一個分頁(需求或既有程式碼 + 單元情境),按「逐一產生 / 驗證」依序處理,
+任何一個未通過就停在該分頁;全部通過後自動合併放進編輯器,主程式的整合情境放到「測試」頁(「載入範例」可直接試儲槽轉送站)。
+
+![多 POU 工作區:合併放進編輯器](docs/screenshots/e8b/02_ws_done.png)
+
+細節見手冊 5.3、`docs/test_report_E8a.md`、`docs/test_report_E8b.md`。
 
 ## 實務工控題庫 (C1)
 ```

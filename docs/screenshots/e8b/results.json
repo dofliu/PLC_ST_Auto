@@ -1,0 +1,172 @@
+[
+ {
+  "name": "E8BUI-01 預設單一程式模式:工作區隱藏、按鈕「產生 ST」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-02 切到多 POU 工作區:需求欄與「以測試頁情境驗證」隱藏、按鈕「逐一產生 / 驗證」、預設 PROGRAM Main 帶入原需求、點位表標示只給 PROGRAM",
+  "pass": true,
+  "detail": "[\"PRG Main ○\"]"
+ },
+ {
+  "name": "E8BUI-03 載入範例:TYPE / FB / PRG 三個分頁皆未驗證、Profile 改為 siemens-s7-1200、FB 為「使用既有程式碼」且單元情境 8 步",
+  "pass": true,
+  "detail": "[\"TYPE E_Tank ○\",\"FB FB_Valve ○\",\"PRG Main ○\"]"
+ },
+ {
+  "name": "E8BUI-04 FB 分頁:程式碼、需求、單元情境 8 步、參數晶片(只列 FB 介面)",
+  "pass": true,
+  "detail": "cmdOpen,fbOpened,fbClosed,reset,travelTime,qOpen,isOpen,isClosed,alarm"
+ },
+ {
+  "name": "E8BUI-05 逐一產生 / 驗證:三個 POU 皆 ✔、合併 86 行放進編輯器(TYPE → FB → PROGRAM)",
+  "pass": true,
+  "detail": " ✔ 工作區完成:3 個 POU 已驗證(本次處理 3 個,0.0 s),合併 86 行 → 編輯器"
+ },
+ {
+  "name": "E8BUI-06 合併預覽:check 結果、POU 位置晶片、主程式整合情境已放到「測試」頁",
+  "pass": true,
+  "detail": "✔ 已合併 86 行放進編輯器 check 0 錯 / 1 警告 · Main 的整合情境已放到「測試」頁 POU 位置: TYPE E_Tank · 第 2 行 FB FB_Valve · 第 7 行 PRG Main · 第 37 行 接著: 測試 模擬 匯出"
+ },
+ {
+  "name": "E8BUI-07 主程式分頁結果:整合情境 PASS 6/6、CASE 4/4;時間軸標頭顯示 POU 3/3 與「驗證通過」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-08 點 POU 位置晶片跳到編輯器該行",
+  "pass": true,
+  "detail": "行 37,欄 1"
+ },
+ {
+  "name": "E8BUI-09 「測試」頁用合併後的程式跑主程式整合情境:PASS 6/6、CASE 100%",
+  "pass": true,
+  "detail": "✔ 情境 PASS 6/6 · CASE 100%"
+ },
+ {
+  "name": "E8BUI-10 「匯出」頁:合併後的程式可匯出 PLCopen / SCL",
+  "pass": true,
+  "detail": "⚠ 1 警告 / ✔ 可匯出"
+ },
+ {
+  "name": "E8BUI-11 修改 FB 程式碼:FB 與後面的 Main 變回未驗證、TYPE 維持 ✔、合併預覽提示已變更",
+  "pass": true,
+  "detail": "[\"TYPE E_Tank ✔\",\"FB FB_Valve ○\",\"PRG Main ○\"]"
+ },
+ {
+  "name": "E8BUI-12 前面的 POU 未驗證時「驗證此 POU」被擋並提示",
+  "pass": true,
+  "detail": "請先驗證前面的 POU:FUNCTION_BLOCK FB_Valve(或按「逐一產生 / 驗證」一次處理全部)"
+ },
+ {
+  "name": "E8BUI-13 逐一產生:FB 單元情境 FAIL → 停在 FB 分頁、列出不符步驟,Main 未處理",
+  "pass": true,
+  "detail": " ✘ FUNCTION_BLOCK FB_Valve 驗證未通過,後續 POU 未處理"
+ },
+ {
+  "name": "E8BUI-14 修正後「驗證此 POU」只處理 FB:✔ 且單元情境 PASS 8/8",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-15 FB 改為「由 LLM 依需求產生」:顯示範例附的需求、按鈕改為「產生此 POU」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-16 FB 由 LLM 產生:初稿單元情境不符 → 修正 1 輪通過;修正 prompt 含不符步驟;FB 請求有已驗證的 TYPE、沒有點位表",
+  "pass": true,
+  "detail": "fb calls=2"
+ },
+ {
+  "name": "E8BUI-17 Main 請求:已驗證 FB 只給介面(有 travelTime、沒有內部變數 tTravel)、點位表只給 PROGRAM",
+  "pass": true,
+  "detail": "Verified POUs (already implemented and tested; use them as they are, do NOT redefine them):\n```st\nTYPE\n  E_Tank : (IDLE "
+ },
+ {
+  "name": "E8BUI-18 全部 ✔ 並合併:主程式回答裡重寫的 FB 被丟掉(保留已驗證版本 T#5s、只有一個 FB_Valve)、Main 結果帶警告",
+  "pass": true,
+  "detail": " ✔ 工作區完成:3 個 POU 已驗證(本次處理 2 個,0.1 s),合併 86 行 → 編輯器"
+ },
+ {
+  "name": "E8BUI-19 點 FB 分頁顯示它自己的時間軸:POU 2/3 徽章、初稿 ✘ → 第 1 輪修正 ✔、tokens",
+  "pass": true,
+  "detail": "POU 2/3 · FUNCTION_BLOCK FB_Valve openai · gpt-test 2 輪 · 共 11 ms tokens 輸入 2,000 / 輸出 400 siemens-s7-1200 平台規則 8 條 ✔ 經 1 輪修正後通過 初稿 ✘ 1 錯 7 ms · 29 行 · 1,000 / 200 tokens 套用 scenario step 警報中開閥命令被擋(重新"
+ },
+ {
+  "name": "E8BUI-20 時間軸「套用」初稿:放進 FB 分頁(不是編輯器)、改為使用既有程式碼、FB 與 Main 需重新驗證",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-21 產生中按「停止」:已停止、TYPE 維持 ✔、FB 回到未驗證、編輯欄恢復可編輯",
+  "pass": true,
+  "detail": "[\"TYPE E_Tank ✔\",\"FB FB_Valve ○\",\"PRG Main ○\"]"
+ },
+ {
+  "name": "E8BUI-22 新增 FB:插在 PROGRAM 之前、預設名稱 FB_New、名稱欄取得焦點、PROGRAM 選項停用",
+  "pass": true,
+  "detail": "[\"TYPE E_Tank ✔\",\"FB FB_Valve ○\",\"FB FB_New ○\",\"PRG Main ○\"]"
+ },
+ {
+  "name": "E8BUI-23 名稱檢查:非識別字、與其他 POU 重複(不分大小寫)即時提示;逐一產生被擋",
+  "pass": true,
+  "detail": "名稱必須是識別字(英文字母或底線開頭,只含英數字與底線) / 名稱 fb_valve 與其他 POU 重複"
+ },
+ {
+  "name": "E8BUI-24 上移 FB_Pump、PROGRAM 的上下移鈕停用、第二個 PROGRAM 被拒絕",
+  "pass": true,
+  "detail": "[\"E_Tank\",\"FB_Pump\",\"FB_Valve\",\"Main\"]"
+ },
+ {
+  "name": "E8BUI-25 刪除 FB_Pump",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-26 情境 JSON 格式錯誤:徽章「✘ JSON 格式錯誤」、逐一產生被擋並切到該分頁",
+  "pass": true,
+  "detail": " FUNCTION_BLOCK FB_Valve:情境 JSON 格式錯誤(Unexpected end of JSON input)"
+ },
+ {
+  "name": "E8BUI-27 參數晶片插入 \"cmdOpen\";「從「測試」頁複製」把測試頁情境帶進 FB 單元情境",
+  "pass": true,
+  "detail": "\"cmdOpen\""
+ },
+ {
+  "name": "E8BUI-28 再次逐一產生(全部既有程式碼):3 個 ✔ 並重新合併(預覽不再提示已變更)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-29 變更 Profile:已驗證的 POU 全部需要重新驗證",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-30 重新整理後還原:工作區模式、3 個分頁與驗證狀態、FB 程式碼與單元情境",
+  "pass": true,
+  "detail": "[\"TYPE E_Tank ✔\",\"FB FB_Valve ✔\",\"PRG Main ✔\"]"
+ },
+ {
+  "name": "E8BUI-31 切回單一程式:需求欄與情境驗證勾選恢復、按鈕「產生 ST」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-32 單一程式產生照舊(mock):程式碼放進編輯器、時間軸沒有 POU 徽章",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E8BUI-33 手機版(390 px):分頁與表單在畫面內、頁面不水平捲動",
+  "pass": true,
+  "detail": "{\"sw\":390,\"cw\":390,\"tabsR\":105.59375}"
+ },
+ {
+  "name": "E8BUI-34 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

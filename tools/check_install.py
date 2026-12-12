@@ -12,7 +12,7 @@
     4. export --format plcopen --validate(套件內的 TC6 XSD)
     5. bench --tasks BM-01,BM-29(套件內的 30 題題庫)
     6. eval --provider mock --cases BM-01(題庫可被 eval 載入;mock 不是 LLM 評測,只檢查流程)
-    7. serve:GET /、/api/version、/api/profiles,POST /api/check、/api/run
+    7. serve:GET /、/api/version、/api/profiles、/api/workspace/example,POST /api/check、/api/run
 --url 模式只做第 7 項。
 """
 import argparse
@@ -70,6 +70,12 @@ def check_server(c, base):
     st, body = _get(base + "/api/profiles")
     names = [p.get("name") for p in json.loads(body)] if st == 200 else []
     c.ok("GET /api/profiles 列出廠牌 profile", st == 200 and "siemens-s7-1500" in names and len(names) >= 5, names)
+    try:  # E8b:UI「載入範例」用的多 POU 工作區範例要隨套件安裝(plc_st/samples/)
+        st, body = _get(base + "/api/workspace/example")
+        kinds = [p.get("kind") for p in json.loads(body).get("pous", [])]
+    except OSError as e:
+        st, body, kinds = None, str(e).encode(), []
+    c.ok("GET /api/workspace/example 套件內的多 POU 工作區範例", st == 200 and kinds == ["type", "fb", "program"], body[:200])
     with open(MOTOR, encoding="utf-8") as f:
         src = f.read()
     st, d = _post(base + "/api/check", {"code": src})

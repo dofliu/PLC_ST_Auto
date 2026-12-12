@@ -49,7 +49,7 @@ packages = ["plc_st"]
 include-package-data = false
 
 [tool.setuptools.package-data]
-# Web UI、PLCopen TC6 XSD、30 題實務工控題庫(plc-st bench / eval --suite bench 需要)
+# Web UI、PLCopen TC6 XSD、30 題實務工控題庫(plc-st bench / eval --suite bench 需要)、Web UI 範例(samples/)
 plc_st = [
     "web/*.html",
     "schemas/*.xsd",
@@ -58,6 +58,7 @@ plc_st = [
     "benchmark_tasks/*/*.md",
     "benchmark_tasks/*/*.csv",
     "benchmark_tasks/*/*.st",
+    "samples/*.json",
 ]
 
 [tool.setuptools.dynamic]

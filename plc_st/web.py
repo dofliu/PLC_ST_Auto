@@ -1,6 +1,7 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/generate,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};GET /api/profiles、/api/version、/。
+POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};
+GET /api/profiles、/api/version、/api/workspace/example、/。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
 import json
@@ -31,6 +32,8 @@ LONG_MAX_ROWS = 20000
 LONG_BUDGET_S = 30.0
 MAX_SIMS = 16  # 互動模擬 session 上限(超過時淘汰最久未用的)
 INDEX_HTML = os.path.join(os.path.dirname(__file__), "web", "index.html")
+# E8b:隨套件安裝的多 POU 工作區範例(由 examples/workspace/ 以 tools/build_samples.py 產生,測試確認兩者一致)
+WS_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "workspace_tank.json")
 
 
 class State:
@@ -304,6 +307,27 @@ def _ws_merge(p):
     return {"code": code, "issues": _issues(check(code, p.get("profile", "iec"))), "pous": pous}
 
 
+def _ws_verify(p):
+    """單一 POU 只驗證、不呼叫 LLM(E8b UI 的「使用既有程式碼」POU):kind / name / code / verified / scenario / profile
+    → code(只含本 POU 與新的輔助定義)、issues、scenario 摘要、FB / FUNCTION 的介面。"""
+    from .workspace import interface, verify_pou
+    kind, name = _pou_spec({"pou_kind": p.get("kind") or "fb", "pou_name": p.get("name")})
+    code, issues, res = verify_pou(_need(p, "code"), kind, name, p.get("verified") or "", p.get("profile", "iec"),
+                                   p.get("scenario") or None)
+    out = {"kind": kind, "name": name, "code": code, "issues": _issues(issues), "scenario": _scen(res)}
+    if kind in ("fb", "function"):
+        try:
+            out["interface"] = interface(code, name)
+        except STError:
+            out["interface"] = None  # 語法錯誤 / 缺少目標 POU:issues 已有 error
+    return out
+
+
+def _ws_example():
+    with open(WS_EXAMPLE, encoding="utf-8") as f:
+        return json.load(f)
+
+
 def _ws_generate(p, state):
     """整個工作區一次產生 / 驗證(非串流):pous = [{kind, name, requirement | code, scenario}]。"""
     from .workspace import generate_workspace
@@ -459,6 +483,8 @@ def handle(method, path, payload, state):
                          "default_models": {k: v for k, v in DEFAULT_MODELS.items() if k != "mock"}}
         if method == "GET" and path == "/api/profiles":
             return 200, [{"name": p.name, "overflow": p.overflow, "note": p.note} for p in PROFILES.values()]
+        if method == "GET" and path == "/api/workspace/example":
+            return 200, _ws_example()
         if method != "POST":
             return 404, {"error": "not found"}
         if path == "/api/check":
@@ -499,6 +525,8 @@ def handle(method, path, payload, state):
             return 200, _generate(payload, state)
         if path == "/api/workspace/merge":
             return 200, _ws_merge(payload)
+        if path == "/api/workspace/verify":
+            return 200, _ws_verify(payload)
         if path == "/api/workspace/generate":
             return 200, _ws_generate(payload, state)
         if path == "/api/rag/add":
