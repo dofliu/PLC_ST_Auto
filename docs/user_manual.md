@@ -210,6 +210,47 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 > 產生單一程式時(第 5 節),system prompt 也已改為「一個 PROGRAM,重複邏輯可以在它前面定義 FUNCTION_BLOCK」;
 > PROGRAM 寫在前、FB 寫在後也可以檢查與模擬,匯出時會自動依相依順序重排(TIA 等平台要求被呼叫的區塊先定義)。
 
+#### 在 Web UI 操作(E8b)
+1. 「產生」頁「需求輸入」卡片右上角切到 **多 POU 工作區**(切回「單一程式」即恢復原本的需求欄)。第一次切換時工作區只有一個
+   `PROGRAM Main`(帶入原本的需求文字);按 **載入範例(儲槽轉送站)** 可直接載入 `examples/workspace/` 的三個 POU
+   (TYPE `E_Tank`、電動閥 `FB_Valve` + 8 步單元情境、主程式 `Main` + 6 步整合情境;Profile 改為 `siemens-s7-1200`)。
+
+   ![工作區分頁(載入範例)](screenshots/e8b/01_ws_example.png)
+
+2. **POU 分頁列**:每個分頁顯示種類(`TYPE` / `FB` / `FC` / `PRG`)、名稱與狀態(`○` 未驗證、`⟳` 進行中、`✔` 已驗證、`✘` 驗證未通過)。
+   右側選種類後按 **新增 POU**(TYPE 放最前面、FB / FUNCTION 放在 PROGRAM 之前);分頁內可改種類與名稱(必須是識別字、不可重複)、
+   `↑` / `↓` 調整順序、刪除。**分頁順序就是產生順序**:被呼叫的 POU 要在前面,**PROGRAM 只能有一個且固定在最後**。
+3. 每個分頁的內容:
+   | 欄位 | 說明 |
+   |---|---|
+   | 來源 | **由 LLM 依需求產生**(填「需求」)或 **使用既有程式碼(只驗證)**(貼上已在現場用過的 FB、手寫的 TYPE;不呼叫 LLM)。手動修改 LLM 產生的程式碼會自動改為「使用既有程式碼」,避免下次被重新產生覆蓋 |
+   | 需求 | 只描述這個 POU;**寫清楚輸入 / 輸出名稱與型別**,單元情境才對得上 |
+   | 程式碼 | 只放這個 POU;LLM 每一輪的結果即時顯示在這裡(不會改動左側編輯器)。TYPE 的名稱請填區塊內任一個型別名稱 |
+   | 單元情境 / 整合情境 | 選用,格式同「測試」頁情境 JSON。FB / FUNCTION 為**單元情境**(set / expect 直接用參數名稱,下方晶片列出參數,點一下插入名稱);PROGRAM 為**整合情境**(在主程式 + 前面已驗證的 POU 上執行,可含設備回授規則)。可先在「測試」頁用表格編輯,再按 **從「測試」頁複製** |
+4. 按「LLM 產生」卡片的 **逐一產生 / 驗證**:依分頁順序處理每個尚未驗證的 POU —— 需求 → LLM 產生(含修正輪,情境不符的步驟也回饋修正);
+   既有程式碼 → 只做 check + 情境。**任何一個 POU 未通過就停在那個分頁**,列出問題(點有行號的問題會選取 POU 程式碼該行),後面的 POU 不處理;
+   也可以只按分頁內的 **產生此 POU / 驗證此 POU**(前面的 POU 必須已驗證)。產生中可按「停止」,已驗證的 POU 保留。
+
+   ![FB 單元情境不符,停在 FB 分頁](screenshots/e8b/03_ws_fail.png)
+
+5. **產生流程時間軸**標頭顯示目前的 POU(例 `POU 2/3 · FUNCTION_BLOCK FB_Valve`)與每輪 tokens;點分頁可看該 POU 自己的時間軸,
+   「差異」比較修正輪、「套用」把某一輪的程式碼放回**該 POU 分頁**(改為使用既有程式碼,需重新驗證)。
+
+   ![LLM 逐一產生:FB 初稿單元情境不符 → 修正 1 輪通過](screenshots/e8b/04_ws_llm_timeline.png)
+
+6. 全部通過後**自動合併**(TYPE → FB / FUNCTION → PROGRAM)放進左側編輯器,並把 PROGRAM 的整合情境放到「測試」頁;
+   合併預覽列出 check 結果與每個 POU 在合併後的起始行(點一下跳到編輯器該行)。之後照常 **檢查 / 模擬 / 測試 / 匯出**。
+   修改分頁後可按 **合併 → 編輯器** 重新合併(預覽會提示「工作區在合併後已變更」)。
+
+   ![合併放進編輯器](screenshots/e8b/02_ws_done.png)
+
+- **變更後重新驗證**:改了某個 POU(名稱、種類、需求、程式碼、情境、順序),它與**後面所有 POU** 都回到未驗證(後面的 POU 是以前面的已驗證版本為前提);
+  變更廠牌 Profile 時全部回到未驗證。再按「逐一產生 / 驗證」只處理未驗證的 POU(已驗證的略過,不重複花 LLM 費用)。
+- 點位表只提供給 PROGRAM(FB 的 I/O 一律走參數)。工作區(模式、分頁、需求、程式碼、情境與驗證狀態)記在這台瀏覽器,
+  重新整理後還原;設定頁取消「記住程式碼草稿」時工作區內容也不記住。
+
+#### 工作區 JSON 與指令列
+
 **工作區 JSON**(範例 `examples/workspace/tank_ws.json`:儲槽轉送站,TYPE + 電動閥 FB + 主程式):
 ```json
 {"profile": "siemens-s7-1200",
@@ -258,8 +299,10 @@ plc-st workspace examples/workspace/tank_ws.json -o tank.st
 - 單獨測一個 FB:`plc-st test examples/workspace/fb_valve.st examples/workspace/fb_valve.unit.json --pou FB_Valve`
 - 合併幾個 POU 檔(依相依順序重排、PROGRAM 最後,並檢查):`plc-st merge main.st fb_valve.st types.st -o all.st`
 
-Web UI 的 POU 分頁在下一版(E8b)加入;API 已可使用:`/api/generate` 加 `pou_kind` / `pou_name` / `verified`(只產生一個 POU)、
-`/api/workspace/generate`、`/api/workspace/merge`、`/api/test` 加 `pou`(FB 單元情境)。
+**Web API**(UI 使用,也可自行呼叫):`/api/generate`(含 `/stream`)加 `pou_kind` / `pou_name` / `verified`(只產生一個 POU,
+已驗證 POU 只以介面放進 prompt)、`/api/workspace/verify`(既有程式碼的單一 POU:check + 單元 / 整合情境,回傳 FB 介面)、
+`/api/workspace/merge`(合併 + check + 每個 POU 的起始行)、`/api/workspace/generate`(整個工作區,非串流)、
+`GET /api/workspace/example`(UI「載入範例」;範例隨套件安裝)、`/api/test` 加 `pou`(FB 單元情境)。
 
 ## 6. 步驟四:靜態檢查與廠牌 Profile
 

@@ -344,7 +344,7 @@ def _select(raw, kind, name, verified):
             target = c
         keep.append(c)
     if target is None:
-        got = ", ".join(KIND_WORD[c["kind"]] + (f" {c['name']}" if c["name"] else "") for c in chunks) or "nothing"
+        got = ", ".join(KIND_WORD[c["kind"]] + (" " + ", ".join(c["names"]) if c["names"] else "") for c in chunks) or "nothing"
         return raw, notes, (f"the answer must define {KIND_WORD[kind]} {name} ... END_{KIND_WORD[kind]} "
                             f"(it contained: {got})")
     for c in keep:
@@ -386,6 +386,19 @@ def evaluate_pou(code, kind, name, verified="", vendor="iec", scenario=None, not
                     issues.append(Issue("error", 0, f"scenario step {f['step']}: {f['var']} expected "
                                                     f"{f['expected']!r} but program produced {f['actual']!r}"))
     return issues, result
+
+
+def verify_pou(code, kind, name, verified="", vendor="iec", scenario=None):
+    """既有程式碼(不呼叫 LLM)的單一 POU 驗證(CLI 工作區的 `file` / `code`、E8b UI 的「使用既有程式碼」):
+    取出目標 POU(重寫已驗證 POU、多餘的 PROGRAM 丟掉並警告;缺少目標 POU 為 error)→ 與已驗證 POU 一起 check
+    → 沒有 error 時跑單元(FB / FUNCTION)或整合(PROGRAM)情境。回傳 (code, issues, scenario_result|None)。"""
+    kind = kind_of(kind)
+    code, notes, missing = _select(code, kind, name, verified)
+    notes = [n.replace("the answer", "the given code") for n in notes]
+    if missing:
+        missing = missing.replace("the answer", "the given code")
+    issues, res = evaluate_pou(code, kind, name, verified, vendor, scenario, notes, missing)
+    return code, issues, res
 
 
 def generate_pou(provider, kind, name, requirement, verified="", tags_text="", vendor="iec", context=None,
@@ -464,11 +477,7 @@ def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=N
         kind, name = p["kind"], p["name"]
         emit({"type": "pou_start", "kind": kind, "name": name, "source": "given" if p.get("code") else "llm"})
         if p.get("code"):
-            code, notes, missing = _select(p["code"], kind, name, verified)
-            notes = [n.replace("the answer", "the given code") for n in notes]
-            if missing:
-                missing = missing.replace("the answer", "the given code")
-            issues, res = evaluate_pou(code, kind, name, verified, vendor, p.get("scenario"), notes, missing)
+            code, issues, res = verify_pou(p["code"], kind, name, verified, vendor, p.get("scenario"))
             rounds, source = 0, "given"
         else:
             if provider is None:
