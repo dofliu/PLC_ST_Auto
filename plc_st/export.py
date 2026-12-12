@@ -1321,6 +1321,8 @@ _NO_TYPES = {
 
 
 def export(src, fmt):
+    from .workspace import normalize
+    src = normalize(src)  # E8a:PROGRAM 在前、被呼叫的 FB / TYPE 在後時依相依順序重排(TIA 等要求先定義);順序正確時原文不變
     masked = _views(src)[1]
     if fmt in _NO_TYPES:
         m = re.search(r":\s*(?:ARRAY\s*\[[^\]]*\]\s*OF\s*)?(" + "|".join(_NO_TYPES[fmt]) + r")\b", masked, re.I)

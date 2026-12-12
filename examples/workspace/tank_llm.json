@@ -1,0 +1,12 @@
+{"description": "E8a 多 POU 工作區(LLM 版):與 tank_ws.json 相同的儲槽轉送站,FB_Valve 與 Main 改由 LLM 逐一產生;FB 先通過單元情境才組裝主程式。用法:plc-st workspace examples/workspace/tank_llm.json --provider openai --model gpt-5-mini -o tank.st",
+ "profile": "siemens-s7-1200",
+ "max_rounds": 3,
+ "pous": [
+  {"kind": "type", "name": "E_Tank", "file": "types.st"},
+  {"kind": "fb", "name": "FB_Valve",
+   "requirement": "Motorised valve with limit-switch feedback and travel timeout.\nInputs: cmdOpen : BOOL (request open), fbOpened : BOOL (fully-open limit switch), fbClosed : BOOL (fully-closed limit switch), reset : BOOL (alarm reset), travelTime : TIME := T#5s.\nOutputs: qOpen : BOOL (open coil), isOpen : BOOL (fbOpened AND NOT fbClosed), isClosed : BOOL (fbClosed AND NOT fbOpened), alarm : BOOL.\nqOpen = cmdOpen while no alarm. If the coil state and the limit switches disagree (coil on but not open, or coil off but not closed) for longer than travelTime, latch alarm and drop the coil. reset clears the alarm only while the valve is not in a timed-out position.",
+   "scenario": "fb_valve.unit.json"},
+  {"kind": "program", "name": "Main",
+   "requirement": "Tank transfer station using two FB_Valve instances (inlet, outlet) and state : E_Tank (VAR_OUTPUT).\nInputs: start, stopReq, levelHigh, levelLow, inOpened, inClosed, outOpened, outClosed, reset (all BOOL). Outputs: inletCoil, outletCoil, alarm : BOOL, state : E_Tank.\nIDLE: start (and not stopReq, no alarm) -> FILL (inlet valve open). FILL: levelHigh or stopReq -> DRAIN (outlet valve open). DRAIN: levelLow -> IDLE. Any valve alarm in FILL / DRAIN -> FAULT (both valves closed). FAULT: reset with no alarm -> IDLE. alarm = inlet alarm OR outlet alarm. Never open both valves at once.",
+   "scenario": "main.scenario.json"}
+ ]}

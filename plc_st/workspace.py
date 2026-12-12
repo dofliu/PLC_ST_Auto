@@ -1,0 +1,525 @@
+"""E8a(U17)多 POU 工作區:把程式拆成多個 POU(FUNCTION_BLOCK / FUNCTION / TYPE / PROGRAM)逐一產生、逐一驗證再組裝。
+
+- `split(src)`:依頂層關鍵字切出每個 POU(含前置註解),`merge(sources)`:多個檔案 / 片段合併成一份原始碼;
+  `normalize(src)`:依相依關係重排(被呼叫的 FB / FUNCTION / TYPE 在前、PROGRAM 最後),原本順序已正確時**原文不變**。
+- `interface(src, name)`:FB / FUNCTION 的介面(標頭 + VAR_INPUT / VAR_OUTPUT / VAR_IN_OUT 原文,不含內部變數與本體),
+  組裝主程式時放進 prompt,LLM 只需宣告實例並呼叫,不得重寫已驗證的 FB。
+- `harness(src, name)`:FB / FUNCTION 的單元測試外殼(自動產生 `PROGRAM Test_<name>`:FB 的輸入 / 輸出同名成為程式的
+  輸入 / 輸出、每週期呼叫一次),情境腳本直接用 FB 的參數名稱 set / expect;FB 原始碼行號不變。
+- `generate_pou` / `generate_workspace`:依計畫逐一呼叫 LLM 產生 POU(每個 POU 各自 check + 選用單元情境,error 回饋修正),
+  已驗證的 POU 以介面提供給後續 POU,最後合併成一份可 check / 模擬 / 匯出的原始碼。
+
+工作區 JSON(CLI `plc-st workspace`):
+{"profile": "siemens-s7-1200", "tags": "points.csv", "max_rounds": 3,
+ "pous": [{"kind": "fb", "name": "FB_Valve", "file": "fb_valve.st", "scenario": "fb_valve.unit.json"},
+          {"kind": "fb", "name": "FB_Pump", "requirement": "…", "scenario": {...}},
+          {"kind": "program", "name": "Main", "requirement": "@main.txt", "scenario": "main.scenario.json"}]}
+每個 POU 給 `file` / `code`(既有程式,只驗證不呼叫 LLM)或 `requirement`(LLM 產生;`@檔案` 讀檔);路徑相對於 JSON 檔。
+"""
+import json
+import os
+import re
+
+from .lexer import STError, scan
+
+_START = {"TYPE": ("type", "END_TYPE"), "VAR_GLOBAL": ("global", "END_VAR"), "FUNCTION": ("function", "END_FUNCTION"),
+          "FUNCTION_BLOCK": ("fb", "END_FUNCTION_BLOCK"), "PROGRAM": ("program", "END_PROGRAM")}
+KIND_WORD = {"fb": "FUNCTION_BLOCK", "function": "FUNCTION", "program": "PROGRAM", "type": "TYPE", "global": "VAR_GLOBAL"}
+_KIND_ALIAS = {"fb": "fb", "function_block": "fb", "function": "function", "fc": "function", "program": "program",
+               "prog": "program", "type": "type"}
+_IFACE = ("VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT")
+
+
+def _line(src, pos):
+    return src.count("\n", 0, pos) + 1
+
+
+def kind_of(text):
+    """`fb` / `FUNCTION_BLOCK` / `function` / `program` / `type` → fb | function | program | type。"""
+    k = _KIND_ALIAS.get(str(text or "").strip().lower())
+    if not k:
+        raise STError(f"unknown POU kind {text!r}; use fb, function, program or type")
+    return k
+
+
+def split(src):
+    """→ [{kind, name, names, text, start, end, head, line}](依原始順序)。
+    kind:type | global | function | fb | program;name 為 POU 名稱(TYPE / VAR_GLOBAL 為 None);
+    names 為這段定義的名稱(TYPE 區塊可定義多個型別);text = src[start:end],含前置註解 / 空白,
+    最後一段另含檔尾的註解;head 為 POU 關鍵字的位置。POU 之外出現敘述時丟 STError。"""
+    toks = scan(src)
+    out, i, prev = [], 0, 0
+    while i < len(toks):
+        kind, text, a, _ = toks[i]
+        up = text.upper()
+        if kind != "kw" or up not in _START:
+            raise STError(f"line {_line(src, a)}: {text!r} is outside any POU "
+                          "(expected TYPE / VAR_GLOBAL / FUNCTION / FUNCTION_BLOCK / PROGRAM)")
+        k, end_kw = _START[up]
+        j = i + 1
+        while j < len(toks) and not (toks[j][0] == "kw" and toks[j][1].upper() == end_kw):
+            j += 1
+        if j == len(toks):
+            raise STError(f"line {_line(src, a)}: {up} without {end_kw}")
+        end = toks[j][3]
+        if j + 1 < len(toks) and toks[j + 1][1] == ";":  # `END_TYPE;` 等多寫的分號併入本段
+            j, end = j + 1, toks[j + 1][3]
+        name = None
+        if k in ("function", "fb", "program") and toks[i + 1][0] == "id":
+            name = toks[i + 1][1]
+        names = [name] if name else (_type_names(toks[i + 1:j]) if k == "type" else [])
+        out.append({"kind": k, "name": name, "names": names, "start": prev, "end": end, "head": a,
+                    "line": _line(src, a), "toks": toks[i:j + 1]})
+        prev, i = end, j + 1
+    if out:
+        out[-1]["end"] = len(src)
+    for c in out:
+        c["text"] = src[c["start"]:c["end"]]
+    return out
+
+
+def _type_names(toks):
+    """TYPE 區塊內頂層定義的型別名稱(`A : STRUCT … END_STRUCT; E : (X, Y);`)。"""
+    names, depth, prev = [], 0, ";"
+    for n, (kind, text, _, _) in enumerate(toks):
+        up = text.upper()
+        if depth == 0 and kind == "id" and prev == ";" and n + 1 < len(toks) and toks[n + 1][1] == ":":
+            names.append(text)
+        if up == "STRUCT" or text == "(":
+            depth += 1
+        elif up == "END_STRUCT" or text == ")":
+            depth -= 1
+        if depth == 0:
+            prev = text
+    return names
+
+
+def _refs(chunk):
+    own = {n.lower() for n in chunk["names"]}
+    return {t[1].lower() for t in chunk["toks"] if t[0] == "id"} - own
+
+
+def order(chunks):
+    """穩定的相依排序:每次取原始順序中第一個「引用到的名稱都已輸出」的區塊;PROGRAM 一定最後。
+    原本順序已正確時回傳相同順序;循環相依(IEC 不允許遞迴)時保留原順序。"""
+    remaining, out = list(chunks), []
+    while remaining:
+        pick = remaining[0]
+        for c in remaining:
+            others = [o for o in remaining if o is not c]
+            provided = {n.lower() for o in others for n in o["names"]}
+            if c["kind"] == "program" and any(o["kind"] != "program" for o in others):
+                continue
+            if not (_refs(c) & provided):
+                pick = c
+                break
+        remaining.remove(pick)
+        out.append(pick)
+    return out
+
+
+def _join(chunks):
+    parts = []
+    for c in chunks:
+        t = c["text"]
+        if parts and not parts[-1].endswith("\n"):
+            parts[-1] += "\n"
+        if parts and not t.startswith("\n"):
+            t = "\n" + t
+        parts.append(t)
+    s = "".join(parts)
+    return s if s.endswith("\n") else s + "\n"
+
+
+def normalize(src):
+    """依相依順序重排 POU(匯出用:TIA 等平台要求被呼叫的區塊先定義);順序已正確或無法切分時原文不變。"""
+    try:
+        chunks = split(src)
+    except STError:
+        return src
+    ordered = order(chunks)
+    if all(a is b for a, b in zip(ordered, chunks)):
+        return src
+    for c in ordered:
+        c["text"] = c["text"].strip("\n") + "\n"
+    return _join(ordered).lstrip("\n")
+
+
+def merge(sources):
+    """sources:[(標籤, 原始碼)] 或原始碼字串清單 → 合併並依相依排序後的一份原始碼。
+    同名 POU / 型別定義在兩處、超過一個 PROGRAM 時丟 STError(訊息含標籤)。"""
+    seen, chunks, progs = {}, [], []
+    for n, item in enumerate(sources):
+        label, text = item if isinstance(item, (tuple, list)) else (f"source {n + 1}", item)
+        try:
+            parts = split(text)
+        except STError as e:
+            raise STError(f"{label}: {e}") from None
+        for c in parts:
+            c["text"] = c["text"].strip("\n") + "\n"
+            if c["kind"] == "program":
+                progs.append((c["name"] or "Main", label))
+            for nm in c["names"]:
+                key = nm.lower()
+                if key in seen:
+                    raise STError(f"{nm} is defined in both {seen[key]} and {label}")
+                seen[key] = label
+            chunks.append(c)
+    if len(progs) > 1:
+        raise STError("only one PROGRAM can be merged, found " + ", ".join(f"{p} ({lb})" for p, lb in progs)
+                      + "; call the other logic as FUNCTION_BLOCK instances from one PROGRAM")
+    if not chunks:
+        raise STError("nothing to merge: no POU found")
+    rank = {"type": 0, "global": 1, "function": 2, "fb": 2, "program": 3}
+    chunks.sort(key=lambda c: rank[c["kind"]])  # 新檔案的版面:TYPE → VAR_GLOBAL → FB / FUNCTION(相依排序)→ PROGRAM
+    return _join(order(chunks)).lstrip("\n")
+
+
+def find(src, name, kinds=("fb", "function")):
+    for c in split(src):
+        if c["kind"] in kinds and c["name"] and c["name"].lower() == name.lower():
+            return c
+    what = " / ".join(KIND_WORD[k] for k in kinds)
+    raise STError(f"no {what} named {name} in the source")
+
+
+def _blocks(src, chunk, sections=_IFACE):
+    """區塊內 VAR_xxx … END_VAR 的 [(區段關鍵字, 標頭結束位置, 內容起點, END_VAR 起點, END_VAR 結束位置, 區段起點)]。"""
+    toks, out, k = chunk["toks"], [], 0
+    while k < len(toks):
+        kind, text, a, b = toks[k]
+        up = text.upper()
+        if kind == "kw" and up in ("VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR_TEMP", "VAR_EXTERNAL",
+                                   "VAR_GLOBAL"):
+            m = k + 1
+            while m < len(toks) and toks[m][1].upper() in ("RETAIN", "CONSTANT", "NON_RETAIN", "PERSISTENT"):
+                m += 1
+            e = m
+            while e < len(toks) and toks[e][1].upper() != "END_VAR":
+                e += 1
+            if e == len(toks):
+                break
+            if up in sections:
+                out.append((up, toks[m - 1][3], toks[m - 1][3], toks[e][2], toks[e][3], a))
+            k = e + 1
+            continue
+        k += 1
+    return out
+
+
+def interface(src, name):
+    """FB / FUNCTION 的介面原文:前置說明註解 + 標頭 + VAR_INPUT / VAR_OUTPUT / VAR_IN_OUT 區段 + END_xxx。"""
+    c = find(src, name)
+    doc = src[c["start"]:c["head"]].strip()
+    toks = c["toks"]
+    hend = toks[1][3]  # FUNCTION_BLOCK Name
+    if c["kind"] == "function" and len(toks) > 3 and toks[2][1] == ":":
+        hend = toks[3][3]  # FUNCTION Name : TYPE
+    lines = ([doc] if doc and re.search(r"\(\*|//", doc) else []) + [" ".join(src[c["head"]:hend].split())]
+    for _, _, _, _, b, a in _blocks(src, c):
+        lines.append(src[a:b].strip("\n"))
+    lines.append("END_" + KIND_WORD[c["kind"]])
+    return "\n".join(lines) + "\n"
+
+
+def library_view(src):
+    """已驗證 POU 給 LLM 看的版本:TYPE / VAR_GLOBAL 原文,FB / FUNCTION 只給介面。"""
+    if not src.strip():
+        return ""
+    parts = []
+    for c in split(src):
+        if c["kind"] in ("fb", "function"):
+            parts.append(interface(src, c["name"]).strip("\n"))
+        elif c["kind"] != "program":
+            parts.append(src[c["head"]:c["end"]].strip("\n"))
+    return "\n\n".join(parts) + "\n"
+
+
+def _fresh(base, taken):
+    n, cand = 0, base
+    while cand.lower() in taken:
+        n += 1
+        cand = f"{base}{n}"
+    return cand
+
+
+def harness(src, name):
+    """FB / FUNCTION 的單元測試外殼:原始碼的 PROGRAM 換成同行數的空行(其他 POU 行號不變),
+    檔尾加上 `PROGRAM Test_<name>`,FB 的 VAR_INPUT / VAR_OUTPUT 原文(含初值)成為程式的輸入 / 輸出、
+    VAR_IN_OUT 成為程式變數,實例 `uut` 每週期以同名參數呼叫一次;FUNCTION 的回傳值放在輸出 `result`。"""
+    from .parser import parse
+    c = find(src, name)
+    text = "".join("\n" * x["text"].count("\n") if x["kind"] == "program" else x["text"] for x in split(src))
+    try:
+        pou = parse(text)["fbs" if c["kind"] == "fb" else "functions"][c["name"].lower()]
+    except STError as e:
+        raise STError(f"{c['name']}: {e}") from None
+    decls = pou["decls"]
+    taken = {d["name"].lower() for d in decls} | {c["name"].lower()}
+    content = {"VAR_INPUT": [], "VAR_OUTPUT": [], "VAR_IN_OUT": []}
+    for sec, _, s0, s1, _, _ in _blocks(src, c):
+        content[sec].append(src[s0:s1].strip("\n"))
+    out = [f"\n(* E8a:{KIND_WORD[c['kind']]} {c['name']} 的單元測試外殼(自動產生,不屬於使用者程式) *)",
+           f"PROGRAM Test_{c['name']}"]
+    res = None
+    if c["kind"] == "function":
+        res = _fresh("result", taken)
+        taken.add(res.lower())
+        content["VAR_OUTPUT"].insert(0, f"  {res} : {pou['type']};")
+    inst = _fresh("uut", taken)
+    for sec, hdr in (("VAR_INPUT", "VAR_INPUT"), ("VAR_OUTPUT", "VAR_OUTPUT"), ("VAR_IN_OUT", "VAR")):
+        body = content[sec] + ([f"  {inst} : {c['name']};"] if sec == "VAR_IN_OUT" and c["kind"] == "fb" else [])
+        if body:
+            out += [hdr] + body + ["END_VAR"]
+    args = []
+    for d in decls:
+        if d["section"] in ("input", "inout"):
+            args.append(f"{d['name']} := {d['name']}")
+        elif d["section"] == "output":
+            args.append(f"{d['name']} => {d['name']}")
+    call = f"{c['name']}({', '.join(args)})" if c["kind"] == "function" else f"{inst}({', '.join(args)})"
+    out.append(f"{res} := {call};" if res else f"{call};")
+    out.append("END_PROGRAM")
+    return text.rstrip("\n") + "\n" + "\n".join(out) + "\n"
+
+
+def unit_test(src, name, scenario, profile=None, fast=True):
+    """以 FB / FUNCTION 的單元測試外殼執行情境(格式同 scenario.py,名稱用 FB 的參數名稱)。"""
+    from .scenario import run_scenario_full
+    return run_scenario_full(harness(src, name), scenario, profile=profile, fast=fast)
+
+
+# ---------------------------------------------------------------- LLM 逐一產生
+
+def _output_rule(kind, name):
+    if kind == "program":
+        return (f"Output exactly one complete PROGRAM {name} ... END_PROGRAM in a single ```st code block, then nothing else.\n"
+                "The verified POUs listed in the request are already implemented and will be added automatically: "
+                "declare instances of them and call them, never redefine, copy or rewrite them.")
+    word = KIND_WORD[kind]
+    return (f"Output exactly one complete {word} {name} ... END_{word} in a single ```st code block, then nothing else.\n"
+            f"Write only this {word} (no PROGRAM). It must not use tag-table direct addresses (AT %I / %Q / %M): "
+            "all I/O goes through VAR_INPUT / VAR_OUTPUT / VAR_IN_OUT so it can be reused. "
+            "Verified POUs listed in the request already exist: call them, never redefine them.")
+
+
+def pou_prompt(kind, name, requirement, verified="", tags_text="", vendor="iec", context=None):
+    """回傳 (system, user):system 同 llm.system_prompt 但輸出規則改為單一 POU;user 附已驗證 POU 的介面。"""
+    from .llm import system_prompt
+    parts = []
+    if context:
+        parts.append("Reference documentation (use only what is documented here):\n" + "\n---\n".join(context))
+    lib = library_view(verified)
+    if lib:
+        parts.append("Verified POUs (already implemented and tested; use them as they are, do NOT redefine them):\n"
+                     "```st\n" + lib.strip("\n") + "\n```")
+    if kind == "program" and tags_text.strip():
+        parts.append("Tag table (declare these exactly):\n" + tags_text.strip())
+    parts.append(f"Requirement for {KIND_WORD[kind]} {name}:\n" + requirement.strip())
+    return system_prompt(vendor, output=_output_rule(kind, name)), "\n\n".join(parts)
+
+
+def _select(raw, kind, name, verified):
+    """從 LLM 回覆的程式碼取出本次 POU(+ 新的輔助 FB / TYPE),丟掉重寫的已驗證 POU 與多餘的 PROGRAM。
+    回傳 (code, notes, missing);notes 為 warning 訊息,missing 為找不到目標 POU 時的 error 訊息。"""
+    try:
+        chunks = split(raw)
+    except STError:
+        return raw, [], None  # 無法切分 → 原樣交給 check 報語法錯誤
+    known = set()
+    if verified.strip():
+        known = {n.lower() for c in split(verified) for n in c["names"]}
+    keep, notes, target = [], [], None
+    for c in chunks:
+        word = KIND_WORD[c["kind"]] + (f" {c['name']}" if c["name"] else "")
+        if any(n.lower() in known for n in c["names"]):
+            notes.append(f"the answer redefined verified {word}; the verified version is kept and the redefinition "
+                         "was discarded")
+            continue
+        if c["kind"] == "program" and kind != "program":
+            notes.append(f"the answer contained {word}; only {KIND_WORD[kind]} {name} was requested, the PROGRAM "
+                         "was discarded")
+            continue
+        if c["kind"] == kind and (kind == "program" or name.lower() in {n.lower() for n in c["names"]}):
+            target = c
+        keep.append(c)
+    if target is None:
+        got = ", ".join(KIND_WORD[c["kind"]] + (f" {c['name']}" if c["name"] else "") for c in chunks) or "nothing"
+        return raw, notes, (f"the answer must define {KIND_WORD[kind]} {name} ... END_{KIND_WORD[kind]} "
+                            f"(it contained: {got})")
+    for c in keep:
+        c["text"] = c["text"].strip("\n") + "\n"
+    return _join(keep).lstrip("\n"), notes, None
+
+
+def evaluate_pou(code, kind, name, verified="", vendor="iec", scenario=None, notes=(), missing=None):
+    """檢查一個 POU:code 在前、已驗證 POU 接在後面(行號與 code 相同)一起 check;error 才跑情境
+    (FB / FUNCTION 用單元測試外殼)。已驗證 POU 範圍內的 warning 不重複列出,error 標示來源。
+    回傳 (issues, scenario_result|None)。"""
+    from .checker import Issue, check
+    if missing:
+        return [Issue("error", 0, missing)] + [Issue("warning", 0, n) for n in notes], None
+    n_code = code.count("\n") + (0 if code.endswith("\n") else 1)
+    full = code if not verified.strip() else code.rstrip("\n") + "\n" + verified
+    issues = []
+    for i in check(full, vendor):
+        if i.line > n_code:
+            if i.severity != "error":
+                continue
+            i = Issue("error", 0, f"(in the verified POUs, line {i.line - n_code}) {i.msg}")
+        issues.append(i)
+    issues += [Issue("warning", 0, n) for n in notes]
+    result = None
+    if scenario is not None and not any(i.severity == "error" for i in issues):
+        from .scenario import failures, run_scenario_full
+        try:
+            result = (run_scenario_full(full, scenario, profile=vendor) if kind == "program"
+                      else unit_test(full, name, scenario, profile=vendor))
+        except STError as e:
+            issues.append(Issue("error", 0, f"scenario could not run: {e}"))
+        else:
+            for f in failures(result["steps"]):
+                if "cycle" in f:
+                    issues.append(Issue("error", 0, f"scenario step {f['step']}: {f['var']} violated at cycle "
+                                                    f"{f['cycle']}"))
+                else:
+                    issues.append(Issue("error", 0, f"scenario step {f['step']}: {f['var']} expected "
+                                                    f"{f['expected']!r} but program produced {f['actual']!r}"))
+    return issues, result
+
+
+def generate_pou(provider, kind, name, requirement, verified="", tags_text="", vendor="iec", context=None,
+                 max_rounds=3, scenario=None, on_round=None):
+    """產生單一 POU → check(+ 單元情境)→ error 回饋 LLM 修正,最多 max_rounds 次。
+    回傳 (code, issues, rounds, scenario_result);code 只含本次 POU(與 LLM 新增的輔助定義),不含已驗證 POU。"""
+    from .llm import build_repair_prompt, extract_st
+    kind = kind_of(kind)
+    system, user = pou_prompt(kind, name, requirement, verified, tags_text, vendor, context)
+
+    def attempt(prompt):
+        code, notes, missing = _select(extract_st(provider.complete(system, prompt), kind), kind, name, verified)
+        issues, res = evaluate_pou(code, kind, name, verified, vendor, scenario, notes, missing)
+        return code, issues, res
+
+    code, issues, res = attempt(user)
+    rounds = 0
+    if on_round:
+        on_round(rounds, code, issues)
+    while rounds < max_rounds and any(i.severity == "error" for i in issues):
+        rounds += 1
+        errors = [i for i in issues if i.severity == "error"]
+        code, issues, res = attempt(build_repair_prompt(user, code, errors, KIND_WORD[kind]))
+        if on_round:
+            on_round(rounds, code, issues)
+    return code, issues, rounds, res
+
+
+def plan_check(pous):
+    """驗證工作區計畫:每項有 kind / name、名稱為識別字且不重複、最多一個 PROGRAM 且在最後、有程式碼或需求。"""
+    if not isinstance(pous, list) or not pous:
+        raise STError("workspace needs a non-empty \"pous\" list")
+    names, out = set(), []
+    for n, p in enumerate(pous, 1):
+        if not isinstance(p, dict):
+            raise STError(f"pous[{n}] must be an object")
+        bad = set(p) - {"kind", "name", "requirement", "code", "file", "scenario"}
+        if bad:
+            raise STError(f"pous[{n}]: unknown field(s) {', '.join(sorted(bad))}")
+        kind = kind_of(p.get("kind"))
+        name = str(p.get("name") or ("Main" if kind == "program" else "")).strip()
+        if not re.fullmatch(r"[A-Za-z_]\w*", name):
+            raise STError(f"pous[{n}]: name {name!r} is not a valid identifier")
+        if name.lower() in names:
+            raise STError(f"pous[{n}]: duplicate POU name {name}")
+        names.add(name.lower())
+        if not (p.get("code") or p.get("requirement")):
+            raise STError(f"pous[{n}] {name}: give \"code\" / \"file\" (existing POU) or \"requirement\" (LLM)")
+        if kind == "type" and not p.get("code"):
+            raise STError(f"pous[{n}] {name}: a TYPE must be given as \"code\" / \"file\" "
+                          "(an LLM-generated FB / PROGRAM can define its own TYPE in its answer)")
+        if kind == "type" and p.get("scenario") is not None:
+            raise STError(f"pous[{n}] {name}: a TYPE has no scenario")
+        out.append({**p, "kind": kind, "name": name})
+    progs = [i for i, p in enumerate(out) if p["kind"] == "program"]
+    if len(progs) > 1:
+        raise STError("a workspace can have only one PROGRAM")
+    if progs and progs[0] != len(out) - 1:
+        raise STError(f"PROGRAM {out[progs[0]]['name']} must be the last POU (it is assembled from the verified POUs)")
+    return out
+
+
+def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=None, max_rounds=3, on_event=None):
+    """依計畫逐一產生 / 驗證 POU,全部通過後合併。provider 可為 None(全部 POU 都有 code 時)。
+    context_for(requirement) → RAG 片段(選用);on_event(dict) 於每個 POU 開始 / 每輪 / 完成時呼叫。
+    回傳 {"ok", "pous": [...], "code", "issues", "failed"}:有 POU 驗證失敗時停止(ok=False、code=None)。"""
+    from .checker import check
+    plan = plan_check(pous)
+    verified, results = "", []
+
+    def emit(ev):
+        if on_event:
+            on_event(ev)
+
+    for p in plan:
+        kind, name = p["kind"], p["name"]
+        emit({"type": "pou_start", "kind": kind, "name": name, "source": "given" if p.get("code") else "llm"})
+        if p.get("code"):
+            code, notes, missing = _select(p["code"], kind, name, verified)
+            notes = [n.replace("the answer", "the given code") for n in notes]
+            if missing:
+                missing = missing.replace("the answer", "the given code")
+            issues, res = evaluate_pou(code, kind, name, verified, vendor, p.get("scenario"), notes, missing)
+            rounds, source = 0, "given"
+        else:
+            if provider is None:
+                raise STError(f"{name} needs an LLM provider (it has a requirement but no code)")
+            ctx = context_for(p["requirement"]) if context_for else None
+
+            def on_round(n, c, iss, _name=name):
+                emit({"type": "pou_round", "name": _name, "round": n, "code": c, "issues": iss})
+            code, issues, rounds, res = generate_pou(provider, kind, name, p["requirement"], verified, tags_text,
+                                                     vendor, ctx, max_rounds, p.get("scenario"), on_round)
+            source = "llm"
+        item = {"kind": kind, "name": name, "source": source, "code": code, "issues": issues, "rounds": rounds,
+                "scenario": res}
+        results.append(item)
+        emit({"type": "pou_done", **item})
+        if any(i.severity == "error" for i in issues):
+            return {"ok": False, "failed": name, "pous": results, "code": None, "issues": issues}
+        verified = code if not verified.strip() else merge([("verified", verified), (name, code)])
+    final = merge([(r["name"], r["code"]) for r in results])
+    return {"ok": True, "failed": None, "pous": results, "code": final, "issues": check(final, vendor)}
+
+
+def load_workspace(path):
+    """讀工作區 JSON:`file` / `@需求檔` / 情境檔 / 點位表路徑相對於 JSON 檔,回傳 (設定 dict, pous)。"""
+    base = os.path.dirname(os.path.abspath(path))
+    with open(path, encoding="utf-8") as f:
+        try:
+            spec = json.load(f)
+        except json.JSONDecodeError as e:
+            raise STError(f"{path}: invalid JSON: {e}") from None
+    if not isinstance(spec, dict):
+        raise STError(f"{path}: workspace must be a JSON object with \"pous\"")
+    bad = set(spec) - {"profile", "tags", "max_rounds", "pous", "description"}
+    if bad:
+        raise STError(f"{path}: unknown field(s) {', '.join(sorted(bad))}")
+
+    def read(rel, enc="utf-8"):
+        with open(os.path.join(base, rel), encoding=enc) as fh:
+            return fh.read()
+
+    pous = []
+    for p in spec.get("pous") or []:
+        p = dict(p) if isinstance(p, dict) else p
+        if isinstance(p, dict):
+            if p.get("file"):
+                p["code"] = read(p["file"])
+            if isinstance(p.get("requirement"), str) and p["requirement"].startswith("@"):
+                p["requirement"] = read(p["requirement"][1:])
+            if isinstance(p.get("scenario"), str):
+                p["scenario"] = read(p["scenario"])
+        pous.append(p)
+    if spec.get("tags"):
+        spec["tags_text"] = read(spec["tags"], "utf-8-sig")
+    return spec, pous

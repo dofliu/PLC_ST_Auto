@@ -1,5 +1,5 @@
 """CI 範例檢查:對 examples/ 每支 .st 跑靜態檢查(含所有廠牌 profile)、PLCopen 匯出 + TC6 XSD 驗證,
-並執行所有情境腳本(*scenario.json)。任一失敗 exit 1。
+並執行所有情境腳本(*scenario.json)與多 POU 工作區範例(examples/*/*_ws.json,E8a)。任一失敗 exit 1。
 
 用法:python tools/ci_examples.py [--no-xsd]
 """
@@ -57,7 +57,23 @@ def main(argv):
         print(("FAIL " if bad else "ok   ") + name)
         if bad:
             fails.append(f"{name}: 情境不通過 {bad[:3]}")
-    print(f"\n{len(files)} 支範例、{len(pairs)} 個情境;失敗 {len(fails)}")
+    # E8a 多 POU 工作區範例:每個 POU(皆為既有程式)check + 單元 / 整合情境,合併後 PLCopen XSD
+    from plc_st.workspace import generate_workspace, load_workspace  # noqa: E402
+    wss = sorted(glob.glob(os.path.join(ROOT, "examples", "*", "*_ws.json")))
+    for w in wss:
+        name = os.path.relpath(w, ROOT)
+        try:
+            spec, pous = load_workspace(w)
+            res = generate_workspace(None, pous, vendor=spec.get("profile") or "iec")
+            bad = [] if res["ok"] else [f"{res['failed']}: {[str(i) for i in res['issues'] if i.severity == 'error'][:3]}"]
+            if res["ok"] and xsd:
+                bad = validate_plcopen(to_plcopen(res["code"]))
+        except Exception as e:
+            bad = [f"{type(e).__name__}: {e}"]
+        print(("FAIL " if bad else "ok   ") + name)
+        if bad:
+            fails.append(f"{name}: 工作區驗證不通過 {bad[:3]}")
+    print(f"\n{len(files)} 支範例、{len(pairs)} 個情境、{len(wss)} 個多 POU 工作區;失敗 {len(fails)}")
     for m in fails:
         print("  - " + m)
     return 1 if fails else 0

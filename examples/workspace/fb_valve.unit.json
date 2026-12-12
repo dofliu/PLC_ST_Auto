@@ -1,0 +1,19 @@
+{"scan_ms": 100,
+ "steps": [
+  {"name": "閥全關待機", "set": {"fbClosed": true}, "ms": 200,
+   "expect": {"isClosed": true, "qOpen": false, "alarm": false}},
+  {"name": "開閥命令 → 線圈 ON", "set": {"cmdOpen": true}, "ms": 100,
+   "expect": {"qOpen": true, "isClosed": true, "alarm": false}},
+  {"name": "閥移動中(4 s 未逾時)", "set": {"fbClosed": false}, "ms": 4000,
+   "expect": {"isOpen": false, "isClosed": false, "alarm": false}},
+  {"name": "到達全開", "set": {"fbOpened": true}, "ms": 100,
+   "expect": {"isOpen": true, "qOpen": true, "alarm": false}},
+  {"name": "關閥卡在中間 → 5 s 逾時警報", "set": {"cmdOpen": false, "fbOpened": false}, "ms": 5100,
+   "expect": {"alarm": true, "qOpen": false, "isClosed": false}},
+  {"name": "卡住時復歸無效", "set": {"reset": true}, "ms": 200,
+   "expect": {"alarm": true}},
+  {"name": "回到全關後復歸", "set": {"fbClosed": true}, "ms": 200,
+   "expect": {"alarm": false, "isClosed": true}},
+  {"name": "警報中開閥命令被擋(重新卡住)", "set": {"reset": false, "cmdOpen": true}, "ms": 5200,
+   "expect": {"alarm": true, "qOpen": false}}
+ ]}

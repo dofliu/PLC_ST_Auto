@@ -1,6 +1,6 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};GET /api/profiles、/api/version、/。
+POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/generate,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};GET /api/profiles、/api/version、/。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
 import json
@@ -221,6 +221,7 @@ class Cancelled(Exception):
 def _generate(p, state, emit=None):
     """emit(event_dict) 若提供,於開始、每一輪完成時即送出事件(供 /api/generate/stream 串流)。"""
     req = _need(p, "requirement")
+    pou = _pou_spec(p)
     tags = ""
     if p.get("tags_csv", "").strip():
         validate_tags(p["tags_csv"])  # U2:預覽標示錯誤(重複名稱、非法識別字…)的點位表不送 LLM
@@ -250,14 +251,84 @@ def _generate(p, state, emit=None):
             emit({"type": "round", **item, "more": bool(ne) and n < max_rounds})
         t0[0] = time.monotonic()
 
+    extra = {}
     try:
-        code, issues, rounds = generate_checked(prov, req, tags, profile, ctx, max_rounds, scenario, on_round)
+        if pou:  # E8a 多 POU 工作區:只產生一個 FB / FUNCTION / PROGRAM,已驗證 POU(verified)以介面提供
+            from .workspace import generate_pou
+            code, issues, rounds, sres = generate_pou(prov, pou[0], pou[1], req, p.get("verified") or "", tags, profile,
+                                                      ctx, max_rounds, scenario, on_round)
+            extra = {"pou_kind": pou[0], "pou_name": pou[1], "scenario": _scen(sres)}
+        else:
+            code, issues, rounds = generate_checked(prov, req, tags, profile, ctx, max_rounds, scenario, on_round)
     except Exception as e:  # 失敗(含回應被截斷)前已呼叫的 token 也已計費 → 附在錯誤事件
         e.usage = meter.totals()
         raise
     return {"code": code, "issues": _issues(issues), "rounds": rounds, "rag_passages": len(ctx or []),
             "timeline": timeline, "provider": prov.name, "model": prov.model, "usage": meter.totals(),
-            "profile": profile, "platform_rules": rules}
+            "profile": profile, "platform_rules": rules, **extra}
+
+
+def _scen(res):
+    """情境結果摘要(E8a 工作區每個 POU):passed / failures / coverage;沒有情境時 None。"""
+    if not res:
+        return None
+    fails = failures(res["steps"])
+    return {"passed": not fails, "failures": fails, "steps": len(res["steps"]), "coverage": res["coverage"]}
+
+
+def _pou_spec(p):
+    """/api/generate 的 pou_kind / pou_name(E8a):回傳 (kind, name) 或 None(一般單一 PROGRAM 產生)。"""
+    if not p.get("pou_kind"):
+        return None
+    from .workspace import kind_of
+    kind = kind_of(p["pou_kind"])
+    name = str(p.get("pou_name") or ("Main" if kind == "program" else "")).strip()
+    if not re.fullmatch(r"[A-Za-z_]\w*", name):
+        raise STError(f"pou_name {name!r} is not a valid identifier")
+    return kind, name
+
+
+def _ws_merge(p):
+    """多 POU 合併:pous = [{name?, code}] → 合併後原始碼、check 結果、每個 POU 的種類 / 名稱 / 行號 / 介面。"""
+    from .workspace import interface, merge, split
+    items = p.get("pous")
+    if not isinstance(items, list) or not items:
+        raise STError("pous must be a non-empty list of {name, code}")
+    code = merge([(str(x.get("name") or f"POU {n}"), _need(x, "code")) for n, x in enumerate(items, 1)])
+    pous = []
+    for c in split(code):
+        item = {"kind": c["kind"], "name": c["name"], "names": c["names"], "line": c["line"]}
+        if c["kind"] in ("fb", "function"):
+            item["interface"] = interface(code, c["name"])
+        pous.append(item)
+    return {"code": code, "issues": _issues(check(code, p.get("profile", "iec"))), "pous": pous}
+
+
+def _ws_generate(p, state):
+    """整個工作區一次產生 / 驗證(非串流):pous = [{kind, name, requirement | code, scenario}]。"""
+    from .workspace import generate_workspace
+    tags = ""
+    if p.get("tags_csv", "").strip():
+        validate_tags(p["tags_csv"])
+        tags = tags_to_var_blocks(p["tags_csv"])
+    pous = p.get("pous")
+    need = any(isinstance(x, dict) and not x.get("code") for x in pous or [])
+    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
+    prov = get_provider(p.get("provider", "ollama"), **kw) if need else None
+    ctx = ((lambda req: state.store.context(req, int(p.get("top_k", 4))))
+           if p.get("use_rag") and state.store.docs else None)
+    meter = UsageMeter(prov) if prov else None
+    try:
+        res = generate_workspace(prov, pous, tags, p.get("profile", "iec"), ctx, int(p.get("max_rounds", 3)))
+    except Exception as e:
+        if meter:
+            e.usage = meter.totals()
+        raise
+    return {"ok": res["ok"], "failed": res["failed"], "code": res["code"], "issues": _issues(res["issues"]),
+            "pous": [{"kind": r["kind"], "name": r["name"], "source": r["source"], "code": r["code"],
+                      "rounds": r["rounds"], "issues": _issues(r["issues"]), "scenario": _scen(r["scenario"])}
+                     for r in res["pous"]],
+            "usage": meter.totals() if meter else None}
 
 
 def _usage_delta(meter, last):
@@ -326,7 +397,11 @@ def _test(p):
     """情境測試:回傳 passed、failures(相容舊版)、逐步結果 steps 與 CASE 狀態覆蓋率 coverage(E4);
     執行期錯誤回 400 並附 step(0 起算)。"""
     try:
-        res = run_scenario_full(_need(p, "code"), _need(p, "scenario"), profile=p.get("profile") or None)
+        code = _need(p, "code")
+        if p.get("pou"):  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼)
+            from .workspace import harness
+            code = harness(code, str(p["pou"]))
+        res = run_scenario_full(code, _need(p, "scenario"), profile=p.get("profile") or None)
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
     fails = failures(res["steps"])
@@ -422,6 +497,10 @@ def handle(method, path, payload, state):
             return 200, preview_tags(payload.get("csv") or "")
         if path == "/api/generate":
             return 200, _generate(payload, state)
+        if path == "/api/workspace/merge":
+            return 200, _ws_merge(payload)
+        if path == "/api/workspace/generate":
+            return 200, _ws_generate(payload, state)
         if path == "/api/rag/add":
             return 200, _rag_add(payload, state)
         if path == "/api/rag/search":
