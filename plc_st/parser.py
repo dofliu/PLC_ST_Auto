@@ -216,9 +216,39 @@ class Parser:
         return self.expr()
 
     def parse(self):
-        """[TYPE | FUNCTION | FUNCTION_BLOCK | VAR_GLOBAL]* PROGRAM ... END_PROGRAM
-        頂層 VAR_GLOBAL(CODESYS GVL 寫法)與 PROGRAM 內的 VAR_GLOBAL 都併入程式宣告(section=global,放最前面)。"""
+        """[TYPE | FUNCTION | FUNCTION_BLOCK | VAR_GLOBAL]* PROGRAM ... END_PROGRAM [TYPE | FUNCTION | …]*
+        頂層 VAR_GLOBAL(CODESYS GVL 寫法)與 PROGRAM 內的 VAR_GLOBAL 都併入程式宣告(section=global,放最前面)。
+        E8a:END_PROGRAM 之後也可以再定義 FUNCTION_BLOCK / FUNCTION / TYPE(IEC 沒有規定順序;多 POU 合併、
+        LLM 先寫 PROGRAM 再寫 FB 都常見),語意與寫在前面相同;匯出時由 workspace.normalize 依相依順序重排。"""
         functions, fbdefs, types, enums, gdecls = {}, {}, {}, {}, []
+        self._toplevel(functions, fbdefs, types, enums, gdecls)
+        name = "Main"
+        if self.accept("kw", "PROGRAM"):
+            name = self.expect("id")[1]
+        decls = []
+        while self.peek()[0] == "kw" and self.peek()[1] in SECTIONS:
+            decls += self.var_block()
+        body = self.statements({"END_PROGRAM"})
+        if self.accept("kw", "END_PROGRAM"):
+            self._toplevel(functions, fbdefs, types, enums, gdecls)
+            if self.is_("kw", "PROGRAM"):
+                raise STError(f"line {self.peek()[2]}: only one PROGRAM is supported per source "
+                              "(call the other logic as a FUNCTION_BLOCK instance from one PROGRAM)")
+        self.expect("eof")
+        # 依 glob 旗標(而非 section)提前:帶 %I/%Q 位址的全域變數 section 已改成 input/output
+        gdecls += [d for d in decls if d.get("glob")]
+        decls = gdecls + [d for d in decls if not d.get("glob")]
+        for key, ed in enums.items():
+            if key in functions or key in fbdefs or key in types:
+                raise STError(f"duplicate definition of {ed['name']}")
+        prog = {"name": name, "decls": decls, "body": body, "functions": functions, "fbs": fbdefs, "types": types,
+                "enums": enums}
+        if enums:
+            resolve_enums(prog)
+        return prog
+
+    def _toplevel(self, functions, fbdefs, types, enums, gdecls):
+        """PROGRAM 之外的頂層定義:TYPE / FUNCTION / FUNCTION_BLOCK / VAR_GLOBAL(PROGRAM 前、後都可呼叫)。"""
         while self.peek()[0] == "kw" and self.peek()[1] in ("TYPE", "FUNCTION", "FUNCTION_BLOCK", "VAR_GLOBAL"):
             k = self.peek()[1]
             if k == "TYPE":
@@ -235,26 +265,6 @@ class Parser:
                 if d["name"].lower() in functions or d["name"].lower() in fbdefs:
                     raise STError(f"duplicate definition of {d['name']}")
                 tbl[d["name"].lower()] = d
-        name = "Main"
-        if self.accept("kw", "PROGRAM"):
-            name = self.expect("id")[1]
-        decls = []
-        while self.peek()[0] == "kw" and self.peek()[1] in SECTIONS:
-            decls += self.var_block()
-        body = self.statements({"END_PROGRAM"})
-        self.accept("kw", "END_PROGRAM")
-        self.expect("eof")
-        # 依 glob 旗標(而非 section)提前:帶 %I/%Q 位址的全域變數 section 已改成 input/output
-        gdecls += [d for d in decls if d.get("glob")]
-        decls = gdecls + [d for d in decls if not d.get("glob")]
-        for key, ed in enums.items():
-            if key in functions or key in fbdefs or key in types:
-                raise STError(f"duplicate definition of {ed['name']}")
-        prog = {"name": name, "decls": decls, "body": body, "functions": functions, "fbs": fbdefs, "types": types,
-                "enums": enums}
-        if enums:
-            resolve_enums(prog)
-        return prog
 
     def var_block(self):
         section = SECTIONS[self.next()[1]]

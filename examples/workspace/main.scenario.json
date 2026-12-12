@@ -1,0 +1,26 @@
+{"scan_ms": 100,
+ "feedback": [
+  {"name": "進料閥全開", "when": "inletCoil", "target": "inOpened", "delay": "2s"},
+  {"name": "進料閥全關", "when": "NOT inletCoil", "target": "inClosed", "delay": "2s"},
+  {"name": "排放閥全開", "when": "outletCoil", "target": "outOpened", "delay": "2s"},
+  {"name": "排放閥全關", "when": "NOT outletCoil", "target": "outClosed", "delay": "2s"}
+ ],
+ "invariants": [
+  {"name": "進料與排放不同時開", "expr": "NOT (inletCoil AND outletCoil)"}
+ ],
+ "steps": [
+  {"name": "上電待機(兩閥全關)", "set": {"levelLow": true}, "ms": 500,
+   "expect": {"state": "IDLE", "inClosed": true, "outClosed": true, "alarm": false}},
+  {"name": "啟動 → 進料", "set": {"start": true}, "ms": 3000,
+   "expect": {"state": "FILL", "inletCoil": true, "inOpened": true, "alarm": false}},
+  {"name": "高液位 → 排放", "set": {"start": false, "levelLow": false, "levelHigh": true}, "ms": 3000,
+   "expect": {"state": "DRAIN", "inletCoil": false, "outletCoil": true, "inClosed": true}},
+  {"name": "低液位 → 待機", "set": {"levelHigh": false, "levelLow": true}, "ms": 3000,
+   "expect": {"state": "IDLE", "outletCoil": false, "outClosed": true, "alarm": false}},
+  {"name": "進料閥故障(打不開)→ 逾時故障", "feedback": {"進料閥全開": false, "進料閥全關": false},
+   "set": {"start": true, "inClosed": false}, "ms": 6000,
+   "expect": {"state": "FAULT", "alarm": true, "inletCoil": false}},
+  {"name": "修好回到全關後復歸 → 待機", "feedback": {"進料閥全開": true, "進料閥全關": true},
+   "set": {"start": false, "reset": true}, "ms": 3000,
+   "expect": {"state": "IDLE", "alarm": false, "inClosed": true}}
+ ]}

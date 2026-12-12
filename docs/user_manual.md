@@ -24,7 +24,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 2. [介面總覽](#2-介面總覽)
 3. [步驟一:需求與點位表](#3-步驟一需求與點位表)
 4. [步驟二:設定 LLM](#4-步驟二設定-llm)
-5. [步驟三:產生 ST](#5-步驟三產生-st)(含 [5.1 依廠牌 Profile 的平台規則](#51-依廠牌-profile-的平台規則)、[5.2 token 用量與估算費用](#52-token-用量與估算費用))
+5. [步驟三:產生 ST](#5-步驟三產生-st)(含 [5.1 依廠牌 Profile 的平台規則](#51-依廠牌-profile-的平台規則)、[5.2 token 用量與估算費用](#52-token-用量與估算費用)、[5.3 多 POU 工作區](#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式))
 6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)(含 [6.1 工控安全檢查](#61-工控安全檢查safety)、[6.2 列舉型別](#62-列舉型別enum)、[6.3 功能塊實例陣列](#63-功能塊實例陣列多軸多泵多工站))
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)(含 [7.3 長時程模擬](#73-長時程模擬計時器快轉))
 8. [步驟六:情境測試](#8-步驟六情境測試)(含 [8.4 CASE 狀態覆蓋率](#84-case-狀態覆蓋率)、[8.5 設備回授模型](#85-設備回授模型))
@@ -195,6 +195,71 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 - 指令列:`plc-st generate ... --price 3,15` 結束時印出 `info: tokens 輸入 3,000 / 輸出 300(2 次呼叫) · 估算 $0.0135`(見 [第 12 節](#12-指令列完整流程))。
 
 ---
+
+### 5.3 多 POU 工作區(先逐一產生並驗證 FB,再組裝主程式)
+大型設備(多軸、多泵、多工站)一次叫 LLM 寫完整支程式,錯誤多、修正慢,也很難知道哪一段有問題。
+**多 POU 工作區**把程式拆成幾個 POU(FUNCTION_BLOCK / FUNCTION / TYPE / PROGRAM),**依序逐一產生、逐一驗證**:
+
+1. 每個 FB 各自產生 → 靜態檢查 →(選用)**FB 單元情境**,有 error 就把錯誤回饋 LLM 修正(同第 5 節的修正輪);
+2. 後面的 POU 產生時,prompt 只附上**已驗證 POU 的介面**(標頭 + VAR_INPUT / VAR_OUTPUT / VAR_IN_OUT,不含內部變數與本體),
+   LLM 只需要宣告實例並呼叫;如果 LLM 又把已驗證的 FB 重寫一遍,**保留已驗證版本**並在結果列出警告;
+3. 最後組裝 PROGRAM(整合情境驗證),全部合併成一份原始碼 —— check、模擬、情境測試、匯出都和單一檔案相同。
+
+任何一個 POU 修正輪數用完仍有 error 就**停止**,後面的 POU 不會產生(避免在壞掉的 FB 上組裝主程式)。
+
+> 產生單一程式時(第 5 節),system prompt 也已改為「一個 PROGRAM,重複邏輯可以在它前面定義 FUNCTION_BLOCK」;
+> PROGRAM 寫在前、FB 寫在後也可以檢查與模擬,匯出時會自動依相依順序重排(TIA 等平台要求被呼叫的區塊先定義)。
+
+**工作區 JSON**(範例 `examples/workspace/tank_ws.json`:儲槽轉送站,TYPE + 電動閥 FB + 主程式):
+```json
+{"profile": "siemens-s7-1200",
+ "max_rounds": 3,
+ "pous": [
+  {"kind": "type", "name": "E_Tank", "file": "types.st"},
+  {"kind": "fb", "name": "FB_Valve", "file": "fb_valve.st", "scenario": "fb_valve.unit.json"},
+  {"kind": "program", "name": "Main", "file": "main.st", "scenario": "main.scenario.json"}
+ ]}
+```
+| 欄位 | 說明 |
+|---|---|
+| `kind` | `fb`(FUNCTION_BLOCK)、`function`、`program`、`type`;**PROGRAM 最多一個且必須在最後** |
+| `name` | POU 名稱(PROGRAM 可省略,預設 `Main`) |
+| `file` / `code` | 既有程式:只驗證、不呼叫 LLM(已在現場用過的 FB、手寫的 TYPE) |
+| `requirement` | 交給 LLM 產生的需求(`@檔名` 讀檔);**建議寫清楚 FB 的輸入 / 輸出名稱與型別**,單元情境才對得上 |
+| `scenario` | 情境檔(或直接寫 JSON 物件);FB / FUNCTION 為**單元情境**,PROGRAM 為整合情境 |
+| `tags`(頂層) | 點位表 CSV,只提供給 PROGRAM(FB 不直接使用 `AT %I/%Q` 位址,輸入輸出一律走參數,才能重複使用) |
+
+路徑相對於 JSON 檔。把 `file` 換成 `requirement` 就由 LLM 產生(見 `examples/workspace/tank_llm.json`)。
+
+**FB 單元情境**:情境直接用 FB 的參數名稱 set / expect。工具自動產生測試外殼 `PROGRAM Test_<FB>`(FB 的輸入 / 輸出同名成為
+程式的輸入 / 輸出、每個掃描週期呼叫一次;FUNCTION 的回傳值放在輸出 `result`),FB 原始碼的行號不變:
+```json
+{"scan_ms": 100,
+ "steps": [
+  {"name": "閥全關待機", "set": {"fbClosed": true}, "ms": 200, "expect": {"isClosed": true, "qOpen": false}},
+  {"name": "關閥卡在中間 → 5 s 逾時警報", "set": {"cmdOpen": false, "fbOpened": false}, "ms": 5100,
+   "expect": {"alarm": true, "qOpen": false}}
+ ]}
+```
+
+**指令列**
+```
+plc-st workspace examples/workspace/tank_ws.json -o tank.st
+```
+```
+[1/3] ✔ TYPE E_Tank(既有程式)· check 0 error / 1 warning
+    warning: line 3: dialect: enumeration E_Tank: TIA Portal has no user-defined enumeration types; …
+[2/3] ✔ FUNCTION_BLOCK FB_Valve(既有程式)· check 0 error / 0 warning · 單元情境 PASS 8/8
+[3/3] ✔ PROGRAM Main(既有程式)· check 0 error / 0 warning · 整合情境 PASS 6/6 · CASE 4/4(100%)
+工作區完成:3 個 POU 已驗證,合併 86 行 → tank.st
+```
+- LLM 產生:`plc-st workspace examples/workspace/tank_llm.json --provider openai --model gpt-5-mini -o tank.st`
+  (`--max-rounds`、`--index`(每個 POU 以自己的需求檢索 RAG)、`--price`、`--json`、`--out-dir 資料夾`(每個 POU 另存 `<名稱>.st`))
+- 單獨測一個 FB:`plc-st test examples/workspace/fb_valve.st examples/workspace/fb_valve.unit.json --pou FB_Valve`
+- 合併幾個 POU 檔(依相依順序重排、PROGRAM 最後,並檢查):`plc-st merge main.st fb_valve.st types.st -o all.st`
+
+Web UI 的 POU 分頁在下一版(E8b)加入;API 已可使用:`/api/generate` 加 `pou_kind` / `pou_name` / `verified`(只產生一個 POU)、
+`/api/workspace/generate`、`/api/workspace/merge`、`/api/test` 加 `pou`(FB 單元情境)。
 
 ## 6. 步驟四:靜態檢查與廠牌 Profile
 
@@ -708,6 +773,13 @@ plc-st tags points.csv --format logix --logix-slots I=1,Q=2 -o tags.csv
 warning: fwd_btn: 點位表未指定位址,自動配置 %I0.0
 ...
 wrote tags.xlsx (2042 bytes, 6 warnings)
+```
+
+**多 POU 工作區**(見 [5.3](#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式))
+```
+plc-st workspace examples/workspace/tank_ws.json -o tank.st
+plc-st test examples/workspace/fb_valve.st examples/workspace/fb_valve.unit.json --pou FB_Valve
+plc-st merge main.st fb_valve.st types.st -o all.st
 ```
 
 **RAG 索引**

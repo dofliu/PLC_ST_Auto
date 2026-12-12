@@ -249,6 +249,12 @@ class Mock(Provider):
             import time
             time.sleep(0.8)
         repair = "Your previous answer:" in user
+        pou = re.search(r"Output exactly one complete (FUNCTION_BLOCK|FUNCTION|PROGRAM) (\w+)", system)
+        if pou and pou.group(1) != "PROGRAM":  # E8a 多 POU 工作區:單一 FB / FUNCTION
+            return self._pou(pou.group(1), pou.group(2))
+        prog = pou.group(2) if pou else "Main"
+        ver = re.search(r"Verified POUs.*?```st\n(.*?)```", user, re.S)
+        lib = re.findall(r"^FUNCTION_BLOCK (\w+)", ver.group(1), re.M) if ver else []  # 已驗證 FB → 宣告實例並呼叫
         decls = self._decls(user.split("\n\nYour previous answer:")[0]) or self.DEFAULT_DECL
         bins = [n for s, n, t in decls if s == "VAR_INPUT" and t == "BOOL"]
         bouts = [n for s, n, t in decls if s == "VAR_OUTPUT" and t == "BOOL"]
@@ -256,7 +262,8 @@ class Mock(Provider):
         extra = [] if bouts else [("VAR_OUTPUT", out_name, "BOOL")]
         if repair:
             extra.append(("VAR_OUTPUT", "alarm_lamp", "BOOL"))
-        lines = ["(* mock provider: offline demo, not a real LLM *)", "PROGRAM Main"]
+        extra += [("VAR", f"{f.lower()}_1", f) for f in lib]
+        lines = ["(* mock provider: offline demo, not a real LLM *)", f"PROGRAM {prog}"]
         for sec in ("VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR"):
             sel = [(n, t) for s, n, t in decls + extra if s == sec]
             if sel:
@@ -268,8 +275,19 @@ class Mock(Provider):
         elif bins:
             lines.append(f"{out_name} := {bins[0]};")
         lines.append(f"alarm_lamp := NOT {out_name};")
+        lines += [f"{f.lower()}_1();" for f in lib]
         lines.append("END_PROGRAM")
         return "```st\n" + "\n".join(lines) + "\n```"
+
+    @staticmethod
+    def _pou(word, name):
+        """E8a:多 POU 工作區的單一 FUNCTION_BLOCK(自保持)/ FUNCTION(布林直通)示範。"""
+        if word == "FUNCTION":
+            body = [f"FUNCTION {name} : BOOL", "VAR_INPUT", "  a : BOOL;", "END_VAR", f"{name} := a;", "END_FUNCTION"]
+        else:
+            body = [f"FUNCTION_BLOCK {name}", "VAR_INPUT", "  start : BOOL;", "  stop : BOOL;", "END_VAR",
+                    "VAR_OUTPUT", "  q : BOOL;", "END_VAR", "q := (start OR q) AND NOT stop;", "END_FUNCTION_BLOCK"]
+        return "```st\n(* mock provider: offline demo, not a real LLM *)\n" + "\n".join(body) + "\n```"
 
 
 PROVIDERS = {c.name: c for c in (OpenAI, Claude, Gemini, Ollama, Mock)}
@@ -284,8 +302,15 @@ def get_provider(name, **kw):
         raise STError(f"unknown provider {name!r}; choose from {sorted(set(PROVIDERS))}")
 
 
+# E8a(U17):原本要求「exactly one PROGRAM」→ 允許在 PROGRAM 之前定義 FUNCTION_BLOCK / FUNCTION(多軸、多泵…重複邏輯);
+# 多 POU 工作區逐一產生時,輸出規則改為單一 POU(workspace._output_rule)
+OUTPUT_RULE = ("Output one complete PROGRAM ... END_PROGRAM in a single ```st code block, then nothing else.\n"
+               "When logic repeats (one axis, pump or station), you may define FUNCTION_BLOCKs (or FUNCTIONs) in the same "
+               "block before the PROGRAM and call them through instances or an instance array; the PROGRAM comes last "
+               "and is the only PROGRAM.")
+
 SYSTEM_PROMPT = """You are an expert IEC 61131-3 Structured Text (ST) programmer.
-Output exactly one complete PROGRAM ... END_PROGRAM in a single ```st code block, then nothing else.
+{output}
 Rules:
 - Declare every variable in VAR_INPUT / VAR_OUTPUT / VAR sections before use; never write to VAR_INPUT.
 - Physical I/O from the tag table keeps its direct address: `name AT %IX0.0 : BOOL;` inside VAR (never use a bare %IX0.0 in code).
@@ -311,24 +336,44 @@ def build_prompt(requirement, tags_text="", vendor="iec", context=None):
     return system_prompt(vendor), "\n\n".join(parts)
 
 
-def system_prompt(vendor="iec"):
-    """E5(U4):一般規則 + 所有平台共用的可攜性規則 + 目標 Profile 的平台規則(dialect.platform_prompt)。"""
+def system_prompt(vendor="iec", output=None):
+    """E5(U4):一般規則 + 所有平台共用的可攜性規則 + 目標 Profile 的平台規則(dialect.platform_prompt)。
+    E8a:output 為輸出規則(預設 OUTPUT_RULE:一個 PROGRAM,可先定義 FB;多 POU 工作區改為單一 POU)。"""
     from .dialect import platform_prompt, portability_rules
-    return SYSTEM_PROMPT.format(portability="\n".join(f"- {r}" for r in portability_rules()),
+    return SYSTEM_PROMPT.format(output=output or OUTPUT_RULE,
+                                portability="\n".join(f"- {r}" for r in portability_rules()),
                                 platform=platform_prompt(vendor))
 
 
-def extract_st(text):
-    """從 LLM 回覆取出 ST 程式碼(優先 ```st 區塊,否則 PROGRAM..END_PROGRAM)。"""
-    m = re.search(r"```(?:st|iecst|pascal|structured-?text)?[ \t]*\n(.*?)```", text, re.S | re.I)
-    if m:
-        return m.group(1).strip() + "\n"
-    m = re.search(r"\b(PROGRAM\b.*?END_PROGRAM)", text, re.S | re.I)
-    if m:
-        return m.group(1).strip() + "\n"
-    if re.search(r"^\s*PROGRAM\s+\w+", text, re.M | re.I):
+_POU_HEAD = re.compile(r"^[ \t]*(?:\(\*.*?\*\)\s*)*(TYPE|VAR_GLOBAL|FUNCTION_BLOCK|FUNCTION|PROGRAM)\b", re.M | re.I)
+_POU_ANY = re.compile(r"\b(TYPE|VAR_GLOBAL|FUNCTION_BLOCK|FUNCTION|PROGRAM)\b", re.I)
+_POU_END = re.compile(r"\bEND_(?:PROGRAM|FUNCTION_BLOCK|FUNCTION|TYPE)\b", re.I)
+
+
+def extract_st(text, kind="program"):
+    """從 LLM 回覆取出 ST 程式碼(優先 ```st 區塊,否則從第一個 POU 關鍵字到最後一個 END_xxx)。
+    E8a:沒有程式碼區塊時也保留 PROGRAM 前後的 FUNCTION_BLOCK / FUNCTION / TYPE;kind 為多 POU 工作區
+    要求的 POU 種類(fb / function / program),用於判斷截斷。"""
+    blocks = re.findall(r"```(?:st|iecst|pascal|structured-?text)?[ \t]*\n(.*?)```", text, re.S | re.I)
+    if blocks:
+        word = {"fb": "FUNCTION_BLOCK", "function": "FUNCTION"}.get(kind, "PROGRAM")
+        end = re.compile(rf"\bEND_{word}\b", re.I)
+        if len(blocks) > 1 and not end.search(blocks[0]):
+            # FB 與 PROGRAM 分成多個程式碼區塊回答:合併所有含 POU 的區塊
+            pous = [b for b in blocks if _POU_HEAD.search(b)]
+            if any(end.search(b) for b in pous):
+                return "\n\n".join(b.strip() for b in pous) + "\n"
+        return blocks[0].strip() + "\n"
+    head = _POU_HEAD.search(text) or _POU_ANY.search(text)  # 優先行首的 POU 關鍵字,否則文中任一處(舊行為)
+    word = {"fb": "FUNCTION_BLOCK", "function": "FUNCTION"}.get(kind, "PROGRAM")
+    if head:
+        ends = list(_POU_END.finditer(text, head.start(1)))
+        has_main = re.search(rf"\bEND_{word}\b", text[head.start(1):], re.I)
+        if ends and has_main:
+            return text[head.start(1):ends[-1].end()].strip() + "\n"
+    if re.search(rf"^\s*{word}\s+\w+", text, re.M | re.I):
         # 服務端沒回報截斷原因(部分 OpenAI 相容服務)時的備援判斷:有 PROGRAM 開頭、程式碼區塊沒結束、沒有 END_PROGRAM
-        raise STError("no complete ST code found in LLM response: it has PROGRAM but no END_PROGRAM, "
+        raise STError(f"no complete ST code found in LLM response: it has {word} but no END_{word}, "
                       f"the response was probably truncated — {TRUNCATION_HINT}")
     raise STError("no ST code found in LLM response")
 
@@ -338,12 +383,12 @@ def generate(provider, requirement, tags_text="", vendor="iec", context=None):
     return extract_st(provider.complete(system, user))
 
 
-def build_repair_prompt(user, code, issues):
-    """把上一輪程式碼與檢查錯誤附在原 prompt 後,要求修正。"""
+def build_repair_prompt(user, code, issues, what="PROGRAM"):
+    """把上一輪程式碼與檢查錯誤附在原 prompt 後,要求修正(what:多 POU 工作區為 FUNCTION_BLOCK 等)。"""
     errs = "\n".join(f"- {i}" for i in issues)
     return (f"{user}\n\nYour previous answer:\n```st\n{code.strip()}\n```\n"
             f"The static checker / test scenario reported these errors:\n{errs}\n"
-            "Fix all of them and output the complete corrected PROGRAM in one ```st block.")
+            f"Fix all of them and output the complete corrected {what} in one ```st block.")
 
 
 def _scenario_issues(code, scenario, vendor):
@@ -357,6 +402,20 @@ def _scenario_issues(code, scenario, vendor):
                               f"but program produced {f['actual']!r}") for f in fails]
 
 
+def _missing_program(code):
+    """E8a:允許先定義 FB 之後,LLM 可能只回答 FB 沒有 PROGRAM(check 會當成空的主程式而通過)→ 明確 error 回饋修正。"""
+    from .workspace import split
+    try:
+        chunks = split(code)
+    except STError:
+        return []  # 沒有 PROGRAM 標頭的舊寫法 / 語法錯誤:交給 check
+    if chunks and not any(c["kind"] == "program" for c in chunks):
+        got = ", ".join(f"{c['kind'].upper()} {c['name'] or ''}".strip() for c in chunks)
+        return [Issue("error", 0, f"the answer has no PROGRAM ... END_PROGRAM (it only defined: {got}); "
+                                  "write the PROGRAM that declares and calls these POUs")]
+    return []
+
+
 def generate_checked(provider, requirement, tags_text="", vendor="iec", context=None, max_rounds=3,
                      scenario=None, on_round=None):
     """產生 → check(+情境驗證)→ 把 error 回饋 LLM 修正,最多 max_rounds 次修正。
@@ -366,7 +425,7 @@ def generate_checked(provider, requirement, tags_text="", vendor="iec", context=
     system, user = build_prompt(requirement, tags_text, vendor, context)
 
     def evaluate(code):
-        issues = check(code, vendor)
+        issues = check(code, vendor) + _missing_program(code)
         if scenario is not None and not any(i.severity == "error" for i in issues):
             issues = issues + _scenario_issues(code, scenario, vendor)
         return issues

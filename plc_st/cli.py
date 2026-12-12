@@ -162,6 +162,9 @@ def test_cmd(a):
         raise STError("--require-coverage must be between 0 and 100")
     with open(a.file, encoding="utf-8") as f:
         src = f.read()
+    if a.pou:  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼,情境用 FB 的參數名稱)
+        from .workspace import harness
+        src = harness(src, a.pou)
     with open(a.scenario, encoding="utf-8") as f:
         t0 = time.monotonic()
         res = run_scenario_full(src, f.read(), profile=a.profile, fast=not a.no_fast)
@@ -190,6 +193,112 @@ def test_cmd(a):
     if low:
         print(f"FAIL coverage: {cov['percent']:g}% < {a.require_coverage:g}%")
     return 1 if fails or low else 0
+
+
+def scenario_brief(res):
+    """`單元情境 PASS 4/4 · CASE 3/3(100%)`(E8a 工作區每個 POU 的結果摘要)。"""
+    if not res:
+        return ""
+    steps, fails, cov = res["steps"], failures(res["steps"]), res["coverage"]
+    s = f"情境 PASS {len(steps)}/{len(steps)}" if not fails else f"情境 {len(fails)} 項不符"
+    if cov["total"]:
+        s += f" · CASE {cov['covered']}/{cov['total']}({cov['percent']:g}%)"
+    return s
+
+
+def workspace_cmd(a):
+    """plc-st workspace:依工作區 JSON 逐一產生 / 驗證 POU(FB 先、PROGRAM 最後),全部通過後合併輸出。"""
+    from .workspace import KIND_WORD, generate_workspace, load_workspace
+    spec, pous = load_workspace(a.file)
+    profile = a.profile or spec.get("profile") or "iec"
+    get_profile(profile)
+    tags = ""
+    if spec.get("tags_text"):
+        validate_tags(spec["tags_text"])
+        tags = tags_to_var_blocks(spec["tags_text"])
+    price = _price(a.price) if a.price else None
+    need_llm = any(isinstance(p, dict) and not p.get("code") for p in pous)
+    prov = (get_provider(a.provider, model=a.model, base_url=a.base_url, max_tokens=a.max_tokens)
+            if need_llm else None)
+    ctx = None
+    if a.index:
+        store = VectorStore.load(a.index)
+        ctx = lambda req: store.context(req, a.top_k)  # noqa: E731
+    max_rounds = a.max_rounds if a.max_rounds is not None else int(spec.get("max_rounds", 3))
+    total = len(pous)
+    done = [0]
+
+    def on_event(ev):
+        if ev["type"] != "pou_done" or a.json:
+            return
+        done[0] += 1
+        ne = sum(i.severity == "error" for i in ev["issues"])
+        src = "既有程式" if ev["source"] == "given" else "LLM 產生"
+        word = KIND_WORD[ev["kind"]]
+        parts = [f"修正 {ev['rounds']} 輪"] if ev["rounds"] else []
+        parts.append(f"check {ne} error / {len(ev['issues']) - ne} warning")
+        if ev["scenario"]:
+            parts.append(("單元" if ev["kind"] != "program" else "整合") + scenario_brief(ev["scenario"]))
+        mark = "✘" if ne else "✔"
+        print(f"[{done[0]}/{total}] {mark} {word} {ev['name']}({src})· " + " · ".join(parts), file=sys.stderr)
+        for i in ev["issues"]:
+            print(f"    {i}", file=sys.stderr)
+
+    meter = UsageMeter(prov) if prov else None
+    try:
+        res = generate_workspace(prov, pous, tags, profile, ctx, max_rounds, on_event)
+    finally:
+        if meter and meter.calls:
+            print(usage_line(meter.totals(), price), file=sys.stderr)
+    if a.out_dir:
+        os.makedirs(a.out_dir, exist_ok=True)
+        for r in res["pous"]:
+            with open(os.path.join(a.out_dir, f"{r['name']}.st"), "w", encoding="utf-8") as f:
+                f.write(r["code"])
+    if a.json:
+        out = {"ok": res["ok"], "failed": res["failed"], "code": res["code"],
+               "issues": [str(i) for i in res["issues"]],
+               "pous": [{**{k: r[k] for k in ("kind", "name", "source", "code", "rounds")},
+                         "issues": [str(i) for i in r["issues"]],
+                         "scenario": None if not r["scenario"] else
+                         {"passed": not failures(r["scenario"]["steps"]), "failures": failures(r["scenario"]["steps"]),
+                          "coverage": r["scenario"]["coverage"]}} for r in res["pous"]]}
+        print(json.dumps(out, ensure_ascii=False, indent=1, default=str))
+        return 0 if res["ok"] else 1
+    if not res["ok"]:
+        print(f"工作區中止:{res['failed']} 驗證未通過(修正輪數用完),後續 POU 未產生", file=sys.stderr)
+        return 1
+    for i in res["issues"]:
+        print(i, file=sys.stderr)
+    n = res["code"].count("\n")
+    print(f"工作區完成:{len(res['pous'])} 個 POU 已驗證,合併 {n} 行" + (f" → {a.output}" if a.output else ""),
+          file=sys.stderr)
+    if a.output:
+        with open(a.output, "w", encoding="utf-8") as f:
+            f.write(res["code"])
+    else:
+        sys.stdout.write(res["code"])
+    return 1 if any(i.severity == "error" for i in res["issues"]) else 0
+
+
+def merge_cmd(a):
+    """plc-st merge:多個 POU 檔合併成一份(依相依順序:TYPE / FB / FUNCTION 在前、PROGRAM 最後)並檢查。"""
+    from .workspace import merge
+    srcs = []
+    for path in a.files:
+        with open(path, encoding="utf-8") as f:
+            srcs.append((os.path.basename(path), f.read()))
+    code = merge(srcs)
+    issues = check(code, a.profile)
+    for i in issues:
+        print(i, file=sys.stderr)
+    if a.output:
+        with open(a.output, "w", encoding="utf-8") as f:
+            f.write(code)
+        print(f"merged {len(srcs)} file(s) -> {a.output}", file=sys.stderr)
+    else:
+        sys.stdout.write(code)
+    return 1 if any(i.severity == "error" for i in issues) else 0
 
 
 def feedback_line(rules):
@@ -247,8 +356,28 @@ def build_parser():
     s.add_argument("--require-coverage", type=float, nargs="?", const=100.0, metavar="PCT",
                    help="CASE 狀態覆蓋率未達 PCT%%(預設 100)時 exit 1")
     s.add_argument("--json", action="store_true", help="以 JSON 輸出 passed / failures / steps / coverage")
+    s.add_argument("--pou", metavar="NAME",
+                   help="單元測試 FUNCTION_BLOCK / FUNCTION NAME(自動產生測試外殼,情境用 FB 的參數名稱 set / expect)")
     s.add_argument("--no-fast", action="store_true",
                    help="關閉計時器快轉(E6),每個掃描週期都實際執行(結果相同,只是較慢;用於比對)")
+    w = sub.add_parser("workspace", help="多 POU 工作區:依 JSON 逐一產生 / 驗證 FB(可附單元情境),再組裝 PROGRAM 並合併")
+    w.add_argument("file", help="工作區 JSON(pous:kind / name / requirement 或 file / scenario)")
+    w.add_argument("--provider", default="ollama", help="gemini|openai|claude|ollama|mock;所有 POU 都給 file 時不呼叫 LLM")
+    w.add_argument("--model")
+    w.add_argument("--base-url")
+    w.add_argument("--max-tokens", type=int, metavar="N")
+    w.add_argument("--profile", help="廠牌 profile(預設取工作區 JSON 的 profile,再不然 iec)")
+    w.add_argument("--max-rounds", type=int, help="每個 POU 的修正輪數(預設取 JSON 的 max_rounds,再不然 3)")
+    w.add_argument("--index", help="RAG 索引檔,每個 POU 以其需求檢索")
+    w.add_argument("--top-k", type=int, default=4)
+    w.add_argument("--price", metavar="IN,OUT", help="估算費用用的單價(USD / 百萬 tokens)")
+    w.add_argument("--out-dir", help="另把每個 POU 寫成 <名稱>.st")
+    w.add_argument("--json", action="store_true", help="以 JSON 輸出每個 POU 的程式碼、問題與情境結果")
+    w.add_argument("-o", "--output", help="合併後的原始碼(預設 stdout)")
+    mg = sub.add_parser("merge", help="多個 POU 檔合併成一份 ST(依相依順序重排,PROGRAM 最後)並檢查")
+    mg.add_argument("files", nargs="+")
+    mg.add_argument("--profile", default="iec")
+    mg.add_argument("-o", "--output")
     ix = sub.add_parser("index", help="把文件(檔案/資料夾)建成 RAG 索引 JSON")
     ix.add_argument("paths", nargs="+")
     ix.add_argument("-o", "--output", required=True)
@@ -358,6 +487,10 @@ def main(argv=None):
             return test_cmd(a)
         if a.cmd == "generate":
             return gen(a)
+        if a.cmd == "workspace":
+            return workspace_cmd(a)
+        if a.cmd == "merge":
+            return merge_cmd(a)
         if a.cmd == "bench":
             from .benchmark import main_bench
             ids = [c.strip() for c in a.tasks.split(",")] if a.tasks else None

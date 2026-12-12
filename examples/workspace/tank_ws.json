@@ -1,0 +1,8 @@
+{"description": "E8a 多 POU 工作區範例:儲槽轉送站(TYPE + FB_Valve 單元測試 + 主程式整合情境)。把 file 換成 requirement 就由 LLM 逐一產生(見 tank_llm.json)。",
+ "profile": "siemens-s7-1200",
+ "max_rounds": 3,
+ "pous": [
+  {"kind": "type", "name": "E_Tank", "file": "types.st"},
+  {"kind": "fb", "name": "FB_Valve", "file": "fb_valve.st", "scenario": "fb_valve.unit.json"},
+  {"kind": "program", "name": "Main", "file": "main.st", "scenario": "main.scenario.json"}
+ ]}
