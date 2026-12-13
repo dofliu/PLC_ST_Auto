@@ -94,9 +94,48 @@ def _type_names(toks):
     return names
 
 
+_VAR_KW = ("VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR_TEMP", "VAR_EXTERNAL", "VAR_GLOBAL")
+
+
+def _decl_names(toks):
+    """VAR… / STRUCT 區塊內宣告的名稱(每個宣告冒號前的識別字,含 `a, b : INT`)。"""
+    out, end_kw, start, depth = set(), None, False, 0
+    for kind, text, _, _ in toks:
+        up = text.upper()
+        if end_kw is None:
+            if kind == "kw" and (up in _VAR_KW or up == "STRUCT"):
+                end_kw, start, depth = ("END_STRUCT" if up == "STRUCT" else "END_VAR"), True, 0
+            continue
+        if kind == "kw" and up == end_kw:
+            end_kw = None
+        elif text in ("(", "["):
+            depth += 1
+        elif text in (")", "]"):
+            depth -= 1
+        elif depth == 0 and text == ";":
+            start = True
+        elif depth == 0 and text == ":":
+            start = False
+        elif start and kind == "id":
+            out.add(text.lower())
+    return out
+
+
 def _refs(chunk):
-    own = {n.lower() for n in chunk["names"]}
-    return {t[1].lower() for t in chunk["toks"] if t[0] == "id"} - own
+    """這段定義引用的其他名稱(型別、FB、FUNCTION)。排除自己的名稱、區域宣告的變數與 STRUCT 欄位、成員存取 `x.name`、
+    呼叫的具名參數 `name :=` / `name =>` —— 區域變數與其他 POU 同名時不算相依(原本會形成假循環,normalize 無法重排)。"""
+    toks, refs, depth = chunk["toks"], set(), 0
+    for k, (kind, text, _, _) in enumerate(toks):
+        if text == "(":
+            depth += 1
+        elif text == ")":
+            depth -= 1
+        if kind != "id" or (k and toks[k - 1][1] == "."):
+            continue
+        if depth > 0 and k + 1 < len(toks) and toks[k + 1][1] in (":=", "=>"):
+            continue
+        refs.add(text.lower())
+    return refs - {n.lower() for n in chunk["names"]} - _decl_names(toks)
 
 
 def order(chunks):
@@ -207,8 +246,47 @@ def _blocks(src, chunk, sections=_IFACE):
     return out
 
 
+def _const_blocks(src, chunk):
+    """區塊內 `VAR CONSTANT … END_VAR` 的 [(原文, 宣告的名稱集合)](依原始順序)。"""
+    toks, out, k = chunk["toks"], [], 0
+    while k < len(toks):
+        if toks[k][0] == "kw" and toks[k][1].upper() in _VAR_KW:
+            m = k + 1
+            quals = set()
+            while m < len(toks) and toks[m][1].upper() in ("RETAIN", "CONSTANT", "NON_RETAIN", "PERSISTENT"):
+                quals.add(toks[m][1].upper())
+                m += 1
+            e = m
+            while e < len(toks) and toks[e][1].upper() != "END_VAR":
+                e += 1
+            if e == len(toks):
+                break
+            if toks[k][1].upper() == "VAR" and "CONSTANT" in quals:
+                out.append((src[toks[k][2]:toks[e][3]], _decl_names(toks[k:e + 1])))
+            k = e + 1
+            continue
+        k += 1
+    return out
+
+
+def _needed_consts(src, chunk, texts):
+    """texts(介面宣告原文)用到的 VAR CONSTANT 區段(含常數初值再引用的其他常數區段),依原始順序。"""
+    blocks = _const_blocks(src, chunk)
+    want = {t[1].lower() for x in texts for t in scan(x) if t[0] == "id"}
+    keep, grew = set(), True
+    while grew:
+        grew = False
+        for n, (text, names) in enumerate(blocks):
+            if n not in keep and names & want:
+                keep.add(n)
+                want |= {t[1].lower() for t in scan(text) if t[0] == "id"}
+                grew = True
+    return [blocks[n][0] for n in sorted(keep)]
+
+
 def interface(src, name):
-    """FB / FUNCTION 的介面原文:前置說明註解 + 標頭 + VAR_INPUT / VAR_OUTPUT / VAR_IN_OUT 區段 + END_xxx。"""
+    """FB / FUNCTION 的介面原文:前置說明註解 + 標頭 + 介面宣告用到的 VAR CONSTANT 區段(例 `ARRAY[1..N]` 的 N)
+    + VAR_INPUT / VAR_OUTPUT / VAR_IN_OUT 區段 + END_xxx。"""
     c = find(src, name)
     doc = src[c["start"]:c["head"]].strip()
     toks = c["toks"]
@@ -216,8 +294,8 @@ def interface(src, name):
     if c["kind"] == "function" and len(toks) > 3 and toks[2][1] == ":":
         hend = toks[3][3]  # FUNCTION Name : TYPE
     lines = ([doc] if doc and re.search(r"\(\*|//", doc) else []) + [" ".join(src[c["head"]:hend].split())]
-    for _, _, _, _, b, a in _blocks(src, c):
-        lines.append(src[a:b].strip("\n"))
+    iface = [src[a:b].strip("\n") for _, _, _, _, b, a in _blocks(src, c)]
+    lines += _needed_consts(src, c, iface) + iface
     lines.append("END_" + KIND_WORD[c["kind"]])
     return "\n".join(lines) + "\n"
 
@@ -261,6 +339,8 @@ def harness(src, name):
         content[sec].append(src[s0:s1].strip("\n"))
     out = [f"\n(* E8a:{KIND_WORD[c['kind']]} {c['name']} 的單元測試外殼(自動產生,不屬於使用者程式) *)",
            f"PROGRAM Test_{c['name']}"]
+    # 介面宣告用到的 FB 區域常數(例 `VAR_INPUT a : ARRAY[1..N] OF INT`)也要宣告在外殼程式,否則 unknown variable N
+    out += _needed_consts(src, c, [x for v in content.values() for x in v])
     res = None
     if c["kind"] == "function":
         res = _fresh("result", taken)
@@ -319,13 +399,25 @@ def pou_prompt(kind, name, requirement, verified="", tags_text="", vendor="iec",
     return system_prompt(vendor, output=_output_rule(kind, name)), "\n\n".join(parts)
 
 
+def _mentions(raw, kind, name):
+    """去掉註解後,原文是否出現目標 POU 的標頭(切分失敗時用來判斷是「語法錯誤」還是「根本沒有這個 POU」)。"""
+    text = re.sub(r"\(\*[\s\S]*?\*\)|//[^\n]*", " ", raw)
+    n = re.escape(name)
+    pat = {"fb": rf"\bFUNCTION_BLOCK\s+{n}\b", "function": rf"\bFUNCTION\s+{n}\b",
+           "program": r"\bPROGRAM\s+[A-Za-z_]\w*", "type": rf"\bTYPE\b[\s\S]*\b{n}\s*:"}[kind]
+    return re.search(pat, text, re.I) is not None
+
+
 def _select(raw, kind, name, verified):
     """從 LLM 回覆的程式碼取出本次 POU(+ 新的輔助 FB / TYPE),丟掉重寫的已驗證 POU 與多餘的 PROGRAM。
     回傳 (code, notes, missing);notes 為 warning 訊息,missing 為找不到目標 POU 時的 error 訊息。"""
     try:
         chunks = split(raw)
     except STError:
-        return raw, [], None  # 無法切分 → 原樣交給 check 報語法錯誤
+        if not _mentions(raw, kind, name):  # 沒有 POU 標頭(例:只有 VAR + 敘述)—— check 會當成無標頭程式而通過
+            return raw, [], (f"the answer must define {KIND_WORD[kind]} {name} ... END_{KIND_WORD[kind]} "
+                             "(no such POU header was found; wrap the code in the requested POU)")
+        return raw, [], None  # 有目標 POU 但無法切分 → 原樣交給 check 報語法錯誤
     known = set()
     if verified.strip():
         known = {n.lower() for c in split(verified) for n in c["names"]}

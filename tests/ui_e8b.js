@@ -2,6 +2,8 @@
 //  「產生」頁「多 POU 工作區」模式:POU 分頁(新增 / 改名 / 刪除 / 上下移動,PROGRAM 固定最後)、每個分頁的需求 / 程式碼 / 單元情境、
 //  「逐一產生 / 驗證」(既有程式碼只驗證;需求 → LLM 串流產生,時間軸顯示目前 POU 與修正輪;失敗即停在該分頁)、
 //  分頁狀態徽章、變更後重新驗證、合併預覽 → 編輯器 → 測試 / 匯出、記住工作區、載入範例(儲槽轉送站)。
+//  PR #93 審查修正:重新產生已驗證的 POU 時後面的 POU 失效(含停止)、驗證中按「停止」不自動合併、
+//  已刪除 POU 的時間軸「套用」不覆蓋編輯器、取消「記住程式碼草稿」立即清掉已存的工作區。
 // LLM 以本機假 OpenAI 相容端點(127.0.0.1:8797)取代:回覆固定、不需金鑰、不產生費用(不是 LLM 評測)。
 // 先啟動 `python -m plc_st serve --port 8765`,再執行:NODE_PATH=$(npm root -g) node tests/ui_e8b.js [截圖資料夾]
 const { chromium } = require('playwright');
@@ -200,6 +202,69 @@ const stub = http.createServer((req, res) => {
   ok('E8BUI-32 單一程式產生照舊(mock):程式碼放進編輯器、時間軸沒有 POU 徽章', (await pg.inputValue('#code')).includes('END_PROGRAM') && (await pg.locator('#tlpou').count()) === 0);
   await pg.click('#genmode_w');
 
+  // ---- 8. PR #93 審查修正 ----
+  await T('set'); await pg.selectOption('#prov', 'openai'); await pg.fill('#key', 'sk-test-not-real'); await T('gen');
+  await pg.evaluate(() => wsSel(1)); await pg.click('#wssrc button[data-src=llm]');
+  fbCalls = 1; mode = 'normal';
+  await pg.click('#genbtn'); await genDone();
+  const allOk = JSON.stringify(await tabs()) === JSON.stringify(['TYPE E_Tank ✔', 'FB FB_Valve ✔', 'PRG Main ✔']);
+  const codeR1 = await pg.inputValue('#code');
+  mode = 'slow';
+  await pg.evaluate(() => wsSel(1)); await pg.click('#wsone');  // 重新產生已驗證的 FB
+  await pg.waitForFunction("document.querySelector('#gentl li.pend')", null, { timeout: 10000 });
+  const during = await tabs();
+  await shot('08_ws_regen_invalidates.png', pg, '#wsbox', 'start');
+  await genDone();
+  const afterRegen = await tabs();
+  ok('E8BUI-33 重新產生已驗證的 FB:一開始 Main 就變回未驗證,FB 通過後 Main 仍需重新驗證(不沿用舊的整合情境結果)、編輯器不變',
+     allOk && during[1] === 'FB FB_Valve ⟳' && during[2] === 'PRG Main ○' && afterRegen[1] === 'FB FB_Valve ✔' && afterRegen[2] === 'PRG Main ○' && (await pg.inputValue('#code')) === codeR1,
+     JSON.stringify({ allOk, during, afterRegen }));
+  await pg.click('#wsone'); await pg.waitForFunction("document.querySelector('#gentl li.pend')", null, { timeout: 10000 });
+  await pg.click('#genstop'); await genDone();
+  ok('E8BUI-34 重新產生途中按「停止」:FB 與 Main 都維持未驗證', JSON.stringify(await tabs()) === JSON.stringify(['TYPE E_Tank ✔', 'FB FB_Valve ○', 'PRG Main ○']), JSON.stringify(await tabs()));
+  await pg.waitForTimeout(4200); mode = 'normal';
+  // 驗證最後一個 POU 期間按「停止」(以 route 延遲 /api/workspace/verify 的回應)
+  await pg.click('#wssrc button[data-src=code]'); await pg.click('#wsone');
+  await pg.waitForFunction("document.querySelector('#wst1 .stt').textContent.startsWith('✔')");
+  let delayed = 0;
+  await pg.route('**/api/workspace/verify', async route => { delayed++; await new Promise(r => setTimeout(r, 2500)); try { await route.continue(); } catch (e) {} });
+  const codeR3 = await pg.inputValue('#code');
+  await pg.click('#genbtn');
+  await pg.waitForFunction("document.getElementById('genst').textContent.includes('驗證中')", null, { timeout: 10000 });
+  await pg.click('#genstop'); await genDone();
+  await pg.waitForTimeout(3000);  // 修正前:延遲的回應到了之後仍會自動合併、覆蓋編輯器
+  ok('E8BUI-35 驗證最後一個 POU 時按「停止」:不自動合併、編輯器不變、Main 維持未驗證', (await pg.innerText('#genst')).includes('已停止') && (await pg.inputValue('#code')) === codeR3
+     && (await tabs())[2] === 'PRG Main ○' && delayed === 1, `${await pg.innerText('#genst')} delayed=${delayed}`);
+  await pg.evaluate(() => wsSel(2)); await shot('09_ws_stop_no_merge.png', pg, '#genbtn');
+  await pg.unroute('**/api/workspace/verify');
+  await pg.click('#genbtn'); await genDone();
+  ok('E8BUI-36 再按「逐一產生 / 驗證」:從第一個未驗證的 POU(Main)起重跑並合併', JSON.stringify(await tabs()) === JSON.stringify(['TYPE E_Tank ✔', 'FB FB_Valve ✔', 'PRG Main ✔'])
+     && (await pg.innerText('#genst')).includes('本次處理 1 個') && (await pg.innerText('#genst')).includes('工作區完成'), await pg.innerText('#genst'));
+  // 已刪除 POU 的時間軸
+  await pg.selectOption('#wsaddk', 'fb'); await pg.click('#wsaddbtn');
+  await pg.click('#wssrc button[data-src=code]');
+  await pg.fill('#wscode', 'FUNCTION_BLOCK FB_New\nVAR_INPUT s : BOOL; END_VAR\nVAR_OUTPUT q : BOOL; END_VAR\nq := s;\nEND_FUNCTION_BLOCK\n');
+  await pg.click('#wsone'); await pg.waitForFunction("document.querySelector('#wst2 .stt').textContent.startsWith('✔')");
+  const codeR4 = await pg.inputValue('#code');
+  await pg.click('#wsdel');
+  await pg.locator('#gentl li[data-k="0"] button', { hasText: '套用' }).click();
+  ok('E8BUI-37 刪除 POU 後按它時間軸的「套用」:提示 POU 已刪除,編輯器不被覆蓋', (await toasts()).includes('已刪除,無法套用') && (await pg.inputValue('#code')) === codeR4
+     && JSON.stringify((await tabs()).map(t => t.split(' ')[1])) === JSON.stringify(['E_Tank', 'FB_Valve', 'Main']), await toasts());
+  await pg.evaluate(() => wsSel(1)); await pg.click('#genmode_s');
+  await pg.locator('#gentl li[data-k="0"] button', { hasText: '套用' }).click();
+  ok('E8BUI-38 單一程式模式下按工作區時間軸的「套用」:提示切回工作區,編輯器不變', (await toasts()).includes('請切回「多 POU 工作區」') && (await pg.inputValue('#code')) === codeR4, await toasts());
+  await pg.click('#genmode_w');
+  // 取消「記住程式碼草稿」
+  await pg.waitForTimeout(400);
+  const savedBefore = await pg.evaluate(() => JSON.parse(localStorage.getItem('plcst.ws') || '{}'));
+  await T('set'); await pg.uncheck('#keepcode');
+  const savedAfter = await pg.evaluate(() => JSON.parse(localStorage.getItem('plcst.ws') || '{}'));
+  await pg.reload(); await ready();
+  ok('E8BUI-39 取消「記住程式碼草稿」:立即清掉已存的工作區內容(只留模式),重新整理不還原', Array.isArray(savedBefore.pous) && savedBefore.pous.length === 3 && !('pous' in savedAfter) && savedAfter.on === true
+     && (await pg.getAttribute('#genmode_w', 'aria-pressed')) === 'true' && JSON.stringify(await tabs()) === JSON.stringify(['PRG Main ○']), JSON.stringify({ savedAfter, tabs: await tabs() }));
+  await T('set'); await pg.check('#keepcode'); await T('gen');
+  await pg.click('#wsexbtn'); await pg.waitForFunction("document.querySelectorAll('#wstabs button').length===3");
+
   // ---- 7. 暗色主題、手機版 ----
   await pg.evaluate(() => setTheme('dark')); await pg.evaluate(() => wsSel(1));
   await shot('07_ws_dark.png', pg, '#wsbox', 'start');
@@ -210,11 +275,11 @@ const stub = http.createServer((req, res) => {
   await mp.click('#genmode_w'); await mp.click('#wsexbtn'); await mp.waitForFunction("document.querySelectorAll('#wstabs button').length===3");
   await mp.click('#wst1');
   const ov = await mp.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, tabsR: Math.max(...[...document.querySelectorAll('#wstabs button')].map(b => b.getBoundingClientRect().right)) }));
-  ok('E8BUI-33 手機版(390 px):分頁與表單在畫面內、頁面不水平捲動', ov.sw <= ov.cw + 1 && ov.tabsR <= ov.cw, JSON.stringify(ov));
+  ok('E8BUI-40 手機版(390 px):分頁與表單在畫面內、頁面不水平捲動', ov.sw <= ov.cw + 1 && ov.tabsR <= ov.cw, JSON.stringify(ov));
   await shot('06_ws_mobile.png', mp, '#wsbox', 'start');
   await mctx.close();
 
-  ok('E8BUI-34 全程無 JS 例外', errs.length === 0, errs.join(' | ').slice(0, 200));
+  ok('E8BUI-41 全程無 JS 例外', errs.length === 0, errs.join(' | ').slice(0, 200));
   await b.close(); stub.close();
   const fail = res.filter(r => !r.pass).length;
   console.log(`\n${res.length - fail}/${res.length} PASS`);
