@@ -18,19 +18,19 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-10)
+## 目前狀態(2026-12-13)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E8。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E9。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 1137 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
+- 測試:單元測試 1178 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,84 支程式(含題庫參考解 30 支、列舉 4 支、FB 實例陣列 2 支):75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 49 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
-- 尚未完成:階段 E 功能完整化(E2–E12)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
+- 尚未完成:階段 E 功能完整化(E10 安全假設檢核卡、E11 S7-1200 機型與模組、E12 大型多軸綜合驗收)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝
@@ -101,7 +101,14 @@ token 用量與費用(E5,U3a):Web UI 產生時間軸顯示每輪與總計的輸�
 python -m plc_st index examples/docs -o docs.idx.json      # 文件/資料夾 → 索引
 python -m plc_st search docs.idx.json "TON 計時器"
 python -m plc_st generate "..." --index docs.idx.json --top-k 4
+python -m plc_st index --sample -o sop.idx.json            # E9:隨套件安裝的範例廠內 SOP(虛構)
 ```
+範例廠內 SOP(E9,U3b):Web UI「文件」頁按「**載入範例廠內 SOP**」一鍵加入兩份自行撰寫的虛構文件(`examples/docs/sop/`:
+程式撰寫規範、二號輸送線啟停 SOP),列出已索引文件、範例查詢晶片(結果只顯示片段中命中的那一段);「試用:依範例 SOP 產生程式」
+填入只寫「依 SOP…」的需求、點位表與依 SOP 撰寫的 27 步情境並勾選 RAG —— LLM 要從文件取得預警 3 s、下游先啟動、堵料 5 s 等規定才會通過
+(參考解 `examples/sop_conveyor.st` PASS 27/27、7 個違反 SOP 的變異全被情境抓到)。細節見手冊 10.1。
+
+![載入範例廠內 SOP](docs/screenshots/e9/04_rag_sample_loaded.png)
 
 ## 情境測試 (M8)
 ```
@@ -237,7 +244,7 @@ API 呼叫失敗(網路、額度用完、HTTP 錯誤)記為 **ERROR**,不算模�
 UI 功能測試:`PYTHONPATH=. CHROMIUM_PATH=<chromium> python tests/ui_smoke.py`(需 playwright)。報告見 `docs/test_report_M11.md`。
 
 程式碼編輯器(UI3):行號、ST 語法色彩、輸入後自動檢查並在行號/程式行標記錯誤與警告、點擊問題清單或行號跳到該行、游標行/欄顯示。
-模擬儀表板(UI4):執行/暫停/單步/重設與速度(×0.2/×1/×10)、I/O 面板(BOOL 輸入開關、輸出燈號、數值即時顯示;暫停時切換的輸入於下一掃描生效)、波形每變數一軌(STRING 以文字帶顯示、長名稱截斷)、滾輪縮放/拖曳平移/游標讀值/雙擊全覽;批次執行(事件腳本)後游標移動時 I/O 面板回放該週期值。快捷鍵 `Alt+R` 執行/暫停、`Alt+S` 單步。API:`/api/sim/start|step|stop`。執行期錯誤訊息帶行號並標記於編輯器。
+模擬儀表板(UI4):執行/暫停/單步/重設與速度(×0.2/×1/×10)、I/O 面板(BOOL 輸入開關、輸出燈號、數值即時顯示;暫停時切換的輸入於下一掃描生效)、波形每變數一軌(STRING 以文字帶顯示、長名稱截斷)、滾輪縮放/拖曳平移/游標讀值/雙擊全覽;波形訊號列(E9,U6):全部 / 輸入 / 輸出 / 釘選檢視、名稱搜尋、勾選隱藏、📌 釘選的排在最上面(點波形左側名稱也可釘選),會記住,互動 / 批次 / 長時程共用(手冊 7.4);批次執行(事件腳本)後游標移動時 I/O 面板回放該週期值。快捷鍵 `Alt+R` 執行/暫停、`Alt+S` 單步。API:`/api/sim/start|step|stop`。執行期錯誤訊息帶行號並標記於編輯器。
 
 情境測試與匯出(UI6):情境可用表格編輯(步驟名稱/設定輸入 `變數=值; …`/等待 ms 或週期/預期輸出),與 JSON 雙向切換,變數晶片一鍵插入;執行後逐步顯示 ✔/✘ 與實際值。匯出頁以 6 張廠牌卡片顯示可否匯出、不支援原因、方言警告(點擊跳行)與預覽。API:`/api/test`(回傳 `steps`)、`/api/export/status`。
 快捷鍵:`Ctrl+Enter` 執行模擬、`Ctrl+Shift+Enter` 靜態檢查、`Ctrl+/` 註解切換、`Tab`/`Shift+Tab` 縮排(先按 `Esc` 再按 Tab 可離開編輯器)、`THEN`/`DO` 等之後 Enter 自動縮排。

@@ -1,0 +1,15 @@
+name,type,direction,init,comment
+I_StartPB,BOOL,IN,,啟動按鈕(常開)
+I_StopOk,BOOL,IN,,停止按鈕(常閉:未按 = TRUE)
+I_ResetPB,BOOL,IN,,復歸按鈕(常開)
+I_EStopOk,BOOL,IN,,急停迴路正常(安全繼電器輔助接點)
+I_CV1OlOk,BOOL,IN,,CV1 過載繼電器正常(常閉)
+I_CV2OlOk,BOOL,IN,,CV2 過載繼電器正常(常閉)
+I_CV3OlOk,BOOL,IN,,CV3 過載繼電器正常(常閉)
+I_JamPE,BOOL,IN,,CV2 末端堵料光電(遮斷 = TRUE)
+Q_CV1,BOOL,OUT,,CV1 馬達接觸器(最上游)
+Q_CV2,BOOL,OUT,,CV2 馬達接觸器
+Q_CV3,BOOL,OUT,,CV3 馬達接觸器(最下游)
+Q_Horn,BOOL,OUT,,啟動預警蜂鳴器
+Q_RunLamp,BOOL,OUT,,運轉燈
+Q_AlarmLamp,BOOL,OUT,,警報燈

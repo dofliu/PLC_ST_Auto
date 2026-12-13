@@ -12,8 +12,9 @@
     4. export --format plcopen --validate(套件內的 TC6 XSD)
     5. bench --tasks BM-01,BM-29(套件內的 30 題題庫)
     6. eval --provider mock --cases BM-01(題庫可被 eval 載入;mock 不是 LLM 評測,只檢查流程)
-    7. serve:GET /、/api/version、/api/profiles、/api/workspace/example,POST /api/check、/api/run
---url 模式只做第 7 項。
+    7. index --sample + search(套件內的範例廠內 SOP,E9)
+    8. serve:GET /、/api/version、/api/profiles、/api/workspace/example、/api/rag/sample,POST /api/check、/api/run
+--url 模式只做第 8 項。
 """
 import argparse
 import json
@@ -76,6 +77,12 @@ def check_server(c, base):
     except OSError as e:
         st, body, kinds = None, str(e).encode(), []
     c.ok("GET /api/workspace/example 套件內的多 POU 工作區範例", st == 200 and kinds == ["type", "fb", "program"], body[:200])
+    try:  # E9 U3b:「文件」頁「載入範例廠內 SOP」用的範例文件要隨套件安裝(plc_st/samples/sop_docs.json)
+        st, body = _get(base + "/api/rag/sample")
+        docs = [d.get("chars", 0) for d in json.loads(body).get("docs", [])]
+    except OSError as e:
+        st, body, docs = None, str(e).encode(), []
+    c.ok("GET /api/rag/sample 套件內的範例廠內 SOP(2 份文件)", st == 200 and len(docs) == 2 and min(docs) > 500, body[:200])
     with open(MOTOR, encoding="utf-8") as f:
         src = f.read()
     st, d = _post(base + "/api/check", {"code": src})
@@ -130,6 +137,11 @@ def check_bin(c, exe, xsd=True):
         c.ok("plc-st eval --suite bench 載入題庫(mock 只測流程)",
              r.returncode in (0, 1) and "Traceback" not in r.stderr and "BM-01" in r.stderr and len(reports) == 1,
              r.stdout + r.stderr)
+        r = run("index", "--sample", "-o", "sop_idx.json")
+        r2 = run("search", "sop_idx.json", "堵料光電遮斷多久要停機?", "--top-k", "1") if r.returncode == 0 else r
+        c.ok("plc-st index --sample(套件內範例廠內 SOP)+ search",
+             r.returncode == 0 and "indexed" in r.stdout and r2.returncode == 0 and "SOP-CV-02" in r2.stdout,
+             r.stdout + r.stderr + r2.stdout + r2.stderr)
         port = _free_port()
         p = subprocess.Popen([exe, "serve", "--port", str(port)], cwd=work, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

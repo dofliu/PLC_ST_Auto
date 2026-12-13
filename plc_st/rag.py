@@ -8,6 +8,15 @@ from collections import Counter
 from .docreader import DOC_EXT, read_document
 
 TEXT_EXT = {".txt", ".md", ".st", ".csv", ".xml", ".json", ".rst"}
+# E9 U3b:隨套件安裝的範例廠內 SOP(虛構;由 tools/build_samples.py 從 examples/docs/sop/ 等產生)
+SAMPLE_SOP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples", "sop_docs.json")
+
+
+def sample_sop():
+    """範例廠內 SOP:{name, description, docs: [{name, file, text}], queries, demo};Web「載入範例廠內 SOP」與
+    `plc-st index --sample` 共用。"""
+    with open(SAMPLE_SOP, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def tokenize(text):
@@ -81,6 +90,10 @@ class VectorStore:
         for f in files:
             if os.path.realpath(f) not in skip:
                 self.add_file(f, reindex=False, **kw)
+        self._index()
+
+    def reindex(self):
+        """以 add_text(..., reindex=False) 批次加入多份文件後,重建一次索引。"""
         self._index()
 
     def _index(self):

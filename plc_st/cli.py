@@ -379,7 +379,9 @@ def build_parser():
     mg.add_argument("--profile", default="iec")
     mg.add_argument("-o", "--output")
     ix = sub.add_parser("index", help="把文件(檔案/資料夾)建成 RAG 索引 JSON")
-    ix.add_argument("paths", nargs="+")
+    ix.add_argument("paths", nargs="*", help="文件檔案或資料夾(可多個)")
+    ix.add_argument("--sample", action="store_true",
+                    help="加入隨套件安裝的範例廠內 SOP(虛構;同 Web UI「文件」頁「載入範例廠內 SOP」)")
     ix.add_argument("-o", "--output", required=True)
     ix.add_argument("--embedder", help="dense embedding:hash|openai|ollama|gemini(預設 TF-IDF)")
     ix.add_argument("--embed-model")
@@ -473,9 +475,17 @@ def main(argv=None):
             if a.embedder:
                 from .embed import make_embedder
                 emb = make_embedder(a.embedder, model=a.embed_model, base_url=a.embed_base_url)
+            if not a.paths and not a.sample:
+                print("error: index 需要文件路徑,或加 --sample 使用範例廠內 SOP", file=sys.stderr)
+                return 2
             st = VectorStore(emb)
             for pth in a.paths:
                 st.add_path(pth, exclude=[a.output])
+            if a.sample:
+                from .rag import sample_sop
+                for d in sample_sop()["docs"]:
+                    st.add_text(d["name"], d["text"], reindex=False)
+                st.reindex()
             st.save(a.output)
             print(f"indexed {len(st.docs)} chunks -> {a.output}")
             return 0
