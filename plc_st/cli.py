@@ -301,6 +301,30 @@ def merge_cmd(a):
     return 1 if any(i.severity == "error" for i in issues) else 0
 
 
+def asm_count(path):
+    from .assumptions import extract
+    with open(path, encoding="utf-8") as f:
+        return len(extract(f.read()))
+
+
+def assumptions_cmd(a):
+    """E10(U7):`plc-st assumptions prog.st [--json]` 列出現場假設(資訊性質,一律 exit 0)。"""
+    from .assumptions import summary
+    with open(a.file, encoding="utf-8") as f:
+        s = summary(f.read())
+    if a.json:
+        print(json.dumps(s, ensure_ascii=False, indent=1))
+        return 0
+    if not s["items"]:
+        print("程式中沒有假設註解。建議在檔頭以 (* ASSUMPTIONS: - … *) 列出停止鈕 NO / NC、急停迴路、"
+              "感測器極性、換相死區等程式依賴的現場條件,匯出前逐項確認。")
+        return 0
+    print(f"現場電氣 / 接線假設 {s['count']} 項(上機前請逐項到現場確認接線與設定):")
+    for x in s["items"]:
+        print(f"  [ ] 第 {x['line']} 行  {x['text']}")
+    return 0
+
+
 def feedback_line(rules):
     """`設備回授 2 條規則 · 觸發 6 次(煞車放開 4、夾爪到位 2)· 結束時停用:煞車放開`。"""
     n = sum(x["fires"] for x in rules)
@@ -395,6 +419,9 @@ def build_parser():
     e.add_argument("--format", default="plcopen")
     e.add_argument("-o", "--output")
     e.add_argument("--validate", action="store_true", help="plcopen:以 TC6 XSD 驗證(需 lxml),失敗 exit 1")
+    am = sub.add_parser("assumptions", help="列出程式註解中的現場電氣 / 接線假設((* ASSUMPTIONS: … *) 等),上機前逐項確認")
+    am.add_argument("file")
+    am.add_argument("--json", action="store_true", help="輸出 JSON(items:text / line / key、logic、count)")
     ev = sub.add_parser("eval", help="LLM 產生 ST 評測(14 功能案例 + 30 題實務題庫 = 44 題,可多模型對照、重複執行),"
                                      "輸出 results JSON + report.md")
     ev.add_argument("--provider", default="claude", help="gemini|openai|claude|ollama|mock(離線示範)")
@@ -463,7 +490,13 @@ def main(argv=None):
                     f.write(out)
             else:
                 sys.stdout.write(out)
+            n = asm_count(a.file)
+            if n:  # E10(U7):匯出不阻擋,只提醒(Web UI 匯出頁有逐項勾選的檢核卡)
+                print(f"info: 程式列出 {n} 項現場電氣 / 接線假設,匯入實機前請逐項確認(plc-st assumptions {a.file})",
+                      file=sys.stderr)
             return 0
+        if a.cmd == "assumptions":
+            return assumptions_cmd(a)
         if a.cmd == "check":
             with open(a.file, encoding="utf-8") as f:
                 issues = check(f.read(), a.profile)

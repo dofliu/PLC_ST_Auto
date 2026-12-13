@@ -1,6 +1,6 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
+POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
 GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
@@ -562,6 +562,12 @@ def handle(method, path, payload, state):
             return 200, {"text": export(_need(payload, "code"), fmt), "ext": FORMATS[fmt][0]}
         if path == "/api/export/status":
             return 200, {"formats": export_status(_need(payload, "code"))}
+        if path == "/api/assumptions":  # E10(U7):現場電氣 / 接線假設清單(UI 檢核卡;key 依程式邏輯記住勾選)
+            from .assumptions import summary
+            code = payload.get("code") or ""
+            if not isinstance(code, str):
+                raise TypeError("code must be a string")
+            return 200, summary(code)
         if path == "/api/tags":
             return 200, {"code": tags_to_var_blocks(_need(payload, "csv"))}
         if path == "/api/tags/export":

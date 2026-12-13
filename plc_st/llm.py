@@ -6,6 +6,7 @@ import re
 import urllib.error
 import urllib.request
 
+from .assumptions import has_header
 from .checker import check, Issue
 from .interpreter import STError
 
@@ -263,7 +264,13 @@ class Mock(Provider):
         if repair:
             extra.append(("VAR_OUTPUT", "alarm_lamp", "BOOL"))
         extra += [("VAR", f"{f.lower()}_1", f) for f in lib]
-        lines = ["(* mock provider: offline demo, not a real LLM *)", f"PROGRAM {prog}"]
+        # E10(U7):依 system prompt 在檔頭列出現場假設(與下方自保持邏輯一致:停止鈕為常開、TRUE = 按下)
+        asm = ([f"{bins[0]} is a normally open (NO) push button: TRUE while pressed.",
+                f"{bins[1]} is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start."]
+               if len(bins) >= 2 else [f"{bins[0]} is a normally open (NO) contact: TRUE = ON."] if bins else [])
+        asm.append(f"{out_name} drives the contactor / relay coil directly; no feedback contact is wired.")
+        lines = ["(* mock provider: offline demo, not a real LLM *)", "(* ASSUMPTIONS:", *[f"   - {a}" for a in asm], "*)",
+                 f"PROGRAM {prog}"]
         for sec in ("VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR"):
             sel = [(n, t) for s, n, t in decls + extra if s == sec]
             if sel:
@@ -316,7 +323,12 @@ Rules:
 - Physical I/O from the tag table keeps its direct address: `name AT %IX0.0 : BOOL;` inside VAR (never use a bare %IX0.0 in code).
 - Use VAR CONSTANT for fixed limits/setpoints (never assign to them) and VAR RETAIN for values that must survive power loss.
 - Use only standard IEC types and function blocks (TON, TOF, CTU, R_TRIG, F_TRIG) unless told otherwise.
-- Do not invent functions, libraries or instructions. If the requirement is ambiguous, state the assumption in a (* comment *).
+- Do not invent functions, libraries or instructions.
+- Start the code with the field wiring / electrical assumptions the program relies on, one per line, exactly in this form:
+  (* ASSUMPTIONS:
+     - <assumption>
+  *)
+  Cover what applies: NO/NC wiring of push buttons and switches (what TRUE means), E-stop / safety circuit, sensor type and polarity (PNP/NPN, TRUE = detected), changeover / interlock dead time, actuator feedback, analog range and units, and anything assumed because the requirement is ambiguous. The list only documents the program as written; never change the logic because of it.
 - Call every timer / edge detector / counter instance once per scan OUTSIDE IF/CASE branches, e.g. `tStep(IN := state = 10, PT := T#2s);`, then use tStep.Q inside the branch.
 - Inside `CASE state OF 40:` the selector is already 40: never test `state = <other value>` there (it is always FALSE); keep the previous state in a separate variable if needed.
 - Safety-related BOOL inputs (E-stop, guard, permit, clamped/locked feedback) must default to FALSE (fail-safe), never `:= TRUE`.
@@ -370,7 +382,12 @@ def extract_st(text, kind="program"):
         ends = list(_POU_END.finditer(text, head.start(1)))
         has_main = re.search(rf"\bEND_{word}\b", text[head.start(1):], re.I)
         if ends and has_main:
-            return text[head.start(1):ends[-1].end()].strip() + "\n"
+            start = head.start(1)
+            # E10:沒有程式碼區塊時,緊接在第一個 POU 前的 (* ASSUMPTIONS: … *) 一併保留(原本從關鍵字切,假設清單遺失)
+            pre = re.search(r"\(\*(?:(?!\*\)).)*\*\)\s*$", text[:start], re.S)
+            if pre and has_header(pre.group().strip()):
+                start = pre.start()
+            return text[start:ends[-1].end()].strip() + "\n"
     if re.search(rf"^\s*{word}\s+\w+", text, re.M | re.I):
         # 服務端沒回報截斷原因(部分 OpenAI 相容服務)時的備援判斷:有 PROGRAM 開頭、程式碼區塊沒結束、沒有 END_PROGRAM
         raise STError(f"no complete ST code found in LLM response: it has {word} but no END_{word}, "

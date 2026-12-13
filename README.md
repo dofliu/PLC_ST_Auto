@@ -20,7 +20,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 
 ## 目前狀態(2026-12-13)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)。
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)、E10 現場假設檢核卡(LLM 在檔頭列出停止鈕 NO / NC、急停迴路等接線假設,「產生」/「匯出」頁逐項勾選,依程式邏輯記住,匯出檔也帶著假設)。
 - 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E9。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
@@ -220,6 +220,26 @@ API 呼叫失敗(網路、額度用完、HTTP 錯誤)記為 **ERROR**,不算模�
 - **warning** 名稱表示「安全/正常/允許」的 BOOL 輸入(EStop、Safety、Permit、Ok、Clamped、Locked、Interlock…)預設 TRUE:斷線會被當成正常。點位表預覽同步提醒。
 
 規則寧可漏報、不誤報;30 題題庫參考解與 `examples/` 無誤報(`docs/test_report_E1.md`)。Gemini 預設模型改為 `gemini-2.5-flash`(2.0 已下架)。
+
+## 現場假設檢核卡(E10)
+程式常隱含接線前提(停止鈕 NO / NC、急停迴路、感測器極性、換相死區…),寫錯時靜態檢查、模擬與情境測試都抓不到。
+system prompt 要求 LLM 在檔頭以固定格式列出:
+```st
+(* ASSUMPTIONS:
+   - Stop push button is wired NC: stop = FALSE while pressed.
+   - E-stop is cut by a safety relay; I_EStopOk = TRUE when healthy.
+*)
+```
+Web UI「產生」頁(產生完成後)與「匯出」頁顯示「⚠️ 現場電氣 / 接線假設確認」卡,逐項到現場確認後勾選;未全部確認時匯出卡片提示、下載時提醒(不阻擋)。
+勾選依程式記住:只改註解或排版保留、改了某項文字只清該項、**改了程式邏輯全部重新確認**。也認得 `(* Assumption: … *)`、`// ASSUME …`、`(* 現場假設: … *)` 與檔頭說明中的小節
+(範例 `examples/sop_conveyor.st`)。PLCopen / SCL / L5X / GX Works3 / Sysmac 匯出時把檔頭(與宣告區)的假設整理到 PROGRAM 本體開頭,工程軟體裡也看得到。
+```
+python -m plc_st assumptions examples/sop_conveyor.st        # 列出 6 項;--json 輸出 JSON
+```
+
+![現場假設檢核卡](docs/screenshots/e10/02_export_unconfirmed.png)
+
+細節見手冊 9.4、`docs/test_report_E10.md`。
 
 ## 注意:「無警告」不等於相容
 `check` 的廠牌方言檢查(`plc_st/dialect.py`)是保守的啟發式規則,只涵蓋少數已知差異。
