@@ -1320,6 +1320,36 @@ _NO_TYPES = {
 }
 
 
+# E10(U7):匯出時會遺失的註解 —— plcopen / l5x / gxworks / sysmac 只保留 POU 本體原文(檔頭與宣告區的註解遺失);
+# scl 保留宣告區與本體原文,只有檔頭(POU 之外)的註解遺失;st 保留整份原文,不需要
+_CARRY = ("plcopen", "l5x", "gxworks", "sysmac", "scl")
+
+
+def _carry_assumptions(src, fmt="plcopen"):
+    """把匯出時會遺失位置上的現場假設註解(檔頭、POU 之間;scl 以外的格式另含宣告區)整理成一段註解,
+    放在 PROGRAM 本體開頭,讓工程軟體裡也看得到;會保留下來的假設註解原樣不動、不重複。
+    沒有這類假設時原文不變(既有程式的匯出輸出不變)。"""
+    from .assumptions import comment_block, extract
+    items = extract(src)
+    if not items:
+        return src
+    nocom, masked = _views(src)
+    kept, prog = [], None
+    for m in _POU.finditer(masked):
+        i0, i1 = m.span(3)
+        if m.group(1).upper() == "FUNCTION":
+            r = re.match(r"\s*:\s*\w+", masked[i0:i1])
+            i0 += r.end() if r else 0
+        last = _blocks(nocom, masked, i0, i1)[1]
+        kept.append((m.start() if fmt == "scl" else last, i1))
+        if m.group(1).upper() == "PROGRAM":
+            prog = last
+    out = [x["text"] for x in items if not any(a <= x["pos"] < b for a, b in kept)]
+    if not out or prog is None:
+        return src
+    return src[:prog] + "\n" + comment_block(out) + "\n" + src[prog:]
+
+
 def export(src, fmt):
     from .workspace import normalize
     src = normalize(src)  # E8a:PROGRAM 在前、被呼叫的 FB / TYPE 在後時依相依順序重排(TIA 等要求先定義);順序正確時原文不變
@@ -1348,6 +1378,8 @@ def export(src, fmt):
     if fmt == "l5x" and _FUNCONLY.search(masked):
         raise STError("export l5x: 含自訂 FUNCTION;Logix 無可在運算式中呼叫的使用者函式,尚未支援"
                       "(可改寫為 FUNCTION_BLOCK 以 Add-On Instruction 匯出,或改用 plcopen / scl / st)")
+    if fmt in _CARRY:
+        src = _carry_assumptions(src, fmt)
     try:
         return FORMATS[fmt][1](src)
     except KeyError:

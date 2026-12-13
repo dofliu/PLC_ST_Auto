@@ -1,0 +1,162 @@
+[
+ {
+  "name": "E10UI-01 預設程式(沒有假設註解):「產生」頁不顯示檢核卡",
+  "pass": true,
+  "detail": "{\"hidden\":true,\"cls\":\"card asmcard none\",\"n\":0,\"on\":0,\"badge\":\"\",\"status\":\"\",\"text\":[],\"lines\":[]}"
+ },
+ {
+  "name": "E10UI-02 「匯出」頁顯示「⚠️ 現場電氣 / 接線假設 · 未列出」與 (* ASSUMPTIONS: … *) 寫法提示",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox none\",\"n\":0,\"on\":0,\"badge\":\"未列出\",\"status\":\"\",\"text\":[],\"lines\":[]}"
+ },
+ {
+  "name": "E10UI-03 mock 產生的程式檔頭有 (* ASSUMPTIONS: … *) 區塊(system prompt 要求的固定格式)",
+  "pass": true,
+  "detail": "(* mock provider: offline demo, not a real LLM *) | (* ASSUMPTIONS: |    - start is a normally open (NO) push button: TRUE while pressed."
+ },
+ {
+  "name": "E10UI-04 產生完成後「產生」頁顯示檢核卡:3 項、0 / 3 已確認、警告色",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"card asmcard \",\"n\":3,\"on\":0,\"badge\":\"0 / 3 已確認\",\"status\":\"⚠ 尚有 3 項未確認 — 建議全部確認後再匯出(不阻擋匯出)\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-05 每項附行號(第 3、4、5 行),文字為假設內容(不含「- 」符號)",
+  "pass": true,
+  "detail": "[3,4,5]"
+ },
+ {
+  "name": "E10UI-06 未全部確認的狀態:「⚠ 尚有 3 項未確認 — 建議全部確認後再匯出(不阻擋匯出)」",
+  "pass": true,
+  "detail": "⚠ 尚有 3 項未確認 — 建議全部確認後再匯出(不阻擋匯出)"
+ },
+ {
+  "name": "E10UI-07 檢核卡在「LLM 產生」卡片之後、「產生流程」之前",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E10UI-08 勾選第 1 項:1 / 3 已確認、該列標示已確認",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"card asmcard \",\"n\":3,\"on\":1,\"badge\":\"1 / 3 已確認\",\"status\":\"⚠ 尚有 2 項未確認 — 建議全部確認後再匯出(不阻擋匯出)\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-09 「匯出」頁的檢核卡同步(同一份勾選)",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox \",\"n\":3,\"on\":1,\"badge\":\"1 / 3 已確認\",\"status\":\"⚠ 尚有 2 項未確認 — 建議全部確認後再匯出(不阻擋匯出)\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-10 點「第 5 行」→ 編輯器游標跳到第 5 行",
+  "pass": true,
+  "detail": "5"
+ },
+ {
+  "name": "E10UI-11 可匯出的格式卡片都顯示「⚠ 尚有 2 項現場假設未確認 · 建議確認後再匯出」",
+  "pass": true,
+  "detail": "[\"plcopen:hint\",\"scl:hint\",\"l5x:hint\",\"gxworks:hint\",\"sysmac:hint\",\"st:hint\"]"
+ },
+ {
+  "name": "E10UI-12 檢核卡在匯出卡片上方",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E10UI-13 未全部確認時仍可下載(不阻擋),並以警告 toast 提醒尚有 2 項未確認",
+  "pass": true,
+  "detail": "toast ok 已匯出 program.scl(971 字元) / toast wn 尚有 2 項現場電氣 / 接線假設未確認 — 匯入實機前請逐項確認(「匯出」頁上方檢核卡)"
+ },
+ {
+  "name": "E10UI-14 全部勾選:3 / 3 已確認、「✔ 現場假設已全部確認」、卡片改為綠色",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox done\",\"n\":3,\"on\":3,\"badge\":\"3 / 3 已確認\",\"status\":\"✔ 現場假設已全部確認\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-15 全部確認後匯出卡片的提示消失",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E10UI-16 全部確認後下載不再出現提醒",
+  "pass": true,
+  "detail": "toast ok 已匯出 program.xml(1602 字元)"
+ },
+ {
+  "name": "E10UI-17 重新整理後(程式碼草稿還原)勾選仍保留 3 / 3",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox done\",\"n\":3,\"on\":3,\"badge\":\"3 / 3 已確認\",\"status\":\"✔ 現場假設已全部確認\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-18 只改註解與排版(邏輯不變)→ 勾選保留 3 / 3",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox done\",\"n\":3,\"on\":3,\"badge\":\"3 / 3 已確認\",\"status\":\"✔ 現場假設已全部確認\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-19 改了某一項假設文字 → 只有那一項要重新確認(2 / 3)",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox \",\"n\":3,\"on\":2,\"badge\":\"2 / 3 已確認\",\"status\":\"⚠ 尚有 1 項未確認 — 建議全部確認後再匯出(不阻擋匯出)\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; a feedback contact is wired to I_Fb.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-20 程式邏輯改變(停止條件反相)→ 全部要重新確認(0 / 3)",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox \",\"n\":3,\"on\":0,\"badge\":\"0 / 3 已確認\",\"status\":\"⚠ 尚有 3 項未確認 — 建議全部確認後再匯出(不阻擋匯出)\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-21 改回原程式 → 勾選回來(依程式記住)3 / 3",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox done\",\"n\":3,\"on\":3,\"badge\":\"3 / 3 已確認\",\"status\":\"✔ 現場假設已全部確認\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-22 「清除勾選」→ 這支程式 0 / 3",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox \",\"n\":3,\"on\":0,\"badge\":\"0 / 3 已確認\",\"status\":\"⚠ 尚有 3 項未確認 — 建議全部確認後再匯出(不阻擋匯出)\",\"text\":[\"start is a normally open (NO) push button: TRUE while pressed.\",\"stop is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start.\",\"motor drives the contactor / relay coil directly; no feedback contact is wired.\"],\"lines\":[3,4,5]}"
+ },
+ {
+  "name": "E10UI-23 範例 sop_conveyor.st:檔頭「現場假設(…):」小節抽出 6 項(第 10–15 行),版本 / 注意等其他欄位不列入",
+  "pass": true,
+  "detail": "[10,11,12,13,14,15]"
+ },
+ {
+  "name": "E10UI-24 SCL 匯出預覽:檔頭的假設帶進 PROGRAM 本體開頭(ASSUMPTIONS … confirm on site),6 項各出現一次",
+  "pass": true,
+  "detail": "(* ASSUMPTIONS (field wiring / electrical; confirm on site before commissioning):"
+ },
+ {
+  "name": "E10UI-24b 匯出卡片已更新為 sop_conveyor.st(SCL 輸出 > 3,000 字元;mock 程式只有約 1,000),可匯出的卡片顯示「尚有 4 項」提示",
+  "pass": true,
+  "detail": "4956"
+ },
+ {
+  "name": "E10UI-25 沒有假設的程式(重新整理後尚未產生):「產生」頁不顯示檢核卡、匯出頁「未列出」、匯出卡片沒有提示",
+  "pass": true,
+  "detail": "[true,\"未列出\"]"
+ },
+ {
+  "name": "E10UI-26 產生過後換成沒有假設的程式:「產生」頁檢核卡改為「未列出」與 (* ASSUMPTIONS: … *) 寫法提示",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"card asmcard none\",\"n\":0,\"on\":0,\"badge\":\"未列出\",\"status\":\"\",\"text\":[],\"lines\":[]}"
+ },
+ {
+  "name": "E10UI-27 前一步在 sop_conveyor.st 勾選的 2 項仍記得(2 / 6)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E10UI-28 設定頁「清除介面記憶」也清除假設勾選(0 / 6、localStorage 無 plcst.asm)",
+  "pass": true,
+  "detail": "{\"hidden\":false,\"cls\":\"asmbox \",\"n\":6,\"on\":0,\"badge\":\"0 / 6 已確認\",\"status\":\"⚠ 尚有 6 項未確認 — 建議全部確認後再匯出(不阻擋匯出)\",\"text\":[\"啟動、復歸按鈕為常開(NO)接點:按下 = TRUE\",\"停止按鈕為常閉(NC)接線:未按 = TRUE,按下或斷線 = FALSE → 全線依序停止\",\"急停由安全繼電器以硬體切斷三台馬達電源;I_EStopOk 接安全繼電器輔助接點,正常 = TRUE\",\"三台過載繼電器的輔助接點為常閉:正常 = TRUE,跳脫或斷線 = FALSE\",\"堵料光電為遮光動作(遮斷 = TRUE),輸出型式(PNP / NPN)與 PLC 輸入模組相符\",\"馬達接觸器沒有回授接點:程式以輸出狀態代表運轉,不偵測接觸器熔著或未吸合\"],\"lines\":[10,11,12,13,14,15]}"
+ },
+ {
+  "name": "E10UI-29 深色主題:檢核卡使用深色底與淺色文字",
+  "pass": true,
+  "detail": "{\"fg\":\"rgb(229, 233, 239)\",\"bg\":\"rgb(30, 36, 46)\"}"
+ },
+ {
+  "name": "E10UI-30 手機版(390 px):6 項檢核清單換行顯示、頁面不水平捲動",
+  "pass": true,
+  "detail": "{\"sw\":390,\"cw\":390,\"n\":6,\"w\":332}"
+ },
+ {
+  "name": "E10UI-31 全程無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

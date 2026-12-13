@@ -331,6 +331,26 @@ table.scn.tagpv tr.warn td{background:color-mix(in srgb,var(--wn-bg) 70%,transpa
 table.scn.tagpv tr.warn td.cm{color:var(--wn)}
 .safenote{margin-top:var(--sp-3);padding:8px 10px;border-left:3px solid var(--wn);border-radius:var(--r-sm);background:var(--wn-bg);color:var(--fg);font-size:var(--fs-sm);line-height:1.5}
 .safenote b:first-child{color:var(--wn)}
+/* E10(U7)現場電氣 / 接線假設檢核卡(「產生」頁卡片、「匯出」頁匯出卡片上方) */
+.asmbox{margin:var(--sp-2) 0 var(--sp-3);border:1px solid var(--bd);border-radius:var(--r-md);padding:8px 12px;background:var(--surface-2)}
+.asmbox,.asmcard{border-left:4px solid var(--wn)}
+.asmbox.done,.asmcard.done{border-left-color:var(--ok)}
+.asmbox.none,.asmcard.none{border-left-color:var(--bd-strong)}
+.asmhd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600}
+.asmhd .badge{margin-left:auto}
+.asmbox .hint,.asmcard .hint{margin:4px 0 0}
+.asmlist{list-style:none;margin:6px 0 0;padding:0}
+.asmlist li{display:flex;align-items:flex-start;gap:8px;padding:4px 6px;border-radius:var(--r-sm)}
+.asmlist li+li{border-top:1px dashed var(--bd)}
+.asmlist li.on{background:color-mix(in srgb,var(--ok-bg) 75%,transparent)}
+.asmlist label.chk{align-items:flex-start;flex:1;min-width:0;margin:0;font-size:var(--fs-md);overflow-wrap:anywhere;line-height:1.45}
+.asmlist label.chk input{margin-top:2px;flex:none}
+button.asmln{flex:none;margin:1px 0 0;padding:0 4px;background:transparent;border:0;color:var(--ac);font:var(--fs-xs) var(--font-code);cursor:pointer;text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+button.asmln:hover{background:transparent;color:var(--ac-hover)}
+.asmfoot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:var(--fs-sm)}
+.asmfoot .asmst{font-weight:600}
+.asmfoot button{margin:0 0 0 auto}
+.xcard .asmx{font-size:var(--fs-xs);color:var(--wn);font-weight:600}
 .tlhead{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--fs-sm);color:var(--fg-muted);margin-top:var(--sp-2)}
 .tlhead .tok{font-variant-numeric:tabular-nums}.tlhead .tok b{color:var(--fg)}
 ol.tl{list-style:none;margin:var(--sp-2) 0 0;padding:0}
@@ -548,6 +568,7 @@ END_PROGRAM</textarea></div></div>
   <pre id="genout" hidden></pre>
   <div class="safenote" role="note" id="gensafe"><b>⚠ 非安全等級(Non-Safety-Rated)控制邏輯</b>:本工具產生的是一般控制程式,<b>不是</b>安全等級程式。急停與高風險保護必須實作在認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查。</div>
  </div>
+ <div class="card asmcard" id="genasm" hidden></div>
  <div class="card"><h2><svg class="ico"><use href="#i-flow"/></svg>產生流程<span class="hint" style="font-weight:400">初稿 → 檢查 → 修正,每輪可比較差異或套用</span></h2>
   <div id="gentl"><div class="empty"><svg class="ico"><use href="#i-gen"/></svg>按「產生 ST」後在此顯示每一輪的檢查結果與耗時(Provider 選 mock 可離線示範)</div></div>
   <div id="gendiff" hidden><div class="diffh" id="gendiffh"></div><div class="diff" id="gendiffb" role="region" aria-label="修正輪程式碼差異"></div></div>
@@ -629,6 +650,7 @@ END_PROGRAM</textarea></div></div>
 </div>
 <div class="tab" id="tab_exp">
  <div class="card"><h2><svg class="ico"><use href="#i-exp"/></svg>匯出<span class="hint" style="font-weight:400">轉成各廠牌工程軟體可匯入的格式</span><button class="ghost" style="margin-left:auto" onclick="expRefresh()" title="重新檢查" aria-label="重新檢查匯出狀態"><svg class="ico"><use href="#i-reset"/></svg></button></h2>
+  <div id="expasm" class="asmbox none"></div>
   <div id="expcards" class="expgrid"><div class="empty">開啟此頁時自動檢查各格式是否可匯出</div></div>
   <div class="safenote" role="note" id="expsafe"><b>⚠ 非安全等級(Non-Safety-Rated)控制邏輯</b>:本工具產生的是一般控制程式,<b>不是</b>安全等級程式。急停與高風險保護必須實作在認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查。</div>
   <div id="exppvbox" hidden><h3 id="exppvt" style="margin-top:var(--sp-3)"></h3><pre id="exppv" class="exppv"></pre></div>
@@ -716,7 +738,7 @@ function memLoad(){const o=mem.get('settings',{});for(const id of MEM_IDS){const
  if(e.type=='checkbox')e.checked=!!o[id];else if(e.tagName=='SELECT'){if([...e.options].some(x=>x.value==o[id]))e.value=o[id]}else e.value=o[id]}}
 function memCode(){if($('keepcode').checked)mem.set('code',$('code').value);else try{localStorage.removeItem('plcst.code')}catch(e){}}
 function clearMem(){try{Object.keys(localStorage).filter(k=>k.startsWith('plcst.')&&k!='plcst.theme').forEach(k=>localStorage.removeItem(k))}catch(e){}setSplit(50,false);
- Object.assign(wsig,{view:'all',hide:[],pins:[]});wsigApply(false);toast('已清除介面記憶(主題偏好保留)','ok')}
+ Object.assign(wsig,{view:'all',hide:[],pins:[]});wsigApply(false);asm.ok.clear();asmRender();toast('已清除介面記憶(主題偏好保留)','ok')}
 document.addEventListener('change',e=>{if(MEM_IDS.includes(e.target.id)||e.target.id=='profile')memSave();if(e.target.id=='keepcode'){memCode();if(typeof wsPersist=='function')wsPersist()}});
 document.addEventListener('input',e=>{if(MEM_IDS.includes(e.target.id))memSave()});
 // ---- UI7:可拖曳分欄(滑鼠/觸控/鍵盤),25%–75%,雙擊或 Enter 還原 ----
@@ -845,7 +867,7 @@ function genBody(){return{requirement:$('req').value,tags_csv:$('tags').value,pr
 function genLive(info,tl,pend){const k=tl.length;renderTL({...info,timeline:tl},pend?(k?`第 ${k} 輪修正中…`:'初稿產生中…'):'');
  $('genst').textContent=pend?` ${info.pou?info.pou+':':''}${k?`第 ${k} 輪修正中`:'初稿產生中'}…(已完成 ${k} 輪)`:'';pill('st_llm',pend?`⟳ LLM 產生中 ${k}/${(info.max_rounds??0)+1}`:'LLM:'+$('prov').value+($('model').value?'·'+$('model').value:''),pend?'wn':'');
  const li=$('gentl').querySelector('li.pend')||$('gentl').querySelector('li:last-child');if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'})}  // 進行中列保持在畫面內
-function genFinish(j){$('code').value=j.code;renderTL(j);chkPill(j.issues);$('genst').textContent=` 完成(修正 ${j.rounds} 輪,RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok')}
+function genFinish(j){$('code').value=j.code;asm.gen=true;asmRefresh();renderTL(j);chkPill(j.issues);$('genst').textContent=` 完成(修正 ${j.rounds} 輪,RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok')}
 // onRound(ev):E8b 工作區把每輪程式碼放進 POU 分頁(不改編輯器);省略時照舊更新編輯器
 async function genStream(body,sig,info,tl,onRound){const r=await fetch('/api/generate/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:sig});
  if(r.status==404||!r.body)return null;  // 舊伺服器:改用一次性 API
@@ -1327,14 +1349,42 @@ async function expRefresh(){const seq=++xp.seq,code=$('code').value;try{const j=
   ${w?`<details><summary>方言警告 ${w} 項</summary>${f.warnings.map(x=>`<button type="button" class="iss" data-line="${x.line}" title="跳到第 ${x.line} 行">line ${x.line}: ${esc(x.msg)}</button>`).join('')}</details>`:''}
   <div class="acts"><button class="xdl" type="button" onclick="exp('${f.format}')"${f.ok?'':' disabled'} aria-label="下載 ${esc(f.label)}"><svg class="ico"><use href="#i-dl"/></svg>下載</button><button class="s" type="button" onclick="expPreview('${f.format}')"${f.ok?'':' disabled'} aria-label="預覽 ${esc(f.label)}">預覽</button></div></div>`}).join('');
  // D3:程式碼改變後預覽跟著更新(原本停在舊程式的匯出內容);該格式變成不可匯出時隱藏預覽
- if(xp.pv){const f=j.formats.find(x=>x.format==xp.pv);if(f&&f.ok)expPreview(xp.pv);else{$('exppvbox').hidden=true;xp.pv=null}}}
+ if(xp.pv){const f=j.formats.find(x=>x.format==xp.pv);if(f&&f.ok)expPreview(xp.pv);else{$('exppvbox').hidden=true;xp.pv=null}}
+ asmXcards()}
  catch(e){if(seq==xp.seq)$('expcards').innerHTML=`<div class="empty er">${esc(e.message)}</div>`}}
-async function exp(f){const done=busy();try{const j=await api('/api/export',{code:$('code').value,format:f});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.text],{type:'text/plain'}));a.download='program.'+j.ext;a.click();toast('已匯出 '+a.download+'('+j.text.length+' 字元)','ok')}catch(e){show('chkout',esc(e.message),'er');toast('匯出失敗:'+e.message,'er')}finally{done()}}
+async function exp(f){const done=busy();try{const j=await api('/api/export',{code:$('code').value,format:f});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.text],{type:'text/plain'}));a.download='program.'+j.ext;a.click();toast('已匯出 '+a.download+'('+j.text.length+' 字元)','ok');
+ await asmRefresh();const left=asmLeft();if(left)toast(`尚有 ${left} 項現場電氣 / 接線假設未確認 — 匯入實機前請逐項確認(「匯出」頁上方檢核卡)`,'wn',6000)}catch(e){show('chkout',esc(e.message),'er');toast('匯出失敗:'+e.message,'er')}finally{done()}}
 const PV_MAX=400; // E3b:SCL 的 PROGRAM 轉成 FB + 背景 DB + OB 後,OB 在檔尾;原本只顯示前 80 行看不到
 async function expPreview(f){xp.pv=f;try{const j=await api('/api/export',{code:$('code').value,format:f}),ls=j.text.split('\n');
  $('exppvbox').hidden=false;$('exppvt').textContent=`預覽 program.${j.ext}(${ls.length} 行${ls.length>PV_MAX?`,顯示前 ${PV_MAX} 行`:''})`;$('exppv').textContent=ls.slice(0,PV_MAX).join('\n');
  document.querySelectorAll('.xcard').forEach(c=>c.classList.toggle('sel',c.dataset.fmt==f))}catch(e){toast('預覽失敗:'+e.message,'er')}}
 ['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{if($('tab_exp').matches('.on,.on2')){clearTimeout(xp.timer);xp.timer=setTimeout(expRefresh,700)}}));
+// ---- E10(U7)現場電氣 / 接線假設檢核卡:從程式註解抽出假設((* ASSUMPTIONS: … *)、(* 假設:… *)、// ASSUME …),
+// 「產生」頁與「匯出」頁逐項勾選;未全部確認時匯出卡片提示、下載時提醒(不阻擋)。勾選依程式記住:key = 雜湊(程式邏輯 + 項目文字)
+// → 只改註解或排版保留勾選,程式邏輯改變要全部重新確認,改了文字的那一項要重新確認(plcst.asm,最多 500 筆) ----
+const asm={items:[],seq:0,timer:0,gen:false,ok:new Set((v=>Array.isArray(v)?v:[])(mem.get('asm',[])))};
+async function asmRefresh(){const seq=++asm.seq;try{const j=await api('/api/assumptions',{code:$('code').value});if(seq!=asm.seq)return;asm.items=j.items||[];asmRender()}catch(e){}}
+const asmLeft=()=>asm.items.filter(x=>!asm.ok.has(x.key)).length;
+function asmSave(){let a=[...asm.ok];if(a.length>500){a=a.slice(-500);asm.ok=new Set(a)}mem.set('asm',a)}
+function asmHtml(){const n=asm.items.length,left=asmLeft();
+ if(!n)return '<div class="asmhd"><span>⚠️ 現場電氣 / 接線假設</span><span class="badge" data-asmn>未列出</span></div><p class="hint">程式中沒有假設註解。若程式依賴現場接線前提(停止鈕 NO / NC、急停迴路、感測器極性、換相死區…),請在檔頭以 <code>(* ASSUMPTIONS: - … *)</code> 逐行列出,這裡會變成匯出前的檢核清單。</p>';
+ return `<div class="asmhd"><span>⚠️ 現場電氣 / 接線假設確認</span><span class="badge ${left?'wn':'ok'}" data-asmn>${n-left} / ${n} 已確認</span></div>
+ <p class="hint">程式依賴以下現場條件(停止鈕 NO / NC、急停迴路、換相死區、感測器極性…),靜態檢查與模擬都驗證不到。請到現場逐項確認接線與設定後勾選;程式邏輯改變時需重新確認(勾選只記在這個瀏覽器)。</p>
+ <ul class="asmlist" role="group" aria-label="現場假設檢核清單">${asm.items.map(x=>{const on=asm.ok.has(x.key);return `<li class="${on?'on':''}"><label class="chk"><input type="checkbox" data-asmk="${x.key}"${on?' checked':''}><span>${esc(x.text)}</span></label><button type="button" class="asmln" data-line="${x.line}" title="跳到第 ${x.line} 行">第 ${x.line} 行</button></li>`}).join('')}</ul>
+ <div class="asmfoot"><span class="asmst ${left?'wn':'ok'}">${left?`⚠ 尚有 ${left} 項未確認 — 建議全部確認後再匯出(不阻擋匯出)`:'✔ 現場假設已全部確認'}</span><button type="button" class="ghost" data-asmclr${n-left?'':' disabled'}>清除勾選</button></div>`}
+function asmRender(focus){const h=asmHtml(),cls=!asm.items.length?'none':asmLeft()?'':'done',x=$('expasm'),g=$('genasm');
+ x.innerHTML=h;x.className='asmbox '+cls;g.hidden=!(asm.items.length||asm.gen);g.innerHTML=g.hidden?'':h;g.className='card asmcard '+cls;
+ if(focus){const e=document.querySelector(`#${focus[0]} [data-asmk="${focus[1]}"]`);if(e)e.focus()}
+ asmXcards()}
+function asmXcards(){const left=asmLeft();document.querySelectorAll('#expcards .xcard').forEach(c=>{let e=c.querySelector('.asmx');
+ if(!left||!c.classList.contains('ok')){if(e)e.remove();return}
+ if(!e){e=document.createElement('div');e.className='asmx';c.insertBefore(e,c.querySelector('.acts'))}e.textContent=`⚠ 尚有 ${left} 項現場假設未確認 · 建議確認後再匯出`})}
+['genasm','expasm'].forEach(id=>{const box=$(id);
+ box.addEventListener('change',e=>{const k=e.target.dataset&&e.target.dataset.asmk;if(!k)return;if(e.target.checked)asm.ok.add(k);else asm.ok.delete(k);asmSave();asmRender([id,k])});
+ box.addEventListener('click',e=>{const ln=e.target.closest('.asmln');if(ln){jumpTo(+ln.dataset.line);return}
+  if(e.target.closest('[data-asmclr]')){asm.items.forEach(x=>asm.ok.delete(x.key));asmSave();asmRender();toast('已清除這支程式的假設勾選','info')}})});
+['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{clearTimeout(asm.timer);asm.timer=setTimeout(asmRefresh,600)}));
+asmRefresh();
 // ---- E8b(U17)多 POU 工作區:「產生」頁 POU 分頁 —— 先逐一產生 / 驗證 FB(各自的單元情境),再由 PROGRAM 組裝。
 // 已驗證的 POU 依分頁順序以 verified 傳給後面的 POU(prompt 只給介面,LLM 重寫會被丟掉);全部通過後 /api/workspace/merge
 // 合併放進編輯器,主程式的整合情境放到「測試」頁,之後沿用既有 檢查 / 模擬 / 測試 / 匯出 ----
@@ -1516,7 +1566,7 @@ async function wsMerge(auto){if(genCtl&&auto!==true){toast('產生中,請先停�
  if(!items.length){toast('工作區還沒有任何程式碼可以合併(先產生或貼上 POU 程式碼)','wn');return false}
  const done=auto===true?()=>{}:busy();
  try{const j=await api('/api/workspace/merge',{pous:items.map(p=>({name:p.name,code:p.code})),profile:$('profile').value},auto===true&&genCtl?genCtl.signal:undefined);
-  $('code').value=j.code;memCode();
+  $('code').value=j.code;memCode();asm.gen=true;asmRefresh();
   const prog=ws.pous.find(p=>p.kind=='program'&&p.scn.trim());let note='';
   if(prog){if($('scn').value.trim()!=prog.scn.trim()){$('scn').value=prog.scn;if(!scnFromJson(true))scnMode('json');$('scn').dispatchEvent(new Event('input'))}
    note=`${prog.name} 的整合情境已放到「測試」頁`}
