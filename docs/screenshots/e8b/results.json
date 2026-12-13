@@ -92,7 +92,7 @@
  {
   "name": "E8BUI-19 點 FB 分頁顯示它自己的時間軸:POU 2/3 徽章、初稿 ✘ → 第 1 輪修正 ✔、tokens",
   "pass": true,
-  "detail": "POU 2/3 · FUNCTION_BLOCK FB_Valve openai · gpt-test 2 輪 · 共 11 ms tokens 輸入 2,000 / 輸出 400 siemens-s7-1200 平台規則 8 條 ✔ 經 1 輪修正後通過 初稿 ✘ 1 錯 7 ms · 29 行 · 1,000 / 200 tokens 套用 scenario step 警報中開閥命令被擋(重新"
+  "detail": "POU 2/3 · FUNCTION_BLOCK FB_Valve openai · gpt-test 2 輪 · 共 12 ms tokens 輸入 2,000 / 輸出 400 siemens-s7-1200 平台規則 8 條 ✔ 經 1 輪修正後通過 初稿 ✘ 1 錯 7 ms · 29 行 · 1,000 / 200 tokens 套用 scenario step 警報中開閥命令被擋(重新"
  },
  {
   "name": "E8BUI-20 時間軸「套用」初稿:放進 FB 分頁(不是編輯器)、改為使用既有程式碼、FB 與 Main 需重新驗證",
@@ -160,12 +160,47 @@
   "detail": ""
  },
  {
-  "name": "E8BUI-33 手機版(390 px):分頁與表單在畫面內、頁面不水平捲動",
+  "name": "E8BUI-33 重新產生已驗證的 FB:一開始 Main 就變回未驗證,FB 通過後 Main 仍需重新驗證(不沿用舊的整合情境結果)、編輯器不變",
+  "pass": true,
+  "detail": "{\"allOk\":true,\"during\":[\"TYPE E_Tank ✔\",\"FB FB_Valve ⟳\",\"PRG Main ○\"],\"afterRegen\":[\"TYPE E_Tank ✔\",\"FB FB_Valve ✔\",\"PRG Main ○\"]}"
+ },
+ {
+  "name": "E8BUI-34 重新產生途中按「停止」:FB 與 Main 都維持未驗證",
+  "pass": true,
+  "detail": "[\"TYPE E_Tank ✔\",\"FB FB_Valve ○\",\"PRG Main ○\"]"
+ },
+ {
+  "name": "E8BUI-35 驗證最後一個 POU 時按「停止」:不自動合併、編輯器不變、Main 維持未驗證,時間軸標示「已停止」(不顯示上一次的驗證通過)",
+  "pass": true,
+  "detail": " 已停止(已驗證的 POU 保留) delayed=1"
+ },
+ {
+  "name": "E8BUI-36 再按「逐一產生 / 驗證」:從第一個未驗證的 POU(Main)起重跑並合併",
+  "pass": true,
+  "detail": " ✔ 工作區完成:3 個 POU 已驗證(本次處理 1 個,0.0 s),合併 86 行 → 編輯器"
+ },
+ {
+  "name": "E8BUI-37 刪除 POU 後按它時間軸的「套用」:提示 POU 已刪除,編輯器不被覆蓋",
+  "pass": true,
+  "detail": "工作區完成:3 個 POU 已驗證,合併後放進編輯器 | FB_New 已驗證 | 已刪除 FB_New | 這一輪所屬的 POU 已刪除,無法套用(編輯器內容不變)"
+ },
+ {
+  "name": "E8BUI-38 單一程式模式下按工作區時間軸的「套用」:提示切回工作區,編輯器不變",
+  "pass": true,
+  "detail": "這一輪屬於多 POU 工作區的 POU:請切回「多 POU 工作區」再套用"
+ },
+ {
+  "name": "E8BUI-39 取消「記住程式碼草稿」:立即清掉已存的工作區內容(只留模式),重新整理不還原",
+  "pass": true,
+  "detail": "{\"savedAfter\":{\"on\":true},\"tabs\":[\"PRG Main ○\"]}"
+ },
+ {
+  "name": "E8BUI-40 手機版(390 px):分頁與表單在畫面內、頁面不水平捲動",
   "pass": true,
   "detail": "{\"sw\":390,\"cw\":390,\"tabsR\":105.59375}"
  },
  {
-  "name": "E8BUI-34 全程無 JS 例外",
+  "name": "E8BUI-41 全程無 JS 例外",
   "pass": true,
   "detail": ""
  }
