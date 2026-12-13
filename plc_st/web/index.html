@@ -889,7 +889,7 @@ let genJ=null;
 function rulesBadge(j){const r=j.platform_rules;if(!r||!r.length)return'';return `<span class="badge" id="tlrules" title="${esc(r.map(x=>'• '+x).join('\n')).replace(/"/g,'&quot;')}">${esc(j.profile||'')} 平台規則 ${r.length} 條</span>`}
 function renderTL(j,pend){genJ=[j,pend];genTL=j.timeline||[];const n=genTL.length,tot=genTL.reduce((a,t)=>a+t.ms,0),last=genTL[n-1];
  const pli=pend?`<li class="pend last" aria-busy="true"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${esc(pend)}</b><span class="hint">等待 LLM 回應</span></div></div></li>`:'';
- if(!n&&!pend&&!j.failed){$('gentl').innerHTML='';$('gendiff').hidden=true;return}
+ if(!n&&!pend&&!j.failed&&!j.stopped){$('gentl').innerHTML='';$('gendiff').hidden=true;return}  // 第一輪前就停止也保留「■ 已停止」標頭
  const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:j.failed?`<span class="badge no">✘ 產生失敗(${n?`第 ${n} 輪修正`:'初稿'}未完成)</span>`:j.verify&&n?(last.errors?`<span class="badge no">✘ 驗證未通過(${last.errors} 個錯誤)</span>`:'<span class="badge ok">✔ 驗證通過</span>'):!n?'':last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
  $('gentl').innerHTML=`<div class="tlhead">${j.pou?`<span class="badge in" id="tlpou">${esc(j.pou)}</span>`:''}<span class="badge">${esc(j.provider||'')}${j.model?' · '+esc(j.model):''}</span><span>${j.verify?'':n+' 輪 · '}共 ${tot} ms</span>${tokHead(tokSum(genTL,j.usage))}${rulesBadge(j)}${fin}</div><ol class="tl">`+genTL.map((t,k)=>{
   const st=t.errors?'er':t.warnings?'wn':'ok',errs=t.issues.filter(i=>i.severity=='error'),more=errs.length>3?`<div class="tlmsg">…另 ${errs.length-3} 個</div>`:'';
@@ -1354,7 +1354,7 @@ async function wsRunOne(i){const P=ws.pous,p=P[i],label=`POU ${i+1}/${P.length} 
  try{let j;
   if(!llm){$('genst').textContent=` ${label}:驗證中…`;const t0=performance.now();
    j=await api('/api/workspace/verify',{kind:p.kind,name:p.name,code:p.code,verified,scenario,profile:$('profile').value},genCtl&&genCtl.signal);
-   if(j.code!==old)after();  // 驗證時取出目標 POU(去掉重寫的已驗證 POU 等)改變了程式碼
+   if(j.code.trim()!==old.trim())after();  // 驗證時取出目標 POU(去掉重寫的已驗證 POU 等)改變了程式碼;只差前後空白不算
    const ne=j.issues.filter(x=>x.severity=='error').length;
    p.tlj={provider:'既有程式碼(只驗證)',model:'',verify:true,pou:label,wsid:p.id,
     timeline:[{round:0,label:'驗證',code:j.code,issues:j.issues,errors:ne,warnings:j.issues.length-ne,ms:Math.round(performance.now()-t0)}]}}
@@ -1366,7 +1366,8 @@ async function wsRunOne(i){const P=ws.pous,p=P[i],label=`POU ${i+1}/${P.length} 
   p.code=j.code;renderTL(p.tlj);
   const ne=j.issues.filter(x=>x.severity=='error').length;p.res={issues:j.issues,scenario:j.scenario||null,rounds:j.rounds||0};p.st=ne?'fail':'ok';
   wsTabs();if(P[ws.cur]===p)wsPane();wsMergeRender();wsSave();return !ne}
- catch(e){if(e.name=='AbortError'){p.st='none';if(llm){p.tlj={...info,timeline:tl,stopped:true};renderTL(p.tlj)}throw e}  // 停止 / 失敗的時間軸也留在該 POU
+ catch(e){if(e.name=='AbortError'){p.st='none';  // 停止 / 失敗的時間軸也留在該 POU(驗證被停止時不再顯示上一次的「驗證通過」)
+   p.tlj=llm?{...info,timeline:tl,stopped:true}:{provider:'既有程式碼(只驗證)',model:'',verify:true,pou:label,wsid:p.id,timeline:[],stopped:true};renderTL(p.tlj);throw e}
   p.st='fail';p.res={error:e.message};if(llm){p.tlj={...info,timeline:tl,failed:true,usage:e.usage};renderTL(p.tlj)}
   wsTabs();if(P[ws.cur]===p)wsPane();return false}}
 function wsSig(){return ws.pous.map(p=>p.kind+'\u0001'+p.name+'\u0001'+p.code).join('\u0002')}

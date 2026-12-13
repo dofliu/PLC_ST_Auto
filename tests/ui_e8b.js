@@ -209,10 +209,12 @@ const stub = http.createServer((req, res) => {
   await pg.click('#genbtn'); await genDone();
   const allOk = JSON.stringify(await tabs()) === JSON.stringify(['TYPE E_Tank ✔', 'FB FB_Valve ✔', 'PRG Main ✔']);
   const codeR1 = await pg.inputValue('#code');
+  await pg.waitForFunction("document.getElementById('st_chk').textContent.includes('0 錯')");  // 合併後的自動檢查完成(截圖不留舊狀態)
   mode = 'slow';
   await pg.evaluate(() => wsSel(1)); await pg.click('#wsone');  // 重新產生已驗證的 FB
   await pg.waitForFunction("document.querySelector('#gentl li.pend')", null, { timeout: 10000 });
   const during = await tabs();
+  await pg.waitForTimeout(600);  // 串流 start 事件會把時間軸捲進畫面;等它處理完再捲到分頁列截圖
   await shot('08_ws_regen_invalidates.png', pg, '#wsbox', 'start');
   await genDone();
   const afterRegen = await tabs();
@@ -233,9 +235,11 @@ const stub = http.createServer((req, res) => {
   await pg.waitForFunction("document.getElementById('genst').textContent.includes('驗證中')", null, { timeout: 10000 });
   await pg.click('#genstop'); await genDone();
   await pg.waitForTimeout(3000);  // 修正前:延遲的回應到了之後仍會自動合併、覆蓋編輯器
-  ok('E8BUI-35 驗證最後一個 POU 時按「停止」:不自動合併、編輯器不變、Main 維持未驗證', (await pg.innerText('#genst')).includes('已停止') && (await pg.inputValue('#code')) === codeR3
-     && (await tabs())[2] === 'PRG Main ○' && delayed === 1, `${await pg.innerText('#genst')} delayed=${delayed}`);
-  await pg.evaluate(() => wsSel(2)); await shot('09_ws_stop_no_merge.png', pg, '#genbtn');
+  await pg.evaluate(() => wsSel(2));
+  ok('E8BUI-35 驗證最後一個 POU 時按「停止」:不自動合併、編輯器不變、Main 維持未驗證,時間軸標示「已停止」(不顯示上一次的驗證通過)',
+     (await pg.innerText('#genst')).includes('已停止') && (await pg.inputValue('#code')) === codeR3 && (await tabs())[2] === 'PRG Main ○' && delayed === 1
+     && (await pg.innerText('#gentl .tlhead')).includes('已停止') && !(await pg.innerText('#gentl .tlhead')).includes('驗證通過'), `${await pg.innerText('#genst')} delayed=${delayed}`);
+  await shot('09_ws_stop_no_merge.png', pg, '#genbtn');
   await pg.unroute('**/api/workspace/verify');
   await pg.click('#genbtn'); await genDone();
   ok('E8BUI-36 再按「逐一產生 / 驗證」:從第一個未驗證的 POU(Main)起重跑並合併', JSON.stringify(await tabs()) === JSON.stringify(['TYPE E_Tank ✔', 'FB FB_Valve ✔', 'PRG Main ✔'])
