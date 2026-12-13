@@ -1,0 +1,386 @@
+{
+ "name": "範例廠內 SOP(虛構)",
+ "description": "虛構「範例工廠」的兩份廠內文件(專案自行撰寫,不對應任何真實工廠):SOP-PLC-01 程式撰寫規範(命名、急停與安全輸入、計時器寫法、警報保持、狀態機、4–20 mA)、SOP-CV-02 二號輸送線啟停作業標準(啟動預警 3 s、下游先啟動、上游先停、急停 / 過載 / 堵料)。離線 TF-IDF 即可檢索。",
+ "docs": [
+  {
+   "name": "SOP-PLC-01_程式撰寫規範.md",
+   "file": "examples/docs/sop/sop_plc01_coding.md",
+   "text": "# SOP-PLC-01 範例工廠 PLC 程式撰寫規範(虛構範例)\n> 本文件是 PLC ST Auto 隨附的**虛構範例**,用來示範「文件」頁的 RAG 文件庫:勾選「使用 RAG 文件檢索」後,LLM 會先檢索這些規範再撰寫程式。\n> 內容由專案自行撰寫,不對應任何真實工廠;實際使用時請換成貴廠自己的規範與設備資料。\n\n## 1. 適用範圍與安全等級\n- 適用於一般控制程式(**非安全等級**),以 IEC 61131-3 Structured Text 撰寫;目標機型 Siemens S7-1200 / S7-1500,其他廠牌同樣適用。\n- 急停、護門、光柵等安全功能必須由認證的安全繼電器或安全 PLC 實作(ISO 13849 / IEC 61508);主控程式中的急停條件只算功能層備援,不可取代安全迴路。\n- 上機前須由合格工程師逐行審查,並在虛擬 PLC 完成情境測試。\n\n## 2. 命名規則\n- 數位輸入 `I_`、數位輸出 `Q_`、類比輸入 / 輸出 `AI_` / `AQ_`(例:`I_StartPB`、`Q_CV1`、`AI_LevelmA`)。\n- 常開按鈕加 `PB` 字尾;常閉接點一律以「正常 = TRUE」命名並加 `Ok` 字尾(例:`I_StopOk`、`I_EStopOk`、`I_CV1OlOk`)。\n- 計時器實例 `tmr`、計數器 `cnt`、上升緣 / 下降緣偵測 `rt` / `ft`(例:`tmrStep`、`cntParts`、`rtStartPB`)。\n- 列舉型別 `E_`、功能塊 `FB_`;順序控制的狀態變數一律叫 `state`。\n- 名稱用英文 PascalCase;不用 IEC 關鍵字或標準函式庫名稱當變數名(例:`step`、`time`、`on`、`integral`)。\n- `IF` / `CASE` / `FOR` 結尾一律寫 `END_IF;`、`END_CASE;`、`END_FOR;`(含分號,部分編譯器缺分號會失敗)。\n\n## 3. 急停與安全輸入\n- 急停、過載繼電器、門檢開關、停止按鈕一律接**常閉接點(NC)**;斷線時讀到 FALSE,設備即停止(故障安全)。\n- 安全相關輸入**不可給初值 TRUE**(`VAR_INPUT`、點位表都不行),否則斷線或漏接會被當成正常。\n- 急停或過載發生時全部輸出**立即**停止,不走停止順序。\n- 急停解除後**不可自動再啟動**:須先排除原因、按復歸 `I_ResetPB` 清除警報,再按啟動 `I_StartPB` 才能重新運轉。\n- 上電時急停迴路尚未接通也視為急停,須按復歸後才能啟動。\n\n## 4. 馬達啟停與輸出指派\n- 啟動按鈕取上升緣、停止按鈕用常閉接點,以自保持寫法:\n```st\nrtStartPB(CLK := I_StartPB);\nrunReq := (runReq OR rtStartPB.Q) AND I_StopOk AND I_EStopOk AND NOT alarmActive;\nQ_Motor1 := runReq;\n```\n- 每個輸出**只在一處指派**(建議在程式最後依狀態計算),不可在多個 IF 分支裡分別設定 TRUE / FALSE。\n\n## 5. 計時器與邊緣偵測\n- TON / TOF / TP、CTU / CTD、R_TRIG / F_TRIG **每個掃描週期都要在 IF / CASE 分支外呼叫一次**,條件寫在 `IN` 參數。\n- 理由:寫在分支內時,離開該分支後 IN 不會被清成 FALSE,下次進入同一狀態計時器可能立刻到期。\n- 狀態停留時間用一個計時器加 `prevState`,狀態一改變就重新計時(呼叫寫在 CASE 之前):\n```st\ntmrStep(IN := state = prevState, PT := T#3s);\nprevState := state;\n```\n\n## 6. 警報保持與復歸\n- 警報發生時**栓鎖保持**;原因消失後仍保持,直到原因已排除且操作員按復歸(上升緣)才清除。\n- 警報保持中警報燈以 1 Hz 閃爍,復歸後熄滅:\n```st\nrtResetPB(CLK := I_ResetPB);\nfaultNow := NOT I_EStopOk OR NOT I_M1OlOk;\nIF faultNow THEN\n    alarmActive := TRUE;\nELSIF rtResetPB.Q THEN\n    alarmActive := FALSE;\nEND_IF;\ntmrBlink(IN := NOT tmrBlink.Q, PT := T#500ms);\nIF tmrBlink.Q THEN\n    blink := NOT blink;\nEND_IF;\nQ_AlarmLamp := alarmActive AND blink;\n```\n\n## 7. 狀態機\n- 順序控制以 `E_` 列舉型別 + `CASE state OF` 撰寫,不使用魔術數字;每個狀態寫明離開條件。\n- 警報時先把 `state` 設為 ALARM 再進入 CASE;ALARM 狀態只在警報清除後回到 IDLE(停止狀態)。\n- 等待外部條件(到位、壓力)的狀態要設逾時監視,逾時即進入 ALARM。\n- CASE 分支內不可再比對 `state` 是否等於其他狀態值(例:在 `E_LineState#IDLE:` 分支內寫 `IF state = E_LineState#RUNNING`),進入該分支時條件永遠不成立。\n- 斷電再上電時從 IDLE 重新開始,不可直接恢復到運轉中狀態。\n\n## 8. 類比量(4–20 mA)\n- 換算工程值前先檢查斷線:低於 3.6 mA 或高於 21 mA 視為訊號異常(NAMUR NE 43)。\n- 訊號異常時保持最後一次有效值並發出警報,相關設備依安全側動作(例:液位異常時停止進料泵)。\n```st\nwireBreak := AI_LevelmA < 3.6 OR AI_LevelmA > 21.0;\nIF NOT wireBreak THEN\n    levelPct := LIMIT(0.0, (AI_LevelmA - 4.0) / 16.0 * 100.0, 100.0);\nEND_IF;\n```\n\n## 9. 註解與版本\n- 每個 POU 開頭寫檔頭註解:用途、依據的 SOP 編號、版本、日期、注意事項(含非安全等級聲明)。\n- 修改既有程式時在檔頭變更紀錄加一行:日期、修改人、修改內容。\n"
+  },
+  {
+   "name": "SOP-CV-02_二號輸送線啟停.md",
+   "file": "examples/docs/sop/sop_cv02_conveyor.md",
+   "text": "# SOP-CV-02 二號輸送線 啟停作業標準(虛構範例)\n> 本文件是 PLC ST Auto 隨附的**虛構範例**(說明同 SOP-PLC-01),內容由專案自行撰寫,不對應任何真實工廠。\n> 程式撰寫一律依 SOP-PLC-01 範例工廠 PLC 程式撰寫規範。\n\n## 1. 設備概要\n- 三段皮帶輸送機 CV1 → CV2 → CV3,物料由 CV1 往 CV3 方向流動,CV3 在最下游(出料口)。\n- 每段由一台感應馬達驅動(接觸器 `Q_CV1`、`Q_CV2`、`Q_CV3`),各有過載繼電器(常閉:`I_CV1OlOk`、`I_CV2OlOk`、`I_CV3OlOk`)。\n- CV2 末端有堵料光電 `I_JamPE`(被物料遮斷 = TRUE)。\n- 操作盤:啟動 `I_StartPB`(常開)、停止 `I_StopOk`(常閉)、復歸 `I_ResetPB`(常開)、急停(安全繼電器,輔助接點 `I_EStopOk`)、運轉燈 `Q_RunLamp`、警報燈 `Q_AlarmLamp`、啟動預警蜂鳴器 `Q_Horn`。\n\n## 2. 點位表\n| 名稱 | 方向 | 型別 | 說明 |\n|---|---|---|---|\n| I_StartPB | IN | BOOL | 啟動按鈕(常開) |\n| I_StopOk | IN | BOOL | 停止按鈕(常閉,未按 = TRUE) |\n| I_ResetPB | IN | BOOL | 復歸按鈕(常開) |\n| I_EStopOk | IN | BOOL | 急停迴路正常(安全繼電器輔助接點) |\n| I_CV1OlOk / I_CV2OlOk / I_CV3OlOk | IN | BOOL | 過載繼電器正常(常閉) |\n| I_JamPE | IN | BOOL | CV2 末端堵料光電(遮斷 = TRUE) |\n| Q_CV1 / Q_CV2 / Q_CV3 | OUT | BOOL | 輸送帶馬達接觸器 |\n| Q_Horn | OUT | BOOL | 啟動預警蜂鳴器 |\n| Q_RunLamp | OUT | BOOL | 運轉燈 |\n| Q_AlarmLamp | OUT | BOOL | 警報燈(警報保持中閃爍) |\n\n## 3. 啟動順序(下游先啟動)\n1. 停止狀態下按啟動 → **啟動預警**:蜂鳴器 `Q_Horn` 響 **3 s**,告知人員遠離皮帶;預警期間輸送帶不動。\n2. 預警結束 → **CV3** 啟動;**2 s** 後 **CV2** 啟動;再 **2 s** 後 **CV1** 啟動 → 運轉中,運轉燈亮。\n3. 下游先啟動的理由:上游的物料送過來時下游已在運轉,避免在交接處堆積。\n4. 啟動過程中按停止 → 已啟動的輸送帶改走停止順序;預警中按停止直接回到停止狀態。\n5. 停止按鈕按住時不接受啟動;停止順序進行中也不接受啟動,須等全部停止後再按啟動。\n\n## 4. 停止順序(上游先停)\n1. 運轉中按停止 → **CV1** 立即停止、運轉燈熄滅。\n2. **3 s** 後 **CV2** 停止;再 **3 s** 後 **CV3** 停止 → 停止狀態。\n3. 上游先停的理由:讓已在皮帶上的物料送完,下次啟動時皮帶上沒有殘料。\n\n## 5. 異常處理\n- **急停**(`I_EStopOk` = FALSE)或**任一過載跳脫**:三段輸送帶與蜂鳴器立即全部停止(不走停止順序),警報燈閃爍。\n- **堵料**:CV2 運轉中 `I_JamPE` 連續遮斷 **5 s** → 視為堵料,全線立即停止並警報;遮斷未滿 5 s 就恢復則重新計時。\n- **警報保持**:原因消失後警報仍保持;排除原因後按復歸才清除並回到停止狀態,須再按啟動依序啟動(不自動再啟動)。\n- 堵料停機後光電仍被遮斷表示物料尚未清除,此時按復歸**無效**;清除物料、光電恢復後才可復歸。\n- 上電時急停迴路尚未接通視為急停,須按復歸後才能啟動。\n\n## 6. 測試要點(情境測試)\n- 預警約 3 s 內輸送帶不可動作;CV3 → CV2 → CV1 間隔約 2 s。\n- 停止時 CV1 先停,約 3 s 後 CV2、再約 3 s 後 CV3。\n- 任何時候上游運轉時下游必須運轉(CV1 運轉 → CV2 運轉;CV2 運轉 → CV3 運轉)。\n- 急停、過載、堵料時全部停止;急停解除後不自動再啟動。\n- 時間誤差容許一到兩個掃描週期。\n"
+  }
+ ],
+ "queries": [
+  "急停解除後可以自動再啟動嗎?",
+  "輸送帶啟動順序與間隔時間",
+  "計時器可以寫在 CASE 分支裡嗎?",
+  "警報保持與復歸怎麼寫",
+  "堵料光電遮斷多久要停機?",
+  "4-20mA 類比訊號斷線偵測"
+ ],
+ "demo": {
+  "name": "二號輸送線啟停(依 SOP 產生)",
+  "requirement": "依廠內規範 SOP-PLC-01(程式撰寫規範)與 SOP-CV-02(二號輸送線啟停作業標準)撰寫二號輸送線的 PLC 程式:\n三段輸送帶 CV1 → CV2 → CV3 的啟動預警、依序啟動、依序停止,以及急停、過載、堵料的警報保持與復歸。\n點位依點位表;各段的時間與條件請依 SOP 文件。",
+  "tags_csv": "name,type,direction,init,comment\nI_StartPB,BOOL,IN,,啟動按鈕(常開)\nI_StopOk,BOOL,IN,,停止按鈕(常閉:未按 = TRUE)\nI_ResetPB,BOOL,IN,,復歸按鈕(常開)\nI_EStopOk,BOOL,IN,,急停迴路正常(安全繼電器輔助接點)\nI_CV1OlOk,BOOL,IN,,CV1 過載繼電器正常(常閉)\nI_CV2OlOk,BOOL,IN,,CV2 過載繼電器正常(常閉)\nI_CV3OlOk,BOOL,IN,,CV3 過載繼電器正常(常閉)\nI_JamPE,BOOL,IN,,CV2 末端堵料光電(遮斷 = TRUE)\nQ_CV1,BOOL,OUT,,CV1 馬達接觸器(最上游)\nQ_CV2,BOOL,OUT,,CV2 馬達接觸器\nQ_CV3,BOOL,OUT,,CV3 馬達接觸器(最下游)\nQ_Horn,BOOL,OUT,,啟動預警蜂鳴器\nQ_RunLamp,BOOL,OUT,,運轉燈\nQ_AlarmLamp,BOOL,OUT,,警報燈\n",
+  "scenario": {
+   "scan_ms": 100,
+   "invariants": [
+    {
+     "name": "急停迴路未接通時輸送帶全部停止",
+     "expr": "I_EStopOk OR NOT (Q_CV1 OR Q_CV2 OR Q_CV3)"
+    },
+    {
+     "name": "任一過載時輸送帶全部停止",
+     "expr": "(I_CV1OlOk AND I_CV2OlOk AND I_CV3OlOk) OR NOT (Q_CV1 OR Q_CV2 OR Q_CV3)"
+    },
+    {
+     "name": "上游運轉時下游必須運轉(防止物料堆積)",
+     "expr": "(NOT Q_CV1 OR Q_CV2) AND (NOT Q_CV2 OR Q_CV3)"
+    },
+    {
+     "name": "預警蜂鳴期間輸送帶不動",
+     "expr": "NOT (Q_Horn AND (Q_CV1 OR Q_CV2 OR Q_CV3))"
+    }
+   ],
+   "steps": [
+    {
+     "name": "上電:急停迴路尚未接通 → 視為急停",
+     "ms": 300,
+     "expect": {
+      "Q_CV1": false,
+      "Q_CV2": false,
+      "Q_CV3": false,
+      "Q_Horn": false
+     }
+    },
+    {
+     "name": "急停迴路、過載與停止按鈕接通;未復歸仍為警報(燈號閃爍)",
+     "set": {
+      "I_EStopOk": true,
+      "I_CV1OlOk": true,
+      "I_CV2OlOk": true,
+      "I_CV3OlOk": true,
+      "I_StopOk": true
+     },
+     "ms": 1500,
+     "expect": {
+      "Q_CV3": false,
+      "Q_RunLamp": false
+     },
+     "observe": {
+      "Q_AlarmLamp": [
+       true,
+       false
+      ]
+     }
+    },
+    {
+     "name": "按復歸 → 警報清除、停止狀態(不自動啟動)",
+     "set": {
+      "I_ResetPB": true
+     },
+     "ms": 300,
+     "expect": {
+      "Q_AlarmLamp": false,
+      "Q_Horn": false,
+      "Q_CV3": false
+     }
+    },
+    {
+     "name": "按啟動 → 啟動預警蜂鳴",
+     "set": {
+      "I_ResetPB": false,
+      "I_StartPB": true
+     },
+     "ms": 300,
+     "expect": {
+      "Q_Horn": true,
+      "Q_CV3": false
+     }
+    },
+    {
+     "name": "放開啟動;預警約 3 s 內輸送帶不動",
+     "set": {
+      "I_StartPB": false
+     },
+     "ms": 2500,
+     "expect": {
+      "Q_Horn": true,
+      "Q_CV3": false
+     }
+    },
+    {
+     "name": "預警結束 → CV3 先啟動(下游先啟動)",
+     "ms": 1000,
+     "expect": {
+      "Q_Horn": false,
+      "Q_CV3": true,
+      "Q_CV2": false,
+      "Q_CV1": false
+     }
+    },
+    {
+     "name": "2 s 後 CV2 啟動",
+     "ms": 2000,
+     "expect": {
+      "Q_CV3": true,
+      "Q_CV2": true,
+      "Q_CV1": false
+     }
+    },
+    {
+     "name": "再 2 s 後 CV1 啟動 → 運轉中",
+     "ms": 2500,
+     "expect": {
+      "Q_CV3": true,
+      "Q_CV2": true,
+      "Q_CV1": true,
+      "Q_RunLamp": true
+     }
+    },
+    {
+     "name": "連續運轉 1 min",
+     "ms": 60000,
+     "expect": {
+      "Q_CV1": true,
+      "Q_RunLamp": true,
+      "Q_AlarmLamp": false
+     }
+    },
+    {
+     "name": "按停止 → CV1 先停(上游先停)",
+     "set": {
+      "I_StopOk": false
+     },
+     "ms": 300,
+     "expect": {
+      "Q_CV1": false,
+      "Q_CV2": true,
+      "Q_CV3": true,
+      "Q_RunLamp": false
+     }
+    },
+    {
+     "name": "放開停止;3 s 內 CV2 仍運轉",
+     "set": {
+      "I_StopOk": true
+     },
+     "ms": 2400,
+     "expect": {
+      "Q_CV1": false,
+      "Q_CV2": true,
+      "Q_CV3": true
+     }
+    },
+    {
+     "name": "約 3 s 後 CV2 停止",
+     "ms": 900,
+     "expect": {
+      "Q_CV2": false,
+      "Q_CV3": true
+     }
+    },
+    {
+     "name": "再約 3 s 後 CV3 停止 → 停止狀態",
+     "ms": 3300,
+     "expect": {
+      "Q_CV1": false,
+      "Q_CV2": false,
+      "Q_CV3": false,
+      "Q_AlarmLamp": false
+     }
+    },
+    {
+     "name": "再次啟動",
+     "set": {
+      "I_StartPB": true
+     },
+     "ms": 300,
+     "expect": {
+      "Q_Horn": true
+     }
+    },
+    {
+     "name": "依序啟動到運轉中",
+     "set": {
+      "I_StartPB": false
+     },
+     "ms": 9700,
+     "expect": {
+      "Q_CV1": true,
+      "Q_CV2": true,
+      "Q_CV3": true
+     }
+    },
+    {
+     "name": "堵料光電遮斷 4 s:未達 5 s 不動作",
+     "set": {
+      "I_JamPE": true
+     },
+     "ms": 4000,
+     "expect": {
+      "Q_CV1": true,
+      "Q_AlarmLamp": false
+     }
+    },
+    {
+     "name": "光電恢復(計時重來)",
+     "set": {
+      "I_JamPE": false
+     },
+     "ms": 500,
+     "expect": {
+      "Q_CV1": true
+     }
+    },
+    {
+     "name": "堵料連續 5 s → 全線立即停止、警報",
+     "set": {
+      "I_JamPE": true
+     },
+     "ms": 6500,
+     "expect": {
+      "Q_CV1": false,
+      "Q_CV2": false,
+      "Q_CV3": false,
+      "Q_RunLamp": false
+     },
+     "observe": {
+      "Q_AlarmLamp": [
+       true,
+       false
+      ]
+     }
+    },
+    {
+     "name": "物料未清除(光電仍遮斷)時按復歸無效",
+     "set": {
+      "I_ResetPB": true
+     },
+     "ms": 1500,
+     "expect": {
+      "Q_CV3": false
+     },
+     "observe": {
+      "Q_AlarmLamp": [
+       true,
+       false
+      ]
+     }
+    },
+    {
+     "name": "清除物料、放開復歸",
+     "set": {
+      "I_JamPE": false,
+      "I_ResetPB": false
+     },
+     "ms": 300,
+     "expect": {
+      "Q_CV3": false
+     }
+    },
+    {
+     "name": "按復歸 → 停止狀態",
+     "set": {
+      "I_ResetPB": true
+     },
+     "ms": 300,
+     "expect": {
+      "Q_AlarmLamp": false,
+      "Q_CV3": false
+     }
+    },
+    {
+     "name": "放開復歸、再次啟動到運轉中",
+     "set": {
+      "I_ResetPB": false,
+      "I_StartPB": true
+     },
+     "ms": 10000,
+     "expect": {
+      "Q_CV1": true,
+      "Q_CV2": true,
+      "Q_CV3": true
+     }
+    },
+    {
+     "name": "運轉中拍下急停 → 全線立即停止",
+     "set": {
+      "I_StartPB": false,
+      "I_EStopOk": false
+     },
+     "ms": 200,
+     "expect": {
+      "Q_CV1": false,
+      "Q_CV2": false,
+      "Q_CV3": false,
+      "Q_Horn": false
+     }
+    },
+    {
+     "name": "急停解除後不自動再啟動(警報保持)",
+     "set": {
+      "I_EStopOk": true
+     },
+     "ms": 3000,
+     "expect": {
+      "Q_CV1": false,
+      "Q_CV2": false,
+      "Q_CV3": false,
+      "Q_Horn": false
+     },
+     "observe": {
+      "Q_AlarmLamp": [
+       true,
+       false
+      ]
+     }
+    },
+    {
+     "name": "CV3 過載跳脫中按復歸無效",
+     "set": {
+      "I_CV3OlOk": false,
+      "I_ResetPB": true
+     },
+     "ms": 1500,
+     "expect": {
+      "Q_CV3": false
+     },
+     "observe": {
+      "Q_AlarmLamp": [
+       true,
+       false
+      ]
+     }
+    },
+    {
+     "name": "過載復歸、放開復歸鈕",
+     "set": {
+      "I_CV3OlOk": true,
+      "I_ResetPB": false
+     },
+     "ms": 300,
+     "expect": {
+      "Q_CV3": false
+     }
+    },
+    {
+     "name": "按復歸 → 停止狀態,須再按啟動",
+     "set": {
+      "I_ResetPB": true
+     },
+     "ms": 2000,
+     "expect": {
+      "Q_AlarmLamp": false,
+      "Q_Horn": false,
+      "Q_CV3": false
+     }
+    }
+   ]
+  },
+  "reference": "examples/sop_conveyor.st"
+ }
+}

@@ -1,7 +1,7 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/search,rag/clear,sim/start,sim/step,sim/stop};
-GET /api/profiles、/api/version、/api/workspace/example、/。
+POST /api/{check,run,test,export,export/status,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
+GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
 import json
@@ -21,7 +21,7 @@ from .dialect import prompt_rules
 from .feedback import FeedbackModel, rules_of
 from .llm import DEFAULT_MODELS, UsageMeter, get_provider, generate_checked
 from .profiles import PROFILES
-from .rag import VectorStore
+from .rag import VectorStore, sample_sop
 from .scenario import failures, run_scenario_full
 from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
@@ -387,7 +387,8 @@ def generate_stream(payload, state, write):
     return True
 
 
-def _rag_add(p, state):
+def _rag_store(p, state):
+    """依 payload 的 embedder 取得要加入的索引:與現有索引不同時明確報錯(先清空),空索引時換成新的 embedder。"""
     if p.get("embedder", "tfidf") == "tfidf" and state.store.embedder and state.store.docs:
         raise STError("embedder 與現有索引不同,請先清空索引")
     if p.get("embedder") and p["embedder"] != "tfidf":
@@ -400,6 +401,23 @@ def _rag_add(p, state):
             if state.store.docs:
                 raise STError("embedder 與現有索引不同,請先清空索引")
             state.store = VectorStore(embedder=emb)
+    elif not state.store.docs and state.store.embedder:
+        state.store = VectorStore()  # 空索引:回到 TF-IDF
+    return state.store
+
+
+def _rag_summary(state):
+    """目前索引:片段總數、每份文件(依加入順序)的片段數、embedder。"""
+    count = OrderedDict()
+    for d in state.store.docs:
+        count[d["source"]] = count.get(d["source"], 0) + 1
+    emb = state.store.embedder.spec() if state.store.embedder else None
+    return {"total": len(state.store.docs), "docs": [{"source": k, "chunks": v} for k, v in count.items()],
+            "embedder": emb["name"] if emb else "tfidf"}
+
+
+def _rag_add(p, state):
+    store = _rag_store(p, state)
     name = os.path.basename(_need(p, "name"))
     ext = os.path.splitext(name)[1].lower()
     if p.get("base64"):
@@ -410,11 +428,45 @@ def _rag_add(p, state):
         path = os.path.join(d, "doc" + ext)
         with open(path, "wb") as f:
             f.write(data)
-        before = len(state.store.docs)
-        state.store.add_file(path)
-        for doc in state.store.docs[before:]:
+        before = len(store.docs)
+        try:
+            store.add_file(path)
+        except Exception:
+            del store.docs[before:]  # 讀檔 / embedding 失敗:不留下沒有向量的片段(否則之後檢索對不上)
+            raise
+        for doc in store.docs[before:]:
             doc["source"] = name
-    return {"chunks": len(state.store.docs) - before, "total": len(state.store.docs)}
+    return {"chunks": len(store.docs) - before, **_rag_summary(state)}
+
+
+def _rag_sample_info():
+    """GET:範例廠內 SOP 的說明(文件名稱與字數、範例查詢、試用需求),不改變索引。"""
+    s = sample_sop()
+    return {"name": s["name"], "description": s["description"], "queries": s["queries"], "demo": s["demo"],
+            "docs": [{"name": d["name"], "file": d["file"], "chars": len(d["text"])} for d in s["docs"]]}
+
+
+def _rag_sample_load(p, state):
+    """POST:把範例廠內 SOP 加入索引(embedder 規則同 /api/rag/add)。已在索引中的同名文件略過,重複按不會重複加入。"""
+    s = sample_sop()
+    store = _rag_store(p, state)
+    have = {d["source"] for d in store.docs}
+    added, skipped = [], []
+    n0 = len(store.docs)
+    for d in s["docs"]:
+        if d["name"] in have:
+            skipped.append(d["name"])
+            continue
+        before = len(store.docs)
+        store.add_text(d["name"], d["text"], reindex=False)
+        added.append({"source": d["name"], "chunks": len(store.docs) - before})
+    if added:
+        try:
+            store.reindex()
+        except Exception:
+            del store.docs[n0:]  # embedding 失敗:回到加入前
+            raise
+    return {"added": added, "skipped": skipped, "queries": s["queries"], **_rag_summary(state)}
 
 
 def _test(p):
@@ -485,6 +537,10 @@ def handle(method, path, payload, state):
             return 200, [{"name": p.name, "overflow": p.overflow, "note": p.note} for p in PROFILES.values()]
         if method == "GET" and path == "/api/workspace/example":
             return 200, _ws_example()
+        if method == "GET" and path == "/api/rag/status":
+            return 200, _rag_summary(state)
+        if method == "GET" and path == "/api/rag/sample":
+            return 200, _rag_sample_info()
         if method != "POST":
             return 404, {"error": "not found"}
         if path == "/api/check":
@@ -531,12 +587,14 @@ def handle(method, path, payload, state):
             return 200, _ws_generate(payload, state)
         if path == "/api/rag/add":
             return 200, _rag_add(payload, state)
+        if path == "/api/rag/sample":
+            return 200, _rag_sample_load(payload, state)
         if path == "/api/rag/search":
             hits = state.store.search(_need(payload, "query"), int(payload.get("top_k", 4)))
             return 200, {"hits": [{"score": round(s, 3), "source": src, "text": t} for s, src, t in hits]}
         if path == "/api/rag/clear":
             state.store = VectorStore()
-            return 200, {"total": 0}
+            return 200, _rag_summary(state)
         return 404, {"error": "not found"}
     except (STError, ValueError, KeyError, TypeError, OSError) as e:
         return 400, {"error": f"{type(e).__name__}: {e}", **_err_usage(e)}

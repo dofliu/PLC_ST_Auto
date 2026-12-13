@@ -212,6 +212,42 @@ table.fbt td.c-f{padding-top:8px}table.fbt tr.off td{opacity:.6}
 .wavebox{max-height:48vh;overflow:auto;margin-top:var(--sp-2);border:1px solid var(--bd);border-radius:var(--r-md);background:var(--surface)}
 #wave{display:block;width:100%;height:auto;margin:0;border:0;border-radius:0;cursor:crosshair;touch-action:none}
 #wave.drag{cursor:grabbing}
+/* E9 U6 波形訊號篩選 / 釘選 */
+.wsigbar{display:flex;align-items:center;gap:var(--sp-1) var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)}
+.wsigbar .seg button{padding:3px 10px;font-size:var(--fs-sm)}
+.wsigbar .seg button .ico{width:13px;height:13px}
+#wsigq{flex:1 1 150px;min-width:120px;max-width:300px;width:auto;padding:4px 8px;font-size:var(--fs-sm)}
+#wsign{font-size:var(--fs-sm);color:var(--fg-muted);white-space:nowrap}
+#wsign.wn{color:var(--wn);font-weight:600}
+details.wsigsel summary{cursor:pointer;font-size:var(--fs-sm);color:var(--fg-muted);font-weight:500;margin-top:var(--sp-1)}
+.wsiglist{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;max-height:200px;overflow:auto;padding:2px}
+.wsiglist .hint{flex-basis:100%}
+.wsig{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--bd);border-radius:var(--r-pill);background:var(--surface);padding:0 2px 0 8px;font:var(--fs-xs) var(--font-code);color:var(--fg)}
+.wsig label{display:inline-flex;align-items:center;gap:4px;margin:0;padding:3px 0;cursor:pointer;font:inherit;color:inherit}
+.wsig input{width:14px;height:14px;margin:0;accent-color:var(--ac)}
+.wsig.in label{color:var(--ac);font-weight:600}.wsig.out label{color:var(--ok);font-weight:600}
+.wsig.off{opacity:.5}
+.wsig.pin{border-color:var(--ac);background:var(--ac-bg);opacity:1}
+.wsig .wpin{margin:0;padding:3px 5px;border:0;border-radius:var(--r-pill);background:transparent;color:var(--fg-muted)}
+.wsig .wpin:hover{background:var(--surface-2);color:var(--fg)}
+.wsig .wpin[aria-pressed=true]{color:var(--ac)}
+.wsig .wpin[aria-pressed=true] .ico{fill:currentColor}
+.wsig .wpin .ico{width:13px;height:13px}
+.wsigfoot{display:flex;gap:var(--sp-1);flex-wrap:wrap;margin-top:4px}
+/* E9 U3b 範例廠內 SOP、已索引文件、範例查詢 */
+.ragsample{display:flex;align-items:center;gap:var(--sp-2) var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px dashed var(--bd-strong);border-radius:var(--r-md);background:var(--surface-2);font-size:var(--fs-sm)}
+.ragsample>div{flex:1 1 260px}
+.ragsample button{margin:0}
+#ragdocs{margin-top:var(--sp-2)}
+.ragdl{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+.ragdl li{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);min-width:0}
+.ragdl li .ico{color:var(--fg-muted)}
+.ragdl .src{font-family:var(--font-code);overflow-wrap:anywhere;min-width:0}
+.ragdl .n{color:var(--fg-muted);white-space:nowrap}
+.ragqs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:var(--sp-2)}
+.ragqs button{margin:0;padding:2px 10px;font-size:var(--fs-xs);border-radius:var(--r-pill);background:var(--surface);color:var(--ac);border:1px solid var(--bd-strong)}
+.ragqs button:hover{background:var(--ac-bg);border-color:var(--ac)}
+#ragdemo p{margin:var(--sp-1) 0 0}
 details.batch summary{cursor:pointer;font-size:var(--fs-sm);color:var(--fg-muted);font-weight:500;margin-top:var(--sp-2)}
 
 /* ===== UI6 情境表格編輯器、匯出卡片 ===== */
@@ -417,6 +453,7 @@ ol.tl li.sel .tlbody{box-shadow:0 0 0 2px var(--ac)}
  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/></symbol>
  <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 2v4M14 2v4M10 18v4M14 18v4M2 10h4M2 14h4M18 10h4M18 14h4"/></symbol>
+ <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></symbol>
 </svg>
 <header>
  <div class="brand"><span class="logo"><svg class="ico"><use href="#i-logo"/></svg></span>PLC ST Studio</div>
@@ -549,6 +586,16 @@ END_PROGRAM</textarea></div></div>
    <button class="ghost" onclick="wvFit()" title="全覽" aria-label="全覽"><svg class="ico"><use href="#i-fit"/></svg></button>
    <span id="wavecur"></span>
   </div>
+  <div class="wsigbar" id="wsigbar" role="group" aria-label="波形訊號篩選" hidden>
+   <span class="seg" role="group" aria-label="顯示哪些訊號"><button type="button" data-wv="all" aria-pressed="true" class="on" title="顯示全部訊號(勾選的)">全部</button><button type="button" data-wv="in" aria-pressed="false" title="只看輸入(VAR_INPUT / VAR_IN_OUT)">輸入</button><button type="button" data-wv="out" aria-pressed="false" title="只看輸出(PROGRAM 的 VAR_OUTPUT;FB 實例成員不算)">輸出</button><button type="button" data-wv="pin" aria-pressed="false" title="只看釘選的訊號"><svg class="ico"><use href="#i-pin"/></svg>釘選</button></span>
+   <input id="wsigq" type="search" placeholder="搜尋訊號(空白分隔多個)" aria-label="搜尋訊號名稱" autocomplete="off">
+   <span id="wsign" aria-live="polite"></span>
+   <button type="button" class="ghost" id="wsigall" onclick="wsigReset()" title="清除搜尋、回到「全部」、取消隱藏(釘選保留)">全部顯示</button>
+  </div>
+  <details class="wsigsel" id="wsigsel" hidden><summary>選擇訊號:勾選要顯示的、<svg class="ico"><use href="#i-pin"/></svg> 釘選的排在波形最上面(會記住)</summary>
+   <div class="wsiglist" id="wsiglist"></div>
+   <div class="wsigfoot"><button type="button" class="ghost" onclick="wsigCheckAll(true)">全部勾選</button><button type="button" class="ghost" onclick="wsigCheckAll(false)">全部取消勾選</button><button type="button" class="ghost" id="wsigunpin" onclick="wsigUnpinAll()">清除釘選</button></div>
+  </details>
   <div class="empty" id="waveempty"><svg class="ico"><use href="#i-sim"/></svg>尚未執行模擬 — 執行後在此顯示各變數時序波形</div>
   <div class="wavebox" id="wavebox" hidden><canvas id="wave" role="img" aria-label="變數時序波形"></canvas></div>
  </div>
@@ -593,10 +640,18 @@ END_PROGRAM</textarea></div></div>
   <label for="ragfile">參考文件(.txt .md .st .csv .json .docx .pdf)</label>
   <input type="file" id="ragfile" multiple accept=".txt,.md,.st,.csv,.json,.docx,.pdf">
   <button onclick="ragAdd()"><svg class="ico"><use href="#i-plus"/></svg>加入索引</button><button class="s" onclick="ragClear()"><svg class="ico"><use href="#i-trash"/></svg>清空</button><span id="ragst" class="inline"></span>
+  <div id="ragdocs" aria-live="polite"></div>
+  <div class="ragsample"><div><b>手邊沒有文件?</b> 載入隨附的範例廠內 SOP(虛構「範例工廠」的程式撰寫規範與二號輸送線啟停作業標準,專案自行撰寫),看 RAG 怎麼讓 LLM 依廠內規範寫程式;離線 TF-IDF 即可。</div>
+   <button class="s" id="ragsamplebtn" onclick="ragSample()"><svg class="ico"><use href="#i-rag"/></svg>載入範例廠內 SOP</button></div>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-search"/></svg>檢索測試</h2>
   <div class="row"><input id="ragq" placeholder="測試查詢…" aria-label="測試查詢"><button style="flex:0" onclick="ragSearch()"><svg class="ico"><use href="#i-search"/></svg>搜尋</button></div>
+  <div class="ragqs" id="ragqs" hidden></div>
   <pre id="ragout" hidden></pre>
+ </div>
+ <div class="card" id="ragdemo" hidden><h2><svg class="ico"><use href="#i-gen"/></svg>試用:依範例 SOP 產生程式</h2>
+  <p class="hint">範例需求只寫「依 SOP-PLC-01 / SOP-CV-02 撰寫二號輸送線的程式」,<b>沒有寫任何時間與條件</b>;勾選「使用 RAG 文件檢索」後,LLM 要從文件取得啟動預警 3 s、下游先啟動、上游先停、堵料 5 s、急停不自動再啟動等規定。「測試」頁情境(<span id="ragdemon">27</span> 步、4 條不變式)依 SOP 逐項檢查,產生時以情境驗證並修正。</p>
+  <button type="button" id="ragdemobtn" onclick="ragDemo()"><svg class="ico"><use href="#i-gen"/></svg>填入範例需求、點位表與情境,勾選 RAG</button>
  </div>
 </div>
 <div class="tab" id="tab_set">
@@ -626,7 +681,7 @@ END_PROGRAM</textarea></div></div>
 <div id="toasts" aria-live="polite"></div>
 <script>
 const $=id=>document.getElementById(id);
-function tabHook(t){if(t=='exp'&&typeof expRefresh=='function')expRefresh();if(t=='test'&&typeof scnVars=='function')scnVars();if(t=='sim'&&typeof fbSimInfo=='function')fbSimInfo()}
+function tabHook(t){if(t=='rag'&&typeof ragRefresh=='function')ragRefresh();if(t=='exp'&&typeof expRefresh=='function')expRefresh();if(t=='test'&&typeof scnVars=='function')scnVars();if(t=='sim'&&typeof fbSimInfo=='function')fbSimInfo()}
 function tab(t){if(t=='code'){mview('code');return}mview('tab');
  if(dualOn()&&t==tab2){const e=$('tab_'+t);e.classList.remove('ping');void e.offsetWidth;e.classList.add('ping');tabHook(t);return}
  mem.set('tab',t);tabHook(t);document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('on',e.id=='tab_'+t));document.querySelectorAll('#nav button').forEach(e=>{const on=e.dataset.t==t;e.classList.toggle('on',on);e.setAttribute('aria-current',on?'page':'false')});if(typeof dualPaint=='function')dualPaint()}
@@ -660,7 +715,8 @@ function memSave(){const o={};for(const id of MEM_IDS){const e=$(id);if(e)o[id]=
 function memLoad(){const o=mem.get('settings',{});for(const id of MEM_IDS){const e=$(id);if(!e||!(id in o)||MEM_NEVER.includes(id))continue;
  if(e.type=='checkbox')e.checked=!!o[id];else if(e.tagName=='SELECT'){if([...e.options].some(x=>x.value==o[id]))e.value=o[id]}else e.value=o[id]}}
 function memCode(){if($('keepcode').checked)mem.set('code',$('code').value);else try{localStorage.removeItem('plcst.code')}catch(e){}}
-function clearMem(){try{Object.keys(localStorage).filter(k=>k.startsWith('plcst.')&&k!='plcst.theme').forEach(k=>localStorage.removeItem(k))}catch(e){}setSplit(50,false);toast('已清除介面記憶(主題偏好保留)','ok')}
+function clearMem(){try{Object.keys(localStorage).filter(k=>k.startsWith('plcst.')&&k!='plcst.theme').forEach(k=>localStorage.removeItem(k))}catch(e){}setSplit(50,false);
+ Object.assign(wsig,{view:'all',hide:[],pins:[]});wsigApply(false);toast('已清除介面記憶(主題偏好保留)','ok')}
 document.addEventListener('change',e=>{if(MEM_IDS.includes(e.target.id)||e.target.id=='profile')memSave();if(e.target.id=='keepcode'){memCode();if(typeof wsPersist=='function')wsPersist()}});
 document.addEventListener('input',e=>{if(MEM_IDS.includes(e.target.id))memSave()});
 // ---- UI7:可拖曳分欄(滑鼠/觸控/鍵盤),25%–75%,雙擊或 Enter 還原 ----
@@ -839,10 +895,41 @@ async function gen(){if(wsOn())return wsGen();if(genCtl)return;const done=busy()
 function genStop(){if(genCtl)genCtl.abort()}
 async function ragAdd(){const fs=[...$('ragfile').files];if(!fs.length){$('ragst').textContent=' 請先選檔案';toast('請先選擇要加入的文件','wn');return}
  const done=busy();try{let last;for(const f of fs){const b=await toB64(f);last=await api('/api/rag/add',{name:f.name,base64:b,embedder:$('embsel').value,embed_api_key:$('embkey').value})}
- $('ragst').textContent=` 索引共 ${last.total} 個片段`;toast(`已加入 ${fs.length} 份文件`,'ok')}catch(e){$('ragst').textContent=' '+e.message;toast(e.message,'er')}finally{done()}}
+ $('ragst').textContent=` 索引共 ${last.total} 個片段`;ragDocs(last);toast(`已加入 ${fs.length} 份文件`,'ok')}catch(e){$('ragst').textContent=' '+e.message;toast(e.message,'er');ragRefresh()}finally{done()}}
 function toB64(f){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(f)})}
-async function ragClear(){await api('/api/rag/clear',{});$('ragst').textContent=' 已清空';toast('RAG 索引已清空','info')}
-async function ragSearch(){const done=busy();try{const j=await api('/api/rag/search',{query:$('ragq').value});show('ragout',j.hits.length?j.hits.map(h=>`<b>${h.score}</b> [${esc(h.source)}]\n${esc(h.text.slice(0,200))}`).join('\n---\n'):'(無相關片段)')}catch(e){show('ragout',esc(e.message),'er')}finally{done()}}
+async function ragClear(){ragDocs(await api('/api/rag/clear',{}));$('ragst').textContent=' 已清空';$('ragout').hidden=true;toast('RAG 索引已清空','info')}
+// ---- E9 U3b:範例廠內 SOP(隨套件安裝 plc_st/samples/sop_docs.json)、已索引文件清單、範例查詢、試用 RAG 產生 ----
+const rag={info:null};
+async function ragInfo(){if(!rag.info)rag.info=await api('/api/rag/sample');return rag.info}
+function ragDocs(j){if(!j||!Array.isArray(j.docs))return;const smp=rag.info?rag.info.docs.map(d=>d.name):[],has=smp.length>0&&smp.every(n=>j.docs.some(d=>d.source==n));
+ $('ragdocs').innerHTML=j.total?`<div class="hint">索引共 ${j.total} 個片段 · ${j.embedder=='tfidf'?'TF-IDF(離線)':esc(j.embedder)+' embedding'} · 伺服器重啟後清空</div><ul class="ragdl">${j.docs.map(d=>`<li><svg class="ico"><use href="#i-rag"/></svg><span class="src">${esc(d.source)}</span><span class="n">${d.chunks} 個片段</span>${smp.includes(d.source)?'<span class="badge">範例</span>':''}</li>`).join('')}</ul>`
+  :'<div class="hint">索引是空的:選擇檔案「加入索引」,或「載入範例廠內 SOP」</div>';
+ $('ragdemo').hidden=!has;$('ragqs').hidden=!has;
+ if(has){$('ragqs').innerHTML='<span class="hint">範例查詢:</span>'+rag.info.queries.map((q,i)=>`<button type="button" data-q="${i}">${esc(q)}</button>`).join('');
+  $('ragdemon').textContent=rag.info.demo.scenario.steps.length}}
+async function ragRefresh(){try{await ragInfo()}catch(e){}try{ragDocs(await api('/api/rag/status'))}catch(e){}}
+function ragAsk(q){$('ragq').value=q;return ragSearch()}
+async function ragSample(){const done=busy();try{await ragInfo();const j=await api('/api/rag/sample',{embedder:$('embsel').value,embed_api_key:$('embkey').value});
+ ragDocs(j);$('ragst').textContent=j.added.length?' 已載入範例廠內 SOP':' 範例已在索引中';
+ if(j.added.length)toast(`已加入範例廠內 SOP ${j.added.length} 份(${j.added.reduce((a,x)=>a+x.chunks,0)} 個片段);下方是範例查詢的檢索結果`,'ok',6000);
+ else toast('範例廠內 SOP 已在索引中(未重複加入)','info');
+ await ragAsk(j.queries[0])}catch(e){$('ragst').textContent=' '+e.message;toast('載入範例失敗:'+e.message,'er')}finally{done()}}
+async function ragDemo(){let info;try{info=await ragInfo()}catch(e){toast('讀取範例失敗:'+e.message,'er');return}const d=info.demo;
+ const dirty=[[$('req'),'需求文字'],[$('tags'),'點位表'],[$('scn'),'「測試」頁情境']].filter(([e])=>e.value.trim()&&e.value!=e.defaultValue&&e.value.trim()!=(e===$('scn')?JSON.stringify(d.scenario,null,1):e===$('tags')?d.tags_csv:d.requirement).trim()).map(x=>x[1]);
+ if(dirty.length&&!confirm(`會取代目前的${dirty.join('、')},確定?`))return;
+ if(wsOn())wsMode(false);
+ $('req').value=d.requirement;$('tags').value=d.tags_csv;tagPreview();
+ $('scn').value=JSON.stringify(d.scenario,null,1);if(scn.mode=='table')scnFromJson();else $('scn').dispatchEvent(new Event('input'));
+ $('userag').checked=true;$('usescn').checked=true;memSave();tab('gen');$('genbtn').scrollIntoView({block:'center'});
+ toast('已填入範例需求、點位表與「測試」頁情境,並勾選「使用 RAG 文件檢索」與「以情境驗證」:在「設定」選好 LLM 後按「產生 ST」','ok',8000)}
+$('ragqs').addEventListener('click',e=>{const b=e.target.closest('button[data-q]');if(b&&rag.info)ragAsk(rag.info.queries[+b.dataset.q])});
+// E9:檢索結果只顯示片段中查詢詞(英數詞 + 中文雙字)最密集的約 240 字,從該行開頭顯示,前後以 … 表示省略
+function ragSnip(t,q,w=240){const ql=q.toLowerCase(),toks=new Set((ql.match(/[a-z0-9_]+/g)||[]).filter(x=>x.length>1));
+ for(const run of ql.match(/[\u4e00-\u9fff]+/g)||[])for(let i=0;i<run.length-1;i++)toks.add(run.slice(i,i+2));
+ if(t.length<=w)return t;const lt=t.toLowerCase(),hits=[];toks.forEach(k=>{for(let i=lt.indexOf(k);i>=0;i=lt.indexOf(k,i+1))hits.push(i)});if(!hits.length)return t.slice(0,w)+'…';
+ hits.sort((a,b)=>a-b);let best=0,at=0;for(let a=0,b=0;b<hits.length;b++){while(hits[b]-hits[a]>w-40)a++;if(b-a+1>best){best=b-a+1;at=hits[a]}}
+ let st=Math.max(0,at-30);const nl=t.lastIndexOf('\n',at);if(nl>=0&&at-nl<=90)st=nl+1;st=Math.min(st,Math.max(0,t.length-w));return(st>0?'…':'')+t.slice(st,st+w)+(st+w<t.length?'…':'')}
+async function ragSearch(){const done=busy();try{const q=$('ragq').value,j=await api('/api/rag/search',{query:q});show('ragout',j.hits.length?j.hits.map(h=>`<b>${h.score}</b> [${esc(h.source)}]\n${esc(ragSnip(h.text,q))}`).join('\n---\n'):'(無相關片段)')}catch(e){show('ragout',esc(e.message),'er')}finally{done()}}
 // E6:事件可寫週期(40:)或時間(600s: / 1.5h: / 90min: / 250ms:,換算為 round(時間 / 掃描週期) 個週期之前套用)
 const DUR_U={ms:1,s:1e3,min:6e4,h:36e5};
 function parseDur(t){const m=String(t).trim().match(/^(\d+(?:\.\d+)?)\s*(ms|s|min|h)$/i);return m?+m[1]*DUR_U[m[2].toLowerCase()]:null}
@@ -1011,13 +1098,58 @@ async function runPlc(){const done=busy();simStopLoop();try{const cycles=batchCy
 const wv={i0:0,span:200,cur:null,follow:false,lanes:[],LM:132,drag:null};
 function wvRange(n){let span=Math.max(1,Math.min(Math.max(wv.span||n,Math.min(n,4)),n));let i0=Math.max(0,wv.follow?n-span:Math.min(wv.i0,n-span));wv.i0=i0;return[i0,span]}
 function laneKind(m,vals){if(m&&m.type=='BOOL'||vals.every(v=>typeof v=='boolean'))return'bool';if(m&&m.enum)return'str';if(m&&m.type=='STRING'||vals.some(v=>typeof v!='number'&&typeof v!='boolean'))return'str';return'num'}
-function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('waveempty').hidden=!!n;if(!n)return;
+// ---- E9 U6 波形訊號篩選 / 釘選:檢視(全部 / 輸入 / 輸出 / 釘選)× 名稱搜尋 × 勾選;釘選的永遠畫在最上面(依釘選順序)。
+// 以名稱(不分大小寫)記住檢視、隱藏與釘選(localStorage plcst.wvsig;搜尋字不記),換程式後同名訊號沿用;
+// 互動模擬、批次與長時程波形都經過 draw(),共用同一份選擇。I/O 面板不受影響。
+const wsig={view:'all',q:'',hide:[],pins:[],sig:null,cols:[],meta:[]};
+(()=>{const m=mem.get('wvsig',null);if(!m||typeof m!='object')return;if(['all','in','out','pin'].includes(m.view))wsig.view=m.view;
+ const strs=a=>Array.isArray(a)?a.filter(x=>typeof x=='string'):[];wsig.hide=strs(m.hide);wsig.pins=strs(m.pins)})();
+function wsigSave(){mem.set('wvsig',{view:wsig.view,hide:wsig.hide.slice(-300),pins:wsig.pins.slice(-300)})}
+const wsKey=n=>String(n).toLowerCase();
+// 檢視分類:VAR_INPUT / VAR_IN_OUT = 輸入;PROGRAM 的 VAR_OUTPUT = 輸出(實例陣列元素 ax[1].busy 等 FB 成員輸出不算);其他 = 內部
+function wsSec(m){const s=m&&m.section;return s=='input'||s=='inout'?'in':s=='output'&&!m.fb?'out':'loc'}
+function wsMatch(nm){const t=wsig.q.toLowerCase().split(/[\s,，、]+/).filter(Boolean);return !t.length||t.some(x=>nm.toLowerCase().includes(x))}
+function wsigOrder(cols,meta){const keys=cols.map(wsKey),pinned=[],rest=[];
+ wsig.pins.forEach(p=>{const k=keys.indexOf(p);if(k>=0)pinned.push(k)});
+ const hide=new Set(wsig.hide),pset=new Set(pinned);
+ cols.forEach((nm,k)=>{if(pset.has(k)||hide.has(keys[k]))return;const s=wsSec(meta[k]);
+  if(wsig.view=='pin'||(wsig.view=='in'&&s!='in')||(wsig.view=='out'&&s!='out'))return;if(wsMatch(nm))rest.push(k)});
+ return{pinned,rest}}
+function wsigSync(cols,meta){const sig=cols.map((c,k)=>c+'|'+wsSec(meta[k])).join('\u0000');wsig.cols=cols;wsig.meta=meta;if(sig!==wsig.sig){wsig.sig=sig;wsigList()}}
+const WSV={in:'輸入',out:'輸出'};
+function wsigList(){const cols=wsig.cols,meta=wsig.meta,keys=cols.map(wsKey),{pinned,rest}=wsigOrder(cols,meta),pset=new Set(pinned),drawn=new Set(rest),hide=new Set(wsig.hide);
+ const items=cols.map((nm,k)=>k).filter(k=>pset.has(k)||wsMatch(cols[k])),nomatch=wsig.q.trim()&&!items.some(k=>!pset.has(k));
+ $('wsiglist').innerHTML=items.map(k=>{const nm=cols[k],m=meta[k]||{},p=pset.has(k),on=p||!hide.has(keys[k]),d=p||drawn.has(k);
+  const why=p?'已釘選:永遠畫在最上面':!on?'未勾選:不畫':d?'':wsig.view=='pin'?'「釘選」檢視只畫釘選的訊號':WSV[wsig.view]?`不屬於「${WSV[wsig.view]}」`:'不符合搜尋';
+  return `<span class="wsig ${wsSec(m)}${p?' pin':''}${d?'':' off'}" data-k="${k}" title="${esc(nm)} : ${esc(m.type||'')}${why?' — '+why:''}"><label><input type="checkbox" data-k="${k}"${on?' checked':''} aria-label="顯示 ${esc(nm)}">${esc(nm)}</label><button type="button" class="wpin" data-k="${k}" aria-pressed="${p}" aria-label="釘選 ${esc(nm)}" title="${p?'取消釘選':'釘選到波形最上面'}"><svg class="ico"><use href="#i-pin"/></svg></button></span>`}).join('')
+  +(nomatch?`<span class="hint">沒有名稱符合「${esc(wsig.q.trim())}」的訊號${pinned.length?'(釘選的照常顯示)':''}</span>`:'');
+ $('wsigunpin').disabled=!wsig.pins.length}
+function wsigApply(save){if(save!==false)wsigSave();
+ document.querySelectorAll('#wsigbar [data-wv]').forEach(b=>{const on=b.dataset.wv==wsig.view;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+ if(lastWave)draw(lastWave);wsigList()}
+function wsigReset(){wsig.q='';$('wsigq').value='';wsig.view='all';wsig.hide=[];wsigApply()}
+function wsigCheckAll(on){if(on)wsig.hide=[];else{const ps=new Set(wsig.pins);wsig.hide=[...new Set(wsig.hide.concat(wsig.cols.map(wsKey).filter(x=>!ps.has(x))))]}wsigApply()}
+function wsigUnpinAll(){wsig.pins=[];wsigApply()}
+function wsigTogglePin(name){const key=wsKey(name);if(wsig.pins.includes(key))wsig.pins=wsig.pins.filter(x=>x!=key);
+ else{wsig.pins.push(key);wsig.hide=wsig.hide.filter(x=>x!=key)}wsigApply()}
+(()=>{const L=$('wsiglist');
+ L.addEventListener('change',e=>{const i=e.target;if(!i.matches('input[data-k]'))return;const key=wsKey(wsig.cols[+i.dataset.k]);
+  if(i.checked)wsig.hide=wsig.hide.filter(x=>x!=key);else{wsig.pins=wsig.pins.filter(x=>x!=key);if(!wsig.hide.includes(key))wsig.hide.push(key)}wsigApply()});
+ L.addEventListener('click',e=>{const b=e.target.closest('.wpin');if(b)wsigTogglePin(wsig.cols[+b.dataset.k])});
+ document.querySelectorAll('#wsigbar [data-wv]').forEach(b=>b.onclick=()=>{wsig.view=b.dataset.wv;wsigApply()});
+ const q=$('wsigq'),onq=()=>{if(wsig.q===q.value)return;wsig.q=q.value;wsigApply(false)};q.addEventListener('input',onq);q.addEventListener('search',onq);
+ wsigApply(false)})();
+function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('waveempty').hidden=!!n;$('wsigbar').hidden=!n;$('wsigsel').hidden=!n;if(!n)return;
  const c=$('wave'),box=$('wavebox'),dpr=window.devicePixelRatio||1,cs=getComputedStyle(document.documentElement),tk=v=>cs.getPropertyValue(v).trim();
  const C={fg:tk('--fg'),mut:tk('--fg-muted'),wave:tk('--wave'),grid:tk('--wave-grid'),bd:tk('--bd'),ok:tk('--ok'),ac:tk('--ac'),sf:tk('--surface'),sf2:tk('--surface-2'),wn:tk('--wn')};
  const cols=j.columns.slice(2),meta=j.meta||cols.map(nm=>({name:nm,type:'',section:'local'}));regEnums(meta);
+ wsigSync(cols,meta);const{pinned,rest}=wsigOrder(cols,meta),order=pinned.concat(rest),np=pinned.length;
  const W=Math.max(320,box.clientWidth||600),LM=wv.LM,RM=10,AX=j.long?40:22,AY=H0=>H0-AX+11,pw=W-LM-RM;
  const[i0,span]=wvRange(n),sw=pw/span,X=i=>LM+(i-i0)*sw;
- let y=4;wv.lanes=cols.map((nm,k)=>{const vals=j.rows.slice(i0,i0+span).map(r=>r[k+2]),kind=laneKind(meta[k],vals),h=kind=='num'?46:26,l={k,nm,kind,y,h,vals,m:meta[k]};y+=h;return l});
+ let y=4;wv.lanes=order.map((k,o)=>{const nm=cols[k],vals=j.rows.slice(i0,i0+span).map(r=>r[k+2]),kind=laneKind(meta[k],vals),h=kind=='num'?46:26,l={k,nm,kind,y,h,vals,m:meta[k],pin:o<np};y+=h;return l});
+ if(!order.length)y+=30;
+ $('wsign').textContent=`顯示 ${order.length} / ${cols.length} 條`+(np?` · 釘選 ${np}`:'');$('wsign').className=order.length?'':'wn';
+ c.setAttribute('aria-label',`變數時序波形:${order.length} 條訊號`+(order.length?`(${wv.lanes.slice(0,12).map(l=>l.nm).join('、')}${order.length>12?'…':''})`:''));
  const H=y+AX;c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.height=H+'px';
  const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);g.font='12px '+tk('--font-code');g.textBaseline='middle';
  const fit=(t,maxw)=>{if(g.measureText(t).width<=maxw)return t;while(t.length>1&&g.measureText(t+'…').width>maxw)t=t.slice(0,-1);return t+'…'};
@@ -1028,6 +1160,7 @@ function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('wave
  g.fillText('週期',4,AY(H));if(j.long)g.fillText('快轉 / 無變化',4,H-9);
  wv.lanes.forEach(l=>{const{y,h,vals,kind,m}=l,top=y+5,bot=y+h-5,mid=(top+bot)/2;
   g.strokeStyle=C.grid;g.beginPath();g.moveTo(0,y+h+.5);g.lineTo(W,y+h+.5);g.stroke();
+  if(l.pin){g.fillStyle=C.ac;g.fillRect(0,y+3,3,h-6)}// E9 釘選的軌:左緣強調色條
   const sec=m&&m.section;g.fillStyle=sec=='input'||sec=='inout'?C.ac:sec=='output'?C.ok:C.fg;
   g.font=(sec=='input'||sec=='output'?'600 ':'')+'12px '+tk('--font-code');g.fillText(fit(l.nm,LM-12),6,kind=='num'?y+14:mid);g.font='12px '+tk('--font-code');
   if(kind=='bool'){g.fillStyle=C.wave+'22';g.strokeStyle=C.wave;g.lineWidth=1.6;
@@ -1041,6 +1174,9 @@ function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('wave
    const seg=(a,b2)=>{const xa=X(i0+a),xb=X(i0+b2),d=Math.min(4,(xb-xa)/2);g.beginPath();g.moveTo(xa,mid);g.lineTo(xa+d,top);g.lineTo(xb-d,top);g.lineTo(xb,mid);g.lineTo(xb-d,bot);g.lineTo(xa+d,bot);g.closePath();g.stroke();
     const t=fit(fmtV(vals[a],m&&m.type),xb-xa-10);if(xb-xa>18&&t!='…'){g.fillStyle=C.fg;g.fillText(t,xa+6,mid)}};
    for(let i=1;i<=vals.length;i++)if(i==vals.length||vals[i]!==vals[s0]){seg(s0,i);s0=i}}});
+ // E9 釘選群組與其餘訊號之間的分隔線;沒有任何訊號符合篩選時的提示
+ if(np&&order.length>np){const L=wv.lanes[np-1],yy=L.y+L.h+.5;g.strokeStyle=C.ac;g.lineWidth=2;g.beginPath();g.moveTo(0,yy);g.lineTo(W,yy);g.stroke();g.lineWidth=1}
+ if(!order.length){g.fillStyle=C.mut;g.fillText('沒有符合篩選的訊號:按「全部顯示」或調整勾選 / 搜尋',8,19)}
  // E6 長時程(只保留變化點):相鄰兩列的週期不連續處畫虛線並標示中間經過的時間
  if(j.long){g.strokeStyle=C.wn;g.lineWidth=1;g.setLineDash([2,3]);let lx=-1e9;
   for(let i=Math.max(i0,1);i<i0+span;i++){if(j.rows[i][0]-j.rows[i-1][0]<=1)continue;const x=X(i)+.5;g.beginPath();g.moveTo(x,0);g.lineTo(x,H-AX);g.stroke();
@@ -1056,6 +1192,9 @@ function draw(j){lastWave=j;const n=j.rows.length;$('wavebox').hidden=!n;$('wave
    g.fillStyle=C.sf;g.globalAlpha=.92;g.fillRect(bx,by,tw,16);g.globalAlpha=1;g.strokeStyle=C.bd;g.strokeRect(bx+.5,by+.5,tw,16);g.fillStyle=C.fg;g.fillText(t,bx+4,by+8)});
   $('wavecur').textContent=`游標 週期 ${j.rows[ci][0]} · ${j.long?fmtDur(j.rows[ci][1]):j.rows[ci][1]+' ms'}`}
  else $('wavecur').textContent=j.long?`週期 ${j.rows[i0][0]}–${j.rows[i0+span-1][0]}(${n} 個變化點 · 虛線 = 快轉/無變化區間)`:`週期 ${j.rows[i0][0]}–${j.rows[i0+span-1][0]}(共 ${n})`}
+// E9:游標在左側名稱區時對應的軌道(否則 null)
+function wvLane(ev){const r=$('wave').getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;
+ return x>=0&&x<wv.LM-4&&wv.lanes.find(l=>y>=l.y&&y<l.y+l.h)||null}
 function wvIdx(ev){const c=$('wave'),r=c.getBoundingClientRect(),n=lastWave.rows.length,[i0,span]=wvRange(n),pw=r.width-wv.LM-10;
  return Math.floor(i0+(ev.clientX-r.left-wv.LM)/(pw/span))}
 function wvZoom(f,at){if(!lastWave)return;const n=lastWave.rows.length,[i0,span]=wvRange(n),ns=Math.max(4,Math.min(n,Math.round(span*f))),c=at==null?i0+span/2:at;
@@ -1064,13 +1203,15 @@ function wvFit(){if(!lastWave)return;wv.i0=0;wv.span=lastWave.rows.length;wv.fol
 (()=>{const c=$('wave');
  c.addEventListener('wheel',e=>{if(!lastWave)return;e.preventDefault();if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){const[,span]=wvRange(lastWave.rows.length);
    wv.follow=false;wv.i0+=Math.round((e.deltaX||e.deltaY)/40*Math.max(1,span/20));draw(lastWave)}else wvZoom(e.deltaY>0?1.25:0.8,wvIdx(e))},{passive:false});
- c.addEventListener('pointerdown',e=>{if(!lastWave)return;wv.drag={x:e.clientX,i0:wv.i0};c.setPointerCapture(e.pointerId)});
- c.addEventListener('pointermove',e=>{if(!lastWave)return;if(wv.drag&&Math.abs(e.clientX-wv.drag.x)>3){c.classList.add('drag');const r=c.getBoundingClientRect(),[,span]=wvRange(lastWave.rows.length);
+ c.addEventListener('pointerdown',e=>{if(!lastWave)return;wv.drag={x:e.clientX,i0:wv.i0};wv.dragged=false;c.setPointerCapture(e.pointerId)});
+ c.addEventListener('pointermove',e=>{if(!lastWave)return;if(wv.drag&&Math.abs(e.clientX-wv.drag.x)>3){wv.dragged=true;c.classList.add('drag');const r=c.getBoundingClientRect(),[,span]=wvRange(lastWave.rows.length);
    wv.follow=false;wv.i0=Math.round(wv.drag.i0-(e.clientX-wv.drag.x)/((r.width-wv.LM-10)/span));wv.cur=null;draw(lastWave);return}
-  const i=wvIdx(e);wv.cur=i>=0?i:null;draw(lastWave);if(wv.cur!=null&&sim.mode=='replay')ioShow(lastWave.rows[Math.min(wv.cur,lastWave.rows.length-1)])});
+  const ln=wvLane(e);c.style.cursor=ln?'pointer':'';c.title=ln?`點一下${ln.pin?'取消釘選':'釘選到最上面'}:${ln.nm}`:'';const i=ln?-1:wvIdx(e);wv.cur=i>=0?i:null;draw(lastWave);if(wv.cur!=null&&sim.mode=='replay')ioShow(lastWave.rows[Math.min(wv.cur,lastWave.rows.length-1)])});
  c.addEventListener('pointerup',()=>{wv.drag=null;c.classList.remove('drag')});
  c.addEventListener('pointerleave',()=>{if(wv.drag)return;wv.cur=null;draw(lastWave);if(sim.mode=='replay'&&lastWave)ioShow(lastWave.rows[lastWave.rows.length-1])});
- c.addEventListener('dblclick',wvFit);
+ c.addEventListener('dblclick',e=>{if(!wvLane(e))wvFit()});
+ // E9:點左側訊號名稱 = 釘選 / 取消釘選(拖曳平移後的放開不算點擊)
+ c.addEventListener('click',e=>{if(wv.dragged)return;const l=wvLane(e);if(l)wsigTogglePin(l.nm)});
  if(window.ResizeObserver)new ResizeObserver(()=>{if(lastWave&&!$('wavebox').hidden)draw(lastWave)}).observe($('wavebox'))})();
 // ---- UI6 情境表格編輯器:表格 ⇄ JSON(#scn 永遠是最新 JSON,執行/產生都讀它) ----
 const scn={mode:'table',rows:[],extra:{},focus:null,res:null};
