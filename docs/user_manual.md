@@ -706,7 +706,7 @@ CASE 覆蓋率 8/8 個標籤(100%)
 | Omron Sysmac Studio | `program.txt` | 變數表(Tab 分隔)+ ST 本體 |
 | 純 ST | `program.st` | 任何 IEC 61131-3 編輯器 |
 
-匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):52 項,每項有匯入步驟、預期結果與範例檔)。
+匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):53 項,每項有匯入步驟、預期結果與範例檔)。
 `python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行)。
 
 ### 9.2 匯出時常見的不支援原因
@@ -943,6 +943,30 @@ plc-st search docs.idx.json "TON 計時器" --top-k 1
 plc-st index --sample -o sop.idx.json
 ```
 (`--sample`:加入隨套件安裝的範例廠內 SOP,見 [10.1](#101-範例廠內-sop一鍵載入)。)
+
+**S7-1200 硬體型錄**(CPU、擴充模組 SM、訊號板 SB 的訂貨號、點數、預設位址與類比量程;數字摘自 Siemens 系統手冊並附表號,**待實機**確認)
+```
+plc-st hw list
+plc-st hw list --type sm
+plc-st hw show "CPU 1214C DC/DC/DC"
+plc-st hw show "SM 1231 AI4" --slot 3
+plc-st hw show 6ES7232-4HB32-0XB0 --json
+```
+```
+SM 1231 AI4(SM 1231 AI 4 x 13 bit)  訂貨號 6ES7 231-4HD32-0XB0
+  類型:擴充模組 SM · Profile siemens-s7-1200
+  I/O:類比輸入 AI 4 點
+  預設位址(插槽 3;TIA Portal 自動配置,可在裝置組態變更):
+    AI  4 點  %IW112 – %IW118  8 位元組  推定
+  類比輸入量程(每 2 通道一組設定):
+    ...
+    4-20mA  0…27648 = 4…20 mA;上衝到 32511(22.81 mA)、下衝到 -4864(1.185 mA);低於 -4864 表示斷線(open wire)
+...
+```
+型號可寫代號、完整名稱或訂貨號(不分大小寫與空白,`Relay` = `RLY`;CPU 要寫版本,`1214C` 會列出 3 個候選)。預設位址的「依據」:
+**手冊** = 手冊圖表直接寫出(CPU 內建、訊號板、插槽 2 的數位模組),**推定** = 依每個位置「數位 4 位元組、類比 16 位元組」的規律推定
+(插槽 3–9 與類比模組),須在 TIA Portal 的裝置總覽確認。完整型錄與類比值表見 `docs/hardware_catalog.md`;
+機架組態、位址自動配置與點位表交叉檢查在 E11 後續項目加入。
 
 **Web UI**
 ```

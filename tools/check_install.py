@@ -13,6 +13,7 @@
     5. bench --tasks BM-01,BM-29(套件內的 30 題題庫)
     6. eval --provider mock --cases BM-01(題庫可被 eval 載入;mock 不是 LLM 評測,只檢查流程)
     7. index --sample + search(套件內的範例廠內 SOP,E9)
+    7b. hw list / hw show --json(套件內的 S7-1200 硬體型錄,E11 H1)
     8. serve:GET /、/api/version、/api/profiles、/api/workspace/example、/api/rag/sample,POST /api/check、/api/run
 --url 模式只做第 8 項。
 """
@@ -142,6 +143,16 @@ def check_bin(c, exe, xsd=True):
         c.ok("plc-st index --sample(套件內範例廠內 SOP)+ search",
              r.returncode == 0 and "indexed" in r.stdout and r2.returncode == 0 and "SOP-CV-02" in r2.stdout,
              r.stdout + r.stderr + r2.stdout + r2.stderr)
+        r = run("hw", "list")
+        c.ok("plc-st hw list(套件內 S7-1200 硬體型錄)",
+             r.returncode == 0 and "CPU 1214C DC/DC/DC" in r.stdout and "SM 1231 AI4" in r.stdout, r.stdout + r.stderr)
+        r = run("hw", "show", "SM 1231 AI4", "--slot", "3", "--json")
+        try:
+            io = json.loads(r.stdout)["default_io"] if r.returncode == 0 else []
+        except ValueError:
+            io = []
+        c.ok("plc-st hw show --json 預設位址(插槽 3 的 SM 1231 AI4 = %IW112)",
+             [(x["first"], x["last"]) for x in io] == [("%IW112", "%IW118")], r.stdout[:300] + r.stderr)
         port = _free_port()
         p = subprocess.Popen([exe, "serve", "--port", str(port)], cwd=work, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

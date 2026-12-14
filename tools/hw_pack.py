@@ -5,13 +5,14 @@
     python tools/hw_pack.py -o D:/hw --zip  # 另外打包成 D:/hw.zip
 
 做的事:
-    1. 清單中以反引號包住的每一個 `plc-st export|tags|check …` 指令都在 repo 根目錄執行;
-       `-o 檔名` 改寫到輸出目錄,check 指令的輸出存成 <編號>_check.txt(check 回報錯誤本身就是預期結果)。
+    1. 清單中以反引號包住的每一個 `plc-st export|tags|check|hw …` 指令都在 repo 根目錄執行;
+       `-o 檔名` 改寫到輸出目錄,check 指令的輸出存成 <編號>_check.txt(check 回報錯誤本身就是預期結果),
+       hw 指令(E11 硬體型錄,供對照 TIA 裝置總覽)的輸出存成 <編號>_hw.txt。
     2. examples/hw_validation/*.st 探測程式複製到 probes/,並匯出為 PLCopen XML / SCL / Sysmac / GX Works3 / L5X;
        不支援的格式在 index.md 記下原因(例:含 FUNCTION_BLOCK 不能匯出 Sysmac)。
     3. index.md:每個 HV 編號對應的檔案與匯出警告。
 
-export / tags 指令失敗時 exit 1(清單與匯出器不同步),供 tests/test_d3.py 與 CI 使用。
+export / tags / hw 指令失敗時 exit 1(清單與匯出器 / 型錄不同步),供 tests/test_d3.py 與 CI 使用。
 """
 import argparse
 import contextlib
@@ -32,7 +33,7 @@ from plc_st.cli import main as cli_main  # noqa: E402
 
 CHECKLIST = os.path.join(ROOT, "docs", "hardware_validation_checklist.md")
 PROBES = os.path.join(ROOT, "examples", "hw_validation")
-CMD = re.compile(r"`plc-st ((?:export|tags|check) [^`]+)`")
+CMD = re.compile(r"`plc-st ((?:export|tags|check|hw) [^`]+)`")
 ITEM = re.compile(r"\*\*(HV-[A-Z]+\d+)\b")
 PROBE_FORMATS = (("plcopen", "xml"), ("scl", "scl"), ("sysmac", "sysmac.txt"), ("gxworks", "gx.txt"), ("l5x", "L5X"))
 

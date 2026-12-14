@@ -325,6 +325,30 @@ def assumptions_cmd(a):
     return 0
 
 
+def hw_cmd(a):
+    """E11 H1:`plc-st hw list [--type cpu|sm|sb] [--json]`、`plc-st hw show 型號 [--slot N] [--json]`。"""
+    from .hwcatalog import format_list, format_show, load, show_data
+    cat = load()
+    if a.hw_cmd == "list":
+        if a.json:
+            ents = [e for e in cat.entries if a.type in (None, e["type"])]
+            print(json.dumps({"catalog": cat.name, "title": cat.title, "profile": cat.profile,
+                              "verified": cat.data["verified"], "source": cat.source_line(),
+                              "cpus": [e for e in ents if e["type"] == "cpu"],
+                              "modules": [e for e in ents if e["type"] != "cpu"],
+                              "positions": cat.data["positions"], "analog_ranges": cat.ranges},
+                             ensure_ascii=False, indent=1))
+        else:
+            sys.stdout.write(format_list(cat, a.type))
+        return 0
+    e = cat.find(a.model)
+    if a.json:
+        print(json.dumps(show_data(cat, e, a.slot), ensure_ascii=False, indent=1))
+    else:
+        sys.stdout.write(format_show(cat, e, a.slot))
+    return 0
+
+
 def feedback_line(rules):
     """`設備回授 2 條規則 · 觸發 6 次(煞車放開 4、夾爪到位 2)· 結束時停用:煞車放開`。"""
     n = sum(x["fires"] for x in rules)
@@ -443,6 +467,16 @@ def build_parser():
     bm.add_argument("--no-xsd", action="store_true", help="略過 PLCopen TC6 XSD 驗證(未安裝 lxml 時)")
     bm.add_argument("-v", "--verbose", action="store_true", help="通過的題目也列出未成功的匯出格式")
     sub.add_parser("profiles", help="列出可用的廠牌 profile")
+    hw = sub.add_parser("hw", help="硬體型錄:S7-1200 CPU、擴充模組 SM、訊號板 SB 的點數、訂貨號、預設位址與類比量程"
+                                   "(數字摘自公開手冊,待實機)")
+    hws = hw.add_subparsers(dest="hw_cmd", required=True)
+    hl = hws.add_parser("list", help="列出型錄與預設位址表")
+    hl.add_argument("--type", choices=["cpu", "sm", "sb"], help="只列出一類(cpu / sm 擴充模組 / sb 訊號板)")
+    hl.add_argument("--json", action="store_true", help="輸出 JSON(cpus / modules / positions / analog_ranges)")
+    hs = hws.add_parser("show", help="一個型號的詳細資料:預設位址、類比量程與原始值範圍、擴充數、尺寸、來源表號")
+    hs.add_argument("model", help="型號代號、名稱或訂貨號,例:\"CPU 1214C DC/DC/DC\"、\"SM 1231 AI4\"、6ES7232-4HB32-0XB0")
+    hs.add_argument("--slot", type=int, help="擴充模組(SM)所在插槽 2–9(預設 2),決定預設位址")
+    hs.add_argument("--json", action="store_true", help="輸出 JSON")
     sv = sub.add_parser("serve", help="啟動 Web UI(預設僅 127.0.0.1)")
     sv.add_argument("--port", type=int, default=8765)
     sv.add_argument("--host", default="127.0.0.1",
@@ -497,6 +531,8 @@ def main(argv=None):
             return 0
         if a.cmd == "assumptions":
             return assumptions_cmd(a)
+        if a.cmd == "hw":
+            return hw_cmd(a)
         if a.cmd == "check":
             with open(a.file, encoding="utf-8") as f:
                 issues = check(f.read(), a.profile)
