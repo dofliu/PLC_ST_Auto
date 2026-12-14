@@ -2,6 +2,7 @@
 
 > v1.0 · 2026-12-08 建立(D3);2026-12-10 E2b 新增列舉匯出 5 項(HV-S9、HV-R10、HV-M6、HV-O6、HV-C8);
 > 2026-12-10 E3b 新增 FB 實例陣列 3 項(HV-S10、HV-R11、HV-C9),**SCL 匯出的 PROGRAM 改為 FB + 背景 DB + OB**(HV-S1–S4、S9 的步驟已同步)。
+> 2026-12-14 E11 H1 新增 HV-S11(S7-1200 硬體型錄的點數與預設 I/O 位址,只需 TIA Portal 裝置組態)。
 > PLC_ST_Auto 的匯出檔與模擬結果目前只經過三種**非實機**驗證:虛擬 PLC、PLCopen TC6 XSD、matiec(OpenPLC 使用的編譯器,
 > 交叉驗證見 [`docs/differential_report.md`](differential_report.md))。**沒有任何一項在實體 PLC 或廠牌軟體上確認過。**
 > 這份清單把散落在 `todo.md` 與各測試報告中標示「待實機」的項目,整理成可以逐項照做、勾選、回報的步驟。
@@ -12,7 +13,7 @@
    ```bash
    python tools/hw_pack.py -o hw_pack --zip      # 原始碼目錄;產生 hw_pack/ 與 hw_pack.zip
    ```
-   會執行本清單中每一個 export / tags / check 指令(輸出檔名就是指令裡的 `-o`),並把 `examples/hw_validation/` 的探測程式
+   會執行本清單中每一個 export / tags / check / hw 指令(輸出檔名就是指令裡的 `-o`;沒有 `-o` 的存成 `<編號>_<指令>.txt`),並把 `examples/hw_validation/` 的探測程式
    匯出為 PLCopen XML / SCL / Sysmac / GX Works3 / L5X 放在 `probes/`,`index.md` 列出每一項對應的檔案與匯出警告。
    也可以手動逐條執行清單中的指令(安裝版用 `plc-st`,原始碼目錄用 `python -m plc_st`)。
 2. **挑你有的平台**做對應章節;每個平台先做 P1 的「基本匯入」——它不通過,同平台其他項目多半也不會通過。
@@ -29,6 +30,7 @@
 |---|---|---|---|
 | 1 | HV-S1、HV-S2 | TIA 編譯 + PLCSIM | 基本匯入(PROGRAM → FB + 背景 DB + OB)與計時器(`TON_TIME` 多重背景);不通過的話先回報,其他項目暫停 |
 | 1b | HV-S10 | TIA 編譯 + PLCSIM | FB 實例陣列(多軸 / 多工站的寫法)→ 多重背景陣列 |
+| 1c | HV-S11 | 只需 TIA 裝置組態 | 硬體型錄的預設 I/O 位址(插槽 3–9 與類比模組為推定):不必匯入程式,隨時可以先做;機架組態與點位表交叉檢查以此為準 |
 | 2 | HV-K6、HV-K3 | PLCSIM | 驗證包 `probes/kd6_dint_to_time.scl`、`probes/kd3_round_half.scl`;最可能造成實機事故的兩個差異 |
 | 3 | HV-S3、HV-S4、HV-S8 | TIA 編譯(+ PLCSIM) | 自訂 FC/FB/OB、OB 內 CONSTANT/RETAIN、TOD |
 | 4 | HV-S5 | PLCSIM | 輸入請在 PLCSIM 的 **SIM table** 設定 `%I0.0`/`%I0.1`,不要用強制表(PLCSIM 的強制支援因版本而異) |
@@ -57,6 +59,7 @@
 | HV-S8 | TIA Portal | TOD 型別與常數 BM-29 | C3 | BM-29 | P3 |
 | HV-S9 | TIA Portal | 列舉 → 整數字面量 + 名稱註解(CASE 標籤) | E2b | `examples/enum_station.st` | P2 |
 | HV-S10 | TIA Portal | FB 實例陣列 → 多重背景陣列、PROGRAM → FB + 背景 DB + OB | E3b | `examples/fb_array_axes.st`、`examples/hw_validation/e3b_fb_array0.st` | P1 |
+| HV-S11 | TIA Portal | S7-1200 硬體型錄:點數、訂貨號與預設 I/O 位址(裝置總覽) | E11 H1 | `docs/hardware_catalog.md` | P2 |
 | HV-R1 | Studio 5000 | 基本匯入 BM-01 → L5X | M13 | BM-01 | P1 |
 | HV-R2 | Studio 5000 | IEC 計時器需改寫 BM-02 → L5X | M30 | BM-02 | P1 |
 | HV-R3 | Studio 5000 | 多維陣列 Tag `Dimensions` 分隔符 | M29 | `examples/hw_validation/l5x_arrays.st` | P2 |
@@ -200,6 +203,17 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
     OB 本體只有 `"MultiAxis_DB"();`;時序與虛擬 PLC 情境一致(`plc-st test examples/fb_array_axes.st examples/fb_array_axes.scenario.json` PASS)。
     探測程式:`q_sum` = 34、`q_first` = 10、`q_last` = 7、`q_done` = TRUE。
   - 不符時記錄:多重背景陣列宣告或以變數索引呼叫的錯誤訊息(較舊的 TIA 版本 / CPU 韌體可能不支援,請附版本)、OB 的類型與編號、背景 DB 的產生方式。
+
+- [ ] **HV-S11 S7-1200 硬體型錄:點數、訂貨號與預設 I/O 位址**(P2;來源 E11 H1;機架組態的位址自動配置與點位表交叉檢查以此為準)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 擴充模組 / 訊號板 ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st hw list`(型錄與預設位址表;驗證包中為 `hv_s11_hw.txt`,完整表格見 `docs/hardware_catalog.md`)
+  - 步驟:新專案 →「新增裝置」選實驗室的 CPU(版本與韌體要選對)→ 在裝置檢視把實際使用的擴充模組**依插槽順序**拖到插槽 2、3…
+    (有訊號板也放上),**不要手動改位址** → 打開「裝置總覽」(Device overview),逐列記下 I address / Q address 與訂貨號。
+    沒有實際模組時,用 SM 1221 DI16(插槽 2)、SM 1222 DQ16(插槽 3)、SM 1231 AI4(插槽 4)、SM 1232 AQ2(插槽 5)。
+  - 預期:CPU 內建 DI / DQ = I / Q 0 起、AI = I 64 起(CPU 1215C / 1217C 的 AQ = Q 64 起)、訊號板 = 數位 4 / 類比 80 起;
+    插槽 n 的數位模組 = 4 × n 起、類比模組 = 64 + 16 × n 起(上例:I 8…9、Q 12…13、I 128…135、Q 144…147);
+    點數、訂貨號、模組寬度與 plc-st hw show(後接型號或訂貨號)顯示的相同。型錄中標「推定」的(插槽 3–9、類比模組)是這一項主要要確認的內容。
+  - 不符時記錄:裝置總覽截圖(含插槽、I address、Q address、型號、訂貨號欄)與模組拖入的順序(TIA 可能依加入順序而不是插槽配置位址)。
 
 ## 3. Rockwell Studio 5000 Logix Designer
 
