@@ -13,7 +13,7 @@
     5. bench --tasks BM-01,BM-29(套件內的 30 題題庫)
     6. eval --provider mock --cases BM-01(題庫可被 eval 載入;mock 不是 LLM 評測,只檢查流程)
     7. index --sample + search(套件內的範例廠內 SOP,E9)
-    7b. hw list / hw show --json(套件內的 S7-1200 硬體型錄,E11 H1)
+    7b. hw list / hw show --json(套件內的 S7-1200 硬體型錄,E11 H1);hw check 機架組態 + 點位表(E11 H2)
     8. serve:GET /、/api/version、/api/profiles、/api/workspace/example、/api/rag/sample,POST /api/check、/api/run
 --url 模式只做第 8 項。
 """
@@ -153,6 +153,14 @@ def check_bin(c, exe, xsd=True):
             io = []
         c.ok("plc-st hw show --json 預設位址(插槽 3 的 SM 1231 AI4 = %IW112)",
              [(x["first"], x["last"]) for x in io] == [("%IW112", "%IW118")], r.stdout[:300] + r.stderr)
+        r = run("hw", "check", os.path.join(EX, "rack", "s7_1200_demo.json"), "--tags",
+                os.path.join(EX, "rack", "tank_mistakes.csv"), "--json")
+        try:
+            rep = json.loads(r.stdout) if r.returncode == 0 else {}
+        except ValueError:
+            rep = {}
+        c.ok("plc-st hw check 機架組態 + 點位表交叉檢查(E11 H2:64 個通道、9 個警告)",
+             len(rep.get("channels", [])) == 64 and len(rep.get("tags", {}).get("issues", [])) == 9, r.stdout[:300] + r.stderr)
         port = _free_port()
         p = subprocess.Popen([exe, "serve", "--port", str(port)], cwd=work, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

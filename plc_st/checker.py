@@ -187,9 +187,14 @@ def _kind(t):
     return t  # TOD / DATE / DT / STRING / FB name / None (unknown)
 
 
-def check(src, profile="iec"):
-    """Return a list of Issue; a parse failure is reported as a single error."""
+def check(src, profile="iec", rack=None):
+    """Return a list of Issue; a parse failure is reported as a single error.
+
+    rack(E11 H2,選用):機架組態(dict / JSON 文字 / rack.Rack)→ AT 位址與機架通道交叉檢查,警告以 `hw:` 開頭。"""
     prof = get_profile(profile)
+    if rack is not None:
+        from .rack import as_rack
+        rack = as_rack(rack)  # 組態結構錯誤在解析程式前就丟 STError
     try:
         prog = parse(src)
     except STError as e:
@@ -878,4 +883,7 @@ def check(src, profile="iec"):
         never_called()
     issues += [Issue("warning", ln, f"dialect: {m}") for ln, m in dialect_issues(src, prof.name)]
     issues += [Issue(*x) for x in safety_issues(prog)]  # E1 工控安全 lint(U11–U13)
+    if rack is not None:  # E11 H2:AT 位址是否在機架模組的通道上、種類 / 大小相符、沒有兩個變數接同一通道
+        from .rack import code_issues
+        issues += [Issue("warning", ln, f"hw: {m}") for ln, m in code_issues(rack, prog, prof.name)]
     return issues

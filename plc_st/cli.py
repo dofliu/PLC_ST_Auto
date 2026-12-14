@@ -325,8 +325,51 @@ def assumptions_cmd(a):
     return 0
 
 
+def hw_rack_cmd(a):
+    """E11 H2:`plc-st hw check rack.json [--tags points.csv]`、`plc-st hw assign rack.json --tags points.csv [-o]`。"""
+    from .rack import assign, build, format_rack, format_tags, report
+    with open(a.rack, encoding="utf-8-sig") as f:
+        rack = build(f.read())
+    text = None
+    if a.tags:
+        with open(a.tags, encoding="utf-8-sig") as f:
+            text = f.read()
+    if a.hw_cmd == "assign":
+        if rack.summary()["errors"]:
+            sys.stderr.write(format_rack(rack, a.rack))
+            raise STError("機架組態有錯誤,請先修正再配置位址")
+        out, done, skipped = assign(rack, text, a.addressing)
+        for ln, name, addr, ch in done:
+            print(f"  line {ln}: {name} → {addr}({ch})", file=sys.stderr)
+        for ln, name, why in skipped:
+            print(f"  line {ln}: {name} 未配置:{why}", file=sys.stderr)
+        print(f"已配置 {len(done)} 個點位、未配置 {len(skipped)} 個(機架 {rack.cpu['id']} + {len(rack.places) - 1} 個模組)",
+              file=sys.stderr)
+        if a.output:
+            with open(a.output, "w", encoding="utf-8", newline="") as f:
+                f.write(out)
+            print(f"wrote {a.output}", file=sys.stderr)
+        else:
+            sys.stdout.write(out)
+        return 0
+    rep = report(rack, text, a.addressing)
+    if a.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        sys.stdout.write(format_rack(rack, a.rack, a.addressing))
+        if text is not None:
+            sys.stdout.write(format_tags(rep["tags"], a.tags))
+    tags = rep.get("tags") or {}
+    if rep["rack"]["errors"] or tags.get("errors"):
+        return 1
+    warned = len(rack.issues) > rep["rack"]["errors"] or tags.get("issues")
+    return 1 if a.strict and warned else 0
+
+
 def hw_cmd(a):
     """E11 H1:`plc-st hw list [--type cpu|sm|sb] [--json]`、`plc-st hw show 型號 [--slot N] [--json]`。"""
+    if a.hw_cmd in ("check", "assign"):
+        return hw_rack_cmd(a)
     from .hwcatalog import format_list, format_show, load, show_data
     cat = load()
     if a.hw_cmd == "list":
@@ -373,7 +416,8 @@ def build_parser():
     r.add_argument("--feedback", metavar="JSON", help="設備回授規則(JSON 規則清單,或含 \"feedback\" 的情境檔)")
     c = sub.add_parser("check", help="靜態檢查 ST(未宣告變數、型別、輸入被寫入、廠牌型別限制)")
     c.add_argument("file")
-    c.add_argument("--profile", default="iec")
+    c.add_argument("--profile", help="廠牌 profile(預設 iec;指定 --rack 時預設為機架的 profile,例 siemens-s7-1200)")
+    c.add_argument("--rack", metavar="JSON", help="機架組態(E11 H2):AT 位址與機架模組通道交叉檢查,警告以 hw: 開頭")
     t = sub.add_parser("tags", help="CSV 點位表 → VAR 宣告,或以 --format 匯出各廠牌標籤表")
     t.add_argument("file")
     t.add_argument("--format", help="tia(xlsx)|logix(CSV)|gxworks|sysmac|codesys(GVL);省略則輸出 VAR 宣告")
@@ -468,7 +512,7 @@ def build_parser():
     bm.add_argument("-v", "--verbose", action="store_true", help="通過的題目也列出未成功的匯出格式")
     sub.add_parser("profiles", help="列出可用的廠牌 profile")
     hw = sub.add_parser("hw", help="硬體型錄:S7-1200 CPU、擴充模組 SM、訊號板 SB 的點數、訂貨號、預設位址與類比量程"
-                                   "(數字摘自公開手冊,待實機)")
+                                   "(數字摘自公開手冊,待實機);機架組態的位址配置與點位表交叉檢查")
     hws = hw.add_subparsers(dest="hw_cmd", required=True)
     hl = hws.add_parser("list", help="列出型錄與預設位址表")
     hl.add_argument("--type", choices=["cpu", "sm", "sb"], help="只列出一類(cpu / sm 擴充模組 / sb 訊號板)")
@@ -477,6 +521,19 @@ def build_parser():
     hs.add_argument("model", help="型號代號、名稱或訂貨號,例:\"CPU 1214C DC/DC/DC\"、\"SM 1231 AI4\"、6ES7232-4HB32-0XB0")
     hs.add_argument("--slot", type=int, help="擴充模組(SM)所在插槽 2–9(預設 2),決定預設位址")
     hs.add_argument("--json", action="store_true", help="輸出 JSON")
+    hc = hws.add_parser("check", help="機架組態(CPU + 訊號板 + 各插槽模組)→ 位址配置與組態檢查;加 --tags 與點位表交叉檢查(E11 H2)")
+    hc.add_argument("rack", help="機架組態 JSON,例:examples/rack/s7_1200_demo.json")
+    hc.add_argument("--tags", help="點位表 CSV:位址是否在模組通道上、數位 / 類比種類與型別、重複通道、點數")
+    hc.add_argument("--addressing", default="s7", choices=["s7", "iec"],
+                    help="點位表位址的定址:s7(預設,%%IW64 = 位元組 64)| iec(%%IW32 = 第 32 個 word = 位元組 64)")
+    hc.add_argument("--json", action="store_true", help="輸出 JSON(rack / channels / tags)")
+    hc.add_argument("--strict", action="store_true", help="有警告也以 exit 1 結束(CI 用)")
+    ha = hws.add_parser("assign", help="把點位表中沒有位址的 BOOL 輸入 / 輸出依序配置到機架空的 DI / DQ 通道(E11 H2)")
+    ha.add_argument("rack", help="機架組態 JSON")
+    ha.add_argument("--tags", required=True, help="點位表 CSV")
+    ha.add_argument("-o", "--output", help="寫入新的點位表(預設 stdout);配置結果列在 stderr")
+    ha.add_argument("--addressing", default="s7", choices=["s7", "iec"],
+                    help="寫入的位址格式:s7(預設,%%I0.0)| iec(%%IX0.0)")
     sv = sub.add_parser("serve", help="啟動 Web UI(預設僅 127.0.0.1)")
     sv.add_argument("--port", type=int, default=8765)
     sv.add_argument("--host", default="127.0.0.1",
@@ -534,8 +591,13 @@ def main(argv=None):
         if a.cmd == "hw":
             return hw_cmd(a)
         if a.cmd == "check":
+            rack = None
+            if a.rack:
+                from .rack import build
+                with open(a.rack, encoding="utf-8-sig") as f:
+                    rack = build(f.read())
             with open(a.file, encoding="utf-8") as f:
-                issues = check(f.read(), a.profile)
+                issues = check(f.read(), a.profile or (rack.cat.profile if rack else "iec"), rack=rack)
             for i in issues:
                 print(i)
             return 1 if any(i.severity == "error" for i in issues) else 0

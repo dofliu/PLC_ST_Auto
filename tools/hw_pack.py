@@ -7,7 +7,7 @@
 做的事:
     1. 清單中以反引號包住的每一個 `plc-st export|tags|check|hw …` 指令都在 repo 根目錄執行;
        `-o 檔名` 改寫到輸出目錄,check 指令的輸出存成 <編號>_check.txt(check 回報錯誤本身就是預期結果),
-       hw 指令(E11 硬體型錄,供對照 TIA 裝置總覽)的輸出存成 <編號>_hw.txt。
+       hw 指令(E11 硬體型錄,供對照 TIA 裝置總覽)的輸出存成 <編號>_hw.txt(同一項目第二個起為 <編號>_hw_<子指令>.txt)。
     2. examples/hw_validation/*.st 探測程式複製到 probes/,並匯出為 PLCopen XML / SCL / Sysmac / GX Works3 / L5X;
        不支援的格式在 index.md 記下原因(例:含 FUNCTION_BLOCK 不能匯出 Sysmac)。
     3. index.md:每個 HV 編號對應的檔案與匯出警告。
@@ -67,7 +67,7 @@ def build(outdir, md=None):
     if md is None:
         with open(CHECKLIST, encoding="utf-8") as f:
             md = f.read()
-    rows, failures = [], []
+    rows, failures, used = [], [], set()
     cwd = os.getcwd()
     os.chdir(ROOT)
     try:
@@ -79,6 +79,9 @@ def build(outdir, md=None):
                 argv[i + 1] = os.path.join(outdir, name)
             else:
                 name = f"{(hv or 'misc').lower().replace('-', '_')}_{argv[0]}.txt"
+                if name in used and len(argv) > 1:  # 同一項目第二個同類指令(例 hw list 與 hw check)不覆蓋前一個
+                    name = name[:-4] + f"_{argv[1]}.txt"
+            used.add(name)
             rc, so, se = run_cli(argv)
             if argv[0] == "check":  # check 的輸出(含錯誤)本身就是要對照的預期結果
                 with open(os.path.join(outdir, name), "w", encoding="utf-8") as f:

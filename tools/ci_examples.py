@@ -1,5 +1,6 @@
 """CI 範例檢查:對 examples/ 每支 .st 跑靜態檢查(含所有廠牌 profile)、PLCopen 匯出 + TC6 XSD 驗證,
-並執行所有情境腳本(*scenario.json)與多 POU 工作區範例(examples/*/*_ws.json,E8a)。任一失敗 exit 1。
+並執行所有情境腳本(*scenario.json)與多 POU 工作區範例(examples/*/*_ws.json,E8a)、
+機架組態範例(examples/rack/*.json 與同資料夾的點位表、.st 交叉檢查,E11 H2)。任一失敗 exit 1。
 
 用法:python tools/ci_examples.py [--no-xsd]
 """
@@ -73,7 +74,28 @@ def main(argv):
         print(("FAIL " if bad else "ok   ") + name)
         if bad:
             fails.append(f"{name}: 工作區驗證不通過 {bad[:3]}")
-    print(f"\n{len(files)} 支範例、{len(pairs)} 個情境、{len(wss)} 個多 POU 工作區;失敗 {len(fails)}")
+    # E11 H2 機架組態範例:組態沒有錯誤 / 警告;同資料夾的點位表(*_mistakes.csv 是故意寫錯的示範,略過)與 .st 交叉檢查 0 警告
+    from plc_st.rack import build, check_points, points_from_tags  # noqa: E402
+    racks = sorted(glob.glob(os.path.join(ROOT, "examples", "rack", "*.json")))
+    for rk in racks:
+        name = os.path.relpath(rk, ROOT)
+        try:
+            rack = build(open(rk, encoding="utf-8").read())
+            bad = [i["msg"] for i in rack.issues]
+            for csvf in sorted(glob.glob(os.path.join(os.path.dirname(rk), "*.csv"))):
+                if csvf.endswith("_mistakes.csv"):
+                    continue
+                pts = points_from_tags(open(csvf, encoding="utf-8").read())
+                bad += [f"{os.path.basename(csvf)}: {i['msg']}" for i in check_points(rack, pts)]
+            for stf in sorted(glob.glob(os.path.join(os.path.dirname(rk), "*.st"))):  # 程式的 AT 位址:0 錯誤、0 個 hw 警告
+                iss = check(open(stf, encoding="utf-8").read(), rack.cat.profile, rack=rack)
+                bad += [f"{os.path.basename(stf)}: {i}" for i in iss if i.severity == "error" or i.msg.startswith("hw:")]
+        except Exception as e:
+            bad = [f"{type(e).__name__}: {e}"]
+        print(("FAIL " if bad else "ok   ") + name)
+        if bad:
+            fails.append(f"{name}: 機架組態 / 點位表交叉檢查 {bad[:3]}")
+    print(f"\n{len(files)} 支範例、{len(pairs)} 個情境、{len(wss)} 個多 POU 工作區、{len(racks)} 個機架組態;失敗 {len(fails)}")
     for m in fails:
         print("  - " + m)
     return 1 if fails else 0
