@@ -1,0 +1,10 @@
+name,type,direction,init,comment
+I_StartPB,BOOL,IN,,啟動按鈕(常開)
+I_StopOk,BOOL,IN,,停止按鈕(常閉:未按 = TRUE)
+I_EStopOk,BOOL,IN,,急停迴路正常(安全繼電器輔助接點)
+I_LevelHigh,BOOL,IN,,高液位開關
+I_LevelLow,BOOL,IN,,低液位開關
+Q_Pump,BOOL,OUT,,進料泵浦接觸器
+Q_Valve,BOOL,OUT,,出料閥
+level,INT,IN,,液位 0.1%(類比:請手動填 %IW 位址)
+sp_level,INT,VAR,800,液位設定值 0.1%

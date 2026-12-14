@@ -965,8 +965,60 @@ SM 1231 AI4(SM 1231 AI 4 x 13 bit)  訂貨號 6ES7 231-4HD32-0XB0
 ```
 型號可寫代號、完整名稱或訂貨號(不分大小寫與空白,`Relay` = `RLY`;CPU 要寫版本,`1214C` 會列出 3 個候選)。預設位址的「依據」:
 **手冊** = 手冊圖表直接寫出(CPU 內建、訊號板、插槽 2 的數位模組),**推定** = 依每個位置「數位 4 位元組、類比 16 位元組」的規律推定
-(插槽 3–9 與類比模組),須在 TIA Portal 的裝置總覽確認。完整型錄與類比值表見 `docs/hardware_catalog.md`;
-機架組態、位址自動配置與點位表交叉檢查在 E11 後續項目加入。
+(插槽 3–9 與類比模組),須在 TIA Portal 的裝置總覽確認。完整型錄與類比值表見 `docs/hardware_catalog.md`。
+
+**機架組態、位址配置與點位表交叉檢查**(E11 H2;目前只有 S7-1200 型錄,其他廠牌維持文字說明;Web UI 的機架視圖在 H3 加入)
+
+機架組態是一個 JSON 檔,寫出 CPU、訊號板與每個插槽的模組(型號寫法同 `hw show`:代號、名稱或訂貨號):
+```json
+{"name": "示範機架(原型組合)", "cpu": "CPU 1214C DC/DC/DC", "sb": null,
+ "slots": {"2": "SM 1221 DI16", "3": "SM 1222 DQ16", "4": "SM 1231 AI4", "5": "SM 1232 AQ2"}}
+```
+TIA Portal 的裝置組態可以改模組的起始位址(實際配置待實機 HV-S11 確認),有改過的模組寫成
+`{"model": "SM 1231 AI4", "start": {"AI": "%IW96"}}`(起始位元組或位址;只有一種 I/O 的模組也可寫 `"start": 96`),
+摘要的「依據」欄會顯示「自訂」。
+```
+plc-st hw check examples/rack/s7_1200_demo.json
+plc-st hw check examples/rack/s7_1200_demo.json --tags examples/rack/tank_mistakes.csv
+plc-st hw check examples/rack/s7_1200_demo.json --tags examples/rack/tank_s7_1200.csv --strict
+plc-st hw assign examples/rack/s7_1200_demo.json --tags examples/rack/tank_unassigned.csv -o points_addr.csv
+plc-st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_1200_demo.json
+```
+```
+機架組態 examples/rack/s7_1200_demo.json · 示範機架(原型組合)
+  Siemens SIMATIC S7-1200(CPU 韌體 V4.x,訂貨號 …40-0XB0) · Profile siemens-s7-1200 · 位址:S7 位元組定址(TIA Portal 寫法)
+  位置      型號                I/O    位址             依據
+  CPU 內建  CPU 1214C DC/DC/DC  DI 14  %I0.0 – %I1.5    手冊
+                                DQ 10  %Q0.0 – %Q1.1    手冊
+                                AI 2   %IW64 – %IW66    手冊
+  插槽 2    SM 1221 DI16        DI 16  %I8.0 – %I9.7    手冊
+  插槽 3    SM 1222 DQ16        DQ 16  %Q12.0 – %Q13.7  推定
+  插槽 4    SM 1231 AI4         AI 4   %IW128 – %IW134  推定
+  插槽 5    SM 1232 AQ2         AQ 2   %QW144 – %QW146  推定
+  通道合計:DI 30 · DQ 26 · AI 6 · AQ 2
+  5 V 背板匯流排:模組耗電 430 mA / CPU 1214C DC/DC/DC 可供 1600 mA(不含通訊模組 CM)
+  ...
+組態檢查:沒有問題
+點位表 examples/rack/tank_mistakes.csv:11 個點位 · I/O 位址 11 個 · 沒有位址的 BOOL 輸入 / 輸出 0 個
+交叉檢查:9 個警告
+  warning: line 3: hw: I_StopOk 的 %I0.0 與 I_StartPB(第 2 行)接在同一個通道
+  warning: line 4: hw: I_Spare 的 %I1.6 通道不存在:CPU 1214C DC/DC/DC 內建的 DI 只有 14 點(%I0.0–%I1.5)
+  warning: line 5: hw: I_Door 的 %I2.0 不在機架任何模組上(%I 區已配置:…):實機上這個輸入永遠不會變化
+  warning: line 9: hw: AI_Level(INT)的 %IW8 是插槽 2 SM 1221 DI16 的數位通道(%I8.0–%I9.7),不是類比通道
+  ...
+```
+- **組態檢查**(錯誤 → exit 1):型號不存在或種類不對(插槽只能放 SM、`sb` 只能放訊號板)、插槽超出 CPU 可接數
+  (CPU 1211C 不能接、1212C 只有插槽 2–3)、起始位址覆蓋不合法(類比要偶數、超出程序映像區)、覆蓋後位址重疊、
+  5 V 背板匯流排耗電超過 CPU 可供電流;插槽中間空著是警告(S7-1200 模組一個接一個裝,實體上不能跳過插槽)。
+- **點位表交叉檢查**(警告,`hw:` 開頭;`--strict` 時 exit 1):位址不在任何模組上、通道不存在(例 CPU 1214C 只有 14 點 DI,
+  `%I1.6` 不存在)、BOOL 接到類比通道的位元組、INT 等數值型別接到數位模組(`WORD` / `BYTE` 整組讀取數位點不警告)、
+  類比通道對不齊(`%IW129`、`%ID128`、`%IB66`)、類比通道宣告為 `WORD` / `UINT`(負值會變成大正數,建議 `INT`)、
+  型別與位址大小不符、兩個點位接同一通道、數位輸入 / 輸出點數多於機架通道數;`%M` 位址不檢查。
+- 點位表用 IEC word 編號(`%IW32` = 位元組 64)時加 `--addressing iec`;`--json` 輸出機架摘要、每個通道與問題清單(Web API `POST /api/hw/rack` 相同)。
+- `hw assign`:把沒有位址的 **BOOL 輸入 / 輸出**依序配置到空的 DI / DQ 通道(CPU 內建 → 訊號板 → 插槽 2、3…,已有位址的點位保留),
+  配置結果列在 stderr;INT 等數值點位不自動配置(常是 HMI 設定值或計數),類比點請手動填 `%IW` / `%QW`。
+- `check --rack`:程式中的 `AT` 位址做同樣的交叉檢查(英文 `hw:` 警告,格式與其他檢查訊息相同;陣列逐元素檢查、同一陣列的同類問題合併成一筆);
+  沒指定 `--profile` 時用機架的 `siemens-s7-1200`。產生 ST(`generate`)目前不帶機架組態。
 
 **Web UI**
 ```

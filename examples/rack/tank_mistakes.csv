@@ -1,0 +1,12 @@
+name,type,direction,init,comment,address
+I_StartPB,BOOL,IN,,啟動按鈕,%I0.0
+I_StopOk,BOOL,IN,,停止按鈕(常閉),%I0.0
+I_Spare,BOOL,IN,,CPU 1214C 只有 14 點 DI,%I1.6
+I_Door,BOOL,IN,,門開關(機架上沒有這個位元組),%I2.0
+I_Level,BOOL,IN,,接到類比通道的位元,%I64.0
+Q_Pump,BOOL,OUT,,泵浦,%Q0.0
+Q_Spare,BOOL,OUT,,輸出沒有模組,%Q4.0
+AI_Level,INT,IN,,液位原始值,%IW8
+AI_Temp,WORD,IN,,溫度原始值(WORD),%IW64
+AI_Flow,REAL,IN,,流量(REAL 直接讀類比),%ID128
+AI_Press,INT,IN,,壓力(奇數位址),%IW129

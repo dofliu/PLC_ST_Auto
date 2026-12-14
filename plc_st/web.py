@@ -543,8 +543,12 @@ def handle(method, path, payload, state):
             return 200, _rag_sample_info()
         if method != "POST":
             return 404, {"error": "not found"}
-        if path == "/api/check":
-            return 200, {"issues": _issues(check(_need(payload, "code"), payload.get("profile", "iec")))}
+        if path == "/api/check":  # rack(選用,E11 H2):機架組態 → AT 位址交叉檢查(hw: 警告)
+            return 200, {"issues": _issues(check(_need(payload, "code"), payload.get("profile", "iec"),
+                                                 rack=payload.get("rack") or None))}
+        if path == "/api/hw/rack":  # E11 H2:機架組態 → 位址配置、組態問題、(csv)點位表交叉檢查;H3 機架視圖用
+            from .rack import build, report
+            return 200, report(build(payload.get("rack") or {}), payload.get("csv"), payload.get("addressing") or "s7")
         if path == "/api/run":
             return 200, _run(payload)
         if path == "/api/sim/start":
@@ -582,7 +586,8 @@ def handle(method, path, payload, state):
                 out["text"] = data
             return 200, out
         if path == "/api/tags/preview":
-            return 200, preview_tags(payload.get("csv") or "")
+            return 200, preview_tags(payload.get("csv") or "", rack=payload.get("rack") or None,
+                                     addressing=payload.get("addressing") or "s7")
         if path == "/api/generate":
             return 200, _generate(payload, state)
         if path == "/api/workspace/merge":

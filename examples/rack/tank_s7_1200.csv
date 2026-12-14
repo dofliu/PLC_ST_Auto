@@ -1,0 +1,14 @@
+name,type,direction,init,comment,address
+I_StartPB,BOOL,IN,,啟動按鈕(常開),%I0.0
+I_StopOk,BOOL,IN,,停止按鈕(常閉:未按 = TRUE),%I0.1
+I_EStopOk,BOOL,IN,,急停迴路正常(安全繼電器輔助接點),%I0.2
+I_LevelHigh,BOOL,IN,,高液位開關,%I8.0
+I_LevelLow,BOOL,IN,,低液位開關,%I8.1
+I_PumpFb,BOOL,IN,,泵浦接觸器回授,%I8.2
+Q_Pump,BOOL,OUT,,進料泵浦接觸器,%Q0.0
+Q_Valve,BOOL,OUT,,出料閥,%Q0.1
+Q_AlarmLamp,BOOL,OUT,,警報燈,%Q12.0
+AI_Level,INT,IN,,液位傳送器 4–20 mA 原始值(0…27648),%IW128
+AI_Temp,INT,IN,,溫度傳送器 0–10 V 原始值(CPU 內建 AI0),%IW64
+AQ_ValvePos,INT,OUT,,比例閥開度 4–20 mA 原始值,%QW144
+level_pct,REAL,VAR,,液位 %(換算後),

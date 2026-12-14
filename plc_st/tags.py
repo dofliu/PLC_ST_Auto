@@ -111,9 +111,29 @@ def tags_to_var_blocks(text):
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*$")
 
 
-def preview_tags(text):
+def preview_tags(text, rack=None, addressing="s7"):
     """點位表預覽(不中斷):每列附 line、section 與 error;回傳 {"rows": [...], "errors": n}。
-    與 parse_tags 同樣的規則,另外檢查識別字格式與重複名稱(不分大小寫)。"""
+    與 parse_tags 同樣的規則,另外檢查識別字格式與重複名稱(不分大小寫)。
+
+    rack(E11 H2,選用):機架組態(dict / JSON 文字 / rack.Rack)→ 每列加 `hw`(該列的交叉檢查訊息),
+    結果加 `hw: {"warnings": n, "issues": [...]}`;addressing 為點位表位址的定址("s7" 位元組 | "iec" word 編號)。"""
+    pv = _preview(text)
+    if rack is not None:
+        from .rack import as_rack, check_points
+        rk = as_rack(rack)
+        pts = [{"name": r["name"], "type": r["type"], "address": r["address"], "line": r["line"],
+                "direction": r["direction"]} for r in pv["rows"] if not r["error"] and r["name"]]
+        iss = check_points(rk, pts, addressing, lang="zh") if not pv.get("fatal") else []
+        by = {}
+        for it in iss:
+            by.setdefault(it["line"], []).append(it["msg"])
+        for r in pv["rows"]:
+            r["hw"] = by.get(r["line"], [])
+        pv["hw"] = {"warnings": len(iss), "issues": iss}
+    return pv
+
+
+def _preview(text):
     rows, seen = [], {}
     try:
         reader = csv.DictReader(io.StringIO(text))

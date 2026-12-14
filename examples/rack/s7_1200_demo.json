@@ -1,0 +1,13 @@
+{
+  "name": "示範機架(原型組合)",
+  "note": "CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2;位址為 TIA Portal 預設配置,插槽 3–5 與類比模組為推定(待實機 HV-S11)",
+  "catalog": "s7_1200",
+  "cpu": "CPU 1214C DC/DC/DC",
+  "sb": null,
+  "slots": {
+    "2": "SM 1221 DI16",
+    "3": "SM 1222 DQ16",
+    "4": "SM 1231 AI4",
+    "5": "SM 1232 AQ2"
+  }
+}
