@@ -1,0 +1,36 @@
+{
+  "_comment": "E11 H4:液位槽(examples/rack/tank_s7_1200.st)類比情境 — 液位用工程值 % / mA 寫入、閥開度以工程值比對,模擬傳送器超量程(上溢 32767)與 4–20 mA 斷線(-32768)。量程同示範機架 s7_1200_demo.json 的 analog;plc-st test 不加 --rack 也能跑(本檔 analog 已寫出量程)。",
+  "profile": "siemens-s7-1200",
+  "scan_ms": 100,
+  "analog": {
+    "AI_Level": {"range": "4-20mA", "scale": [0, 100], "unit": "%"},
+    "AQ_ValvePos": {"range": "4-20mA", "scale": [0, 100], "unit": "%"}
+  },
+  "invariants": [
+    {"name": "傳送器故障時泵浦與出料閥不動作", "expr": "NOT ((AI_Level < -4864 OR AI_Level > 32511) AND (Q_Pump OR Q_Valve))"}
+  ],
+  "steps": [
+    {"name": "上電:停止鈕 / 急停正常、低液位、液位 10 %", "set": {"I_StopOk": true, "I_EStopOk": true, "I_LevelLow": true, "I_PumpFb": true, "AI_Level": {"eng": 10}}, "ms": 200,
+     "expect": {"Q_Pump": false, "Q_AlarmLamp": false}},
+    {"name": "按啟動 → 泵浦補水(液位 10 % < 20 %,出料閥不開)", "set": {"I_StartPB": true}, "ms": 100,
+     "expect": {"Q_Pump": true, "Q_Valve": false, "AQ_ValvePos": 0}},
+    {"name": "放開啟動鈕", "set": {"I_StartPB": false}, "ms": 100, "expect": {"Q_Pump": true}},
+    {"name": "液位 50 % → 出料閥開、閥開度 50 %(12 mA)", "set": {"AI_Level": {"eng": 50}, "I_LevelLow": false}, "ms": 100,
+     "expect": {"Q_Valve": true, "AQ_ValvePos": {"eng": 50}, "Q_Pump": true}},
+    {"name": "液位傳送器 16 mA(75 %)→ 閥開度 16 mA", "set": {"AI_Level": {"mA": 16}}, "ms": 100,
+     "expect": {"AQ_ValvePos": {"mA": 16, "tol": 0.01}}},
+    {"name": "傳送器超量程(> 22.81 mA → 上溢 32767)→ 同一個掃描週期停機、警報", "set": {"AI_Level": "overflow"}, "ms": 100,
+     "expect": {"AI_Level": "overflow", "Q_AlarmLamp": true, "Q_Pump": false, "Q_Valve": false, "AQ_ValvePos": 0}},
+    {"name": "恢復 50 %、按啟動確認警報(1 個掃描週期)", "set": {"AI_Level": {"eng": 50}, "I_StartPB": true}, "ms": 100,
+     "expect": {"Q_AlarmLamp": false, "Q_Valve": false}},
+    {"name": "放開啟動鈕(仍停機)", "set": {"I_StartPB": false}, "ms": 100, "expect": {"Q_Valve": false}},
+    {"name": "再按啟動 → 運轉、閥開度 50 %", "set": {"I_StartPB": true}, "ms": 100,
+     "expect": {"Q_Valve": true, "AQ_ValvePos": {"eng": 50}}},
+    {"name": "傳送器斷線(4–20 mA 低於 1.185 mA → -32768)→ 停機、警報", "set": {"I_StartPB": false, "AI_Level": "wire_break"}, "ms": 100,
+     "expect": {"AI_Level": "wire_break", "Q_AlarmLamp": true, "Q_Valve": false, "AQ_ValvePos": 0}},
+    {"name": "斷線未排除:按啟動不能解除警報", "set": {"I_StartPB": true}, "ms": 300,
+     "expect": {"Q_AlarmLamp": true, "Q_Pump": false, "Q_Valve": false}},
+    {"name": "下衝 3.5 mA 仍在量測範圍內(不是斷線)→ 可以確認警報", "set": {"AI_Level": {"mA": 3.5}}, "ms": 100,
+     "expect": {"AI_Level": {"raw": -864}, "Q_AlarmLamp": false}}
+  ]
+}

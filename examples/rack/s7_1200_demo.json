@@ -1,13 +1,16 @@
 {
   "name": "示範機架(原型組合)",
-  "note": "CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2;位址為 TIA Portal 預設配置,插槽 3–5 與類比模組為推定(待實機 HV-S11)",
+  "note": "CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2;位址為 TIA Portal 預設配置,插槽 3–5 與類比模組為推定(待實機 HV-S11);類比量程 / 工程值見 analog(E11 H4,沒寫的通道用型錄預設量程)",
   "catalog": "s7_1200",
   "cpu": "CPU 1214C DC/DC/DC",
   "sb": null,
   "slots": {
     "2": "SM 1221 DI16",
     "3": "SM 1222 DQ16",
-    "4": "SM 1231 AI4",
-    "5": "SM 1232 AQ2"
+    "4": {"model": "SM 1231 AI4", "analog": {
+      "AI.0": {"range": "4-20mA", "scale": [0, 100], "unit": "%", "note": "液位傳送器"},
+      "AI.1": {"range": "4-20mA", "note": "備用(與 AI.0 同一組,電流)"}}},
+    "5": {"model": "SM 1232 AQ2", "analog": {
+      "AQ.0": {"range": "4-20mA", "scale": [0, 100], "unit": "%", "note": "比例閥開度"}}}
   }
 }

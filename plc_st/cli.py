@@ -165,21 +165,31 @@ def test_cmd(a):
     if a.pou:  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼,情境用 FB 的參數名稱)
         from .workspace import harness
         src = harness(src, a.pou)
+    analog = None
+    if getattr(a, "rack", None):  # E11 H4:機架組態的類比量程 → 情境可寫工程值 / 斷線
+        from .parser import parse
+        from .rack import addressing_for, analog_map, build
+        with open(a.rack, encoding="utf-8-sig") as f:
+            rk = build(f.read())
+        analog = analog_map(rk, parse(src), addressing_for(a.profile) if a.profile else "s7")
     with open(a.scenario, encoding="utf-8") as f:
         t0 = time.monotonic()
-        res = run_scenario_full(src, f.read(), profile=a.profile, fast=not a.no_fast)
+        res = run_scenario_full(src, f.read(), profile=a.profile, fast=not a.no_fast, analog=analog)
         secs = time.monotonic() - t0
     fails, cov, ff = failures(res["steps"]), res["coverage"], res["fast_forward"]
     low = (a.require_coverage is not None and cov["percent"] is not None
            and cov["percent"] < a.require_coverage)
     if a.json:
         print(json.dumps({"passed": not fails, "failures": fails, "coverage": cov, "steps": res["steps"],
-                          "fast_forward": ff, "feedback": res["feedback"]}, ensure_ascii=False, indent=1, default=str))
+                          "fast_forward": ff, "feedback": res["feedback"], "analog": res["analog"]},
+                         ensure_ascii=False, indent=1, default=str))
         return 1 if fails or low else 0
     if ff["cycles"] >= LONG_CYCLES:  # E6 長時程情境:印出模擬時間與快轉統計(短情境輸出與之前相同)
         print(long_run_line(ff, res["steps"][-1]["t_ms"] if res["steps"] else 0, secs))
     if res["feedback"]:  # E7:有設備回授規則時印出規則數與觸發次數
         print(feedback_line(res["feedback"]))
+    if res["analog"]:  # E11 H4:類比通道量程 / 工程值
+        print("類比通道:" + ";".join(f"{n} {d}" for n, d in res["analog"].items()))
     for x in fails:
         if "cycle" in x:
             print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
@@ -452,6 +462,9 @@ def build_parser():
                    help="單元測試 FUNCTION_BLOCK / FUNCTION NAME(自動產生測試外殼,情境用 FB 的參數名稱 set / expect)")
     s.add_argument("--no-fast", action="store_true",
                    help="關閉計時器快轉(E6),每個掃描週期都實際執行(結果相同,只是較慢;用於比對)")
+    s.add_argument("--rack", metavar="JSON",
+                   help="機架組態(E11 H4):AT 位址接到類比通道的變數依組態量程 / 工程值換算,情境可寫 "
+                        "{\"eng\": 50}、{\"mA\": 12}、\"wire_break\"(情境的 analog 設定優先)")
     w = sub.add_parser("workspace", help="多 POU 工作區:依 JSON 逐一產生 / 驗證 FB(可附單元情境),再組裝 PROGRAM 並合併")
     w.add_argument("file", help="工作區 JSON(pous:kind / name / requirement 或 file / scenario)")
     w.add_argument("--provider", default="ollama", help="gemini|openai|claude|ollama|mock;所有 POU 都給 file 時不呼叫 LLM")

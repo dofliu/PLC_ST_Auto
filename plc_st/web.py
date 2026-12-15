@@ -496,12 +496,21 @@ def _test(p):
         if p.get("pou"):  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼)
             from .workspace import harness
             code = harness(code, str(p["pou"]))
-        res = run_scenario_full(code, _need(p, "scenario"), profile=p.get("profile") or None)
+        analog = None
+        if p.get("rack") and not p.get("pou"):  # E11 H4:機架組態的類比量程 → 情境可寫工程值 / 斷線
+            from .parser import parse
+            from .rack import addressing_for, analog_map, build
+            prof = p.get("profile") or None
+            try:
+                analog = analog_map(build(p["rack"]), parse(code), addressing_for(prof) if prof else "s7")
+            except STError:
+                analog = None  # 機架組態或程式有錯誤:只用情境自己的 analog(錯誤由機架卡片 / 檢查器顯示)
+        res = run_scenario_full(code, _need(p, "scenario"), profile=p.get("profile") or None, analog=analog)
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
     fails = failures(res["steps"])
     return 200, {"passed": not fails, "failures": fails, "steps": res["steps"], "coverage": res["coverage"],
-                 "fast_forward": res["fast_forward"], "feedback": res["feedback"]}
+                 "fast_forward": res["fast_forward"], "feedback": res["feedback"], "analog": res["analog"]}
 
 
 # 匯出卡片:格式 → (顯示名稱, 廠牌/軟體, 方言警告所用 profile)

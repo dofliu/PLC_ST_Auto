@@ -17,12 +17,13 @@ from plc_st.scenario import run_scenario  # noqa: E402
 
 
 def scenario_pairs():
-    """情境檔 → 對應 .st:`x.scenario.json` / `x_scenario.json` → `x.st`。"""
-    for sc in sorted(glob.glob(os.path.join(ROOT, "examples", "*scenario.json"))):
+    """情境檔 → 同資料夾對應的 .st:`x.scenario.json` / `x_scenario.json` → `x.st`(examples/ 與 examples/rack/,E11 H4)。"""
+    for sc in sorted(glob.glob(os.path.join(ROOT, "examples", "*scenario.json"))
+                     + glob.glob(os.path.join(ROOT, "examples", "rack", "*scenario.json"))):
         base = os.path.basename(sc)
         for suffix in (".scenario.json", "_scenario.json"):
             if base.endswith(suffix):
-                st = os.path.join(ROOT, "examples", base[: -len(suffix)] + ".st")
+                st = os.path.join(os.path.dirname(sc), base[: -len(suffix)] + ".st")
                 yield st, sc
                 break
 
@@ -76,7 +77,7 @@ def main(argv):
             fails.append(f"{name}: 工作區驗證不通過 {bad[:3]}")
     # E11 H2 機架組態範例:組態沒有錯誤 / 警告;同資料夾的點位表(*_mistakes.csv 是故意寫錯的示範,略過)與 .st 交叉檢查 0 警告
     from plc_st.rack import build, check_points, points_from_tags  # noqa: E402
-    racks = sorted(glob.glob(os.path.join(ROOT, "examples", "rack", "*.json")))
+    racks = sorted(f for f in glob.glob(os.path.join(ROOT, "examples", "rack", "*.json")) if not f.endswith("scenario.json"))
     for rk in racks:
         name = os.path.relpath(rk, ROOT)
         try:

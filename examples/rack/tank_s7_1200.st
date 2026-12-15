@@ -23,9 +23,13 @@ VAR
   run : BOOL;
   filling : BOOL;
   fb_timer : TON;
+  ai_fault : BOOL; (* 液位傳送器故障:斷線或超量程(E11 H4) *)
 END_VAR
 
-IF NOT I_EStopOk OR NOT I_StopOk OR Q_AlarmLamp THEN
+(* 液位傳送器 4–20 mA:斷線(低於 1.185 mA → 原始值 -32768)或超量程(高於 22.81 mA → 32767)→ 同一個掃描週期停機並警報 *)
+ai_fault := AI_Level < -4864 OR AI_Level > 32511;
+
+IF NOT I_EStopOk OR NOT I_StopOk OR Q_AlarmLamp OR ai_fault THEN
   run := FALSE;
 ELSIF I_StartPB THEN
   run := TRUE;
@@ -39,9 +43,9 @@ ELSIF I_LevelLow THEN
 END_IF;
 Q_Pump := run AND filling;
 
-(* 泵浦命令 3 s 後仍無接觸器回授 → 警報並停機(栓鎖;按啟動鈕確認解除,再按一次啟動) *)
+(* 泵浦命令 3 s 後仍無接觸器回授或液位傳送器故障 → 警報並停機(栓鎖;故障排除後按啟動鈕確認解除,再按一次啟動) *)
 fb_timer(IN := Q_Pump AND NOT I_PumpFb, PT := T#3s);
-IF fb_timer.Q THEN
+IF fb_timer.Q OR ai_fault THEN
   Q_AlarmLamp := TRUE;
 ELSIF I_StartPB THEN
   Q_AlarmLamp := FALSE;

@@ -692,7 +692,10 @@ class Examples(unittest.TestCase):
     def test_example_files(self):
         cfg = _demo()
         self.assertEqual(cfg["cpu"], "CPU 1214C DC/DC/DC")
-        self.assertEqual(cfg["slots"], {"2": "SM 1221 DI16", "3": "SM 1222 DQ16", "4": "SM 1231 AI4", "5": "SM 1232 AQ2"})
+        # E11 H4:插槽 4 / 5 寫成物件加 analog(量程 / 工程值),型號不變
+        self.assertEqual({k: v if isinstance(v, str) else v["model"] for k, v in cfg["slots"].items()},
+                         {"2": "SM 1221 DI16", "3": "SM 1222 DQ16", "4": "SM 1231 AI4", "5": "SM 1232 AQ2"})
+        self.assertEqual(cfg["slots"]["4"]["analog"]["AI.0"]["range"], "4-20mA")
         self.assertEqual(build(copy.deepcopy(cfg)).issues, [])
         # 故意寫錯的點位表:每一列(除了第 2、7 行)都有一種問題
         iss = check_points(build(cfg), points_from_tags(_read("tank_mistakes.csv")))
