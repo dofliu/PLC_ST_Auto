@@ -1,0 +1,262 @@
+[
+ {
+  "name": "E11H3B-01 未執行模擬:維持第 1 次的綁定顯示(11 顆綁定的燈亮、沒有外框、RUN 黃、圖例「已綁定變數的通道」、沒有模擬狀態列)",
+  "pass": true,
+  "detail": "{\"on\":[\"2:DI.0\",\"2:DI.1\",\"2:DI.2\",\"3:DQ.0\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"],\"bd\":[],\"ns\":[],\"pend\":[],\"sw\":[],\"drv\":[],\"av\":[\"cpu:AI.0=AI_Temp\",\"4:AI.0=AI_Level\",\"5:AQ.0=AQ_ValvePos\"],\"run\":\"y\",\"err\":\"-\",\"live\":\"\",\"leg\":\"已綁定變數的通道\\nRUN/STOP:STOP\\n組態錯誤\",\"mode\":\"stop\",\"spend\":\"{}\"}"
+ },
+ {
+  "name": "E11H3B-02 類比通道讀值晶片(模組下方;CPU 內建 AI 沒有燈號也看得到):未模擬時顯示綁定的變數名稱",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=AI_Temp\",\"4:AI.0=AI_Level\",\"5:AQ.0=AQ_ValvePos\"]"
+ },
+ {
+  "name": "E11H3B-03 機架舞台高度包含讀值晶片(說明區不被裁切)",
+  "pass": true,
+  "detail": "{\"stage\":774,\"caps\":[759,717,717,759,759]}"
+ },
+ {
+  "name": "E11H3B-04 尚未開始模擬時點輸入燈:不會啟動模擬,提示「執行模擬後燈號跟著變數」",
+  "pass": true,
+  "detail": "數位輸入 通道 1 · %I0.1\nCPU 內建 · CPU 1214C DC/DC/DC\nI_StopOk BOOL %I0.1\n點位表第 3 行 · 程式第 11 行\n執行模擬後燈號跟著變數(亮 = TRUE)"
+ },
+ {
+  "name": "E11H3B-05 單步後(暫停):狀態列「暫停 · 週期 1」、RUN 黃、圖例改為「亮燈 = TRUE / 外框 = 已綁定」",
+  "pass": true,
+  "detail": "暫停 · 週期 1 · 10 ms / 亮燈 = TRUE(類比:有模擬值) 外框 = 已綁定 RUN 黃 = 暫停 / 停止 紅 = 錯誤"
+ },
+ {
+  "name": "E11H3B-06 輸入全為 FALSE → 數位燈全滅,類比通道有模擬值(綠);11 個綁定通道都有外框",
+  "pass": true,
+  "detail": "[\"4:AI.0\",\"5:AQ.0\"]"
+ },
+ {
+  "name": "E11H3B-07 可點的只有綁定 BOOL 輸入的 6 顆燈(CPU DI 0–2、SM 1221 DI 0–2);輸出燈不可點",
+  "pass": true,
+  "detail": "[\"2:DI.0\",\"2:DI.1\",\"2:DI.2\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\"]"
+ },
+ {
+  "name": "E11H3B-08 讀值晶片改顯示原始值(0)",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=0\",\"4:AI.0=0\",\"5:AQ.0=0\"]"
+ },
+ {
+  "name": "E11H3B-09 可點的燈有 role=switch、可用 Tab 聚焦、aria-checked 與名稱(變數 + 位址)",
+  "pass": true,
+  "detail": "[\"switch\",0,\"false\",\"I_StopOk(%I0.1)\"]"
+ },
+ {
+  "name": "E11H3B-10 點 I_StopOk 的燈:待寫入(亮 + 閃爍外框)、與 I/O 面板開關同步(勾選 + 待寫入框)",
+  "pass": true,
+  "detail": "{\"pend\":[\"cpu:DI.1\"],\"spend\":\"{\\\"I_StopOk\\\":true}\",\"sw\":{\"checked\":\"true\",\"on\":false,\"pend\":true,\"value\":\"\",\"text\":\"\"}}"
+ },
+ {
+  "name": "E11H3B-11 提示:模擬值 FALSE、待寫入 TRUE(按「單步」或「執行」後生效)、點一下切換",
+  "pass": true,
+  "detail": "數位輸入 通道 1 · %I0.1 | CPU 內建 · CPU 1214C DC/DC/DC | I_StopOk BOOL %I0.1 | 點位表第 3 行 · 程式第 11 行 | 模擬值:FALSE | 待寫入:TRUE(按「單步」或「執行」後生效) | 點一下切換(等同 I/O 面板開關)"
+ },
+ {
+  "name": "E11H3B-12 再點一次 = 取消待寫入(燈熄、I/O 面板開關回到未勾選)",
+  "pass": true,
+  "detail": "{\"s\":\"{}\",\"sw\":{\"checked\":\"false\",\"on\":false,\"pend\":false,\"value\":\"\",\"text\":\"\"}}"
+ },
+ {
+  "name": "E11H3B-13 反過來在 I/O 面板切換開關:機架燈同步顯示待寫入",
+  "pass": true,
+  "detail": "[\"cpu:DI.2\"]"
+ },
+ {
+  "name": "E11H3B-14 啟動(停止鈕常閉、急停正常、低液位、按啟動)→ 單步:輸入燈亮、泵浦輸出燈 Q_Pump(%Q0.0)亮",
+  "pass": true,
+  "detail": "[\"2:DI.1\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\"]"
+ },
+ {
+  "name": "E11H3B-15 鍵盤:Tab 聚焦輸入燈時顯示提示",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3B-16 鍵盤空白鍵切換(放開啟動鈕)→ 單步:啟動燈熄,自保持 → 泵浦仍亮",
+  "pass": true,
+  "detail": "[\"2:DI.1\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\"]"
+ },
+ {
+  "name": "E11H3B-17 在 I/O 面板輸入 AI_Level = 13824:機架讀值晶片顯示待寫入的原始值",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=0\",\"4:AI.0=13824*\",\"5:AQ.0=0\"]"
+ },
+ {
+  "name": "E11H3B-18 單步:液位 50 % > 20 % → 出料閥燈 Q_Valve(%Q0.1)亮、閥開度 AQ_ValvePos 讀值 13824",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=0\",\"4:AI.0=13824\",\"5:AQ.0=13824\"]"
+ },
+ {
+  "name": "E11H3B-19 讀值晶片也有提示:類比輸出通道、AQ_ValvePos、模擬值 13824(原始值)、輸出不可強制",
+  "pass": true,
+  "detail": "類比輸出 通道 0 · %QW144 | 插槽 5 · SM 1232 AQ2 | AQ_ValvePos INT %QW144 | 點位表第 13 行 · 程式第 21 行 | 模擬值:13824 (原始值) | 輸出:由程式決定(不可強制)"
+ },
+ {
+  "name": "E11H3B-20 通道表「模擬值」欄:數位 TRUE / FALSE、類比原始值",
+  "pass": true,
+  "detail": "{\"cpu:DI.0\":\"○ FALSE\",\"cpu:DI.1\":\"● TRUE\",\"cpu:DI.2\":\"● TRUE\",\"cpu:DQ.0\":\"● TRUE\",\"cpu:DQ.1\":\"● TRUE\",\"cpu:AI.0\":\"0\",\"2:DI.0\":\"○ FALSE\",\"2:DI.1\":\"● TRUE\",\"2:DI.2\":\"○ FALSE\",\"3:DQ.0\":\"○ FALSE\",\"4:AI.0\":\"13824\",\"5:AQ.0\":\"13824\"}"
+ },
+ {
+  "name": "E11H3B-21 點類比輸入的燈號 / 讀值:跳到 I/O 面板 AI_Level 的數值欄(可直接輸入原始值)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3B-21b 深色主題:讀值晶片維持深底亮綠字(兩種主題都清楚)",
+  "pass": true,
+  "detail": "[\"rgb(29, 34, 40)\",\"rgb(109, 255, 143)\"]"
+ },
+ {
+  "name": "E11H3B-22 執行:RUN/STOP 綠、狀態列「▶ 執行中」",
+  "pass": true,
+  "detail": "▶ 執行中 · 週期 9 · 90 ms"
+ },
+ {
+  "name": "E11H3B-23 執行中修改程式:燈號繼續跟著(仍在執行舊程式)並提示",
+  "pass": true,
+  "detail": "▶ 執行中 · 週期 49 · 490 ms · 模擬仍在執行修改前的程式"
+ },
+ {
+  "name": "E11H3B-24 暫停後(程式已修改):回到綁定顯示,提示重新開始模擬",
+  "pass": true,
+  "detail": "程式或模擬設定已修改:按「執行」或「單步」重新開始模擬後,燈號才會跟著模擬"
+ },
+ {
+  "name": "E11H3B-25 單步 = 以新程式重新開始:燈號再次跟著模擬(輸入回初值、泵浦熄)",
+  "pass": true,
+  "detail": "暫停 · 週期 1 · 10 ms"
+ },
+ {
+  "name": "E11H3B-26 批次執行後:狀態列「批次回放 · 週期 400(最後一個週期)」、RUN 綠、輸入燈不可點",
+  "pass": true,
+  "detail": "批次回放 · 週期 400 · 4,000 ms(最後一個週期)"
+ },
+ {
+  "name": "E11H3B-27 最後一個週期:泵浦 3 s 沒有接觸器回授 → 警報燈 Q_AlarmLamp(%Q12.0)亮、泵浦 / 出料閥熄、閥開度 0",
+  "pass": true,
+  "detail": "{\"on\":[\"2:DI.1\",\"3:DQ.0\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:RUN\"],\"bd\":[\"2:DI.0\",\"2:DI.1\",\"2:DI.2\",\"3:DQ.0\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"],\"ns\":[],\"pend\":[],\"sw\":[],\"drv\":[],\"av\":[\"cpu:AI.0=0\",\"4:AI.0=13824\",\"5:AQ.0=0\"],\"run\":\"g\",\"err\":\"-\",\"live\":\"批次回放 · 週期 400 · 4,000 ms(最後一個週期)\",\"leg\":\"亮燈 = TRUE(類比:有模擬值)\\n外框 = 已綁定\\nRUN 黃 = 暫停 / 停止\\n紅 = 錯誤\",\"mode\":\"replay\",\"spend\":\"{}\"}"
+ },
+ {
+  "name": "E11H3B-28 批次回放時的提示:唯讀(按「執行」或「單步」開始互動模擬後可以切換)",
+  "pass": true,
+  "detail": "數位輸入 通道 1 · %I0.1 | CPU 內建 · CPU 1214C DC/DC/DC | I_StopOk BOOL %I0.1 | 點位表第 3 行 · 程式第 11 行 | 模擬值:TRUE | 批次回放(唯讀):按「執行」或「單步」開始互動模擬後可以切換輸入"
+ },
+ {
+  "name": "E11H3B-29 把游標移到波形第 150 週期:機架回放那個週期(泵浦亮、出料閥亮、閥開度 13824、警報熄),狀態列標示「游標」",
+  "pass": true,
+  "detail": "批次回放 · 週期 151 · 1,510 ms(游標) [\"2:DI.1\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\",\"cpu:RUN\"]"
+ },
+ {
+  "name": "E11H3B-29b 截圖時游標仍在第 150 週期(機架顯示泵浦與出料閥亮)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3B-30 游標離開波形:回到最後一個週期",
+  "pass": true,
+  "detail": "批次回放 · 週期 400 · 4,000 ms(最後一個週期)"
+ },
+ {
+  "name": "E11H3B-31 長時程 2 h(720,000 週期,只保留變化點):機架顯示最後一個週期、時間以時分顯示",
+  "pass": true,
+  "detail": "批次回放 · 週期 720,000 · 2 h 0 min 0 s(最後一個週期)"
+ },
+ {
+  "name": "E11H3B-32 換程式後(批次回放屬於舊程式):回到綁定顯示(新程式的 I_Div / Q_Ok)並提示重新開始",
+  "pass": true,
+  "detail": "程式或模擬設定已修改:按「執行」或「單步」重新開始模擬後,燈號才會跟著模擬 [\"cpu:DI.0\",\"cpu:DQ.0\"]"
+ },
+ {
+  "name": "E11H3B-33 互動模擬執行期錯誤(陣列索引超出範圍):ERROR 紅、RUN/STOP 黃(停止)、狀態列「✘ 模擬錯誤」",
+  "pass": true,
+  "detail": "✘ 模擬錯誤 · 週期 1 · 10 ms · ✘ STError: line 10: array index 9 out of range [0..3] for arr"
+ },
+ {
+  "name": "E11H3B-34 ERROR 燈提示列出錯誤訊息",
+  "pass": true,
+  "detail": "CPU 內建 · CPU 1214C DC/DC/DC | ERROR:模擬錯誤 | STError: line 10: array index 9 out of range [0..3] for arr"
+ },
+ {
+  "name": "E11H3B-35 再按「單步」重新開始:ERROR 熄、回到暫停",
+  "pass": true,
+  "detail": "暫停 · 週期 1 · 10 ms"
+ },
+ {
+  "name": "E11H3B-36 批次執行錯誤也讓 ERROR 紅(狀態列附錯誤訊息)",
+  "pass": true,
+  "detail": "暫停 · 週期 1 · 10 ms · ✘ STError: line 10: array index 9 out of range [0..3] for arr"
+ },
+ {
+  "name": "E11H3B-37 之後單步成功:ERROR 熄",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3B-37b 事件格式錯誤(送出前的輸入錯誤)不讓 ERROR 亮",
+  "pass": true,
+  "detail": "暫停 · 週期 2 · 20 ms"
+ },
+ {
+  "name": "E11H3B-38 套用設備回授規則:被回授驅動的 I_PumpFb 燈藍框、不可點,圖例「藍框 = 設備回授驅動」",
+  "pass": true,
+  "detail": "[\"2:DI.2\"]"
+ },
+ {
+  "name": "E11H3B-39 回授驅動的輸入提示「由設備回授規則「泵浦接觸器回授」驅動,不可手動切換」",
+  "pass": true,
+  "detail": "數位輸入 通道 2 · %I8.2 | 插槽 2 · SM 1221 DI16 | I_PumpFb BOOL %I8.2 | 點位表第 7 行 · 程式第 15 行 | 模擬值:FALSE | 由設備回授規則「泵浦接觸器回授」驅動,不可手動切換(在「測試」頁停用規則或取消「套用設備回授規則」)"
+ },
+ {
+  "name": "E11H3B-40 點回授驅動的燈不會寫入",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3B-41 泵浦啟動 200 ms 後回授規則令 I_PumpFb := TRUE → 燈自動亮(不會觸發警報)",
+  "pass": true,
+  "detail": "[\"2:DI.1\",\"2:DI.2\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\"]"
+ },
+ {
+  "name": "E11H3B-42 DI_Word AT %IW8:SM 1221 十六顆燈都可點;只在點位表的 I_Spare 與程式沒有 AT 的 X_NoAt → 虛線外框(沒有模擬值)",
+  "pass": true,
+  "detail": "{\"ns\":[\"cpu:DI.5\",\"cpu:DI.6\"],\"n\":16}"
+ },
+ {
+  "name": "E11H3B-43 點 %I8.0 的燈 = 切換 DI_Word 的位元 8(S7 big-endian):I/O 面板 DI_Word 待寫入 256",
+  "pass": true,
+  "detail": "{\"checked\":null,\"on\":false,\"pend\":true,\"value\":\"256\",\"text\":\"\"}"
+ },
+ {
+  "name": "E11H3B-44 再點 %I9.0(位元 0)→ DI_Word = 257:兩顆燈亮、Q_Any 亮",
+  "pass": true,
+  "detail": "[\"2:DI.0\",\"2:DI.8\",\"cpu:DQ.0\"]"
+ },
+ {
+  "name": "E11H3B-45 整組讀取的提示:「DI_Word = 257 的位元 8」、點一下切換這個位元",
+  "pass": true,
+  "detail": "數位輸入 通道 0 · %I8.0 | 插槽 2 · SM 1221 DI16 | DI_Word WORD %IW8 · 位元 8 | 點位表第 2 行 · 程式第 3 行 | 模擬值:TRUE (DI_Word = 257 的位元 8) | 點一下切換這個位元(等同 I/O 面板開關)"
+ },
+ {
+  "name": "E11H3B-46 虛線外框的提示說明原因:I_Spare「程式沒有宣告這個變數(只在點位表)」、X_NoAt「宣告沒有 AT 位址」",
+  "pass": true,
+  "detail": "數位輸入 通道 5 · %I0.5 | CPU 內建 · CPU 1214C DC/DC/DC | I_Spare BOOL %I0.5 | 點位表第 4 行 | 沒有模擬值:程式沒有宣告這個變數(只在點位表);模擬依程式 // 數位輸入 通道 6 · %I0.6 | CPU 內建 · CPU 1214C DC/DC/DC | X_NoAt BOOL %I0.6 | 點位表第 5 行 | 沒有模擬值:X_NoAt:點位表第 5 行為 %I0.6,程式第 5 行的宣告沒有 AT 位址(模擬與匯出依程式:這個變數不會接到機架通道;請在宣告加上 AT 位址)"
+ },
+ {
+  "name": "E11H3B-48 手機:點按輸入燈 = 切換(待寫入)並顯示提示;頁面不橫向溢出",
+  "pass": true,
+  "detail": "{\"pend\":\"{\\\"I_StopOk\\\":true}\",\"tip\":\"數位輸入 通道 1 · %I0.1\\nCPU 內建 · CPU 1214C DC/DC/DC\\nI_StopOk BOOL %I0.1\\n點位表第 3 行 · 程式第 11 行\\n模擬值:FALSE\\n待寫入:TRUE(按「單步」或「執行」後生效)\\n點一下切換(等同 I/O 面板開關)\",\"page\":390,\"vw\":390}"
+ },
+ {
+  "name": "E11H3B-49 沒有機架組態:互動模擬與 I/O 面板開關照常(輸出燈亮),機架狀態列清空",
+  "pass": true,
+  "detail": "{\"q\":{\"checked\":null,\"on\":true,\"pend\":false,\"text\":\"\"},\"nr\":{\"view\":false,\"live\":\"\"}}"
+ },
+ {
+  "name": "E11H3B-50 沒有 JavaScript 錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]

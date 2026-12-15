@@ -376,7 +376,8 @@ END_PROGRAM"""
         self.assertEqual(pts[16]["address"], "%I10.0")
         self.assertEqual([p["address"] for p in pts if p["group"] == "ai"], ["%IW128", "%IW130", "%IW132", "%IW134"])
         self.assertEqual([p["address"] for p in pts if p["group"] == "ai5"], ["%IW64", "%IW66", "%IW68"])
-        self.assertEqual([p["name"] for p in pts if p["group"] == "grid"][:2], ["grid[#0]", "grid[#1]"])
+        # E11 H3b:多維陣列元素名稱與虛擬 PLC 快照欄位相同(列優先),原本為 grid[#0]、grid[#1]
+        self.assertEqual([p["name"] for p in pts if p["group"] == "grid"], [f"grid[{r},{c}]" for r in range(2) for c in range(4)])
         iec = points_from_decls(parse(self.SRC)["decls"], "iec")
         self.assertEqual([p["address"] for p in iec if p["group"] == "ai"], ["%IW128", "%IW129", "%IW130", "%IW131"])
         self.assertEqual(iec[16]["address"], "%IX10.0")
