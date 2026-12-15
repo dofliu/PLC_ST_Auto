@@ -1020,6 +1020,10 @@ plc-st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_1200_demo.jso
 - `check --rack`:程式中的 `AT` 位址做同樣的交叉檢查(英文 `hw:` 警告,格式與其他檢查訊息相同;陣列逐元素檢查、同一陣列的同類問題合併成一筆);
   沒指定 `--profile` 時用機架的 `siemens-s7-1200`。產生 ST(`generate`)目前不帶機架組態。
 
+**模組正視圖模型庫**(E11 H0):型錄的 40 個型號都有自行建模的示意正視圖(Blender 算圖,不是廠商照片、不含商標)與每顆燈的像素座標,
+隨套件安裝;`plc-st serve` 以 `GET /hw/s7_1200/index.json` 與 `/hw/s7_1200/<型號>.off.webp` 等提供,Web UI 的機架視圖(H3)用它顯示燈號。
+重新產生(開發者)見 `tools/blender/README.md`。
+
 **Web UI**
 ```
 plc-st serve --port 8765

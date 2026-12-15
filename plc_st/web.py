@@ -1,7 +1,8 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
 POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
-GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/。
+GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/;
+GET /hw/<型錄>/<檔名>:模組正視圖模型庫(E11 H0,plc_st/web/hw/,只限 .webp / .json)。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
 import json
@@ -34,6 +35,22 @@ MAX_SIMS = 16  # 互動模擬 session 上限(超過時淘汰最久未用的)
 INDEX_HTML = os.path.join(os.path.dirname(__file__), "web", "index.html")
 # E8b:隨套件安裝的多 POU 工作區範例(由 examples/workspace/ 以 tools/build_samples.py 產生,測試確認兩者一致)
 WS_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "workspace_tank.json")
+# E11 H0:模組正視圖模型庫(plc_st/web/hw/<型錄>/:WebP + index.json,由 tools/blender/ 產生;H3 機架視圖使用)
+HW_DIR = os.path.join(os.path.dirname(__file__), "web", "hw")
+_HW_PATH = re.compile(r"^/hw/([a-z0-9_]+)/([a-z0-9][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.(webp|json))$")
+_HW_TYPES = {"webp": "image/webp", "json": "application/json; charset=utf-8"}
+
+
+def hw_asset(path):
+    """GET /hw/<型錄>/<檔名> → (內容, Content-Type);只限 .webp / .json、檔名不可含路徑,沒有這個檔案回傳 None。"""
+    m = _HW_PATH.match(path.split("?", 1)[0])
+    if not m:
+        return None
+    fp = os.path.join(HW_DIR, m.group(1), m.group(2))
+    if not os.path.isfile(fp):
+        return None
+    with open(fp, "rb") as f:
+        return f.read(), _HW_TYPES[m.group(3)]
 
 
 class State:
@@ -651,6 +668,12 @@ def make_server(host="127.0.0.1", port=8765):
             if self.path in ("/", "/index.html"):
                 with open(INDEX_HTML, "rb") as f:
                     self._send(200, f.read(), "text/html; charset=utf-8")
+            elif self.path.startswith("/hw/"):
+                asset = hw_asset(self.path)
+                if asset is None:
+                    self._send(404, {"error": "not found"})
+                else:
+                    self._send(200, *asset)
             else:
                 self._send(*handle("GET", self.path, {}, state))
 

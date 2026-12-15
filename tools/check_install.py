@@ -84,6 +84,15 @@ def check_server(c, base):
     except OSError as e:
         st, body, docs = None, str(e).encode(), []
     c.ok("GET /api/rag/sample 套件內的範例廠內 SOP(2 份文件)", st == 200 and len(docs) == 2 and min(docs) > 500, body[:200])
+    try:  # E11 H0:模組正視圖模型庫要隨套件安裝(plc_st/web/hw/s7_1200/:index.json + WebP)
+        st, body = _get(base + "/hw/s7_1200/index.json")
+        models = json.loads(body).get("models", {})
+        img = models.get("CPU 1214C DC/DC/DC", {}).get("off", "")
+        st2, body2 = _get(base + "/hw/s7_1200/" + img) if img else (None, b"")
+    except (OSError, ValueError) as e:
+        st, st2, body, body2, models = None, None, str(e).encode(), b"", {}
+    c.ok("GET /hw/s7_1200/ 套件內的 S7-1200 模組正視圖(40 個型號 + WebP)",
+         st == 200 and len(models) == 40 and st2 == 200 and body2[:4] == b"RIFF" and body2[8:12] == b"WEBP", body[:200])
     with open(MOTOR, encoding="utf-8") as f:
         src = f.read()
     st, d = _post(base + "/api/check", {"code": src})

@@ -50,9 +50,11 @@ include-package-data = false
 
 [tool.setuptools.package-data]
 # Web UI、PLCopen TC6 XSD、30 題實務工控題庫(plc-st bench / eval --suite bench 需要)、Web UI 範例(samples/)、
-# 硬體型錄(hardware/,plc-st hw)
+# 硬體型錄(hardware/,plc-st hw)、模組正視圖模型庫(web/hw/,E11 H0 由 tools/blender/ 產生的 WebP + index.json)
 plc_st = [
     "web/*.html",
+    "web/hw/*/*.webp",
+    "web/hw/*/*.json",
     "schemas/*.xsd",
     "schemas/*.md",
     "benchmark_tasks/*/*.json",

@@ -20,7 +20,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 
 ## 目前狀態(2026-12-14)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)、E10 現場假設檢核卡(LLM 在檔頭列出停止鈕 NO / NC、急停迴路等接線假設,「產生」/「匯出」頁逐項勾選,依程式邏輯記住,匯出檔也帶著假設)。E11 S7-1200 機型與模組進行中:H1 硬體型錄完成(13 種 CPU、18 個擴充模組、9 個訊號板的訂貨號、點數、預設位址與類比量程,`plc-st hw list / show`)、H2 機架組態與位址配置完成(組態 JSON → 每個通道的 S7 位址、組態檢查、點位表 / 程式 `AT` 位址交叉檢查、自動配置位址,`plc-st hw check / assign`、`check --rack`)。
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)、E10 現場假設檢核卡(LLM 在檔頭列出停止鈕 NO / NC、急停迴路等接線假設,「產生」/「匯出」頁逐項勾選,依程式邏輯記住,匯出檔也帶著假設)。E11 S7-1200 機型與模組進行中:H0 模組正視圖模型庫完成(型錄 40 個型號各自以 Blender 算出示意正視圖 + 燈號精靈圖與座標,`GET /hw/s7_1200/`)、H1 硬體型錄完成(13 種 CPU、18 個擴充模組、9 個訊號板的訂貨號、點數、預設位址與類比量程,`plc-st hw list / show`)、H2 機架組態與位址配置完成(組態 JSON → 每個通道的 S7 位址、組態檢查、點位表 / 程式 `AT` 位址交叉檢查、自動配置位址,`plc-st hw check / assign`、`check --rack`)。
 - 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E9。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
@@ -30,7 +30,7 @@ D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 53 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
-- 尚未完成:階段 E 功能完整化(E11 S7-1200 機型與模組的 H0 Blender 模型庫 → H3 機架視圖 → H4 類比換算 → H5 匯出整合 → H6、E12 大型多軸綜合驗收)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
+- 尚未完成:階段 E 功能完整化(E11 S7-1200 機型與模組的 H3 機架視圖 → H4 類比換算 → H5 匯出整合 → H6、E12 大型多軸綜合驗收)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝
@@ -241,7 +241,7 @@ python -m plc_st assumptions examples/sop_conveyor.st        # 列出 6 項;--js
 
 細節見手冊 9.4、`docs/test_report_E10.md`。
 
-## S7-1200 硬體型錄與機架組態(E11 H1、H2)
+## S7-1200 硬體型錄、機架組態與模組正視圖(E11 H0–H2)
 實際目標機型 S7-1200 的 CPU、擴充模組(SM)與訊號板(SB)型錄,作為機架組態、位址配置與點位表交叉檢查(H2)、機架視圖(H3)的資料基礎。
 數字(訂貨號、點數、尺寸、5 V 匯流排電流、類比原始值範圍、預設位址)摘自 Siemens S7-1200 系統手冊 03/2014(A5E02486680-AG),每筆附表號,
 **全部尚未在實機上確認**;預設位址分「手冊」(CPU 內建、訊號板、插槽 2 數位)與「推定」(插槽 3–9、類比模組,須在 TIA Portal 裝置總覽確認)。
@@ -267,6 +267,14 @@ python -m plc_st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_120
 (UI 機架視圖在 H3)。細節見手冊 12、`docs/test_report_E11_H2.md`。
 
 ![機架組態與點位表交叉檢查](docs/screenshots/e11_h2/01_hw_check.png)
+
+### 模組正視圖模型庫(E11 H0)
+型錄的 40 個型號(CPU 13、SM 18、SB 9)各自以 Blender 程序化建模、無頭算圖(**自行建模的示意外觀**,不是廠商照片、不含商標;
+寬度取型錄,燈號依點數排列):底圖(燈全滅)+ 燈號精靈圖(主色 / 替代色:RUN 綠 / STOP 黃、DIAG 與類比通道故障紅)+ `index.json`
+(每顆燈的像素座標,以種類 + 序號對應機架通道),隨套件安裝,`plc-st serve` 以 `GET /hw/s7_1200/…` 提供;模組圖左右不留白,可直接並排成任意機架,
+訊號板圖疊在 CPU 的 SB 位置。Web UI 的機架視圖在 H3 加入。重新產生見 `tools/blender/README.md`,細節 `docs/test_report_E11_H0.md`。
+
+![由模型庫拼出的示範機架](docs/screenshots/e11_h0/01_rack_run.png)
 
 ## 注意:「無警告」不等於相容
 `check` 的廠牌方言檢查(`plc_st/dialect.py`)是保守的啟發式規則,只涵蓋少數已知差異。
