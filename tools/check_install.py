@@ -93,6 +93,16 @@ def check_server(c, base):
         st, st2, body, body2, models = None, None, str(e).encode(), b"", {}
     c.ok("GET /hw/s7_1200/ 套件內的 S7-1200 模組正視圖(40 個型號 + WebP)",
          st == 200 and len(models) == 40 and st2 == 200 and body2[:4] == b"RIFF" and body2[8:12] == b"WEBP", body[:200])
+    try:  # E11 H3:機架卡片的型錄下拉選單與「試用:液位槽範例」(plc_st/samples/rack_s7_1200.json)要隨套件安裝
+        st, body = _get(base + "/api/hw/catalog")
+        cat = json.loads(body)
+        ex = cat.get("example", {})
+        st2, d2 = _post(base + "/api/hw/rack", {"rack": ex.get("rack"), "csv": ex.get("tags_csv"), "code": ex.get("code"),
+                                                "profile": ex.get("profile")})
+    except (OSError, ValueError) as e:
+        st, st2, body, cat, d2 = None, None, str(e).encode(), {}, {}
+    c.ok("GET /api/hw/catalog 型錄 + 套件內的液位槽範例,POST /api/hw/rack 綁定 12 個通道",
+         st == 200 and len(cat.get("cpu", [])) == 13 and st2 == 200 and d2.get("bound") == 12, body[:200])
     with open(MOTOR, encoding="utf-8") as f:
         src = f.read()
     st, d = _post(base + "/api/check", {"code": src})

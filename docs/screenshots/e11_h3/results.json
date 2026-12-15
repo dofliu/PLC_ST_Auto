@@ -1,0 +1,237 @@
+[
+ {
+  "name": "E11H3-01 「模擬」頁「虛擬 PLC」卡片之後有機架卡片;未設定時顯示說明、不畫機架",
+  "pass": true,
+  "detail": "\"未設定\""
+ },
+ {
+  "name": "E11H3-02 下拉選單來自 GET /api/hw/catalog:CPU 13 種(5 個系列分組)、訊號板 9 種、插槽 2–9 各 18 種擴充模組",
+  "pass": true,
+  "detail": "{\"cpu\":13,\"fam\":[\"CPU 1211C\",\"CPU 1212C\",\"CPU 1214C\",\"CPU 1215C\",\"CPU 1217C\"],\"sb\":9,\"slots\":[18,18,18,18,18,18,18,18],\"dis\":true,\"after\":true}"
+ },
+ {
+  "name": "E11H3-03 還沒選 CPU 時訊號板與插槽選單停用;沒有機架時組態收合(不佔版面),說明框有「設定機架 / 載入示範機架 / 試用」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-03b 「設定機架」展開組態並把焦點放在 CPU 選單",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-04 載入示範機架:選單 = CPU 1214C DC/DC/DC + 插槽 2–5(SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2)",
+  "pass": true,
+  "detail": "[\"CPU 1214C DC/DC/DC\",\"\",\"SM 1221 DI16\",\"SM 1222 DQ16\",\"SM 1231 AI4\",\"SM 1232 AQ2\",\"\"]"
+ },
+ {
+  "name": "E11H3-05 機架圖:5 張模組正視圖(H0 模型庫 /hw/s7_1200/*.off.webp,左右相接)+ 導軌",
+  "pass": true,
+  "detail": "[[0,660],[660,270],[930,270],[1200,270],[1470,270]]"
+ },
+ {
+  "name": "E11H3-06 燈號 71 顆(CPU 29、SM 17 / 17 / 5 / 3);預設程式沒有 AT 位址 → 通道燈全滅、DIAG 綠 ×4、RUN/STOP 黃(STOP)、ERROR 滅",
+  "pass": true,
+  "detail": "[\"2:DIAG\",\"3:DIAG\",\"4:DIAG\",\"5:DIAG\"] [\"cpu:RUN\"]"
+ },
+ {
+  "name": "E11H3-07 沒有可綁定的位址時提示怎麼做(address 欄、AT %I0.0、試用範例);徽章「已綁定 0 / 64」",
+  "pass": true,
+  "detail": "已綁定 0 / 64 / 點位表與程式中沒有 %I / %Q 位址可綁定:在「產生」頁點位表的 address 欄填位址、或在宣告寫 AT %I0"
+ },
+ {
+  "name": "E11H3-08 摘要:組態可安裝、DI 30 · DQ 26 · AI 6 · AQ 2、5 V 匯流排耗電 / 可供",
+  "pass": true,
+  "detail": "✔ 組態可安裝 DI 30 · DQ 26 · AI 6 · AQ 2 5 V 背板匯流排 430 / 1600 mA 已綁定 0 / 64 個通道 位址:IEC word 編號"
+ },
+ {
+  "name": "E11H3-09 預設 Profile iec:提示以 IEC word 編號比對、可一鍵切換;模組下方的位址也用 IEC 寫法(%IX0.0、CPU AI %IW32)",
+  "pass": true,
+  "detail": "[\"插槽 1 · CPU | CPU 1214C DC/DC/DC | DI %IX0.0–%IX1.5 · DQ %QX0.0–%QX1.1 | AI %IW32–%IW33\",\"插槽 2 | SM 1221 DI16 | DI %IX8.0–%IX9.7\"]"
+ },
+ {
+  "name": "E11H3-10 組態記住在 localStorage plcst.rack,組態 JSON 同步",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-11 試用液位槽範例:編輯器 = TankFill、「產生」頁點位表 13 點、Profile 改為 siemens-s7-1200",
+  "pass": true,
+  "detail": "{\"code\":true,\"tags\":14,\"prof\":\"siemens-s7-1200\"}"
+ },
+ {
+  "name": "E11H3-12 綁定的 11 個有燈號的通道亮綠燈(CPU DI 0–2 / DQ 0–1、SM DI16 0–2、DQ16 0、AI4 0、AQ2 0;CPU 內建 AI 沒有燈)",
+  "pass": true,
+  "detail": "[\"2:DI.0\",\"2:DI.1\",\"2:DI.2\",\"3:DQ.0\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"]"
+ },
+ {
+  "name": "E11H3-13 交叉檢查乾淨:「✔ 點位表與程式的 I/O 位址都在機架的通道上」",
+  "pass": true,
+  "detail": "✔ 點位表與程式的 I/O 位址都在機架的通道上(種類、型別相符,沒有重複)"
+ },
+ {
+  "name": "E11H3-13b Profile siemens-s7-1200:模組下方標示插槽、型號與 TIA 預設位址(插槽 2 %I8.0–%I9.7、插槽 5 %QW144–%QW146)",
+  "pass": true,
+  "detail": "[\"插槽 1 · CPU | CPU 1214C DC/DC/DC | DI %I0.0–%I1.5 · DQ %Q0.0–%Q1.1 · AI %IW64–%IW66\",\"插槽 2 | SM 1221 DI16 | DI %I8.0–%I9.7\",\"插槽 3 | SM 1222 DQ16 | DQ %Q12.0–%Q13.7\",\"插槽 4 | SM 1231 AI4 | AI %IW128–%IW134\",\"插槽 5 | SM 1232 AQ2 | AQ %QW144–%QW146\"]"
+ },
+ {
+  "name": "E11H3-14 亮燈從 SM 1221 DI16 的燈號精靈圖貼上(位置 = 燈號座標 − 2 px 邊界)+ 光暈",
+  "pass": true,
+  "detail": "{\"bg\":\"url(\\\"http://127.0.0.1:8765/hw/s7_1200/sm-1221-di16.leds.webp\\\")\",\"pos\":\"-60.7px -169.6px\",\"left\":\"60.7px\",\"w\":\"19.6px\",\"glow\":\"1\"}"
+ },
+ {
+  "name": "E11H3-15 滑鼠移到燈號:通道、位址、模組與綁定的變數(點位表 / 程式行號)",
+  "pass": true,
+  "detail": "數位輸入 通道 2 · %I8.2 | 插槽 2 · SM 1221 DI16 | I_PumpFb BOOL %I8.2 | 點位表第 7 行 · 程式第 15 行"
+ },
+ {
+  "name": "E11H3-16 未綁定的通道:「未綁定變數」",
+  "pass": true,
+  "detail": "數位輸出 通道 5 · %Q12.5 | 插槽 3 · SM 1222 DQ16 | 未綁定變數"
+ },
+ {
+  "name": "E11H3-17 RUN/STOP 燈說明:黃 = STOP(尚未跟著模擬)",
+  "pass": true,
+  "detail": "CPU 內建 · CPU 1214C DC/DC/DC | RUN/STOP:黃 = STOP | 機架燈號目前顯示通道綁定,尚未跟著模擬執行(模擬執行時為綠)"
+ },
+ {
+  "name": "E11H3-18 滑鼠移開提示消失",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-19 通道表:12 個已綁定通道依模組分組(含沒有燈號的 CPU 內建 AI0 = AI_Temp %IW64)",
+  "pass": true,
+  "detail": "{\"rows\":[\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\",\"cpu:AI.0\",\"2:DI.0\",\"2:DI.1\",\"2:DI.2\",\"3:DQ.0\",\"4:AI.0\",\"5:AQ.0\"],\"mods\":5,\"temp\":\"AI.0 %IW64 AI_Temp INT 點位表 12 · 程式 20\"}"
+ },
+ {
+  "name": "E11H3-20 勾選「列出全部通道」:64 個通道",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-21 點通道表的一列:機架上標出該燈號(閃爍外框)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-22 點通道表的「程式 21」:編輯器跳到第 21 行(AQ_ValvePos 的 AT 宣告)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-23 重新整理後機架組態還在(plcst.rack),綁定重新計算",
+  "pass": true,
+  "detail": "已綁定 12 / 64"
+ },
+ {
+  "name": "E11H3-24 點位表 × 機架:9 個警告(同一通道、通道不存在、不在模組上、位元接到類比通道、類比型別 / 對齊…)",
+  "pass": true,
+  "detail": "[3,4,5,6,8,9,10,11,12]"
+ },
+ {
+  "name": "E11H3-25 兩個變數接在同一個通道:燈號加黃色外框,提示列出兩個變數",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-26 點警告:切到「產生」頁並選取點位表第 5 行",
+  "pass": true,
+  "detail": "{\"tab\":true,\"txt\":\"I_Door,BOOL,IN,,門開關(機架上沒有這個位元組),%I2.0\"}"
+ },
+ {
+  "name": "E11H3-27 點位表 ↔ 程式位址不一致(I_StartPB:點位表 %I0.0、程式 %I0.5)列出並可跳到程式行;程式 AT %Q20.0 不在模組上",
+  "pass": true,
+  "detail": "[\"18:程式第 18 行:Q_AlarmLamp 的 %Q20.0 不在機架任何模組上(\",\"10:程式第 10 行:I_StartPB:點位表第 2 行為 %I0.0,程式第 1\",\"18:程式第 18 行:Q_AlarmLamp:點位表第 10 行為 %Q12.0,程\"]"
+ },
+ {
+  "name": "E11H3-28 兩個來源各自綁定:cpu:DI.0 只來自點位表、cpu:DI.5 只來自程式",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-29 CPU 1212C(最多 2 個擴充模組):插槽 4、5 畫成紅色虛線框「無法安裝」,選單紅框,CPU ERROR 紅燈,徽章 ✘ 2 個組態錯誤",
+  "pass": true,
+  "detail": "{\"badge\":\"✘ 2 個組態錯誤\",\"empty\":false,\"view\":true,\"mods\":[\"cpu\",\"2\",\"3\"],\"leds\":53,\"on\":[\"cpu:ERROR\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\",\"2:DI.0\",\"2:DI.1\",\"2:DI.2\",\"2:DIAG\",\"3:DQ.0\",\"3:DIAG\"],\"alt\":[\"cpu:RUN\"],\"slots\":[\"bad:4\",\"bad:5\"],\"bad\":[\"rk_s4\",\"rk_s5\"],\"iss\":\"機架組態\\n✘ 插槽 4:CPU 1212C DC/DC/DC 最多接 2 個擴充模組(插槽 2–3)\\n✘ 插槽 5:CPU 1212C DC/DC/DC 最多接 2 個擴充模組(插槽 2–3)\\n點位表 × 機架\\n點位表第 11 行:AI_Level 的 %IW128 不在機架任何模組上(%I 區已配置:CPU 1212C DC/DC/DC 內建 AI %IW64–%IW66):實機上這個輸入永遠不會變化\\n點位表第 13 行:AQ_ValvePos 的 %QW144 不在機架任何模組上(%Q 區已配置:CPU 1212C DC/DC/DC 內建 DQ %Q0.0–%Q0.5、插槽 3 SM 1222 DQ16 DQ %Q12.0–%Q13.7):實機上這個輸出不會接到任何端子\\n程式 AT 位址 × 機架\\n程式第 19 行:AI_Level 的 %IW128 不在機架任何模組上(%I 區已配置:CPU 1212C DC/DC/DC 內建 AI %IW64–%IW66):實機上這個輸入永遠不會變化\\n程式第 21 行:AQ_ValvePos 的 %QW144 不在機架任何模組上(%Q 區已配置:CPU 1212C DC/DC/DC 內建 DQ %Q0.0–%Q0.5、插槽 3 SM 1222 DQ16 DQ %Q12.0–%Q13.7):實機上這個輸出不會接到任何端子\",\"sum\":\"✘ 組態 2 個錯誤\\nDI 24 · DQ 22 · AI 2\\n5 V 背板匯流排 270 / 1000 mA\\n已綁定 10 / 48 個通道\\n位址:S7 位元組定址(TIA Portal)\",\"cfgsum\":\"CPU 1212C DC/DC/DC + 擴充模組 2 個\",\"zl\":\"50%\",\"st\":\"\"}"
+ },
+ {
+  "name": "E11H3-30 CPU 1212C 不能接的插槽 6–9 停用(已填的 4、5 保留並說明)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-31 滑鼠移到紅框:型號與裝不上的原因",
+  "pass": true,
+  "detail": "插槽 4:SM 1231 AI4 無法安裝插槽 4:CPU 1212C DC/DC/DC 最多接 2 個擴充模組(插槽 2–3)"
+ },
+ {
+  "name": "E11H3-32 插槽 3 清空:畫成灰色虛線「空插槽」+ 警告(實體上不能跳過插槽,待實機)",
+  "pass": true,
+  "detail": "[\"gap:3\"]"
+ },
+ {
+  "name": "E11H3-33 插槽 3 的 Q_AlarmLamp(%Q12.0)不在模組上 → 點位表與程式都列出",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-34 組態 JSON 改插槽 2 為 SM 1221 DI8 並指定起始 %I0.0:選單同步、位址重疊錯誤 → 插槽 2 DIAG 紅、CPU ERROR 紅",
+  "pass": true,
+  "detail": "[\"cpu:RUN\",\"2:DIAG\"]"
+ },
+ {
+  "name": "E11H3-35 滑鼠移到紅色 DIAG:列出該模組的組態錯誤",
+  "pass": true,
+  "detail": "插槽 2 · SM 1221 DI8 | DIAG 紅:組態錯誤 | 位址重疊:插槽 2 SM 1221 DI8 的 DI %I0.0–%I0.7 與 CPU 1214C DC/DC/DC 內建的 DI %I0.0–%I1.5 共用 %IB0(TIA Portal 不允許;請改其中一個的起始位址,組態檔用 start 同步)"
+ },
+ {
+  "name": "E11H3-36 組態 JSON 格式錯誤:顯示錯誤、機架維持上一個有效組態",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H3-37 型錄沒有的 CPU:狀態列顯示伺服器的說明、不畫機架",
+  "pass": true,
+  "detail": "✘ 型錄中沒有硬體型號 'CPU 9999'(plc-st hw list 列出全部;CPU 請寫版本,例:CPU 1214C DC/DC/DC)"
+ },
+ {
+  "name": "E11H3-38 Profile 不是 S7-1200:提示 IEC word 編號比對與「切換為 siemens-s7-1200」;IEC 定址下 %IW128 不在模組上",
+  "pass": true,
+  "detail": "點位表 × 機架\n點位表第 11 行:AI_Level 的 %IW128 不在機架任何模組上(%I 區已配置:CPU 1214C DC/DC/DC 內建 AI %IW32–%IW33、插槽 4 SM 1231 AI4 AI %IW64–%I"
+ },
+ {
+  "name": "E11H3-39 一鍵切換 Profile → siemens-s7-1200,提示消失、綁定恢復 12 個",
+  "pass": true,
+  "detail": "已綁定 12 / 64"
+ },
+ {
+  "name": "E11H3-40 放大 / 符合寬度:舞台等比例縮放、縮放比例記住",
+  "pass": true,
+  "detail": "860 → {\"w\":915,\"z\":\"50%\",\"m\":\"0.5\"} → 860"
+ },
+ {
+  "name": "E11H3-41 深色主題:機架底板改深色",
+  "pass": true,
+  "detail": "linear-gradient(rgb(58, 65, 74), rgb(39, 44, 51))"
+ },
+ {
+  "name": "E11H3-42 手機寬度:機架在框內橫向捲動(40%)、頁面本身不橫向溢出",
+  "pass": true,
+  "detail": "{\"sw\":756,\"cw\":330,\"page\":390,\"vw\":390,\"z\":\"40%\"}"
+ },
+ {
+  "name": "E11H3-43 手機:點燈號顯示提示(綁定的變數)",
+  "pass": true,
+  "detail": "數位輸入 通道 0 · %I0.0 | CPU 內建 · CPU 1214C DC/DC/DC | I_StartPB BOOL %I0.0 | 點位表第 2 行 · 程式第 10 行"
+ },
+ {
+  "name": "E11H3-44 清除機架:回到未設定、記憶移除",
+  "pass": true,
+  "detail": "未設定"
+ },
+ {
+  "name": "E11H3-45 沒有 JavaScript 錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]

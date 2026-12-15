@@ -88,6 +88,15 @@ def _spec(spec, what):
     raise STError(f'{what}:必須是型號字串或 {{"model": …, "start": …}},實際 {spec!r}')
 
 
+def _model_text(spec):
+    """組態位置的型號文字(畫被拒絕的模組用);格式不對時回傳 None。"""
+    if isinstance(spec, str):
+        return spec.strip() or None
+    if isinstance(spec, dict) and isinstance(spec.get("model"), str):
+        return spec["model"].strip() or None
+    return None
+
+
 def _example_start(kind):
     area, cls = AREA[kind]
     return f'"{kind}": 8 或 "%{area}8.0"' if cls == "digital" else f'"{kind}": 96 或 "%{area}W96"'
@@ -180,14 +189,17 @@ class Rack:
         self.name = config.get("name") or ""
         self.cpu = None
         self.places = []
+        self.rejected = []  # 組態中有寫、但因錯誤沒有裝上的 SB / 插槽(H3 畫成紅色虛線框):{"place", "model", "msg"}
         self.issues = []
         self.channels = []
         self.bus = {}
         self.totals = {}
         self._bit, self._word, self._byte = {}, {}, {}
 
-    def _issue(self, sev, msg):
-        self.issues.append({"severity": sev, "msg": tidy(msg)})
+    def _issue(self, sev, msg, places=()):
+        """places:問題所在的位置("cpu" / "sb" / 插槽號;H3 機架視圖把該模組的 DIAG 燈標紅、空插槽畫出提示),
+        全機架的問題(5 V 匯流排)為空清單。"""
+        self.issues.append({"severity": sev, "msg": tidy(msg), "places": list(places)})
 
     def _add(self, place, entry, starts):
         pos = self.cat.positions[place]
@@ -219,7 +231,8 @@ class Rack:
             for o, bs in clash.values():
                 share = f"%{r['area']}B{bs[0]}" + (f"–%{r['area']}B{bs[-1]}" if len(bs) > 1 else "")
                 self._issue("error", f"位址重疊:{where(r)} 的 {r['kind']} {span(r)} 與 {where(o)} 的 {o['kind']} {span(o)} "
-                                     f"共用 {share}(TIA Portal 不允許;請改其中一個的起始位址,組態檔用 start 同步)")
+                                     f"共用 {share}(TIA Portal 不允許;請改其中一個的起始位址,組態檔用 start 同步)",
+                            [o["place"], r["place"]] if o["place"] != r["place"] else [r["place"]])
         self._byte = owner
         for r in self.rows:
             for i in range(r["count"]):
@@ -229,8 +242,8 @@ class Rack:
                 else:
                     b, bit = r["start"] + 2 * i, None
                     addr = f"%{r['area']}W{b}"
-                ch = {"place": r["place"], "label": r["label"], "module": r["module"], "kind": r["kind"], "index": i,
-                      "address": addr, "area": r["area"], "byte": b, "bit": bit}
+                ch = {"id": f"{r['place']}:{r['kind']}.{i}", "place": r["place"], "label": r["label"], "module": r["module"],
+                      "kind": r["kind"], "index": i, "address": addr, "area": r["area"], "byte": b, "bit": bit}
                 self.channels.append(ch)
                 if owner.get((r["area"], b)) is r:
                     if bit is None:
@@ -251,7 +264,8 @@ class Rack:
     def summary(self):
         """JSON 摘要(CLI --json、Web API、H3 機架視圖共用)。"""
         return {"catalog": self.cat.name, "title": self.cat.title, "profile": self.cat.profile, "name": self.name,
-                "cpu": self.cpu["id"], "places": self.places, "totals": self.totals, "bus": self.bus,
+                "cpu": self.cpu["id"], "places": self.places, "rejected": self.rejected, "slots": self.cat.cpu_slots(self.cpu),
+                "totals": self.totals, "bus": self.bus,
                 "issues": self.issues, "errors": sum(i["severity"] == "error" for i in self.issues),
                 "verified": self.cat.data["verified"], "source": self.cat.source_line()}
 
@@ -292,7 +306,8 @@ def build(config, cat=None):
                 raise STError(f"{cpu['id']} 不能裝訊號板")
             rack._add("sb", e, _starts(e, start, "sb", pi))
         except STError as ex:
-            rack._issue("error", f"sb:{ex}" if not str(ex).startswith("sb") else str(ex))
+            rack._issue("error", f"sb:{ex}" if not str(ex).startswith("sb") else str(ex), ["sb"])
+            rack.rejected.append({"place": "sb", "model": _model_text(sb), "msg": rack.issues[-1]["msg"]})
 
     slots = config.get("slots") or {}
     if not isinstance(slots, dict):
@@ -308,6 +323,7 @@ def build(config, cat=None):
 
     for key in sorted(slots, key=order):
         what = f"插槽 {str(key).strip()}"
+        slot = None
         try:
             slot = _slot_no(key, cat)
             if slot in used:
@@ -324,11 +340,13 @@ def build(config, cat=None):
             rack._add(slot, e, _starts(e, start, what, pi))
         except STError as ex:
             msg = str(ex)
-            rack._issue("error", msg if msg.startswith("插槽") else f"{what}:{msg}")
+            rack._issue("error", msg if msg.startswith("插槽") else f"{what}:{msg}", [slot] if slot is not None else [])
+            if slot is not None and slot not in used:
+                rack.rejected.append({"place": slot, "model": _model_text(slots[key]), "msg": rack.issues[-1]["msg"]})
     gaps = [s for s in range(cat.slots[0], max(used)) if s not in used] if used else []
     if gaps:
         rack._issue("warning", f"插槽 {'、'.join(map(str, gaps))} 空著:S7-1200 擴充模組以匯流排連接器一個接一個裝在 CPU 右側,"
-                               "實體上不能跳過插槽;請確認 TIA Portal 裝置組態與實際排列相同(待實機)")
+                               "實體上不能跳過插槽;請確認 TIA Portal 裝置組態與實際排列相同(待實機)", gaps)
     rack.places.sort(key=lambda pl: (0, 0) if pl["place"] == "cpu" else (1, 0) if pl["place"] == "sb" else (2, pl["place"]))
     rack._finish()
     return rack
@@ -574,6 +592,119 @@ def code_issues(rack, prog, profile):
         out.append((0, f"rack configuration has {len(bad)} error(s) (plc-st hw check): " + "; ".join(bad[:3])))
     for it in check_points(rack, program_points(prog, adr), adr, lang="en", type_check=False, count=False):
         out.append((it["line"], it["msg"]))
+    return out
+
+
+# ---------------------------------------------------------------- 通道綁定(H3 機架視圖)
+def bind_targets(rack, p, addressing="s7"):
+    """點位 → [(通道, 位元序號)]。位元位址 → 該數位通道(位元序號 None);BYTE / WORD / DWORD / LWORD 整組讀取數位通道 →
+    每個位元一筆(位元序號 = 在變數值中的位置:S7 位元組定址為 big-endian、IEC 為 little-endian,與虛擬 PLC 的
+    共用記憶體相同);類比通道 → 對齊的 16 位元存取(INT / WORD / UINT)。對不上的寫法不綁定,例如 INT 接在數位通道
+    (check_points 的 number-on-digital)、類比通道對不齊或跨兩個通道,交叉檢查會列出原因。"""
+    r = _resolve(p.get("address"), addressing)
+    if r is None or r[0] not in ("I", "Q"):
+        return []
+    area, start, nb, bit = r
+    if nb == 0:
+        ch = rack._bit.get((area, start, bit))
+        return [(ch, None)] if ch is not None else []
+    ch = rack._word.get((area, start))
+    if ch is not None:
+        return [(ch, None)] if nb == 2 else []
+    if (p.get("type") or "").upper() not in BIT_STRING:
+        return []
+    out = []
+    for k in range(nb):
+        row = rack.row_at(area, start + k)
+        if row is None or row["cls"] != "digital":
+            continue
+        for b in range(8):
+            c = rack._bit.get((area, start + k, b))
+            if c is not None:
+                out.append((c, ((nb - 1 - k) if addressing == "s7" else k) * 8 + b))
+    return out
+
+
+def bindings(rack, tag_points=(), code_points=(), addressing="s7"):
+    """每個通道綁定的變數:{通道 id: [{"name", "type", "address", "bit", "tags": 點位表行號, "code": 程式行號}]}。
+    點位表與程式宣告同一個變數(名稱不分大小寫、同一個位置)合併成一筆,兩個行號都留下。"""
+    out = {}
+    for src, pts in (("tags", tag_points), ("code", code_points)):
+        for p in pts:
+            for ch, bit in bind_targets(rack, p, addressing):
+                lst = out.setdefault(ch["id"], [])
+                hit = next((v for v in lst if v["name"].lower() == p["name"].lower() and v["bit"] == bit), None)
+                if hit is None:
+                    hit = {"name": p["name"], "type": (p.get("type") or "").upper(), "address": p["address"].upper(),
+                           "bit": bit, "tags": None, "code": None}
+                    lst.append(hit)
+                if hit[src] is None:
+                    hit[src] = p.get("line") or 0
+    return out
+
+
+def mismatches(tag_points, decls, addressing="s7"):
+    """點位表與程式對同一個變數寫了不同的 I/O 位址,或程式宣告了這個變數卻沒有 AT 位址(模擬與匯出都依程式,
+    機架燈號以程式為準)→ [{"severity", "line", "tags_line", "name", "msg"}]。"""
+    by = {}
+    for d in decls:
+        by.setdefault(d["name"].lower(), d)
+    out = []
+    for t in tag_points:
+        r = _resolve(t.get("address"), addressing)
+        d = by.get(t["name"].lower())
+        if r is None or r[0] not in ("I", "Q") or d is None or d.get("array") or d.get("dims"):
+            continue
+        if not d.get("addr"):
+            msg = f"{t['name']}:點位表第 {t['line']} 行為 {t['address']},程式第 {d.get('line', 0)} 行的宣告沒有 AT 位址" \
+                  "(模擬與匯出依程式:這個變數不會接到機架通道;請在宣告加上 AT 位址)"
+        elif _resolve(d["addr"], addressing) != r:
+            msg = f"{t['name']}:點位表第 {t['line']} 行為 {t['address']},程式第 {d.get('line', 0)} 行為 {d['addr'].upper()}" \
+                  "(模擬與匯出依程式;請統一位址)"
+        else:
+            continue
+        out.append({"severity": "warning", "line": d.get("line", 0), "tags_line": t["line"], "name": t["name"],
+                    "msg": tidy(msg)})
+    return out
+
+
+def _profile_note(rack, profile, addressing):
+    if not profile or profile == rack.cat.profile:
+        return None
+    how = "位元組定址(%IW64 = 位元組 64–65)" if addressing == "s7" else " IEC word 編號(%IW32 = 位元組 64–65)"
+    return (f"目前 Profile 為 {profile}:程式與點位表的 I/O 位址以{how}比對;機架是 {rack.cat.title.split('(')[0]} 組態"
+            f"(TIA Portal 位元組定址),建議把 Profile 切換為 {rack.cat.profile}")
+
+
+def view(rack, csv_text=None, code=None, profile=None, addressing=None):
+    """`POST /api/hw/rack`(H3 機架視圖):report() + 每個通道綁定的變數(點位表、程式 AT 宣告)+ 程式的交叉檢查
+    + 點位表與程式位址不一致。addressing 省略時依 profile(與 checker / 虛擬 PLC 相同),都沒有給時用 S7 位元組定址。"""
+    adr = addressing or (addressing_for(profile) if profile else "s7")
+    out = report(rack, csv_text, adr)
+    tag_pts = []
+    if csv_text is not None and not out["tags"]["errors"]:
+        tag_pts = points_from_tags(csv_text)
+    code_pts, decls = [], []
+    if code is not None:
+        from .parser import parse
+        info = {"points": 0, "issues": [], "error": None}
+        try:
+            prog = parse(code)
+        except STError as e:
+            info["error"] = str(e)
+        else:
+            decls = list(prog["decls"])
+            code_pts = program_points(prog, adr)
+            info["points"] = sum(1 for p in code_pts if (_resolve(p["address"], adr) or ("M",))[0] in ("I", "Q"))
+            info["issues"] = check_points(rack, code_pts, adr, lang="zh", type_check=False, count=False)
+        out["code"] = info
+    if adr != "s7":  # 通道位址的顯示寫法跟著定址(IEC word 編號);綁定與比對一律用 S7 位元組位址
+        out["channels"] = [dict(c, display=_disp(c["address"], adr)) for c in out["channels"]]
+    out["spans"] = {str(pl["place"]): [f"{r['kind']} {span(r, adr)}" for r in pl["rows"]] for pl in rack.places}
+    out["bindings"] = bindings(rack, tag_pts, code_pts, adr)
+    out["bound"] = len(out["bindings"])
+    out["mismatch"] = mismatches(tag_pts, decls, adr) if tag_pts and decls else []
+    out["profile_note"] = _profile_note(rack, profile, adr)
     return out
 
 

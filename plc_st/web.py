@@ -1,7 +1,7 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
 POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
-GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/;
+GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/api/hw/catalog、/;
 GET /hw/<型錄>/<檔名>:模組正視圖模型庫(E11 H0,plc_st/web/hw/,只限 .webp / .json)。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
@@ -35,6 +35,8 @@ MAX_SIMS = 16  # 互動模擬 session 上限(超過時淘汰最久未用的)
 INDEX_HTML = os.path.join(os.path.dirname(__file__), "web", "index.html")
 # E8b:隨套件安裝的多 POU 工作區範例(由 examples/workspace/ 以 tools/build_samples.py 產生,測試確認兩者一致)
 WS_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "workspace_tank.json")
+# E11 H3:機架卡片「試用:液位槽範例」(由 examples/rack/ 以 tools/build_samples.py 產生)
+RACK_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "rack_s7_1200.json")
 # E11 H0:模組正視圖模型庫(plc_st/web/hw/<型錄>/:WebP + index.json,由 tools/blender/ 產生;H3 機架視圖使用)
 HW_DIR = os.path.join(os.path.dirname(__file__), "web", "hw")
 _HW_PATH = re.compile(r"^/hw/([a-z0-9_]+)/([a-z0-9][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.(webp|json))$")
@@ -558,14 +560,26 @@ def handle(method, path, payload, state):
             return 200, _rag_summary(state)
         if method == "GET" and path == "/api/rag/sample":
             return 200, _rag_sample_info()
+        if method == "GET" and path == "/api/hw/catalog":  # E11 H3:機架組態下拉選單 + 示範組態(液位槽)
+            from .hwcatalog import catalog_data
+            with open(RACK_EXAMPLE, encoding="utf-8") as f:
+                return 200, dict(catalog_data(), example=json.load(f))
         if method != "POST":
             return 404, {"error": "not found"}
         if path == "/api/check":  # rack(選用,E11 H2):機架組態 → AT 位址交叉檢查(hw: 警告)
             return 200, {"issues": _issues(check(_need(payload, "code"), payload.get("profile", "iec"),
                                                  rack=payload.get("rack") or None))}
-        if path == "/api/hw/rack":  # E11 H2:機架組態 → 位址配置、組態問題、(csv)點位表交叉檢查;H3 機架視圖用
-            from .rack import build, report
-            return 200, report(build(payload.get("rack") or {}), payload.get("csv"), payload.get("addressing") or "s7")
+        if path == "/api/hw/rack":  # E11 H2:機架組態 → 位址配置、組態問題、(csv)點位表交叉檢查
+            from .rack import build, report, view
+            rk = build(payload.get("rack") or {})
+            if "code" in payload or "profile" in payload:  # E11 H3 機架視圖:+ 通道綁定的變數、程式交叉檢查、位址不一致
+                code, csv_text = payload.get("code"), payload.get("csv")
+                for k, v in (("code", code), ("csv", csv_text)):
+                    if v is not None and not isinstance(v, str):
+                        raise TypeError(f"{k} must be a string")
+                return 200, view(rk, csv_text if csv_text and csv_text.strip() else None, code,
+                                 payload.get("profile") or None, payload.get("addressing") or None)
+            return 200, report(rk, payload.get("csv"), payload.get("addressing") or "s7")
         if path == "/api/run":
             return 200, _run(payload)
         if path == "/api/sim/start":

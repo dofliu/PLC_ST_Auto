@@ -532,6 +532,24 @@ def show_data(cat, entry, slot=None):
     return out
 
 
+def catalog_data(cat=None):
+    """`GET /api/hw/catalog`(E11 H3 機架視圖的組態下拉選單):每個型號的種類、I/O 點數、寬度、5 V 匯流排電流,
+    CPU 另有可接的插槽與訊號板數;模型圖在 `/hw/<型錄>/index.json`(H0)。"""
+    cat = cat or load()
+
+    def item(e):
+        d = {"id": e["id"], "type": e["type"], "name": e["name"], "order_no": e["order_no"], "io": e["io"],
+             "width_mm": e["size_mm"][0], "bus_ma": e["bus_ma"]}
+        if e["type"] == "cpu":
+            d.update(family=e["family"], variant=e["variant"], max_sm=e["max_sm"], max_sb=e["max_sb"],
+                     slots=cat.cpu_slots(e))
+        return d
+    return {"catalog": cat.name, "title": cat.title, "profile": cat.profile, "verified": cat.data["verified"],
+            "notice": cat.data["notice"], "source": cat.source_line(), "slots": cat.slots,
+            "cpu": [item(e) for e in cat.cpus], "sm": [item(e) for e in cat.of_type("sm")],
+            "sb": [item(e) for e in cat.of_type("sb")], "images": f"/hw/{cat.name}/index.json"}
+
+
 def format_show(cat, entry, slot=None):
     t = entry["type"]
     head = entry["id"] if entry["name"] == entry["id"] else f"{entry['id']}({entry['name']})"
