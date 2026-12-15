@@ -28,7 +28,7 @@
 - **液位槽範例**:`ai_fault := AI_Level < -4864 OR AI_Level > 32511` 放在停機判斷之前 → 傳送器斷線 / 超量程在**同一個掃描週期**停泵浦與出料閥並亮警報
   (情境的不變式逐週期檢查);下衝 3.5 mA 仍在量測範圍、不是故障。
 
-## 單元測試 `tests/test_e11_h4.py`(16 項)
+## 單元測試 `tests/test_e11_h4.py`(17 項)
 | 類別 | 測試 | 結果 |
 |---|---|---|
 | 換算 | 型錄 10 種量程(輸入 7、輸出 3):額定端點互換、上衝 / 下衝上限 = 表中工程值(±0.005)、再多 1 = 上溢 / 下溢(4–20 mA = 斷線)、CPU 0–10 V 負電壓 → 0 | ✔ |
@@ -43,6 +43,7 @@
 | 情境 | 液位槽 12 步 PASS、`analog` 摘要、`set_raw`、實際值文字 `13824(12 mA · 50 %)` | ✔ |
 | 情境 | 期望 40 % 不符的失敗訊息;沒有量程時明確報錯(第 1 步);沒有 scale、輸出量程不符、`kind` 指定方向、`analog` 不是物件 | ✔ |
 | 情境 | 由機架組態取得量程(情境不寫 analog)、情境只寫 scale 時沿用機架量程(0…200 cm) | ✔ |
+| 情境 | 列舉成員叫 OVERFLOW、STRING 寫 "overflow" 照舊(不是類比寫法);INT 沒有量程才報錯 | ✔ |
 | CLI | `plc-st test`(類比通道摘要)、沒有量程 exit 1、`--rack` + `--json` | ✔ |
 | Web | `/api/hw/rack` 通道量程與備註;`/api/test` 沒有 rack → 400(第 0 步)、帶 rack → PASS、rack 錯誤時只用情境 | ✔ |
 | UI 靜態 | 類比輸入模擬列、換算函式、量程下拉、`/api/test` 帶 rack、DIAG / 通道燈替代色光暈;CI 執行 `ui_e11_h4.js` | ✔ |
@@ -67,7 +68,7 @@
 ## 回歸
 | 項目 | 結果 |
 |---|---|
-| 單元測試 `python -m unittest discover -s tests` | **1353 項通過**(skipped 6:本機未建置 matiec 的交叉驗證) |
+| 單元測試 `python -m unittest discover -s tests` | **1354 項通過**(skipped 6:本機未建置 matiec 的交叉驗證) |
 | UI E2E(CI 清單 26 套,含新增 `ui_e11_h4.js` 34 項) | **26 套 542/542 通過**(含既有機架 H0 8、H3 47、H3b 52) |
 | 實務題庫 `plc-st bench` | 30/30 |
 | `tools/ci_examples.py` | 29 支範例、**10 個情境**(新增 `examples/rack/tank_s7_1200.scenario.json`)、1 個工作區、1 個機架組態;失敗 0 |

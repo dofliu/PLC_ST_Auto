@@ -147,8 +147,9 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                     if raw != v:
                         set_raw[n] = raw
                     v = raw
-                elif _analog_want(v) and (plc.types.get(str(n).lower()) or "").upper() not in ("STRING", "WSTRING"):
-                    raise STError(_no_range(label, n, v))
+                elif _analog_want(v) and (isinstance(v, dict) or not (
+                        plc.enum_of(str(n)) or (plc.types.get(str(n).lower()) or "").upper() in ("STRING", "WSTRING"))):
+                    raise STError(_no_range(label, n, v))  # 列舉成員 OVERFLOW、字串值照舊交給 set_input
                 plc.set_input(n, v)
             if "ms" in st:
                 if not isinstance(st["ms"], (int, float)) or isinstance(st["ms"], bool) or st["ms"] < 0:

@@ -263,6 +263,16 @@ class Scenarios(unittest.TestCase):
         with self.assertRaisesRegex(STError, "scenario analog must be an object"):
             run_scenario_full(_read(TANK_ST), {"analog": [], "steps": []})
 
+    def test_enum_and_string_values_untouched(self):
+        """列舉成員叫 OVERFLOW、字串變數寫 "overflow" 時照舊(不是類比寫法);INT 沒有量程才報錯。"""
+        src = ("TYPE E_Alm : (NONE, OVERFLOW, UNDERFLOW); END_TYPE\nPROGRAM P\nVAR_INPUT st : E_Alm; s : STRING; n : INT; END_VAR\n"
+               "VAR_OUTPUT q : BOOL; END_VAR\nq := st = E_Alm#OVERFLOW;\nEND_PROGRAM\n")
+        res = run_scenario_full(src, {"steps": [{"set": {"st": "OVERFLOW", "s": "overflow"}, "cycles": 1,
+                                                 "expect": {"q": True, "st": "OVERFLOW", "s": "overflow"}}]})
+        self.assertEqual(failures(res["steps"]), [])
+        with self.assertRaisesRegex(STError, "n has no analog range"):
+            run_scenario_full(src, {"steps": [{"set": {"n": "overflow"}, "cycles": 1}]})
+
     def test_rack_defaults_and_override(self):
         spec = json.loads(_read(TANK_SCN))
         del spec["analog"]
