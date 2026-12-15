@@ -10,6 +10,10 @@ workspace_tank.json:examples/workspace/ 的儲槽轉送站(多 POU 工作區)。
 sop_docs.json(E9 U3b):「文件」頁「載入範例廠內 SOP」。examples/docs/sop/*.md 兩份自行撰寫的虛構廠內文件
 (程式撰寫規範、二號輸送線啟停 SOP)+ 範例查詢 + 「試用 RAG 產生」用的需求 / 點位表 / 情境
 (examples/sop_conveyor.req.txt / .csv / .scenario.json;參考解 examples/sop_conveyor.st 由 tests/test_e9.py 驗證)。
+
+rack_s7_1200.json(E11 H3):「模擬」頁機架卡片的「載入示範機架」與「試用:液位槽範例」。examples/rack/ 的示範機架組態
+(CPU 1214C + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2)、液位槽點位表與程式(tests/test_e11_h2.py 驗證
+0 個 hw: 警告)。
 """
 import json
 import os
@@ -22,6 +26,11 @@ from plc_st.workspace import load_workspace  # noqa: E402
 
 OUT = os.path.join(ROOT, "plc_st", "samples", "workspace_tank.json")
 SOP_OUT = os.path.join(ROOT, "plc_st", "samples", "sop_docs.json")
+RACK_OUT = os.path.join(ROOT, "plc_st", "samples", "rack_s7_1200.json")
+RACK_DIR = os.path.join(ROOT, "examples", "rack")
+RACK_DESC = ("液位槽進料控制(examples/rack/):示範機架 CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / "
+             "SM 1232 AQ2,點位表 13 點(數位輸入 6、數位輸出 3、類比 3)與依點位表宣告 AT 位址的程式;位址為 TIA Portal "
+             "預設配置(插槽 3–5 與類比模組為推定,待實機 HV-S11)。")
 SOP_DIR = os.path.join(ROOT, "examples", "docs", "sop")
 # (檔名, RAG 來源名稱):來源名稱會出現在檢索結果與送給 LLM 的片段標頭
 SOP_DOCS = [("sop_plc01_coding.md", "SOP-PLC-01_程式撰寫規範.md"),
@@ -78,8 +87,16 @@ def build_sop():
             "queries": [x["q"] for x in SOP_QUERIES], "demo": demo}
 
 
+def build_rack():
+    rack = json.loads(_read(os.path.join(RACK_DIR, "s7_1200_demo.json")))
+    return {"name": "液位槽進料控制(S7-1200 示範機架)", "description": RACK_DESC, "profile": "siemens-s7-1200",
+            "rack": rack, "tags_csv": _read(os.path.join(RACK_DIR, "tank_s7_1200.csv")),
+            "code": _read(os.path.join(RACK_DIR, "tank_s7_1200.st")),
+            "files": ["examples/rack/s7_1200_demo.json", "examples/rack/tank_s7_1200.csv", "examples/rack/tank_s7_1200.st"]}
+
+
 # 隨套件安裝的範例:(輸出檔, 產生函式)
-TARGETS = [(OUT, lambda: build()), (SOP_OUT, lambda: build_sop())]
+TARGETS = [(OUT, lambda: build()), (SOP_OUT, lambda: build_sop()), (RACK_OUT, lambda: build_rack())]
 
 
 def render(obj):
