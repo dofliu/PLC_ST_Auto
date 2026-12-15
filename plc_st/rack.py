@@ -542,7 +542,7 @@ def points_from_decls(decls, addressing="s7"):
         if not dims:
             out.append(base)
             continue
-        n, firsts = 1, []
+        n, firsts, sizes = 1, [], []
         for lo, hi in dims:
             a, b = _cval(lo, consts), _cval(hi, consts)
             if a is None or b is None:
@@ -550,6 +550,7 @@ def points_from_decls(decls, addressing="s7"):
                 break
             n *= max(b - a + 1, 0)
             firsts.append(a)
+            sizes.append(max(b - a + 1, 0))
         a = parse_addr(addr)
         if a is None or not n:
             out.append(base)
@@ -561,7 +562,12 @@ def points_from_decls(decls, addressing="s7"):
             else:
                 step = 1 if addressing == "iec" else a["bits"] // 8
                 ea = f"%{a['area']}{a['size']}{a['index'] + i * step}"
-            name = f"{d['name']}[{firsts[0] + i}]" if len(dims) == 1 else f"{d['name']}[#{i}]"
+            # 元素名稱與虛擬 PLC 快照欄位相同(多維為列優先 `grid[1,2]`),H3b 機架燈號依名稱取模擬值
+            idx, k = [], i
+            for lo, sz in zip(reversed(firsts), reversed(sizes)):
+                idx.append(lo + k % sz)
+                k //= sz
+            name = f"{d['name']}[{','.join(str(x) for x in reversed(idx))}]"
             out.append(dict(base, name=name, address=ea, group=d["name"]))
     return out
 
