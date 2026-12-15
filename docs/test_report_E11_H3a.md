@@ -95,7 +95,8 @@
 
 ### 回歸
 - 單元測試:全部 **1330 項通過**(本機未建置 matiec,6 項略過;CI differential job 會跑)。
-- UI E2E:**36 套全部通過**(CI 的 24 套 + 未列入 CI 的 12 套;結果見下方「UI E2E 回歸」)。
+- 題庫 30/30、`tools/ci_examples.py` 29 支範例 + 9 情境 + 1 工作區 + 1 機架組態 0 失敗。
+- UI E2E:**36 套 722/722 全部通過**(CI 的 24 套 + 未列入 CI 的 12 套;「模擬」頁相關的 `ui_e2e` 130/130、`ui_d2`(手冊截圖流程)31/31、`ui_e6` 長時程、`ui_e7` 設備回授、`ui_e9` 波形訊號列皆通過;E10 時為 34 套 667 項,+ H0 8 項 + 本次 47 項)。
 - `python tools/build_samples.py --check` 3 個範例一致;`python tools/check_install.py --url` 9/9。
 
 ## 待實機 / 後續
