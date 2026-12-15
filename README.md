@@ -21,7 +21,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 ## 目前狀態(2026-12-15)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
 D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)、E10 現場假設檢核卡(LLM 在檔頭列出停止鈕 NO / NC、急停迴路等接線假設,「產生」/「匯出」頁逐項勾選,依程式邏輯記住,匯出檔也帶著假設)。E11 S7-1200 機型與模組進行中:H0 模組正視圖模型庫完成(型錄 40 個型號各自以 Blender 算出示意正視圖 + 燈號精靈圖與座標,`GET /hw/s7_1200/`)、H1 硬體型錄完成(13 種 CPU、18 個擴充模組、9 個訊號板的訂貨號、點數、預設位址與類比量程,`plc-st hw list / show`)、H2 機架組態與位址配置完成(組態 JSON → 每個通道的 S7 位址、組態檢查、點位表 / 程式 `AT` 位址交叉檢查、自動配置位址,`plc-st hw check / assign`、`check --rack`)、H3 機架視圖完成(「模擬」頁機架卡片:組態、通道綁定與交叉檢查;燈號跟著互動模擬 / 批次回放,點輸入燈切換、類比原始值、RUN / STOP / ERROR)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E10,E11 的 H0–H3(機架視圖與燈號跟著模擬)。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E10,E11 的 H0–H4(機架視圖、燈號跟著模擬、類比模組換算)。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
@@ -29,8 +29,8 @@ D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,84 支程式(含題庫參考解 30 支、列舉 4 支、FB 實例陣列 2 支):75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
-- 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 53 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
-- 尚未完成:階段 E 功能完整化(E11 S7-1200 機型與模組的 H4 類比換算 → H5 匯出整合 → H6、E12 大型多軸綜合驗收)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
+- 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 54 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
+- 尚未完成:階段 E 功能完整化(E11 S7-1200 機型與模組的 H5 匯出整合 → H6、E12 大型多軸綜合驗收)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝
@@ -290,6 +290,17 @@ python -m plc_st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_120
 只在點位表或程式沒有 AT 的變數畫虛線外框並說明原因。細節見手冊 7.5、`docs/test_report_E11_H3b.md`。
 
 ![機架燈號跟著模擬:液位槽範例啟動後泵浦與出料閥亮、AI 原始值 13824 → 閥開度 13824](docs/screenshots/e11_h3b/01_live_pump_valve.png)
+
+### 類比模組換算(E11 H4)
+機架組態的每個類比通道可設**量程**與**工程值**(`"analog": {"AI.0": {"range": "4-20mA", "scale": [0, 100], "unit": "%"}}`,
+沒寫的用型錄預設量程;通道表「量程」欄也能改)→ `plc_st/analog.py` 依 S7-1200 型錄換算 原始值 ⇄ mA / V ⇄ 工程值,
+含上衝 / 下衝、**上溢 32767 / 下溢 -32768、4–20 mA 斷線**(數字摘自系統手冊,全部待實機 HV-S12)。機架讀值晶片顯示工程值,
+斷線 / 超量程時通道燈與模組 DIAG 變紅;互動模擬的「類比輸入模擬」列可拖曳工程值或按「斷線 / 上溢 / 下溢」。
+情境 `set` 可寫 `{"eng": 50}`、`{"mA": 12}`、`"wire_break"`,`expect` 可寫 `{"eng": 50, "tol": 0.5}`(量程寫在情境 `analog`,
+或由機架組態取得:`plc-st test prog.st scn.json --rack rack.json`、「測試」頁有機架時自動帶入)。範例 `examples/rack/tank_s7_1200.scenario.json`
+(液位 %、閥開度、上溢與斷線 → 停機警報)。細節見手冊 7.6、`docs/test_report_E11_H4.md`。
+
+![類比模組換算:液位傳送器斷線 → 通道燈與 DIAG 紅、讀值晶片「斷線」、程式停機警報](docs/screenshots/e11_h4/02_wire_break.png)
 
 ## 注意:「無警告」不等於相容
 `check` 的廠牌方言檢查(`plc_st/dialect.py`)是保守的啟發式規則,只涵蓋少數已知差異。

@@ -160,7 +160,7 @@ const TANK_EVENTS = '0:I_StopOk=TRUE\n0:I_EStopOk=TRUE\n0:I_LevelLow=TRUE\n1:I_S
   await pg.click('#rkchbox summary');
   await pg.waitForFunction(() => document.querySelector('#rkch tr.ch[data-ch="4:AI.0"] td.lv').innerText.trim() !== '—');  // <details> 的 toggle 事件是非同步的
   const tv = await pg.evaluate(() => Object.fromEntries([...document.querySelectorAll('#rkch tr.ch')].map(r => [r.dataset.ch, r.querySelector('td.lv').innerText.trim()])));
-  ok('E11H3B-20 通道表「模擬值」欄:數位 TRUE / FALSE、類比原始值', tv['cpu:DQ.0'].includes('TRUE') && tv['2:DI.0'].includes('FALSE') && tv['4:AI.0'] === '13824' && tv['cpu:AI.0'] === '0', JSON.stringify(tv));
+  ok('E11H3B-20 通道表「模擬值」欄:數位 TRUE / FALSE、類比原始值', tv['cpu:DQ.0'].includes('TRUE') && tv['2:DI.0'].includes('FALSE') && tv['4:AI.0'] === '13824 12.00 mA · 50.00 %' && tv['cpu:AI.0'] === '0 0.00 V', JSON.stringify(tv));  // E11 H4:類比原始值後附訊號值 · 工程值
   await pg.mouse.move(5, 5);
   await shotEl('#rackcard', '01_live_pump_valve.png');
   await pg.click('#rkchbox summary');

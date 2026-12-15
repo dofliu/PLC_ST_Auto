@@ -84,7 +84,7 @@ const TANK_ST = rd('examples/rack/tank_s7_1200.st'), TANK_CSV = rd('examples/rac
   let caps = await capsOf();
   ok('E11H3-09 預設 Profile iec:提示以 IEC word 編號比對、可一鍵切換;模組下方的位址也用 IEC 寫法(%IX0.0、CPU AI %IW32)', s.iss.includes('目前 Profile 為 iec') &&
     caps.length === 5 && caps[0].includes('DI %IX0.0–%IX1.5') && caps[0].includes('AI %IW32–%IW33'), JSON.stringify(caps.slice(0, 2)));
-  ok('E11H3-10 組態記住在 localStorage plcst.rack,組態 JSON 同步', await pg.evaluate(() => JSON.parse(localStorage.getItem('plcst.rack')).slots['4'] === 'SM 1231 AI4' &&
+  ok('E11H3-10 組態記住在 localStorage plcst.rack,組態 JSON 同步', await pg.evaluate(() => JSON.parse(localStorage.getItem('plcst.rack')).slots['4'].model === 'SM 1231 AI4' &&  // E11 H4:示範機架的插槽 4 加了類比量程(物件寫法)
     JSON.parse(document.getElementById('rkjson').value).cpu === 'CPU 1214C DC/DC/DC'));
 
   // ---- 3. 試用液位槽範例:程式 + 點位表 + Profile → 通道燈綁定 ----

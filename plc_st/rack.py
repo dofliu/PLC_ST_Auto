@@ -7,6 +7,9 @@
 
 型號寫法同 `plc-st hw show`(代號、名稱或訂貨號)。TIA Portal 的裝置組態可以改模組的起始位址(也可能依加入順序配置,
 見實機驗證 HV-S11),所以每個位置也可寫成 `{"model": "SM 1231 AI4", "start": {"AI": 96}}`(起始位元組,或 `"%IW96"`)。
+E11 H4:類比通道的量程與工程值寫在 `"analog"`:`{"model": "SM 1231 AI4", "analog": {"AI.0": {"range": "4-20mA",
+"scale": [0, 100], "unit": "%"}, "AI.1": "4-20mA"}}`(CPU 也可寫成物件加 analog);沒寫的通道用型錄列出的第一個量程
+(TIA Portal 新增模組時的預設,待實機),換算見 `analog.py`。
 
     rack = build(config)                  # 結構錯誤(不是物件、未知欄位、CPU 不存在)丟 STError;其餘問題收在 rack.issues
     rack.channels                         # 每個通道:位置、模組、種類、序號、位址(%I8.0 / %IW96)
@@ -27,7 +30,7 @@ from .memory import _BITS
 from .parser import parse_addr
 
 CONFIG_KEYS = ("catalog", "name", "note", "cpu", "sb", "slots")
-SPEC_KEYS = ("model", "start", "note")
+SPEC_KEYS = ("model", "start", "analog", "note")
 BIT_STRING = {"BYTE", "WORD", "DWORD", "LWORD"}
 ADDRESSING = ("s7", "iec")
 EXAMPLE = '{"cpu": "CPU 1214C DC/DC/DC", "slots": {"2": "SM 1221 DI16", "3": "SM 1222 DQ16"}}'
@@ -86,6 +89,29 @@ def _spec(spec, what):
             raise STError(f"{what}:缺少 model(型號、名稱或訂貨號)")
         return spec["model"], spec.get("start")
     raise STError(f'{what}:必須是型號字串或 {{"model": …, "start": …}},實際 {spec!r}')
+
+
+def _parse_analog(spec, entry, what):
+    """組態位置的 analog(E11 H4)→ ({(種類, 序號): 通道設定}, [不存在的通道]);結構錯誤(不是物件、通道寫法、
+    未知欄位、scale 格式)丟 STError。"""
+    from .analog import parse_spec
+    a = spec.get("analog") if isinstance(spec, dict) else None
+    if a is None:
+        return {}, []
+    if not isinstance(a, dict):
+        raise STError(f'{what}:analog 必須是物件(通道 → 量程),例:{{"AI.0": "4-20mA"}}')
+    given, missing = {}, []
+    for key, v in a.items():
+        m = re.fullmatch(r"\s*(AI|AQ)\s*\.?\s*(\d+)\s*", str(key), re.I)
+        if not m:
+            raise STError(f"{what}:analog 的通道 {key!r} 寫法不對(例:\"AI.0\"、\"AQ.1\")")
+        kind, idx = m[1].upper(), int(m[2])
+        p = parse_spec(v, f"{what} {kind}.{idx}")
+        if not entry["io"].get(kind) or idx >= entry["io"][kind]:
+            missing.append((kind, idx))
+        else:
+            given[(kind, idx)] = p
+    return given, missing
 
 
 def _model_text(spec):
@@ -195,13 +221,15 @@ class Rack:
         self.bus = {}
         self.totals = {}
         self._bit, self._word, self._byte = {}, {}, {}
+        self.achan = {}  # E11 H4:類比通道 id → analog.Channel(量程 + 工程值)
+        self._aset = {}  # 有在組態寫量程的通道 id
 
     def _issue(self, sev, msg, places=()):
         """places:問題所在的位置("cpu" / "sb" / 插槽號;H3 機架視圖把該模組的 DIAG 燈標紅、空插槽畫出提示),
         全機架的問題(5 V 匯流排)為空清單。"""
         self.issues.append({"severity": sev, "msg": tidy(msg), "places": list(places)})
 
-    def _add(self, place, entry, starts):
+    def _add(self, place, entry, starts, analog=None):
         pos = self.cat.positions[place]
         rows = []
         for kind in KINDS:
@@ -213,6 +241,42 @@ class Rack:
         self.places.append({"place": place, "label": pos["label"], "module": entry["id"], "name": entry["name"],
                             "order_no": entry["order_no"], "type": entry["type"], "bus_ma": entry["bus_ma"],
                             "rows": rows})
+        self._analog(place, entry, analog)
+
+    def _analog(self, place, entry, given):
+        """E11 H4:類比通道的量程 / 工程值(`_parse_analog` 的結果)→ self.achan;量程不在模組可選清單、通道不存在 → 錯誤
+        (該通道用預設量程),同一組通道電壓 / 電流不同 → 警告。"""
+        from .analog import Channel, find_range
+        given, missing = given or ({}, [])
+        kinds = [k for k in ("AI", "AQ") if entry["io"].get(k)]
+        lab = where({"place": place, "module": entry["id"]})
+        for kind, idx in missing:
+            have = "、".join(f"{k}.0–{k}.{entry['io'][k] - 1}" if entry["io"][k] > 1 else f"{k}.0" for k in kinds)
+            self._issue("error", f"{lab}:analog 的 {kind}.{idx} 不存在(類比通道:{have or '沒有'})", [place])
+        for kind in kinds:
+            names = entry.get("ranges", {}).get(kind) or []
+            d = "in" if kind == "AI" else "out"
+            for i in range(entry["io"][kind]):
+                p = given.get((kind, i))
+                nm, rng = find_range(self.cat, names[0], d, names)
+                if p and p["range"]:
+                    try:
+                        nm, rng = find_range(self.cat, p["range"], d, names)
+                    except STError as e:
+                        self._issue("error", f"{lab} {kind}.{i}:{e}(先用預設量程 {names[0]})", [place])
+                cid = f"{place}:{kind}.{i}"
+                self.achan[cid] = Channel(nm, rng, d, p["scale"] if p else None, p["unit"] if p else "",
+                                          p["note"] if p else "")
+                if p:
+                    self._aset[cid] = True
+        g = entry.get("range_group")
+        if g and "AI" in kinds:  # 型錄:電壓 / 電流每 g 通道一組選擇(表 A-137「selectable in groups of 2」)
+            for s0 in range(0, entry["io"]["AI"], g):
+                grp = [self.achan[f"{place}:AI.{i}"] for i in range(s0, s0 + g)]
+                if len({c.rng["signal"] for c in grp}) > 1:
+                    desc = "、".join(f"AI.{s0 + k} {c.range}" for k, c in enumerate(grp))
+                    self._issue("warning", f"{lab}:{desc} 同一組(型錄:電壓 / 電流每 {g} 通道一組選擇),"
+                                           "同組通道請用同一種訊號(待實機)", [place])
 
     @property
     def rows(self):
@@ -244,6 +308,10 @@ class Rack:
                     addr = f"%{r['area']}W{b}"
                 ch = {"id": f"{r['place']}:{r['kind']}.{i}", "place": r["place"], "label": r["label"], "module": r["module"],
                       "kind": r["kind"], "index": i, "address": addr, "area": r["area"], "byte": b, "bit": bit}
+                ac = self.achan.get(ch["id"])
+                if ac is not None:  # E11 H4:量程、工程值與可選量程(UI 換算與量程下拉)
+                    ch["analog"] = dict(ac.as_dict(), configured=ch["id"] in self._aset,
+                                        options=self._options(r["module"], r["kind"]))
                 self.channels.append(ch)
                 if owner.get((r["area"], b)) is r:
                     if bit is None:
@@ -256,6 +324,9 @@ class Rack:
             self._issue("error", f"5 V 背板匯流排耗電 {used} mA 超過 {self.cpu['id']} 可供的 {self.cpu['bus_ma']} mA"
                                  "(減少擴充模組;S7-1200 的 5 V 匯流排只由 CPU 供電)")
         self.totals = {k: sum(r["count"] for r in self.rows if r["kind"] == k) for k in KINDS}
+
+    def _options(self, module, kind):
+        return list(self.cat.find(module).get("ranges", {}).get(kind) or [])
 
     # ------------------------------------------------------------ 查詢
     def row_at(self, area, byte):
@@ -293,7 +364,7 @@ def build(config, cat=None):
     if cpu["type"] != "cpu":
         raise STError(tidy(f"cpu:{cpu['id']} 是 {TYPE_LABEL[cpu['type']]},不是 CPU(例:CPU 1214C DC/DC/DC)"))
     rack.cpu = cpu
-    rack._add("cpu", cpu, _starts(cpu, start, "cpu", pi))
+    rack._add("cpu", cpu, _starts(cpu, start, "cpu", pi), _parse_analog(config["cpu"], cpu, "cpu"))
 
     sb = config.get("sb")
     if sb:
@@ -304,7 +375,8 @@ def build(config, cat=None):
                 raise STError(f"{e['id']} 是 {TYPE_LABEL[e['type']]},sb 只能填訊號板(例:SB 1232 AQ1)")
             if cpu["max_sb"] < 1:
                 raise STError(f"{cpu['id']} 不能裝訊號板")
-            rack._add("sb", e, _starts(e, start, "sb", pi))
+            st, an = _starts(e, start, "sb", pi), _parse_analog(sb, e, "sb")
+            rack._add("sb", e, st, an)
         except STError as ex:
             rack._issue("error", f"sb:{ex}" if not str(ex).startswith("sb") else str(ex), ["sb"])
             rack.rejected.append({"place": "sb", "model": _model_text(sb), "msg": rack.issues[-1]["msg"]})
@@ -336,8 +408,9 @@ def build(config, cat=None):
             if slot not in allowed:
                 raise STError(f"{what}:{cpu['id']} 不能接擴充模組(SM)" if not allowed else
                               f"{what}:{cpu['id']} 最多接 {cpu['max_sm']} 個擴充模組(插槽 {allowed[0]}–{allowed[-1]})")
+            st, an = _starts(e, start, what, pi), _parse_analog(slots[key], e, what)
             used.append(slot)
-            rack._add(slot, e, _starts(e, start, what, pi))
+            rack._add(slot, e, st, an)
         except STError as ex:
             msg = str(ex)
             rack._issue("error", msg if msg.startswith("插槽") else f"{what}:{msg}", [slot] if slot is not None else [])
@@ -649,6 +722,18 @@ def bindings(rack, tag_points=(), code_points=(), addressing="s7"):
     return out
 
 
+def analog_map(rack, prog, addressing="s7"):
+    """E11 H4:程式 AT 宣告接到類比通道的變數(含陣列元素 `ai[2]`)→ {名稱小寫: analog.Channel}
+    (情境 set / expect 可寫工程值、斷線、上溢;互動模擬與機架讀值用同一份量程)。"""
+    out = {}
+    for p in program_points(prog, addressing):
+        for ch, bit in bind_targets(rack, p, addressing):
+            ac = rack.achan.get(ch["id"])
+            if ac is not None and bit is None:
+                out[p["name"].lower()] = ac
+    return out
+
+
 def mismatches(tag_points, decls, addressing="s7"):
     """點位表與程式對同一個變數寫了不同的 I/O 位址,或程式宣告了這個變數卻沒有 AT 位址(模擬與匯出都依程式,
     機架燈號以程式為準)→ [{"severity", "line", "tags_line", "name", "msg"}]。"""
@@ -806,6 +891,13 @@ def format_rack(rack, title=None, addressing="s7"):
     lines += _table(tab)
     tot = " · ".join(f"{k} {s['totals'][k]}" for k in KINDS if s["totals"].get(k))
     lines.append(f"  通道合計:{tot}")
+    an = [c for c in rack.channels if c.get("analog")]
+    if an:  # E11 H4:類比通道量程與工程值
+        lines.append("  類比通道(量程 = 組態 analog;「預設」= 型錄第一個量程,待實機):")
+        lines += _table([("通道", "位址", "量程 → 工程值", "")] +
+                        [(f"{where(c)} {c['kind']}.{c['index']}", _disp(c["address"], addressing),
+                          rack.achan[c["id"]].describe(), "" if c["analog"]["configured"] else "預設")
+                         for c in an])
     lines.append(f"  5 V 背板匯流排:模組耗電 {s['bus']['used_ma']} mA / {rack.cpu['id']} 可供 {s['bus']['available_ma']} mA"
                  "(不含通訊模組 CM)")
     lines.append("  依據:手冊 = 手冊明寫的預設位址、推定 = 依規律推定(實機驗證 HV-S11)、自訂 = 組態檔 start;"

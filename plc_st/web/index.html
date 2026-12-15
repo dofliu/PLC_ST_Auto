@@ -459,6 +459,7 @@ select.rkwarn{border-color:var(--wn)}
 .rkled.alt{background-position:var(--bx) var(--by2)}
 .rkled::after{content:"";position:absolute;left:50%;top:50%;width:var(--gd);height:var(--gd);transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(var(--gc),.42),rgba(var(--gc),0));opacity:0;pointer-events:none;mix-blend-mode:screen}
 .rkled.on::after,.rkled.alt::after{opacity:1}
+.rkled.alt::after{background:radial-gradient(closest-side,rgba(var(--ga),.42),rgba(var(--ga),0))}
 .rkled.dup{outline:3px solid #ffb000;outline-offset:2px}
 .rkled:hover,.rkled.tip{outline:3px solid #ffffff;outline-offset:2px;z-index:2}
 .rkled.flash{animation:rkflash .5s ease-in-out 4}
@@ -482,6 +483,18 @@ select.rkwarn{border-color:var(--wn)}
 .rkav i{font-style:normal;min-width:6ch;max-width:10ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;color:#8a99a8}
 .rkav.lv i{color:#6dff8f}.rkav.ns i{color:#8a99a8}
 .rkav.pend{box-shadow:0 0 0 3px #ffb000}.rkav.aio{cursor:pointer}
+/* E11 H4:讀值晶片第 3 欄 = 量程(未模擬)/ 工程值或訊號值(模擬中);斷線 / 上溢 / 下溢 = 紅框紅字 */
+.rkav u{text-decoration:none;min-width:7ch;max-width:9ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;color:#9fb3c6;font-weight:500}
+.rkav.lv u{color:#c8f7d4}.rkav.flt{border-color:#ff3a28;box-shadow:0 0 0 2px #ff3a28}.rkav.flt i,.rkav.flt u{color:#ff8a7d}
+.rkais{margin-top:var(--sp-2);border:1px solid var(--bd);border-radius:var(--r-md);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.rkaih{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}
+.rkai{display:grid;grid-template-columns:minmax(9em,1.3fr) minmax(90px,2fr) 6.5em auto auto;gap:4px 8px;align-items:center}
+.rkai .nm{display:flex;flex-direction:column;min-width:0}.rkai .nm small{color:var(--fg-muted);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rkai input[type=range]{width:100%;min-width:0}.rkai input[type=number]{width:100%;min-width:0}
+.rkai .u{color:var(--fg-muted);font-size:var(--fs-xs);min-width:2.5em}.rkai .sp{display:flex;gap:4px;flex-wrap:wrap}.rkai .sp button{padding:2px 8px;font-size:var(--fs-xs)}
+.rkai output{grid-column:1/-1;font:500 var(--fs-xs)/1.3 var(--font-code);color:var(--fg-muted)}.rkai output.flt{color:var(--er);font-weight:700}
+.rkai output .w{color:var(--wn)}
+@media (max-width:640px){.rkai{grid-template-columns:1fr 5.5em auto}.rkai .nm{grid-column:1/-1}.rkai .sp{grid-column:1/-1}}
 .rkav:hover,.rkav.tip{outline:3px solid #1f6fff;outline-offset:1px}
 table.scn.rkch td.lv{font-family:var(--font-code)}table.scn.rkch td.lv b.t{color:var(--ok)}table.scn.rkch td.lv .w{color:var(--wn)}
 .rkslot{position:absolute;top:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px;padding:44px 12px 0;text-align:center;border:5px dashed rgba(60,70,82,.5);border-radius:12px;background:rgba(255,255,255,.34);color:var(--slotfg);font:600 28px/1.3 var(--font-ui);cursor:help;overflow:hidden}
@@ -697,6 +710,7 @@ END_PROGRAM</textarea></div></div>
    <div class="rkbar"><span class="zoom" role="group" aria-label="機架縮放"><button type="button" class="ghost" onclick="rackZoom(-1)" title="縮小" aria-label="縮小機架"><svg class="ico"><use href="#i-zout"/></svg></button><span id="rkzl">50%</span><button type="button" class="ghost" onclick="rackZoom(1)" title="放大" aria-label="放大機架"><svg class="ico"><use href="#i-zin"/></svg></button><button type="button" class="ghost" onclick="rackZoom(0)" title="符合寬度" aria-label="機架符合寬度"><svg class="ico"><use href="#i-fit"/></svg></button></span>
     <span class="rklegend" id="rklegend"><i></i>已綁定變數的通道<i class="y"></i>RUN/STOP:STOP<i class="r"></i>組態錯誤</span><span class="rklive" id="rklive" hidden></span></div>
    <div class="rkwrap" id="rkwrap"><div class="rksize" id="rksize"><div class="rkstage" id="rkstage" role="img" aria-label="S7-1200 機架示意圖"></div></div></div>
+   <div class="rkais" id="rkais" role="group" aria-label="類比輸入模擬" hidden></div>
    <div class="hint" id="rknotice"></div>
    <div class="rksum" id="rksum" aria-live="polite"></div>
    <div id="rkiss"></div>
@@ -1365,7 +1379,8 @@ function parseV(t){t=t.trim();if(/^true$/i.test(t))return true;if(/^false$/i.tes
  if(/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(t))return Number(t);
  const m=t.match(/^'(.*)'$|^"(.*)"$/);if(m)return m[1]??m[2];if(/^(L?T|L?TIME|TOD|TIME_OF_DAY|D|DATE|DT|DATE_AND_TIME)#\S+$/i.test(t))return t;
  if(/^[A-Za-z_]\w*([#.][A-Za-z_]\w*)?$/.test(t))return t;// 列舉:RUN / E_State#RUN(由虛擬 PLC 依變數型別解析)
- throw new Error(`值 ${t||'(空)'} 無法辨識(用 TRUE/FALSE、數字、'文字'、T#5s / TOD#08:00:00 或列舉名稱 RUN)`)}
+ if(/^\{.*\}$/.test(t)){let o;try{o=JSON.parse(t)}catch(e){throw new Error(`值 ${t} 不是合法的 JSON 物件(類比寫法例:{"eng": 50}、{"mA": 12})`)}if(o&&typeof o=='object'&&!Array.isArray(o))return o}// E11 H4 類比:工程值 / 訊號值
+ throw new Error(`值 ${t||'(空)'} 無法辨識(用 TRUE/FALSE、數字、'文字'、T#5s / TOD#08:00:00、列舉名稱 RUN 或類比 {"eng": 50} / wire_break)`)}
 function parseMap(t){const o={};for(const part of t.split(/[;\n]/)){const x=part.trim();if(!x)continue;const i=x.indexOf('=');
  if(i<1)throw new Error(`「${x}」缺少 =(格式:變數=值)`);const k=x.slice(0,i).trim();if(!/^[A-Za-z_][\w.\[\],]*$/.test(k))throw new Error(`變數名稱 ${k} 不合法`);o[k]=parseV(x.slice(i+1))}return o}
 function scnFromJson(quiet){let j;try{j=JSON.parse($('scn').value)}catch(e){if(!quiet)toast('情境 JSON 格式錯誤:'+e.message,'er',5000);return false}
@@ -1450,7 +1465,7 @@ function covRender(c){const box=$('tstcov');if(!c){box.hidden=true;box.innerHTML
   (x.uncovered.length?`<span class="covmiss">⚠ 未覆蓋狀態:${x.uncovered.map(esc).join(', ')}</span>`:'')+
   (x.unmatched.length?`<span class="covmiss">⚠ 選擇子出現沒有對應標籤的值(無 ELSE,不執行任何分支):${x.unmatched.map(v=>esc(String(v))).join(', ')}</span>`:'')+'</div>').join('')}
 async function tst(){if(scn.mode=='table'){const bad=scnToJson();if(bad){scnRender();toast(`情境表格有 ${bad} 個欄位格式錯誤(紅框)`,'er');return}}else if(!scnFromJson())return;
- const done=busy();try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:$('profile').value})}),j=await r.json();
+ const done=busy();try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:$('profile').value,rack:rk.cfg||undefined})}),j=await r.json();
  if(!r.ok){scn.res=null;scn.fbres=null;covRender(null);if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
  scn.res=j.steps;scn.fbres=j.feedback;scnRender();covRender(j.coverage);const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length,cv=j.coverage,cvp=cv&&cv.total?` · CASE ${cv.percent}%`:'',cvlow=cv&&cv.total&&cv.covered<cv.total;
  const fbl=j.feedback&&j.feedback.length?`\n🔌 設備回授 ${j.feedback.length} 條規則 · 觸發 ${j.feedback.reduce((a,x)=>a+x.fires,0)} 次(`+j.feedback.map(x=>`${x.name} ${x.fires}`).join('、')+')':'';
@@ -1800,7 +1815,7 @@ function rkLed(pl,m,L,ctx){let st='',dup='',ch='';
  else{ch=`${pl.place}:${L.kind}.${L.index}`;const v=ctx.bind[ch];if(v&&v.length){st='on';if(new Set(v.map(x=>x.name.toLowerCase())).size>1)dup=' dup'}}
  const p=rk.idx.led_pad_px,c=RK_COL[st=='alt'?L.alt:L.on]||RK_COL.g;
  return `<span class="rkled${st?' '+st:''}${dup}" data-led="${L.id}" data-place="${pl.place}"${ch?` data-ch="${ch}"`:''} style="left:${L.x-p}px;top:${L.y-p}px;width:${L.w+2*p}px;height:${L.h+2*p}px;`
-  +`--sp:url(${rk.base+m.leds_img});--bx:${p-L.x}px;--by:${p-L.y}px;--by2:${p-L.y-m.h}px;--gd:${Math.round(Math.max(L.w,L.h)*3)}px;--gc:${c}"></span>`}
+  +`--sp:url(${rk.base+m.leds_img});--bx:${p-L.x}px;--by:${p-L.y}px;--by2:${p-L.y-m.h}px;--gd:${Math.round(Math.max(L.w,L.h)*3)}px;--gc:${RK_COL[L.on]||c};--ga:${RK_COL[L.alt]||c}"></span>`}
 function rkCap(it,H,ctx){const pl=it.pl,sp=rk.res.spans||{},sb=pl.place=='cpu'&&ctx.pl.sb,diag=ctx.err.has(String(pl.place));
  const lines=[...(sp[pl.place]||[])];if(sb)lines.push(...(sp.sb||[]).map(x=>'SB '+x));const lab=pl.place=='cpu'?'插槽 1 · CPU':pl.label;
  const title=`${lab} ${pl.module}\n${lines.join('\n')}`,per=Math.max(8,Math.floor((it.w-12)/12.6)),row=[];  // 位址範圍依模組寬度換行(等寬字約 12.6 px)
@@ -1809,11 +1824,11 @@ function rkCap(it,H,ctx){const pl=it.pl,sp=rk.res.spans||{},sb=pl.place=='cpu'&&
  const av=rkAvs(pl.place,ctx),chH=av.length?8+rkRows(av.map(a=>a.w),it.w-12)*40-6:0;
  ctx.capH=Math.max(ctx.capH||0,8+26+31.25+row.length*27.3+chH);
  return `<div class="rkcap${diag?' diag':''}" data-place="${pl.place}" style="left:${it.x}px;top:${H+8}px;width:${it.w}px"><div class="rkcapt" title="${escA(title)}"><small class="lb">${esc(lab)}</small>${esc(pl.module)}${row.map(l=>`<small>${esc(l)}</small>`).join('')}</div>`
-  +(av.length?`<div class="rkavs">${av.map(a=>`<span class="rkav" data-ch="${escA(a.c.id)}" data-place="${escA(String(a.c.place))}"><b>${esc(a.lab)}</b><i>${esc(a.nm)}</i></span>`).join('')}</div>`:'')+'</div>'}
+  +(av.length?`<div class="rkavs">${av.map(a=>`<span class="rkav" data-ch="${escA(a.c.id)}" data-place="${escA(String(a.c.place))}"><b>${esc(a.lab)}</b><i>${esc(a.nm)}</i>${a.c.analog?`<u>${esc(a.c.analog.range)}</u>`:''}</span>`).join('')}</div>`:'')+'</div>'}
 function rkAvs(place,ctx){const res=rk.res,pls=place=='cpu'&&ctx.pl.sb?['cpu','sb']:[String(place)];
  return res.channels.filter(c=>pls.includes(String(c.place))&&(c.kind=='AI'||c.kind=='AQ')&&(res.bindings[c.id]||[]).length).map(c=>{
   const lab=(c.place=='sb'?'SB ':'')+c.kind+c.index,nm=res.bindings[c.id].map(x=>x.name).join(', ');
-  return {c,lab,nm,w:Math.ceil(23+(lab.length+Math.min(10,Math.max(6,nm.length)))*12.6)}})}  // 內距 + 框 + 間距 23 px、等寬字 12.6 px、讀值 6–10 字
+  return {c,lab,nm,w:Math.ceil(23+(lab.length+Math.min(10,Math.max(6,nm.length)))*12.6+(c.analog?7+9*12.6:0))}})}  // 內距 + 框 + 間距 23 px、等寬字 12.6 px、讀值 6–10 字;E11 H4 量程 / 工程值欄最多 9 字
 function rkRows(ws,inner,gap=6){let rows=0,x=Infinity;for(const w0 of ws){const w=Math.min(w0,inner);if(x+gap+w>inner){rows++;x=w}else x+=gap+w}return rows}
 function rkScale(){if(rk.zoom!='fit')return rk.zoom;const w=$('rkwrap').clientWidth-24;return w>0&&rk.W?Math.max(0.4,Math.min(0.75,w/rk.W)):0.5}
 function rkFit(){if(!rk.W||$('rkview').hidden)return;const s=rkScale();$('rkstage').style.transform=`scale(${s})`;
@@ -1844,12 +1859,12 @@ function rkSrc(v){return [v.tags!=null?`<button type="button" class="iss" data-t
  v.code!=null?`<button type="button" class="iss" data-line="${v.code}" title="跳到程式第 ${v.code} 行">程式 ${v.code}</button>`:''].filter(Boolean).join(' · ')}
 function rkTable(){const res=rk.res,all=$('rkchall').checked,bind=res.bindings,rows=[];
  for(const pl of res.rack.places){const chs=res.channels.filter(c=>String(c.place)==String(pl.place)),list=all?chs:chs.filter(c=>bind[c.id]);if(!list.length)continue;
-  rows.push(`<tr class="mod"><td colspan="6">${esc(rkWhere(pl.place))} · ${esc(pl.module)}</td></tr>`);
+  rows.push(`<tr class="mod"><td colspan="7">${esc(rkWhere(pl.place))} · ${esc(pl.module)}</td></tr>`);
   for(const c of list){const v=bind[c.id]||[];
    rows.push(`<tr class="ch${v.length?'':' unb'}" data-ch="${escA(c.id)}"><td>${c.kind}.${c.index}</td><td class="ad">${esc(c.display||c.address)}</td>`
     +`<td class="vn">${v.length?v.map(x=>esc(x.name)+(x.bit!=null?`<span class="hint"> 位元 ${x.bit}</span>`:'')).join('<br>'):'—'}</td><td>${v.map(x=>esc(x.type)).join('<br>')}</td>`
-    +`<td class="lv"><span class="hint">—</span></td><td>${v.map(rkSrc).join('<br>')}</td></tr>`)}}  // E11 H3b:模擬值欄由 rkApply() 更新
- $('rkch').innerHTML=`<thead><tr><th>通道</th><th>位址</th><th>變數</th><th>型別</th><th title="模擬執行時的值(數位 TRUE / FALSE、類比原始值)">模擬值</th><th>來源(行)</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="6" class="hint">沒有已綁定的通道(勾選「列出全部通道」可看每個通道的位址)</td></tr>'}</tbody>`;
+    +`<td class="lv"><span class="hint">—</span></td><td class="rg">${rkRangeCell(c)}</td><td>${v.map(rkSrc).join('<br>')}</td></tr>`)}}  // E11 H3b:模擬值欄由 rkApply() 更新
+ $('rkch').innerHTML=`<thead><tr><th>通道</th><th>位址</th><th>變數</th><th>型別</th><th title="模擬執行時的值(數位 TRUE / FALSE、類比原始值 → 訊號值 · 工程值)">模擬值</th><th title="類比通道的量程(改了會寫進組態 analog;工程值 scale 請在組態 JSON 設定)">量程</th><th>來源(行)</th></tr></thead><tbody>${rows.join('')||'<tr><td colspan="7" class="hint">沒有已綁定的通道(勾選「列出全部通道」可看每個通道的位址)</td></tr>'}</tbody>`;
  $('rkchn').textContent=`已綁定 ${res.bound} / ${res.channels.length}`}
 function rkFlash(id){const led=$('rkstage').querySelector(`.rkled[data-ch="${CSS.escape(id)}"]`);
  if(!led){toast('這個通道在模型上沒有燈號(CPU 內建類比 / 類比訊號板),位址與變數見通道表','info',4000);return}
@@ -1876,24 +1891,26 @@ function rkTipHtml(t){const res=rk.res,ctx=rk.ctx;if(!res||!ctx)return'';
   return `<div class="n">${esc(pl.label)} · ${esc(pl.module)}</div>`+(d||`<div class="h">${esc(id.replace('.',' '))}</div><div class="n">PROFINET 埠燈號:示意(未連線)</div>`)}
  const c=res.channels.find(c=>c.id==t.dataset.ch),v=res.bindings[c.id]||[];
  let h=`<div class="h">${RK_KIND[c.kind]} 通道 ${c.index} · <code>${esc(c.display||c.address)}</code></div><div class="n">${esc(rkWhere(c.place))} · ${esc(c.module)}</div>`;
+ if(c.analog)h+=`<div class="n">量程 ${esc(c.analog.text)}${c.analog.configured?'':'(型錄預設量程,待實機)'}${c.analog.note?' · '+esc(c.analog.note):''}</div>`;
  if(!v.length)return h+'<div class="n">未綁定變數</div>';
  h+=v.map(x=>`<div><span class="v">${esc(x.name)}</span> <span class="n">${esc(x.type)} ${esc(x.address)}${x.bit!=null?' · 位元 '+x.bit:''}</span></div><div class="n">${[x.tags!=null?'點位表第 '+x.tags+' 行':'',x.code!=null?'程式第 '+x.code+' 行':''].filter(Boolean).join(' · ')}</div>`).join('');
  if(new Set(v.map(x=>x.name.toLowerCase())).size>1)h+=`<div class="w">⚠ ${v.length} 個變數接在同一個通道</div>`;
  const L=rkLiveNow();if(L)return h+rkTipLive(c,v,L);
  return h+(rk.live?'<div class="w">程式或模擬設定已修改:重新開始模擬後燈號才會跟著變數</div>':'<div class="n">執行模擬後燈號跟著變數(亮 = TRUE)</div>')}
 // 模擬值、待寫入與可以做的操作(切換 / 到 I/O 面板 / 唯讀的原因)
-function rkTipLive(c,v,L){const i=rkChLive(c.id,L),dig=c.kind=='DI'||c.kind=='DQ',out=c.kind=='DQ'||c.kind=='AQ';
+function rkTipLive(c,v,L){const i=rkChLive(c.id,L),dig=c.kind=='DI'||c.kind=='DQ',out=c.kind=='DQ'||c.kind=='AQ',z=i&&c.analog?rkAna(c.analog,i.pval):null;
  if(!i){const mm=v.map(x=>rk.res.mismatch.find(m=>m.name.toLowerCase()==x.name.toLowerCase())).find(Boolean);
   const why=mm?esc(mm.msg):!v.some(x=>x.code!=null)?'程式沒有宣告這個變數(只在點位表);模擬依程式'
    :L.key!==simKey()?'程式已修改,重新開始模擬後才有這個變數':'這個變數不在 PROGRAM 層(例:宣告在功能塊內),模擬快照沒有它的值;AT 位址請放在 PROGRAM 或全域宣告';
   return `<div class="w">沒有模擬值:${why}</div>`}
  const f=x=>dig?(rkBit(x,i.x.bit)?'TRUE':'FALSE'):esc(fmtV(x,i.m.type));
  let s=`<div class="h">模擬值:${f(i.val)}${i.x.bit!=null?` <span class="n">(${esc(i.m.name)} = ${esc(fmtV(i.val,i.m.type))} 的位元 ${i.x.bit})</span>`:''}${dig?'':' <span class="n">(原始值)</span>'}</div>`;
+ if(z)s+=`<div class="${z.fault?'e':'h'}">${esc(z.long)}</div>`;
  if(i.pend)s+=`<div class="w">待寫入:${f(i.pval)}(${sim.mode=='run'?'下一個掃描週期生效':'按「單步」或「執行」後生效'})</div>`;
  if(L.rep)s+=`<div class="n">批次回放(唯讀):按「執行」或「單步」開始互動模擬後可以切換輸入</div>`;
  else if(i.drv)s+=`<div class="w">由設備回授規則「${esc(i.drv)}」驅動,不可手動切換(在「測試」頁停用規則或取消「套用設備回授規則」)</div>`;
  else if(i.sw)s+=`<div class="n">點一下切換${i.x.bit!=null?'這個位元':''}(等同 I/O 面板開關)</div>`;
- else if(i.ai)s+=`<div class="n">點一下到 I/O 面板輸入原始值</div>`;
+ else if(i.ai)s+=`<div class="n">點一下到 I/O 面板輸入原始值;工程值 / 斷線模擬見機架下方「類比輸入模擬」</div>`;
  else if(out)s+=`<div class="n">輸出:由程式決定(不可強制)</div>`;
  else if(!rkAct(L))s+=`<div class="n">按「執行」或「單步」後可以切換輸入</div>`;
  return s}
@@ -1925,21 +1942,27 @@ function rkChLive(ch,L){const v=rk.res&&rk.res.bindings[ch]||[],kind=ch.split(':
  return null}
 function rkApply(){const res=rk.res,ctx=rk.ctx,sg=$('rkstage');if(!res||!ctx||!rk.cfg||!ctx.R)return;
  const L=rkLiveNow(),R=ctx.R,err=rkErrNow(),run=!!L&&(L.rep||sim.mode=='run');let drvAny=false,pendAny=false,nsAny=false;
+ const flt=rkFaults(L);  // E11 H4:斷線 / 上溢 / 下溢的類比通道 → 通道燈紅、該模組 DIAG 紅
  sg.querySelectorAll('.rkled').forEach(e=>{const ch=e.dataset.ch,tg=(c,b)=>e.classList.toggle(c,!!b);
-  if(!ch){const id=e.dataset.led;if(id=='RUN'){tg('on',run);tg('alt',!run)}else if(id=='ERROR')tg('on',R.errors||err);return}
+  if(!ch){const id=e.dataset.led;if(id=='RUN'){tg('on',run);tg('alt',!run)}else if(id=='ERROR')tg('on',R.errors||err);
+   else if(id=='DIAG'){const bad=ctx.err.has(e.dataset.place)||flt.places.has(e.dataset.place);tg('alt',bad);tg('on',!bad)}return}
   const v=ctx.bind[ch]||[],kind=ch.split(':')[1].split('.')[0];let on=v.length>0,i=null;
   if(L){i=rkChLive(ch,L);on=!!i&&(kind=='AI'||kind=='AQ'||rkBit(i.pval,i.x.bit));if(i&&i.drv)drvAny=true;if(i&&i.pend)pendAny=true;if(v.length&&!i)nsAny=true}
+  const bad=flt.ch.has(ch);if(bad)on=false;tg('alt',bad);
   tg('on',on);tg('bd',i);tg('ns',L&&v.length&&!i);tg('pend',i&&i.pend);tg('rksw',i&&i.sw);tg('drv',i&&i.drv);tg('aio',i&&i.ai);
   if(i&&i.sw){e.setAttribute('role','switch');e.tabIndex=0;e.setAttribute('aria-checked',on);e.setAttribute('aria-label',`${i.m.name}(${i.x.address}${i.x.bit!=null?' 位元 '+i.x.bit:''})`)}
   else if(e.hasAttribute('role')){['role','tabindex','aria-checked','aria-label'].forEach(a=>e.removeAttribute(a))}});
  sg.querySelectorAll('.rkav').forEach(e=>{const ch=e.dataset.ch,i=L&&rkChLive(ch,L),o=e.querySelector('i');
   e.classList.toggle('lv',!!i);e.classList.toggle('ns',!!L&&!i);e.classList.toggle('pend',!!(i&&i.pend));e.classList.toggle('aio',!!(i&&i.ai));
-  const t=i?fmtV(i.pval,i.m.type):L?'—':(res.bindings[ch]||[]).map(x=>x.name).join(', ');if(o.textContent!==t)o.textContent=t});
+  const t=i?fmtV(i.pval,i.m.type):L?'—':(res.bindings[ch]||[]).map(x=>x.name).join(', ');if(o.textContent!==t)o.textContent=t;
+  const u=e.querySelector('u'),c=rkCh(ch);if(u&&c&&c.analog){const z=i?rkAna(c.analog,i.pval):null,ut=z?z.short:c.analog.range;if(u.textContent!==ut)u.textContent=ut;
+   e.classList.toggle('flt',!!(z&&z.fault));e.title=z?z.long:c.analog.text}});
  const lab=$('rklive'),txt=rkLiveText(L,err);if(lab.dataset.h!==txt){lab.innerHTML=txt;lab.dataset.h=txt;lab.hidden=!txt}
  const lg=L?'<i></i>亮燈 = TRUE(類比:有模擬值)<i class="o"></i>外框 = 已綁定'+(nsAny?'<i class="d"></i>虛線 = 沒有模擬值':'')+(drvAny?'<i class="b"></i>藍框 = 設備回授驅動':'')
-  +(pendAny?'<i class="p"></i>閃爍 = 待寫入':'')+'<i class="y"></i>RUN 黃 = 暫停 / 停止<i class="r"></i>紅 = 錯誤':RK_LEG0;
+  +(pendAny?'<i class="p"></i>閃爍 = 待寫入':'')+'<i class="y"></i>RUN 黃 = 暫停 / 停止<i class="r"></i>紅 = 錯誤'+(flt.ch.size||flt.chips?'(類比:斷線 / 上溢 / 下溢)':''):RK_LEG0;
  if(rk.lg!==lg){$('rklegend').innerHTML=lg;rk.lg=lg}
  if($('rkchbox').open)rkTableVals(L);
+ rkAis(L);
  const tt=sg.querySelector('.tip');if(tt&&!rkTip.hidden&&rkTipHtml(tt)!==rkTip.dataset.h)rkTipShow(tt)}
 function rkLiveText(L,err){const em=err?`<span class="er">✘ ${esc(rk.simErr.msg)}</span>`:'';
  if(!L)return em||(rk.live?'<span class="wn">程式或模擬設定已修改:按「執行」或「單步」重新開始模擬後,燈號才會跟著模擬</span>':'');
@@ -1949,8 +1972,65 @@ function rkLiveText(L,err){const em=err?`<span class="er">✘ ${esc(rk.simErr.ms
 function rkTableVals(L){$('rkch').querySelectorAll('td.lv').forEach(td=>{const ch=td.parentNode.dataset.ch,kind=ch.split(':')[1].split('.')[0],v=rk.res.bindings[ch]||[];let h;
  if(!L||!v.length)h='<span class="hint">—</span>';
  else{const i=rkChLive(ch,L);if(!i)h='<span class="hint">沒有模擬值</span>';
-  else{const f=x=>kind=='DI'||kind=='DQ'?(rkBit(x,i.x.bit)?'<b class="t">● TRUE</b>':'○ FALSE'):esc(fmtV(x,i.m.type));h=f(i.val)+(i.pend?` <span class="w">→ ${f(i.pval)}(待寫入)</span>`:'')}}
+  else{const c=rkCh(ch),an=x=>{const z=c&&c.analog&&rkAna(c.analog,x);return z?` <span class="${z.fault?'er':'hint'}">${esc(z.mid)}</span>`:''};
+   const f=x=>kind=='DI'||kind=='DQ'?(rkBit(x,i.x.bit)?'<b class="t">● TRUE</b>':'○ FALSE'):esc(fmtV(x,i.m.type))+an(x);h=f(i.val)+(i.pend?` <span class="w">→ ${f(i.pval)}(待寫入)</span>`:'')}}
  if(td.dataset.h!==h){td.innerHTML=h;td.dataset.h=h}})}
+// ---- E11 H4:類比模組換算(原始值 → 訊號 mA / V → 工程值,同 plc_st/analog.py;S7-1200 型錄數字,待實機)----
+// 通道的量程與工程值 scale 來自機架組態 analog(/api/hw/rack 的 channels[].analog);斷線 / 上溢 / 下溢 → 通道燈紅、模組 DIAG 紅、讀值晶片紅框。
+const RK_AST={rated:'',over:'上衝',under:'下衝',overflow:'上溢',underflow:'下溢',wire_break:'斷線',clamped:'限制為 0'};
+const rkNum=x=>{const a=Math.abs(x),t=x.toFixed(a>=1000?0:a>=100?1:2);return /^-0(\.0+)?$/.test(t)?t.slice(1):t};
+const rkLim=x=>String(+x.toFixed(4));  // 型錄門檻 / 量程端點照原值顯示(1.185 mA、22.81 mA、0…100)
+function rkCh(id){const r=rk.res;if(!r)return null;if(rk.chmSrc!==r){rk.chmSrc=r;rk.chm=new Map(r.channels.map(c=>[c.id,c]))}return rk.chm.get(id)}
+function rkAna(a,raw){if(typeof raw!='number'||!isFinite(raw))return null;const[r0,r1]=a.raw,[e0,e1]=a.eng,o=a.over,u=a.under,inp=a.dir=='in';let st;
+ if(raw>o.max)st='overflow';else if(raw>r1)st='over';else if(raw>=r0)st='rated';
+ else if(inp)st=u&&raw>=u.min?'under':a.wire_break_below!=null&&raw<a.wire_break_below?'wire_break':'underflow';
+ else st=a.underflow&&raw<=a.underflow[1]?'underflow':u&&raw>=u.min?'under':'clamped';
+ const lin=st=='rated'||st=='over'||st=='under',sig=lin?e0+(raw-r0)*(e1-e0)/(r1-r0):st=='clamped'&&a.unit=='mA'?0:null,
+  eng=lin&&a.scale?a.scale[0]+(raw-r0)*(a.scale[1]-a.scale[0])/(r1-r0):null,fault=st=='overflow'||st=='underflow'||st=='wire_break';
+ const sv=sig!=null?`${rkNum(sig)} ${a.unit}`:'',ev=eng!=null?`${rkNum(eng)}${a.scale_unit?' '+a.scale_unit:''}`:'';
+ const ftxt=st=='overflow'?(inp?`上溢(> ${rkLim(o.eng)} ${a.unit})`:'上溢:輸出 STOP 模式替代值(預設 0)')
+  :st=='wire_break'?`斷線 / 下溢(< ${rkLim(u.eng)} ${a.unit})`:st=='underflow'?(inp?'下溢'+(u?`(< ${rkLim(u.eng)} ${a.unit})`:''):'下溢:輸出 STOP 模式替代值(預設 0)'):'';
+ const mid=fault?ftxt:[sv,ev].filter(Boolean).join(' · ')+(RK_AST[st]?`(${RK_AST[st]})`:'');
+ return {st,fault,sig,eng,short:fault?RK_AST[st]:(ev||sv),mid,long:`原始值 ${raw} → ${mid}`}}
+function rkFaults(L){const o={ch:new Set(),places:new Set(),chips:0};if(!L||!rk.res)return o;
+ for(const c of rk.res.channels){if(!c.analog||!(rk.res.bindings[c.id]||[]).length)continue;const i=rkChLive(c.id,L);if(!i)continue;
+  const z=rkAna(c.analog,i.pval);if(z&&z.fault){o.ch.add(c.id);o.places.add(String(c.place));o.chips++}}return o}
+// 通道表「量程」欄:類比通道可選量程(寫進組態 analog,沒寫 = 型錄預設);工程值 scale 在組態 JSON 設定
+function rkRangeCell(c){const a=c.analog;if(!a)return'';
+ return `<select data-rg="${escA(c.id)}" aria-label="${escA(rkWhere(c.place)+' '+c.kind+'.'+c.index)} 量程">${a.options.map(o=>`<option${o==a.range?' selected':''}>${esc(o)}</option>`).join('')}</select>`
+  +(a.scale?`<small class="hint"> → ${rkLim(a.scale[0])}…${rkLim(a.scale[1])} ${esc(a.scale_unit)}</small>`:'')+(a.configured?'':'<small class="hint">(預設)</small>')}
+function rkSetRange(id,range){if(!rk.cfg)return;const c=rkClone(rk.cfg),[place,key]=id.split(':'),slots=c.slots&&typeof c.slots=='object'?c.slots:{},sk=Object.keys(slots).find(k=>+k==+place);
+ let sp=place=='cpu'?c.cpu:place=='sb'?c.sb:sk!=null?slots[sk]:null;if(sp==null)return;sp=typeof sp=='string'?{model:sp}:rkClone(sp);
+ const an=sp.analog&&typeof sp.analog=='object'&&!Array.isArray(sp.analog)?sp.analog:{},nk=k=>k.replace(/[\s.]/g,'').toUpperCase(),ek=Object.keys(an).find(k=>nk(k)==nk(key))||key,old=an[ek];
+ an[ek]=old&&typeof old=='object'?Object.assign(old,{range}):range;sp.analog=an;
+ if(place=='cpu')c.cpu=sp;else if(place=='sb')c.sb=sp;else slots[sk]=sp;rkSetCfg(c);toast(`${rkWhere(place)} ${key} 量程改為 ${range}(已寫進組態 analog)`,'ok')}
+// 類比輸入模擬(互動模擬中、程式有 AT 綁定的類比輸入):拖曳 / 輸入工程值(沒有 scale 時為 mA / V)→ 原始值寫入;斷線 / 上溢 / 下溢按鈕
+function rkAiConv(a){const[r0,r1]=a.raw,[e0,e1]=a.eng,s=a.scale;
+ return {toU:raw=>s?s[0]+(raw-r0)*(s[1]-s[0])/(r1-r0):e0+(raw-r0)*(e1-e0)/(r1-r0),
+  toRaw:v=>{const f=s?r0+(v-s[0])*(r1-r0)/(s[1]-s[0]):r0+(v-e0)*(r1-r0)/(e1-e0);if(f>a.over.max+0.5)return 32767;
+   if(a.under){if(f<a.under.min-0.5)return -32768}else if(f<r0)return r0;return Math.sign(f)*Math.floor(Math.abs(f)+0.5)}}}
+function rkAiSpan(a){const c=rkAiConv(a),x=[c.toU(a.under?a.under.min:a.raw[0]),c.toU(a.over.max)];return[Math.min(...x),Math.max(...x)]}
+function rkAiRow({c,i}){const a=c.analog,u=a.scale?a.scale_unit:a.unit,[lo,hi]=rkAiSpan(a),nm=i.m.name,what=a.scale?'工程值':'訊號值';
+ return `<div class="rkai" data-ch="${escA(c.id)}" data-name="${escA(nm)}"><span class="nm"><b>${esc(nm)}</b><small>${esc(rkWhere(c.place))} ${c.kind}.${c.index} · ${esc(a.text)}</small></span>`
+  +`<input type="range" min="${lo}" max="${hi}" step="any" aria-label="${escA(nm)} ${what}"><input type="number" step="any" aria-label="${escA(nm)} ${what}(${escA(u)})"><span class="u">${esc(u)}</span>`
+  +`<span class="sp">${a.wire_break_below!=null?`<button type="button" class="ghost" data-sp="wb" title="4–20 mA 斷線:電流低於 ${rkLim(a.under.eng)} mA → 原始值 -32768">斷線</button>`:''}`
+  +`<button type="button" class="ghost" data-sp="of" title="超出上衝範圍(> ${rkLim(a.over.eng)} ${escA(a.unit)})→ 原始值 32767">上溢</button>`
+  +`${a.underflow&&a.wire_break_below==null?`<button type="button" class="ghost" data-sp="uf" title="低於下衝範圍 → 原始值 -32768">下溢</button>`:''}</span><output></output></div>`}
+function rkAis(L){const box=$('rkais'),res=rk.res;
+ const items=L&&res?res.channels.filter(c=>c.kind=='AI'&&c.analog).map(c=>({c,i:rkChLive(c.id,L)})).filter(x=>x.i&&x.i.ai):[];
+ if(!items.length){if(!box.hidden){box.hidden=true;box.innerHTML='';box.dataset.sig=''}return}
+ const sig=items.map(x=>x.c.id+'|'+x.i.m.name+'|'+x.c.analog.text).join(';');
+ if(box.dataset.sig!==sig){box.dataset.sig=sig;box.innerHTML='<div class="rkaih"><b>類比輸入模擬</b><span class="hint">拖曳或輸入工程值(沒有 scale 時為 mA / V)→ 換算成原始值寫入,同 I/O 面板;斷線 / 上溢 / 下溢模擬傳送器故障(數值依 S7-1200 型錄,待實機)</span></div>'+items.map(rkAiRow).join('');box.hidden=false}
+ for(const{c,i}of items){const row=box.querySelector(`.rkai[data-ch="${CSS.escape(c.id)}"]`);if(!row)continue;const a=c.analog,z=rkAna(a,i.pval);
+  const out=row.querySelector('output'),t=`${i.m.name} = ${fmtV(i.pval,i.m.type)} → ${z?z.mid:'—'}${i.pend?'(待寫入)':''}`;if(out.textContent!==t){out.textContent=t;out.classList.toggle('flt',!!(z&&z.fault))}
+  const v=z&&!z.fault?(a.scale?z.eng:z.sig):null,rg=row.querySelector('input[type=range]'),nb=row.querySelector('input[type=number]');
+  if(v!=null){if(document.activeElement!==rg)rg.value=v;if(document.activeElement!==nb)nb.value=+v.toFixed(3)}else if(document.activeElement!==nb)nb.value=''}}
+$('rkais').addEventListener('input',e=>{const t=e.target;if(t.type!='range')return;const row=t.closest('.rkai'),c=rkCh(row.dataset.ch);if(!c)return;
+ row.querySelector('input[type=number]').value=+(+t.value).toFixed(3);simSet(row.dataset.name,rkAiConv(c.analog).toRaw(+t.value))});
+$('rkais').addEventListener('change',e=>{const t=e.target;if(t.type!='number'||t.value==='')return;const row=t.closest('.rkai'),c=rkCh(row.dataset.ch);if(!c)return;
+ simSet(row.dataset.name,rkAiConv(c.analog).toRaw(+t.value))});
+$('rkais').addEventListener('click',e=>{const b=e.target.closest('button[data-sp]');if(!b)return;simSet(b.closest('.rkai').dataset.name,b.dataset.sp=='of'?32767:-32768)});
+$('rkch').addEventListener('change',e=>{const sel=e.target.closest('select[data-rg]');if(sel)rkSetRange(sel.dataset.rg,sel.value)});
 // 點輸入燈 = I/O 面板開關(整組讀取的 WORD 等切換該位元;待寫入的值為基準,連點兩下 = 取消)
 function rkToggle(t){const L=rkLiveNow(),i=L&&rkChLive(t.dataset.ch,L);if(!i||!i.sw)return false;let nv;
  if(i.x.bit==null)nv=!rkBit(i.pval,null);else{const n=Number(i.pval)||0,p=2**i.x.bit;nv=rkBit(n,i.x.bit)?n-p:n+p}
@@ -1976,7 +2056,7 @@ $('rackcard').addEventListener('change',rkFromSel);
 $('rkchall').addEventListener('change',()=>{if(rk.res){rkTable();rkApply()}});
 $('rkchbox').addEventListener('toggle',()=>{if($('rkchbox').open)rkApply()});
 $('scan').addEventListener('input',()=>rkApply());$('usefb').addEventListener('change',()=>rkApply());  // E11 H3b:模擬設定改了 → 回到綁定顯示(直到重新開始)
-$('rkch').addEventListener('click',e=>{if(e.target.closest('button'))return;const tr=e.target.closest('tr.ch');if(tr)rkFlash(tr.dataset.ch)});
+$('rkch').addEventListener('click',e=>{if(e.target.closest('button,select'))return;const tr=e.target.closest('tr.ch');if(tr)rkFlash(tr.dataset.ch)});
 $('rkiss').addEventListener('click',e=>{const b=e.target.closest('button[data-prof]');if(!b)return;$('profile').value=b.dataset.prof;$('profile').dispatchEvent(new Event('change',{bubbles:true}));toast('Profile 已切換為 '+b.dataset.prof,'ok')});
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-tline]');if(b)tagJump(+b.dataset.tline)});
 function tagJump(n){tab('gen');const ta=$('tags'),ls=ta.value.split('\n');n=Math.max(1,Math.min(n,ls.length))-1;let pos=0;for(let k=0;k<n;k++)pos+=ls[k].length+1;

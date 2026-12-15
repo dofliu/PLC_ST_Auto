@@ -21,10 +21,18 @@ E6 長時程模擬:預設啟用計時器快轉(`VirtualPLC.ff_begin/ff_end`),`"m
 
 E7 設備回授模型:情境頂層 `"feedback": [{"name", "when", "target", "delay", "off_delay"}, ...]`(格式見 plc_st.feedback),
 每個掃描週期結束後依延遲規則改寫輸入;步驟 `"feedback": {"規則名稱": false}` 停用 / 啟用規則(模擬設備故障)。
-`run_scenario_full` 另回傳 `feedback`:每條規則的狀態與觸發次數。"""
+`run_scenario_full` 另回傳 `feedback`:每條規則的狀態與觸發次數。
+
+E11 H4 類比通道:情境頂層 `"analog": {"AI_Level": {"range": "4-20mA", "scale": [0, 100], "unit": "%"}}`(或只寫量程
+`"AI_Level": "4-20mA"`;量程名稱同型錄 S7-1200,方向依 `kind` 或 AT 位址 %Q → 輸出),或由機架組態取得(`analog=`,
+`plc-st test --rack`、UI 測試頁有機架組態時)。這些變數的 set 可寫 `{"eng": 50}`(工程值)、`{"mA": 12}` / `{"V": 5}`
+(訊號值)、`{"raw": 13824}` 或 `"wire_break"` / `"overflow"` / `"underflow"`(斷線 / 上溢 / 下溢,也可寫中文);
+數字仍是原始值。expect 可寫 `{"eng": 50, "tol": 0.5}`(容差預設額定範圍 0.5 %)、`{"mA": 12}` 或狀態字串。
+換算見 plc_st.analog(數字摘自 S7-1200 系統手冊,待實機)。`run_scenario_full` 另回傳 `analog`:{變數: 量程說明}。"""
 import json
 import math
 
+from .analog import SPECIALS, expect_check, scenario_channels, value_raw
 from .coverage import report as case_report
 from .feedback import FeedbackModel
 from .interpreter import VirtualPLC, STError, time_literal
@@ -92,9 +100,15 @@ def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=Fal
     return run_scenario_full(source, spec, profile, scan_ms, probe_late, fast)["steps"]
 
 
-def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True):
+def _analog_want(want):
+    """expect 的值是否為類比寫法(物件或 wire_break / overflow / underflow)。"""
+    return isinstance(want, dict) or (isinstance(want, str) and
+                                      (want.strip().lower() in SPECIALS or want.strip() in SPECIALS))
+
+
+def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True, analog=None):
     """{"steps": 同 run_scenario_detail, "coverage": CASE 狀態覆蓋率(E4,見 plc_st.coverage.report),
-    "fast_forward": 快轉統計(E6)}。"""
+    "fast_forward": 快轉統計(E6), "analog": 類比通道(E11 H4)}。analog:{變數小寫: analog.Channel}(機架組態)。"""
     spec = _load(spec)
     scan_ms = scan_ms or spec.get("scan_ms", 10)
     if not isinstance(scan_ms, int) or isinstance(scan_ms, bool) or scan_ms <= 0:
@@ -106,6 +120,7 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
     plc = VirtualPLC(source, scan_ms=scan_ms, profile=profile or spec.get("profile", "iec"))
     plc.coverage = {}
     inv_all = _invariants(spec.get("invariants"), "scenario")
+    achs = scenario_channels(spec, plc, analog)  # E11 H4:類比通道(工程值 / 斷線 / 上溢)
     fbm = FeedbackModel(plc, spec.get("feedback"), "scenario feedback").start()
     out, total = [], 0
     for i, st in enumerate(spec["steps"]):
@@ -120,11 +135,21 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                 fbm.apply()  # 設備狀態不受 PLC 斷電影響
             if st.get("feedback") is not None:
                 fbm.toggle(st["feedback"], f"step {label}: feedback")
+            set_raw = {}
             for n, v in (st.get("set") or {}).items():
                 rule = fbm.driven(n)
                 if rule:
                     raise STError(f"step {label}: {n} is driven by feedback rule {rule!r}; "
                                   f'disable it first with "feedback": {{"{rule}": false}}')
+                ach = achs.get(str(n).lower())
+                if ach is not None:
+                    raw = value_raw(ach, v, f"step {label}: {n}")
+                    if raw != v:
+                        set_raw[n] = raw
+                    v = raw
+                elif _analog_want(v) and (isinstance(v, dict) or not (
+                        plc.enum_of(str(n)) or (plc.types.get(str(n).lower()) or "").upper() in ("STRING", "WSTRING"))):
+                    raise STError(_no_range(label, n, v))  # 列舉成員 OVERFLOW、字串值照舊交給 set_input
                 plc.set_input(n, v)
             if "ms" in st:
                 if not isinstance(st["ms"], (int, float)) or isinstance(st["ms"], bool) or st["ms"] < 0:
@@ -181,6 +206,16 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                     got = plc.get(n)
                 except (STError, KeyError):
                     raise STError(f"step {label}: unknown variable {n}")
+                ach = achs.get(str(n).lower())
+                if ach is None and isinstance(want, dict):
+                    raise STError(_no_range(label, n, want))
+                if ach is not None and _analog_want(want):  # E11 H4:工程值 / 訊號值(容差)或斷線等狀態
+                    try:
+                        ok, text = expect_check(ach, want, got)
+                    except STError as e:
+                        raise STError(f"step {label}: {n}: {e}") from None
+                    checks.append({"var": n, "expected": want, "actual": got, "actual_text": text, "pass": ok})
+                    continue
                 cmp = plc.enum_literal(n, want)  # 列舉:RUN / E_State#RUN(E2a)
                 if isinstance(cmp, str) and "#" in cmp and isinstance(got, int) and not isinstance(got, bool):
                     try:  # 期望值可寫成 T#1s / TOD#09:30:00 / D#2026-11-30(時間日期以毫秒比對)
@@ -195,11 +230,28 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                 checks.append(chk)
         except STError as e:
             raise _at(e, i)
-        out.append({"index": i, "step": label, "cycles": cycles, "t_ms": total * scan_ms,
-                    "set": dict(st.get("set") or {}), "checks": checks,
-                    "passed": all(c["pass"] for c in checks)})
+        rec = {"index": i, "step": label, "cycles": cycles, "t_ms": total * scan_ms,
+               "set": dict(st.get("set") or {}), "checks": checks,
+               "passed": all(c["pass"] for c in checks)}
+        if set_raw:  # E11 H4:工程值 / 斷線換算後實際寫入的原始值
+            rec["set_raw"] = set_raw
+        out.append(rec)
     return {"steps": out, "coverage": case_report(plc.ast, plc.coverage),
-            "fast_forward": {"enabled": ff, "cycles": total, **plc.ff_stats}, "feedback": fbm.summary()}
+            "fast_forward": {"enabled": ff, "cycles": total, **plc.ff_stats}, "feedback": fbm.summary(),
+            "analog": {_disp_name(plc, n): c.describe() for n, c in achs.items()}}
+
+
+def _no_range(label, n, v):
+    return (f"step {label}: {n}: {json.dumps(v, ensure_ascii=False)} is an analog value (eng / mA / V / wire_break …) "
+            f'but {n} has no analog range — add it to the scenario: "analog": {{"{n}": {{"range": "4-20mA", '
+            f'"scale": [0, 100], "unit": "%"}}}} (or run with the rack config: plc-st test --rack rack.json)')
+
+
+def _disp_name(plc, key):
+    """小寫變數鍵 → 宣告時的寫法(`ai_level` → `AI_Level`;陣列元素保留索引)。"""
+    base, sep, rest = key.partition("[")
+    d = (getattr(plc, "meta", {}) or {}).get(base) or {}
+    return (d.get("name") or base) + sep + rest
 
 
 LONG_CYCLES = 10000  # 超過這個週期數的情境 / 批次視為長時程:CLI 另印模擬時間與快轉統計
