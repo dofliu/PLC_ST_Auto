@@ -2,7 +2,7 @@
 
 - 手冊引用的截圖都存在、D2 截圖都有被引用。
 - 手冊程式碼區塊裡每一行 `plc-st …` 指令都能被 CLI parser 解析(旗標寫錯就失敗)。
-- 手冊第 12 節的指令列流程(BM-02)實際執行,輸出與手冊摘錄一致。
+- 手冊第 13 節(E11 H6 前為第 12 節)的指令列流程(BM-02)實際執行,輸出與手冊摘錄一致。
 - D2-F1:產生頁情境與點位表/需求不相干時略過情境驗證(UI 規則存在;行為由 tests/ui_d2.js 驗證)。
 - D2-F2:`END_IF` 等複合敘述結尾缺 ';' → 可攜性警告(matiec/OpenPLC 拒絕)。
 """
@@ -113,7 +113,7 @@ class Manual(unittest.TestCase):
 
 
 class CliWalkthrough(unittest.TestCase):
-    """手冊第 12 節:以 BM-02 檔案實際執行指令列流程。"""
+    """手冊第 13 節(指令列完整流程):以 BM-02 檔案實際執行指令列流程。"""
 
     @classmethod
     def setUpClass(cls):

@@ -1,0 +1,43 @@
+{
+  "_comment": "E11 H6:加熱攪拌槽(mixer.st)情境 — 槽溫(CPU 內建 AI0 0–10 V)與循環流量(訊號板 SB 1231 AI1 0–20 mA)以工程值 / 訊號值寫入,攪拌速度命令(CPU 內建 AQ0 0–20 mA)以工程值 / mA 比對;模擬流量計下溢(0–20 mA 沒有斷線偵測)與槽溫傳送器上溢。量程同 rack.json 的 analog;plc-st test 不加 --rack 也能跑(本檔 analog 已寫出量程)。",
+  "profile": "siemens-s7-1200",
+  "scan_ms": 100,
+  "analog": {
+    "AI_Temp": {"range": "0-10V", "scale": [0, 150], "unit": "°C"},
+    "AI_Flow": {"range": "0-20mA", "scale": [0, 20], "unit": "m³/h"},
+    "AQ_Speed": {"range": "0-20mA", "scale": [0, 1500], "unit": "rpm"}
+  },
+  "invariants": [
+    {"name": "攪拌沒有運轉時不加熱", "expr": "NOT (Q_Heater AND NOT Q_Agitator)"},
+    {"name": "類比故障時不加熱", "expr": "NOT (Q_Heater AND (AI_Temp > 32511 OR AI_Flow > 32511 OR AI_Flow < -4864))"}
+  ],
+  "steps": [
+    {"name": "上電:停止鈕 / 急停正常、槽蓋關閉、槽溫 25 °C、流量 5 m³/h", "set": {"I_StopOk": true, "I_EStopOk": true, "I_LidClosed": true, "AI_Temp": {"eng": 25}, "AI_Flow": {"eng": 5}}, "ms": 200,
+     "expect": {"Q_Agitator": false, "Q_Heater": false, "AQ_Speed": 0}},
+    {"name": "按啟動 → 攪拌運轉、速度命令 900 rpm;還沒有接觸器回授 → 不加熱", "set": {"I_StartPB": true}, "ms": 100,
+     "expect": {"Q_Agitator": true, "AQ_Speed": {"eng": 900}, "Q_Heater": false}},
+    {"name": "放開啟動鈕、接觸器回授 → 加熱(25 °C ≤ 58 °C);速度命令 12 mA", "set": {"I_StartPB": false, "I_AgitatorFb": true}, "ms": 100,
+     "expect": {"Q_Heater": true, "AQ_Speed": {"mA": 12, "tol": 0.01}}},
+    {"name": "槽溫 61 °C(≥ 60 °C)→ 停止加熱", "set": {"AI_Temp": {"eng": 61}}, "ms": 100, "expect": {"Q_Heater": false}},
+    {"name": "槽溫 59 °C(回差內)→ 仍不加熱", "set": {"AI_Temp": {"eng": 59}}, "ms": 100, "expect": {"Q_Heater": false}},
+    {"name": "槽溫傳送器 3.8 V(57 °C)→ 恢復加熱", "set": {"AI_Temp": {"V": 3.8}}, "ms": 100, "expect": {"Q_Heater": true}},
+    {"name": "循環流量 1 mA(1 m³/h < 2)→ 停止加熱、攪拌繼續", "set": {"AI_Flow": {"mA": 1}}, "ms": 100,
+     "expect": {"Q_Heater": false, "Q_Agitator": true}},
+    {"name": "流量恢復 5 m³/h → 加熱", "set": {"AI_Flow": {"eng": 5}}, "ms": 100, "expect": {"Q_Heater": true}},
+    {"name": "流量計下溢(低於 -3.52 mA → -32768)→ 同一個掃描週期停機、警報", "set": {"AI_Flow": "underflow"}, "ms": 100,
+     "expect": {"AI_Flow": "underflow", "Q_AlarmLamp": true, "Q_Heater": false, "Q_Agitator": false, "AQ_Speed": 0}},
+    {"name": "流量恢復、按啟動確認警報(1 個掃描週期)", "set": {"AI_Flow": {"eng": 5}, "I_StartPB": true}, "ms": 100,
+     "expect": {"Q_AlarmLamp": false, "Q_Agitator": false}},
+    {"name": "放開啟動鈕(仍停機)", "set": {"I_StartPB": false}, "ms": 100, "expect": {"Q_Agitator": false}},
+    {"name": "再按啟動 → 運轉、加熱", "set": {"I_StartPB": true}, "ms": 100,
+     "expect": {"Q_Agitator": true, "Q_Heater": true, "AQ_Speed": {"eng": 900}}},
+    {"name": "槽溫傳送器上溢(超過 11.759 V → 32767)→ 停機、警報", "set": {"I_StartPB": false, "AI_Temp": "overflow"}, "ms": 100,
+     "expect": {"AI_Temp": "overflow", "Q_AlarmLamp": true, "Q_Heater": false, "Q_Agitator": false}},
+    {"name": "槽溫恢復 30 °C、按啟動確認警報", "set": {"AI_Temp": {"eng": 30}, "I_StartPB": true}, "ms": 100,
+     "expect": {"Q_AlarmLamp": false, "Q_Agitator": false}},
+    {"name": "槽蓋打開時按啟動 → 不能啟動", "set": {"I_StartPB": false, "I_LidClosed": false}, "ms": 100, "expect": {"Q_Agitator": false}},
+    {"name": "(續)按住啟動鈕仍不動作", "set": {"I_StartPB": true}, "ms": 300, "expect": {"Q_Agitator": false, "Q_Heater": false, "AQ_Speed": 0}},
+    {"name": "槽溫 95 °C(過溫)→ 警報", "set": {"I_StartPB": false, "I_LidClosed": true, "AI_Temp": {"eng": 95}}, "ms": 100,
+     "expect": {"Q_AlarmLamp": true, "Q_Agitator": false}}
+  ]
+}

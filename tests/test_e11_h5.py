@@ -347,7 +347,9 @@ class HwPack(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 rows, failures = hw_pack.build(d)
             self.assertEqual(failures, [])
-            for name in os.listdir(RACK_DIR):
+            names = [os.path.relpath(os.path.join(dp, f), RACK_DIR) for dp, _, fs in os.walk(RACK_DIR) for f in fs]  # E11 H6:含子資料夾
+            self.assertIn(os.path.join("mixer_1215c", "rack.json"), names)
+            for name in names:
                 with self.subTest(name):
                     self.assertEqual(_read(os.path.join(d, "rack", name)), _read(os.path.join(RACK_DIR, name)))
             index = _read(os.path.join(d, "index.md"))

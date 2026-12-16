@@ -1793,12 +1793,15 @@ function rkCfgOpen(){rk.want=true;$('rkcfgbox').open=true;rkInit().then(()=>$('r
 function rkRender(){const R=rk.res&&rk.res.rack,b=$('rkbadge'),has=!!rk.cfg;$('rkempty').hidden=has;$('rkview').hidden=!rk.res;rkTipHide();
  if(has!==rk.had){$('rkcfgbox').open=has||!!rk.want;rk.had=has}  // 沒有機架時組態收合(不用 S7-1200 的人不佔版面),設定後展開
  const st=$('rkst');st.className='hint'+(rk.err?' er':'');st.textContent=rk.err?'✘ '+rk.err:'';
- if(!rk.cfg){b.textContent='未設定';b.className='badge';$('rkcfgsum').textContent='未設定';const l=$('rklive');l.hidden=true;l.textContent='';l.dataset.h='';return}
+ b.title='';if(!rk.cfg){b.textContent='未設定';b.className='badge';$('rkcfgsum').textContent='未設定';const l=$('rklive');l.hidden=true;l.textContent='';l.dataset.h='';return}
  if(rk.err){b.textContent='✘ 組態無法解析';b.className='badge no';$('rkcfgsum').textContent=rkModel(rk.cfg.cpu)||'(缺少 CPU)';return}
  if(!R)return;const nsm=R.places.filter(p=>typeof p.place=='number').length,sb=R.places.find(p=>p.place=='sb'),nw=R.issues.length-R.errors;
  $('rkcfgsum').textContent=R.cpu+(sb?' + '+sb.module:'')+(nsm?` + 擴充模組 ${nsm} 個`:'');
- b.textContent=R.errors?`✘ ${R.errors} 個組態錯誤`:`已綁定 ${rk.res.bound} / ${rk.res.channels.length}`;b.className='badge '+(R.errors?'no':nw?'wn':'ok');
+ const xw=rkXw(rk.res);  // E11 H6:點位表 / 程式 AT 位址交叉檢查的警告也反映在徽章(原本只看組態,有警告時仍是綠色)
+ b.textContent=R.errors?`✘ ${R.errors} 個組態錯誤`:`已綁定 ${rk.res.bound} / ${rk.res.channels.length}`+(xw?` · ⚠ ${xw}`:'');b.className='badge '+(R.errors?'no':nw||xw?'wn':'ok');
+ b.title=!R.errors&&xw?`交叉檢查 ${xw} 個警告(點位表 / 程式 AT 位址與機架,見卡片下方清單)`:'';
  rkDraw();rkSum();rkIss();rkTable();rkFit();rkApply()}
+function rkXw(res){const T=res.tags,C=res.code;return (T?(T.errors?1:T.issues.length):0)+(C?(C.error?1:C.issues.length):0)+res.mismatch.length}
 // 機架圖:CPU(SB 疊在 sb_area)→ 插槽 2…最後一個有寫的插槽(空插槽 / 裝不上的模組畫虛線框)→ 導軌尾端;模組下方標位址範圍
 function rkDraw(){const res=rk.res,R=res.rack,M=rk.idx.models,ctx={R,bind:res.bindings||{},pl:{},rej:{},err:new Set()};
  R.places.forEach(p=>ctx.pl[p.place]=p);R.rejected.forEach(r=>ctx.rej[r.place]=r);

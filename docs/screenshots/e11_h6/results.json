@@ -1,0 +1,187 @@
+[
+ {
+  "name": "E11H6-01 一開始沒有機架:徽章「未設定」、顯示「設定機架」",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H6-02 「設定機架」展開組態並聚焦 CPU 下拉:13 種 CPU 依系列分組;還沒選 CPU 時訊號板與插槽停用",
+  "pass": true,
+  "detail": "{\"open\":true,\"focus\":\"rk_cpu\",\"groups\":\"CPU 1211C:3,CPU 1212C:3,CPU 1214C:3,CPU 1215C:3,CPU 1217C:1\",\"sb\":true,\"slots\":true}"
+ },
+ {
+  "name": "E11H6-03 選 CPU 1215C DC/DC/DC:28 個內建通道(DI 14 / DQ 10 / AI 2 / AQ 2)、訊號板與插槽 2–9 可選、組態 JSON 同步",
+  "pass": true,
+  "detail": "{\n \"catalog\": \"s7_1200\",\n \"cpu\": \"CPU 1215C DC/DC/DC\",\n \"sb\": null,\n \"slots\": {}\n}"
+ },
+ {
+  "name": "E11H6-04 加訊號板 SB 1231 AI1 與插槽 2 SM 1223 DI8/DQ8:45 個通道、訊號板疊在 CPU 上、5 V 匯流排 200 / 1600 mA",
+  "pass": true,
+  "detail": "CPU 1215C DC/DC/DC + SB 1231 AI1 + 擴充模組 1 個 | ✔ 組態可安裝 · DI 22 · DQ 18 · AI 3 · AQ 2 · 5 V 背板匯流排 200 / 1600 mA · 已綁定 0 / 45 個通道 · 位址:IEC word 編號"
+ },
+ {
+  "name": "E11H6-05 預設 Profile iec:模組下方以 IEC word 編號標示(CPU AI %IW32–%IW33、AQ %QW32–%QW33、SB AI %IW40),提示切換為 siemens-s7-1200",
+  "pass": true,
+  "detail": "插槽 1 · CPU / CPU 1215C DC/DC/DC / DI %IX0.0–%IX1.5 · DQ %QX0.0–%QX1.1 · AI %IW32–%IW33 / AQ %QW32–%QW33 · SB AI %IW40"
+ },
+ {
+  "name": "E11H6-06 一鍵切換為 siemens-s7-1200:位址改為 TIA 寫法(CPU AQ %QW64–%QW66、SB AI %IW80、插槽 2 %I8.0–%I8.7 / %Q8.0–%Q8.7)",
+  "pass": true,
+  "detail": "插槽 1 · CPU / CPU 1215C DC/DC/DC / DI %I0.0–%I1.5 · DQ %Q0.0–%Q1.1 · AI %IW64–%IW66 / AQ %QW64–%QW66 · SB AI %IW80 || 插槽 2 / SM 1223 DI8/DQ8 / DI %I8.0–%I8.7 / DQ %Q8.0–%Q8.7"
+ },
+ {
+  "name": "E11H6-07 插槽 4 裝模組、插槽 3 空著 → 組態警告(實體上不能跳過插槽)、徽章黃色、插槽 3 畫成空插槽",
+  "pass": true,
+  "detail": "{\"b\":{\"text\":\"已綁定 0 / 53\",\"cls\":\"badge wn\",\"title\":\"\"},\"slots\":[\"插槽 3 空插槽\"]}"
+ },
+ {
+  "name": "E11H6-08 上傳故意寫錯的點位表:「點位表 × 機架」四種錯誤(通道不存在、兩個點位同一通道、類比對不齊、不在模組上)",
+  "pass": true,
+  "detail": "6,8,10,11"
+ },
+ {
+  "name": "E11H6-09 徽章反映交叉檢查警告:「已綁定 7 / 45 · ⚠ 4」黃色(原本只看組態、仍是綠色);同一通道的燈號黃框",
+  "pass": true,
+  "detail": "{\"text\":\"已綁定 7 / 45 · ⚠ 4\",\"cls\":\"badge wn\",\"title\":\"交叉檢查 4 個警告(點位表 / 程式 AT 位址與機架,見卡片下方清單)\"}"
+ },
+ {
+  "name": "E11H6-10 點「點位表第 11 行」→ 切到「產生」頁並選取那一行",
+  "pass": true,
+  "detail": "{\"tab\":true,\"text\":\"AI_Flow,INT,IN,,循環流量原始值:訊號板 SB 1231 AI1 只有 %IW80,%IW82\"}"
+ },
+ {
+  "name": "E11H6-11 上傳正確的點位表:✔ 位址都在機架的通道上、徽章「已綁定 11 / 45」綠色(沒有提示)",
+  "pass": true,
+  "detail": "{\"text\":\"已綁定 11 / 45\",\"cls\":\"badge ok\",\"title\":\"\"}"
+ },
+ {
+  "name": "E11H6-12 載入程式(.st):11 個通道都同時綁定點位表與程式 AT(來源欄「點位表 N · 程式 M」)、點位表 ↔ 程式一致",
+  "pass": true,
+  "detail": "{\"cpu:DI.0\":\"點位表 2 · 程式 11\",\"cpu:DI.1\":\"點位表 3 · 程式 12\",\"cpu:DI.2\":\"點位表 4 · 程式 13\",\"cpu:DI.3\":\"點位表 5 · 程式 14\",\"cpu:DQ.0\":\"點位表 7 · 程式 16\",\"cpu:AI.0\":\"點位表 10 · 程式 19\",\"cpu:AQ.0\":\"點位表 12 · 程式 21\",\"sb:AI.0\":\"點位表 11 · 程式 20\",\"2:DI.0\":\"點位表 6 · 程式 15\",\"2:DQ.0\":\"點位表 8 · 程式 17\",\"2:DQ.1\":\"點位表 9 · 程式 18\"}"
+ },
+ {
+  "name": "E11H6-13 讀值晶片顯示量程:CPU 內建 AI0 0-10V、CPU 內建 AQ0 0-20mA、訊號板 AI0 為型錄第一個量程 ±10V(預設)",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=AI_Temp|0-10V\",\"cpu:AQ.0=AQ_Speed|0-20mA\",\"sb:AI.0=AI_Flow|±10V\"]"
+ },
+ {
+  "name": "E11H6-14 通道表:訊號板 AI.0 量程下拉 ±10V / ±5V / ±2.5V / 0-20mA(SB 1231 AI1 沒有 4–20 mA)、標「(預設)」",
+  "pass": true,
+  "detail": "{\"ad\":\"%IW80\",\"vn\":\"AI_Flow\",\"rg\":\"±10V ±5V ±2.5V 0-20mA (預設)\",\"sel\":[\"±10V\",\"±5V\",\"±2.5V\",\"0-20mA\"],\"src\":\"點位表 11 · 程式 20\"}"
+ },
+ {
+  "name": "E11H6-15 通道表改成 0-20mA → 寫進組態 sb.analog、讀值晶片同步",
+  "pass": true,
+  "detail": "{\"model\":\"SB 1231 AI1\",\"analog\":{\"AI.0\":\"0-20mA\"}}"
+ },
+ {
+  "name": "E11H6-16 貼上範例組態 JSON(analog 含 scale / unit):通道表顯示工程值範圍 0…150 °C、0…20 m³/h、0…1500 rpm,組態摘要不變",
+  "pass": true,
+  "detail": "[\"0-10V → 0…150 °C\",\"±10V ±5V ±2.5V 0-20mA → 0…20 m³/h\",\"0-20mA → 0…1500 rpm\"]"
+ },
+ {
+  "name": "E11H6-17 訊號板讀值提示:量程 0-20mA → 0…20 m³/h、組態備註「循環流量計」",
+  "pass": true,
+  "detail": "類比輸入 通道 0 · %IW80 | 訊號板 · SB 1231 AI1 | 量程 0-20mA(0…27648 = 0…20 mA) → 0…20 m³/h · 循環流量計 0–20 mA(沒有斷線偵測) | AI_Flow INT %IW80 | 點位表第 11 行 · 程式第 20 行 | 執行模擬後燈號跟著變數(亮 = TRUE)"
+ },
+ {
+  "name": "E11H6-18 單步開始互動模擬:讀值改顯示工程值(0.00 °C / 0.00 rpm / 0.00 m³/h)",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=0|0.00 °C\",\"cpu:AQ.0=0|0.00 rpm\",\"sb:AI.0=0|0.00 m³/h\"]"
+ },
+ {
+  "name": "E11H6-19 類比輸入模擬列:CPU 內建 AI.0 0–10 V(0…176.4 °C,不支援負值、只有「上溢」)、訊號板 AI.0 0–20 mA(-3.52…23.52 m³/h,「上溢」「下溢」,沒有斷線)",
+  "pass": true,
+  "detail": "[{\"ch\":\"cpu:AI.0\",\"name\":\"AI_Temp\",\"out\":\"AI_Temp = 0 → 0.00 V · 0.00 °C\",\"lab\":\"CPU 內建 AI.0 · 0-10V(0…27648 = 0…10 V) → 0…150 °C\",\"rng\":[0,176.38346354166666],\"sp\":[\"上溢\"]},{\"ch\":\"sb:AI.0\",\"name\":\"AI_Flow\",\"out\":\"AI_Flow = 0 → 0.00 mA · 0.00 m³/h\",\"lab\":\"訊號板 AI.0 · 0-20mA(0…27648 = 0…20 mA) → 0…20 m³/h\",\"rng\":[-3.5185185185185186,23.51779513888889],\"sp\":[\"上溢\",\"下溢\"]}]"
+ },
+ {
+  "name": "E11H6-20 點 CPU 與 SM 1223 的輸入燈(停止鈕、急停、槽蓋、回授)+ 輸入 25 °C / 5 m³/h → 待寫入(原始值 4608 / 6912),I/O 面板同步",
+  "pass": true,
+  "detail": "{\"I_StopOk\":true,\"I_EStopOk\":true,\"I_LidClosed\":true,\"I_AgitatorFb\":true,\"AI_Temp\":4608,\"AI_Flow\":6912}"
+ },
+ {
+  "name": "E11H6-21 按啟動:攪拌(CPU DQ.0)與加熱器(SM 1223 DQ.0)燈亮;CPU 內建 AQ0 讀值 16589 → 900.0 rpm",
+  "pass": true,
+  "detail": "{\"on\":[\"2:DI.0\",\"2:DQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DI.3\",\"cpu:DQ.0\"],\"av\":[\"cpu:AI.0=4608|25.00 °C\",\"cpu:AQ.0=16589|900.0 rpm\",\"sb:AI.0=6912|5.00 m³/h\"]}"
+ },
+ {
+  "name": "E11H6-22 CPU 內建 AQ0 提示:原始值 16589 → 12.00 mA · 900.0 rpm",
+  "pass": true,
+  "detail": "類比輸出 通道 0 · %QW64 | CPU 內建 · CPU 1215C DC/DC/DC | 量程 0-20mA(0…27648 = 0…20 mA) → 0…1500 rpm · 攪拌變頻器速度命令 | AQ_Speed INT %QW64 | 點位表第 12 行 · 程式第 21 行 | 模擬值:16589 (原始值) | 原始值 16589 → 12.00 mA · 900.0 rpm | 輸出:由程式決定(不可強制)"
+ },
+ {
+  "name": "E11H6-23 流量計「下溢」(-32768):訊號板讀值紅框「下溢」、模擬列紅字;程式同一個週期停機(攪拌、加熱器熄、AQ 0)、警報燈(SM 1223 DQ.1)亮",
+  "pass": true,
+  "detail": "{\"on\":[\"2:DI.0\",\"2:DQ.1\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DI.3\"],\"av\":[\"cpu:AI.0=4608|25.00 °C\",\"cpu:AQ.0=0|0.00 rpm\",\"sb:AI.0=-32768|下溢!\"]}"
+ },
+ {
+  "name": "E11H6-24 訊號板沒有通道燈 / DIAG:插槽 2 的 DIAG 維持綠色(故障不在 SM 1223)、沒有紅色通道燈",
+  "pass": true,
+  "detail": "{\"diag\":[\"2:green\"],\"red\":[]}"
+ },
+ {
+  "name": "E11H6-25 流量恢復 5 m³/h:讀值恢復、警報燈栓鎖(需按啟動確認)",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=4608|25.00 °C\",\"cpu:AQ.0=0|0.00 rpm\",\"sb:AI.0=6912|5.00 m³/h\"]"
+ },
+ {
+  "name": "E11H6-26 載入情境檔(analog 寫在檔案):17 步全部 PASS",
+  "pass": true,
+  "detail": "PASS · 17/17 步驟 · 37 項檢查"
+ },
+ {
+  "name": "E11H6-27 刪掉情境的 analog:量程改由機架組態取得(訊號板類比、CPU 內建 AI / AQ),17 步仍 PASS",
+  "pass": true,
+  "detail": "PASS · 17/17 步驟 · 37 項檢查"
+ },
+ {
+  "name": "E11H6-28 期望速度 800 rpm → FAIL,實際值附 mA 與工程值",
+  "pass": true,
+  "detail": "FAIL step 按啟動 → 攪拌運轉、速度命令 900 rpm;還沒有接觸器回授 → 不加熱: AQ_Speed expected {\"eng\":800} got \"16589(12 mA · 900 rpm)\""
+ },
+ {
+  "name": "E11H6-29 TIA 標籤表依機架:位址都已填 → 配置 0 點;類比 3 點附通道與量程(CPU 內建 AI.0、訊號板 AI.0、CPU 內建 AQ.0)",
+  "pass": true,
+  "detail": "[{\"name\":\"AI_Temp\",\"address\":\"%IW64\",\"text\":\"CPU 1215C DC/DC/DC 內建 AI.0 · 0-10V(0…27648 = 0…10 V) → 0…150 °C\"},{\"name\":\"AI_Flow\",\"address\":\"%IW80\",\"text\":\"訊號板 SB 1231 AI1 AI.0 · 0-20mA(0…27648 = 0…20 mA) → 0…20 m³/h\"},{\"name\":\"AQ_Speed\",\"address\":\"%QW64\",\"text\":\"CPU 1215C DC/DC/DC 內建 AQ.0 · 0-20mA(0…27648 = 0…20 mA) → 0…1500 rpm\"}]"
+ },
+ {
+  "name": "E11H6-30 BOOL 點位沒有位址 → 依序配置到 CPU 內建通道 %I0.0–%I0.4、%Q0.0–%Q0.2(與 hw assign 相同),類比點保留",
+  "pass": true,
+  "detail": "已匯出 tags_tia.xlsx(2591 位元組),8 項提醒\n🧩 位址依機架(CPU 1215C DC/DC/DC + 2 個模組):配置 8 點、類比 3 點附量程\nI_StartPB: 點位表未指定位址,依機架配置 %I0.0(CPU 1215C DC/DC/DC 內建 DI 通道 0)\nI_StopOk:"
+ },
+ {
+  "name": "E11H6-31 「匯出」頁位址依機架:CPU 1215C DC/DC/DC + 2 個模組、11 個 I/O 位址都在機架通道上、類比通道 3 個",
+  "pass": true,
+  "detail": "Siemens SIMATIC S7-1200 · CPU 1215C DC/DC/DC + 2 個模組 | ✔ 11 個 I/O 位址都在機架通道上 | CPU 1215C DC/DC/DC 內建 AI.0 · 0-10V(0…27648 = 0…10 V) → 0…150 °C / 訊號板 SB 1231 AI1 AI.0 · 0-20mA(0…27648 = 0…20 mA) → 0…20 m³/h / CPU 1215C DC/DC/DC 內建 AQ.0 · 0-20mA(0…27648 = 0…20 mA) → 0…1500 rpm"
+ },
+ {
+  "name": "E11H6-32 「下載 rack.json」= 目前組態(含 analog);指令列 plc-st hw sheet 產生實機對照表(訊號板 0–20 mA 有下溢、沒有斷線測試點)",
+  "pass": true,
+  "detail": "# 實機對照表:加熱攪拌槽(CPU 1215C + 類比訊號板 + SM 1223)\n\n- 機架組態:`/workspace/PLC_ST_Auto/docs/screenshots/e11_h6/.rack_download.json`\n"
+ },
+ {
+  "name": "E11H6-33 Profile iec + IEC 定址的點位表 / 程式:同樣 11 個通道綁定(徽章沒有警告;Profile 提示另列),位址以 IEC 顯示(SB AI %IW40、CPU AQ %QW32、槽蓋 %IX8.0)",
+  "pass": true,
+  "detail": "{\"bd\":{\"text\":\"已綁定 11 / 45\",\"cls\":\"badge ok\",\"title\":\"\"},\"sb\":{\"ad\":\"%IW40\",\"vn\":\"AI_Flow\",\"rg\":\"±10V ±5V ±2.5V 0-20mA → 0…20 m³/h\",\"sel\":[\"±10V\",\"±5V\",\"±2.5V\",\"0-20mA\"],\"src\":\"點位表 11 · 程式 20\"}}"
+ },
+ {
+  "name": "E11H6-34 TIA 標籤表依機架(點位表定址依 Profile = IEC):%IW40 → %IW80 等 3 個位址換成 TIA 位元組定址並提醒,類比註解與 S7 定址相同",
+  "pass": true,
+  "detail": "AI_Temp: %IW32 依 IEC 定址(依型別大小編號)為位元組 64 起,TIA 依位元組定址 → %IW64 | AI_Flow: %IW40 依 IEC 定址(依型別大小編號)為位元組 80 起,TIA 依位元組定址 → %IW80 | AQ_Speed: %QW32 依 IEC 定址(依型別大小編號)為位元組 64 起,TIA 依位元組定址 → %QW64"
+ },
+ {
+  "name": "E11H6-35 「匯出」頁:IEC 定址的程式 AT 位址也都在機架通道上,並建議切換為 siemens-s7-1200",
+  "pass": true,
+  "detail": "✔ 11 個 I/O 位址都在機架通道上 | 🧩 位址依機架\nSiemens SIMATIC S7-1200 · CPU 1215C DC/DC/DC + 2 個模組\n✔ 11 個 I/O 位址都在機架通道上\n機架視圖\nTIA 標籤表(依機架)\nAI_Temp %IW32\nCPU 1215C DC/DC/DC 內建 AI.0 · 0-10V(0…27648 = 0…10 V) → 0…150 °C\nAI_Flow %IW40\n訊號板 SB "
+ },
+ {
+  "name": "E11H6-36 手機:1215C 機架在框內、類比輸入模擬列 2 列換行排列、頁面不橫向溢出",
+  "pass": true,
+  "detail": "{\"page\":390,\"vw\":390,\"wrap\":330,\"ais\":true,\"rows\":2}"
+ },
+ {
+  "name": "E11H6-37 沒有 JavaScript 錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]

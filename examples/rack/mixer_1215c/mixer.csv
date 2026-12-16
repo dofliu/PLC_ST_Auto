@@ -1,0 +1,12 @@
+name,type,direction,init,comment,address
+I_StartPB,BOOL,IN,,啟動按鈕(常開),%I0.0
+I_StopOk,BOOL,IN,,停止按鈕(常閉:未按 = TRUE),%I0.1
+I_EStopOk,BOOL,IN,,急停迴路正常(安全繼電器輔助接點),%I0.2
+I_AgitatorFb,BOOL,IN,,攪拌馬達接觸器回授,%I0.3
+I_LidClosed,BOOL,IN,,槽蓋關閉(極限開關),%I8.0
+Q_Agitator,BOOL,OUT,,攪拌馬達接觸器,%Q0.0
+Q_Heater,BOOL,OUT,,加熱器固態繼電器,%Q8.0
+Q_AlarmLamp,BOOL,OUT,,警報燈,%Q8.1
+AI_Temp,INT,IN,,槽溫 0–10 V 原始值(CPU 內建 AI0),%IW64
+AI_Flow,INT,IN,,循環流量 0–20 mA 原始值(訊號板 SB 1231 AI1),%IW80
+AQ_Speed,INT,OUT,,攪拌速度命令 0–20 mA 原始值(CPU 內建 AQ0),%QW64

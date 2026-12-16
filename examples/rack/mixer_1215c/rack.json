@@ -1,0 +1,13 @@
+{
+  "name": "加熱攪拌槽(CPU 1215C + 類比訊號板 + SM 1223)",
+  "note": "E11 H6 手冊範例(使用手冊第 9 章「選擇機型與模組」):CPU 1215C DC/DC/DC(內建 AI 0–10 V、AQ 0–20 mA)+ 訊號板 SB 1231 AI1 + 插槽 2 SM 1223 DI8/DQ8;位址為 TIA Portal 預設配置(CPU、訊號板、插槽 2 為手冊數字,待實機 HV-S11);類比量程 / 工程值見 analog(待實機 HV-S12)",
+  "catalog": "s7_1200",
+  "cpu": {"model": "CPU 1215C DC/DC/DC", "analog": {
+    "AI.0": {"range": "0-10V", "scale": [0, 150], "unit": "°C", "note": "槽溫傳送器 0–10 V"},
+    "AQ.0": {"range": "0-20mA", "scale": [0, 1500], "unit": "rpm", "note": "攪拌變頻器速度命令"}}},
+  "sb": {"model": "SB 1231 AI1", "analog": {
+    "AI.0": {"range": "0-20mA", "scale": [0, 20], "unit": "m³/h", "note": "循環流量計 0–20 mA(沒有斷線偵測)"}}},
+  "slots": {
+    "2": "SM 1223 DI8/DQ8"
+  }
+}
