@@ -41,7 +41,7 @@ class CiExamples(unittest.TestCase):
     def test_every_scenario_has_program(self):
         pairs = list(ci_examples.scenario_pairs())
         n = len(glob.glob(os.path.join(ROOT, "examples", "*scenario.json"))
-                + glob.glob(os.path.join(ROOT, "examples", "rack", "*scenario.json")))  # E11 H4:機架範例的情境
+                + glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*scenario.json"), recursive=True))  # E11 H4 / H6:機架範例(含子資料夾)的情境
         self.assertEqual(len(pairs), n)
         self.assertGreaterEqual(n, 3)
         for st, sc in pairs:

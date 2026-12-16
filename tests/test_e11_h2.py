@@ -704,7 +704,7 @@ class Examples(unittest.TestCase):
     def test_ci_examples_covers_racks(self):
         with open(os.path.join(ROOT, "tools", "ci_examples.py"), encoding="utf-8") as f:
             src = f.read()
-        self.assertIn('"examples", "rack", "*.json"', src)
+        self.assertIn('"examples", "rack", "**", "*.json"', src)  # E11 H6:含子資料夾(examples/rack/mixer_1215c/)
         self.assertIn('_mistakes.csv', src)
 
 

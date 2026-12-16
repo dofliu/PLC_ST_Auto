@@ -106,7 +106,7 @@ python -m plc_st index --sample -o sop.idx.json            # E9:隨套件安裝�
 範例廠內 SOP(E9,U3b):Web UI「文件」頁按「**載入範例廠內 SOP**」一鍵加入兩份自行撰寫的虛構文件(`examples/docs/sop/`:
 程式撰寫規範、二號輸送線啟停 SOP),列出已索引文件、範例查詢晶片(結果只顯示片段中命中的那一段);「試用:依範例 SOP 產生程式」
 填入只寫「依 SOP…」的需求、點位表與依 SOP 撰寫的 27 步情境並勾選 RAG —— LLM 要從文件取得預警 3 s、下游先啟動、堵料 5 s 等規定才會通過
-(參考解 `examples/sop_conveyor.st` PASS 27/27、7 個違反 SOP 的變異全被情境抓到)。細節見手冊 10.1。
+(參考解 `examples/sop_conveyor.st` PASS 27/27、7 個違反 SOP 的變異全被情境抓到)。細節見手冊 11.1。
 
 ![載入範例廠內 SOP](docs/screenshots/e9/04_rag_sample_loaded.png)
 
@@ -264,7 +264,7 @@ python -m plc_st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_120
 ```
 組態錯誤(插槽超出 CPU 可接數、種類不對、位址重疊、5 V 匯流排電流超過)→ exit 1;交叉檢查為 `hw:` 警告(`--strict` 時 exit 1)。
 `hw assign` 把沒有位址的 BOOL 輸入 / 輸出依序配置到空的 DI / DQ 通道。Web API:`POST /api/hw/rack`,`/api/check` 與 `/api/tags/preview` 可帶 `rack`
-(Web UI 機架視圖見下方 H3)。細節見手冊 12、`docs/test_report_E11_H2.md`。
+(Web UI 機架視圖見下方 H3)。細節見手冊 13、`docs/test_report_E11_H2.md`。
 
 ![機架組態與點位表交叉檢查](docs/screenshots/e11_h2/01_hw_check.png)
 
@@ -312,9 +312,23 @@ python -m plc_st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_120
 python -m plc_st tags examples/rack/tank_unassigned.csv --format tia --rack examples/rack/s7_1200_demo.json -o tags_tia.xlsx
 python -m plc_st hw sheet examples/rack/s7_1200_demo.json -o hw_sheet.md
 ```
-細節見手冊 9.1 / 9.3 / 12、`docs/test_report_E11_H5.md`。
+細節見手冊 9.1 / 9.3 / 13、`docs/test_report_E11_H5.md`。
 
 ![匯出頁:位址依機架](docs/screenshots/e11_h5/02_export_rack.png)
+
+### 從選型到匯出走一遍(E11 H6,手冊第 10 節)
+手冊新增第 10 節「選擇機型與模組」,以自行撰寫的**加熱攪拌槽**(`examples/rack/mixer_1215c/`:**CPU 1215C DC/DC/DC + 訊號板 SB 1231 AI1 +
+插槽 2 SM 1223 DI8/DQ8**,非示範機架)串起 H1–H5:下拉選單選 CPU 與模組 → 點位表交叉檢查(`mixer_mistakes.csv` 四種錯誤;
+有警告時機架徽章顯示「已綁定 7 / 45 · ⚠ 4」)→ 程式 AT 綁定 → 機架燈號跟著模擬(CPU 內建 0–10 V 槽溫、訊號板 0–20 mA 流量、
+CPU 內建 AQ 速度命令)→ 情境 17 步(工程值 / 下溢 / 上溢,量程可由機架取得)→ TIA 標籤表依機架、`hw sheet` 實機對照表;
+IEC 定址的點位表(`%IW40` = 位元組 80)匯出結果與 S7 寫法相同。UI E2E `tests/ui_e11_h6.js` 37 項走完整個流程。
+```
+python -m plc_st hw check examples/rack/mixer_1215c/rack.json --tags examples/rack/mixer_1215c/mixer_mistakes.csv
+python -m plc_st test examples/rack/mixer_1215c/mixer.st examples/rack/mixer_1215c/mixer.scenario.json --rack examples/rack/mixer_1215c/rack.json
+```
+細節見手冊 10、`docs/test_report_E11_H6.md`。
+
+![從下拉選單建立 CPU 1215C + SB 1231 AI1 + SM 1223 機架,互動模擬中燈號與類比讀值跟著變數](docs/screenshots/e11_h6/04_live.png)
 
 ## 注意:「無警告」不等於相容
 `check` 的廠牌方言檢查(`plc_st/dialect.py`)是保守的啟發式規則,只涵蓋少數已知差異。

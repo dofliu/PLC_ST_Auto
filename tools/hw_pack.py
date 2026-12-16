@@ -123,11 +123,14 @@ def build(outdir, md=None):
 
 
 def _racks(outdir, rows, failures):
-    """E11 H5:examples/rack/ → rack/(機架組態 JSON、液位槽點位表 / 程式 / 情境),回傳 index.md 的機架組態摘要段落。"""
+    """E11 H5:examples/rack/ → rack/(機架組態 JSON、液位槽點位表 / 程式 / 情境;E11 H6 起含子資料夾,
+    例 rack/mixer_1215c/),回傳 index.md 的機架組態摘要段落。"""
     from plc_st.rack import build as rack_build, format_rack
-    os.makedirs(os.path.join(outdir, "rack"), exist_ok=True)
-    for path in sorted(glob.glob(os.path.join(RACKS, "*"))):
-        name = os.path.basename(path)
+    for path in sorted(glob.glob(os.path.join(RACKS, "**", "*"), recursive=True)):
+        if not os.path.isfile(path):
+            continue
+        name = os.path.relpath(path, RACKS).replace(os.sep, "/")
+        os.makedirs(os.path.dirname(os.path.join(outdir, "rack", name)), exist_ok=True)
         shutil.copy(path, os.path.join(outdir, "rack", name))
         rows.append(("機架組態" if name.endswith(".json") and "scenario" not in name else "HV-S12 範例", f"rack/{name}", "OK", []))
     try:

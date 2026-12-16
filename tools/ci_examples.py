@@ -1,6 +1,6 @@
 """CI 範例檢查:對 examples/ 每支 .st 跑靜態檢查(含所有廠牌 profile)、PLCopen 匯出 + TC6 XSD 驗證,
 並執行所有情境腳本(*scenario.json)與多 POU 工作區範例(examples/*/*_ws.json,E8a)、
-機架組態範例(examples/rack/*.json 與同資料夾的點位表、.st 交叉檢查,E11 H2)。任一失敗 exit 1。
+機架組態範例(examples/rack/ 與其子資料夾的 *.json 與同資料夾的點位表、.st 交叉檢查,E11 H2;子資料夾 E11 H6)。任一失敗 exit 1。
 
 用法:python tools/ci_examples.py [--no-xsd]
 """
@@ -17,9 +17,10 @@ from plc_st.scenario import run_scenario  # noqa: E402
 
 
 def scenario_pairs():
-    """情境檔 → 同資料夾對應的 .st:`x.scenario.json` / `x_scenario.json` → `x.st`(examples/ 與 examples/rack/,E11 H4)。"""
+    """情境檔 → 同資料夾對應的 .st:`x.scenario.json` / `x_scenario.json` → `x.st`(examples/ 與 examples/rack/ 含子資料夾,
+    E11 H4 / H6)。"""
     for sc in sorted(glob.glob(os.path.join(ROOT, "examples", "*scenario.json"))
-                     + glob.glob(os.path.join(ROOT, "examples", "rack", "*scenario.json"))):
+                     + glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*scenario.json"), recursive=True)):
         base = os.path.basename(sc)
         for suffix in (".scenario.json", "_scenario.json"):
             if base.endswith(suffix):
@@ -76,8 +77,10 @@ def main(argv):
         if bad:
             fails.append(f"{name}: 工作區驗證不通過 {bad[:3]}")
     # E11 H2 機架組態範例:組態沒有錯誤 / 警告;同資料夾的點位表(*_mistakes.csv 是故意寫錯的示範,略過)與 .st 交叉檢查 0 警告
+    # (E11 H6:一個子資料夾一組機架 + 點位表 + 程式,例 examples/rack/mixer_1215c/)
     from plc_st.rack import build, check_points, points_from_tags  # noqa: E402
-    racks = sorted(f for f in glob.glob(os.path.join(ROOT, "examples", "rack", "*.json")) if not f.endswith("scenario.json"))
+    racks = sorted(f for f in glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*.json"), recursive=True)
+                   if not f.endswith("scenario.json"))
     for rk in racks:
         name = os.path.relpath(rk, ROOT)
         try:
