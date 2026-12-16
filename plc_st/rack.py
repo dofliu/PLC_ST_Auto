@@ -19,6 +19,7 @@
 import csv
 import io
 import json
+import math
 import re
 
 from .hwcatalog import AREA, KINDS, TYPE_LABEL, _table, io_bytes, load
@@ -26,8 +27,10 @@ from .lexer import STError
 from .memory import _BITS
 from .parser import parse_addr
 
-CONFIG_KEYS = ("catalog", "name", "note", "cpu", "sb", "slots")
+CONFIG_KEYS = ("catalog", "name", "note", "cpu", "sb", "slots", "ranges")
 SPEC_KEYS = ("model", "start", "note")
+RANGE_KEYS = ("range", "eng", "unit", "note")
+RANGE_EXAMPLE = '{"4:AI.0": {"range": "4-20mA", "eng": [0, 100], "unit": "%"}}'
 BIT_STRING = {"BYTE", "WORD", "DWORD", "LWORD"}
 ADDRESSING = ("s7", "iec")
 EXAMPLE = '{"cpu": "CPU 1214C DC/DC/DC", "slots": {"2": "SM 1221 DI16", "3": "SM 1222 DQ16"}}'
@@ -194,6 +197,7 @@ class Rack:
         self.channels = []
         self.bus = {}
         self.totals = {}
+        self.ranges = {}  # E11 H4:類比通道 id → 量程(_range_view)
         self._bit, self._word, self._byte = {}, {}, {}
 
     def _issue(self, sev, msg, places=()):
@@ -349,12 +353,206 @@ def build(config, cat=None):
                                "實體上不能跳過插槽;請確認 TIA Portal 裝置組態與實際排列相同(待實機)", gaps)
     rack.places.sort(key=lambda pl: (0, 0) if pl["place"] == "cpu" else (1, 0) if pl["place"] == "sb" else (2, pl["place"]))
     rack._finish()
+    _apply_ranges(rack, config.get("ranges"))
     return rack
 
 
 def as_rack(x):
     """Rack、dict 或 JSON 文字 → Rack。"""
     return x if isinstance(x, Rack) else build(x)
+
+
+# ---------------------------------------------------------------- 類比量程與工程值(E11 H4)
+# 組態 "ranges":{通道: 量程}。通道寫 `4:AI.0`、`cpu:AI.1`、`sb:AQ.0`(= H3 通道 id)或 S7 位址 `%IW128`;量程寫型錄名稱
+# 字串("4-20mA")或 {"range", "eng": [下限, 上限], "unit", "note"}(都可省略:量程用模組預設 = 型錄第一個,工程值範圍與
+# 單位預設為訊號本身(4…20 mA))。工程值對應「額定」原始值範圍(0…27648 或 ±27648)的線性換算,上衝 / 下衝照比例延伸。
+# 型錄有 range_group 的類比輸入(SM 1231 AI4:通道 0–1、2–3 一組)同一組只能選一種量程:只寫其中一個時另一個跟著用。
+# 原始值狀態(raw_state):ok / over(上衝)/ under(下衝)/ overflow(上溢)/ underflow(下溢)/ wire_break(4–20 mA 輸入
+# 低於下衝下限 = 斷線)/ clamp(4–20 mA 輸出低於 0 mA 的部分限制為 0 mA)/ invalid(量程沒有負值)。數字依 H1 型錄,待實機。
+STATES = {
+    "ok": ("額定範圍", ""),
+    "over": ("上衝範圍:超出額定、仍可量測 / 輸出", "warn"),
+    "under": ("下衝範圍:低於額定、仍可量測 / 輸出", "warn"),
+    "overflow": ("上溢:超出量測範圍(模組診斷錯誤;輸出則改為 STOP 模式的替代值)", "error"),
+    "underflow": ("下溢:低於量測範圍(模組診斷錯誤;輸出則改為 STOP 模式的替代值)", "error"),
+    "wire_break": ("斷線:4–20 mA 輸入低於下衝下限(約 1.185 mA 以下 = 線路開路)", "error"),
+    "clamp": ("超出可輸出範圍:4–20 mA 輸出低於 0 mA 的部分限制為 0 mA", "warn"),
+    "invalid": ("這個量程沒有負值:實機不會出現(輸出為手冊未定義)", "error"),
+}
+_ENG_TEXT = re.compile(r"^\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\s*([^\d\s#.:,;=\[\]()'\"][^#:;=\[\]()'\"]*?)\s*$")
+_UNIT = re.compile(r"(?:[^\d\s#.:,;=\[\]()'\"+-][^#:;=\[\]()'\"]*)?")
+_CH_KEY = re.compile(r"^\s*(cpu|sb|\d+)\s*:\s*(AI|AQ|DI|DQ)\s*\.?\s*(\d+)\s*$", re.I)
+
+
+def _rng_norm(s):
+    s = str(s).strip().replace("–", "-").replace("—", "-").replace("~", "-").replace("～", "-").replace("…", "-")
+    s = s.replace("+/-", "±").replace("+-", "±")
+    return re.sub(r"\s+", "", re.sub(r"\.\.+", "-", s)).upper()
+
+
+def _num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float("inf")
+
+
+def _range_channel(rack, key):
+    """組態 ranges 的鍵 → 通道(找不到回傳 None)。"""
+    k = str(key).strip()
+    m = _CH_KEY.match(k)
+    if m:
+        place = m.group(1).lower()
+        cid = f"{place if place in ('cpu', 'sb') else int(place)}:{m.group(2).upper()}.{int(m.group(3))}"
+        return next((c for c in rack.channels if c["id"] == cid), None)
+    r = _resolve(k, "s7") if k.startswith("%") else None
+    if r is None or r[0] not in ("I", "Q"):
+        return None
+    if r[2] == 0:
+        return rack._bit.get((r[0], r[1], r[3]))
+    return rack._word.get((r[0], r[1])) if r[2] == 2 else None
+
+
+def _range_view(cat, kind, name, source, choices, spec):
+    r = cat.ranges[{"AI": "in", "AQ": "out"}[kind]][name]
+    eng = list(spec.get("eng") or r["eng"])
+    unit = spec["unit"] if spec.get("unit") is not None else ("" if spec.get("eng") else r["unit"])
+    return {"name": name, "source": source, "choices": choices, "dir": "in" if kind == "AI" else "out",
+            "signal": r["signal"], "sig_unit": r["unit"], "raw": list(r["raw"]), "sig": list(r["eng"]),
+            "eng": eng, "unit": unit, "over": r["over"]["max"], "under": r["under"]["min"] if r["under"] else None,
+            "overflow": r["overflow"][0], "underflow": r["underflow"][1] if r["underflow"] else None,
+            "wire_break": r.get("wire_break_below") if kind == "AI" else None,
+            "note": spec.get("note") or r.get("note") or "", "ref": r["ref"]}
+
+
+def _apply_ranges(rack, spec):
+    """組態 ranges → 每個類比通道的 channel["range"](見 _range_view);設定問題收進 rack.issues(error)。"""
+    if spec is None:
+        spec = {}
+    if not isinstance(spec, dict):
+        raise STError(f"ranges 必須是物件(通道 → 量程),例:{RANGE_EXAMPLE}")
+    analog = [c for c in rack.channels if c["kind"] in ("AI", "AQ")]
+    entries = {}
+    for c in analog:
+        entries.setdefault(c["module"], rack.cat.find(c["module"]))
+    chosen = {}
+    for key, val in spec.items():
+        what = f"ranges「{key}」"
+        ch = _range_channel(rack, key)
+        m = _CH_KEY.match(str(key))
+        if ch is None and m and any(str(r["place"]) == m.group(1).lower() for r in rack.rejected):
+            continue  # 模組沒有裝上(插槽 / SB 錯誤已列出),它的量程設定不另外報錯
+        if ch is None:
+            have = "、".join(c["id"] for c in analog[:6]) + ("…" if len(analog) > 6 else "")
+            rack._issue("error", f"{what}:機架上沒有這個通道(寫法 4:AI.0、cpu:AI.1、sb:AQ.0 或位址 %IW96"
+                                 + (f";類比通道:{have})" if analog else ";機架上沒有類比通道)"))
+            continue
+        if ch["kind"] not in ("AI", "AQ"):
+            rack._issue("error", f"{what}:{ch['id']}({ch['address']})是數位通道,量程只用於類比通道 AI / AQ", [ch["place"]])
+            continue
+        if ch["id"] in chosen:
+            rack._issue("error", f"{what}:通道 {ch['id']}({ch['address']})重複設定", [ch["place"]])
+            continue
+        if isinstance(val, str):
+            val = {"range": val}
+        if not isinstance(val, dict):
+            rack._issue("error", f"{what}:必須是量程名稱或物件,例:{RANGE_EXAMPLE}", [ch["place"]])
+            continue
+        bad = [k for k in val if k not in RANGE_KEYS]
+        choices = list(entries[ch["module"]].get("ranges", {}).get(ch["kind"], []))
+        probs = []
+        if bad:
+            probs.append(f"未知欄位 {', '.join(map(repr, bad))}(可用:{', '.join(RANGE_KEYS)})")
+        name = None
+        if val.get("range") is not None:
+            name = next((n for n in choices if _rng_norm(n) == _rng_norm(val["range"])), None)
+            if name is None:
+                probs.append(f"{ch['module']} 的 {ch['kind']} 不支援量程 {val['range']!r}(可選:{'、'.join(choices)})")
+        eng = val.get("eng")
+        if eng is not None and not (isinstance(eng, list) and len(eng) == 2 and all(_num(x) for x in eng) and eng[0] != eng[1]):
+            probs.append(f"eng 必須是 [下限, 上限] 兩個不同的數字(對應額定範圍),實際 {eng!r}")
+        unit = val.get("unit")
+        if unit is not None and not (isinstance(unit, str) and len(unit.strip()) <= 12 and _UNIT.fullmatch(unit.strip())):
+            probs.append(f"unit 必須是 12 字以內的單位文字(例 %、°C、bar、m3/h;不以數字開頭,不含 # : ; = 括號或引號),實際 {unit!r}")
+        if probs:
+            rack._issue("error", f"{what}({ch['address']}):" + ";".join(probs), [ch["place"]])
+            continue
+        chosen[ch["id"]] = {"name": name, "eng": eng, "unit": unit.strip() if isinstance(unit, str) else None,
+                            "note": val.get("note") if isinstance(val.get("note"), str) else None}
+    for c in analog:
+        e = entries[c["module"]]
+        choices = list(e.get("ranges", {}).get(c["kind"], []))
+        if not choices:  # 型錄每個類比通道都有量程(H1 validate),保險起見
+            continue
+        mine = chosen.get(c["id"], {})
+        name, source = mine.get("name"), "組態"
+        g = e.get("range_group") if c["kind"] == "AI" else None
+        if g:
+            mates = [x for x in analog if x["place"] == c["place"] and x["kind"] == c["kind"] and x["index"] // g == c["index"] // g]
+            named = [(x, chosen[x["id"]]["name"]) for x in mates if chosen.get(x["id"], {}).get("name")]
+            if len({n for _, n in named}) > 1 and named[0][0] is c:
+                lo = c["index"] // g * g
+                rack._issue("error", f"{where(c)} 的類比輸入以 {g} 個通道為一組設定量程(通道 {lo}–{lo + g - 1}):"
+                                     + "、".join(f"{x['kind']}.{x['index']} = {n}" for x, n in named)
+                                     + " 不能不同(TIA Portal 同一組只能選一種量程)", [c["place"]])
+            if name is None and named:
+                name, source = named[0][1], "同組"
+        if name is None:
+            name, source = choices[0], "預設"
+        c["range"] = _range_view(rack.cat, c["kind"], name, source, choices,
+                                 {k: v for k, v in mine.items() if k in ("eng", "unit", "note") and v is not None})
+    rack.ranges = {c["id"]: c["range"] for c in analog if c.get("range")}
+
+
+def to_eng(rg, raw, sig=False):
+    """原始值 → 工程值(sig=True:訊號值 mA / V);額定範圍線性換算,上衝 / 下衝照比例延伸。"""
+    (r0, r1), (e0, e1) = rg["raw"], rg["sig" if sig else "eng"]
+    return e0 + (raw - r0) * (e1 - e0) / (r1 - r0)
+
+
+def from_eng(rg, x, sig=False):
+    """工程值(或訊號值)→ 原始值(浮點,未取整)。"""
+    (r0, r1), (e0, e1) = rg["raw"], rg["sig" if sig else "eng"]
+    return r0 + (x - e0) * (r1 - r0) / (e1 - e0)
+
+
+def to_raw(rg, x, sig=False):
+    """工程值(或訊號值)→ 原始值 INT:四捨五入(與瀏覽器 Math.round 相同)後限制在 -32768…32767。"""
+    return max(-32768, min(32767, math.floor(from_eng(rg, x, sig) + 0.5)))
+
+
+def raw_state(rg, raw):
+    """原始值 → 狀態代碼(STATES)。"""
+    r0, r1 = rg["raw"]
+    if r0 <= raw <= r1:
+        return "ok"
+    if raw > r1:
+        return "over" if raw <= rg["over"] else "overflow"
+    if rg["under"] is not None and raw >= rg["under"]:
+        return "under"
+    if rg["underflow"] is not None and raw <= rg["underflow"]:
+        return "wire_break" if rg["wire_break"] is not None else "underflow"
+    return "clamp" if rg["dir"] == "out" and rg["under"] is not None else "invalid"
+
+
+def fmt_num(x):
+    """工程值顯示:最多 3 位小數、去掉多餘的 0(50.0 → 50、49.99638 → 49.996)。"""
+    s = f"{round(x, 3):.3f}".rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "") else s
+
+
+def eng_text(rg, raw):
+    """`13824 = 50 %(12 mA)`;工程值就是訊號值時只寫一次。"""
+    e = f"{fmt_num(to_eng(rg, raw))}{(' ' + rg['unit']) if rg['unit'] else ''}"
+    if rg["eng"] != rg["sig"] or rg["unit"] != rg["sig_unit"]:
+        e += f"({fmt_num(to_eng(rg, raw, sig=True))} {rg['sig_unit']})"
+    return e
+
+
+def range_line(rg):
+    """`4-20mA:0…27648 = 0…100 %(4…20 mA)`。"""
+    (r0, r1), (e0, e1), (s0, s1) = rg["raw"], rg["eng"], rg["sig"]
+    s = f"{rg['name']}:{r0}…{r1} = {fmt_num(e0)}…{fmt_num(e1)}{(' ' + rg['unit']) if rg['unit'] else ''}"
+    if rg["eng"] != rg["sig"] or rg["unit"] != rg["sig_unit"]:
+        s += f"({fmt_num(s0)}…{fmt_num(s1)} {rg['sig_unit']})"
+    return s
 
 
 # ---------------------------------------------------------------- 點位交叉檢查
@@ -649,6 +847,119 @@ def bindings(rack, tag_points=(), code_points=(), addressing="s7"):
     return out
 
 
+# ---------------------------------------------------------------- 工程值寫法(情境 / 批次事件,E11 H4)
+ENG_HINT = ('engineering values ("50%", "12mA", {"eng": 50}) need a rack config with analog ranges — scenario "rack" '
+            '(Web: the rack card on the Sim tab; CLI: --rack rack.json) — and the variable declared AT the %IW / %QW '
+            'address of an analog channel')
+
+
+def eng_like(v):
+    """值是否看起來像工程值寫法(數字 + 單位文字,或 {"eng"} / {"sig"} 物件)。"""
+    return (isinstance(v, str) and _ENG_TEXT.match(v) is not None) or (isinstance(v, dict) and bool({"eng", "sig"} & set(v)))
+
+
+class Scaler:
+    """程式中 AT 宣告接到類比通道的變數 → 該通道的量程(機架組態 ranges,沒寫用模組預設);把情境 set / expect /
+    observe 與批次事件的工程值寫法換算為原始值:`"50%"`(工程值單位)、`"12mA"` / `"5V"`(訊號值)、
+    `{"eng": 50}` / `{"sig": 12}`(expect / observe 可加 "tol" 容許誤差,單位同前;省略 = ±1 個原始值)。
+    機架組態有錯或無法解析時,到真的用上工程值才報錯(Web 測試頁一律附上目前的機架)。"""
+
+    def __init__(self, rack=None, code=None, profile=None):
+        self.by, self.err, self.rack = {}, None, None
+        if rack is None:
+            return
+        try:
+            self.rack = as_rack(rack)
+        except STError as e:
+            self.err = f"rack configuration: {e}"
+            return
+        bad = [i["msg"] for i in self.rack.issues if i["severity"] == "error"]
+        if bad:
+            self.err = f"rack configuration has {len(bad)} error(s) (plc-st hw check): " + "; ".join(bad[:3])
+        if code is None:
+            return
+        from .parser import parse
+        adr = addressing_for(profile) if profile else "s7"
+        for p in program_points(parse(code), adr):
+            for ch, bit in bind_targets(self.rack, p, adr):
+                if bit is None and ch.get("range"):
+                    self.by.setdefault(p["name"].lower(), (p["name"], ch))
+
+    def channel(self, name):
+        hit = self.by.get(str(name).lower())
+        return hit[1] if hit else None
+
+    def _eng(self, name, v, what):
+        """工程值寫法 → (量程, 數值, 是否訊號值, 容許誤差或 None);不是工程值寫法回傳 None。"""
+        if isinstance(v, dict) and {"eng", "sig"} & set(v):
+            bad = set(v) - {"eng", "sig", "tol"}
+            if bad or ("eng" in v) == ("sig" in v):
+                raise STError(f'{what}: {v!r}: write {{"eng": 50}} or {{"sig": 12}} (optional "tol")')
+            sig = "sig" in v
+            x, tol, unit = v["sig" if sig else "eng"], v.get("tol"), None
+            if not _num(x) or (tol is not None and (not _num(tol) or tol < 0)):
+                raise STError(f"{what}: {v!r}: eng / sig must be a number and tol a non-negative number")
+        elif isinstance(v, str) and _ENG_TEXT.match(v):
+            m = _ENG_TEXT.match(v)
+            x, tol, unit, sig = float(m.group(1)), None, m.group(2).strip(), None
+        else:
+            return None
+        if self.err:
+            raise STError(f"{what}: {v!r}: {self.err}")
+        ch = self.channel(name)
+        if ch is None:
+            if unit is not None:
+                return None  # 字串寫法照原樣交給虛擬 PLC(STRING 變數的 '5 pcs');數值變數由呼叫端以 eng_error() 說明
+            raise STError(self.eng_error(name, v, what))
+        rg = ch["range"]
+        if unit is not None:
+            u = unit.lower()
+            if rg["unit"] and u == rg["unit"].lower():
+                sig = False
+            elif u == rg["sig_unit"].lower():
+                sig = True
+            else:
+                want = " or ".join(dict.fromkeys(x for x in (rg["unit"], rg["sig_unit"]) if x))
+                raise STError(f"{what}: {v!r}: unit {unit!r} does not match {ch['id']} {ch['address']} "
+                              f"({range_line(rg)}); write {want}"
+                              + ("" if rg["unit"] != rg["sig_unit"] else
+                                 f" — or set the engineering range in the rack config ranges, e.g. "
+                                 f'"{ch["id"]}": {{"range": "{rg["name"]}", "eng": [0, 100], "unit": "{unit}"}}'))
+        return rg, x, sig, tol
+
+    def eng_error(self, name, v, what):
+        """變數沒有接到有量程的類比通道時,工程值寫法的錯誤說明。"""
+        if self.err:
+            return f"{what}: {v!r}: {self.err}"
+        if self.rack is None:
+            return f"{what}: {v!r}: {ENG_HINT}"
+        return (f"{what}: {v!r}: {name} is not wired to an analog channel of the rack "
+                "(declare it AT the %IW / %QW address of an AI / AQ channel)")
+
+    def raw(self, name, v, what="value"):
+        """set / 批次事件:工程值寫法 → 原始值 INT;其他值原樣傳回。"""
+        e = self._eng(name, v, what)
+        return v if e is None else to_raw(e[0], e[1], e[2])
+
+    def want(self, name, v, what="expect"):
+        """expect / observe:工程值寫法 → 比對函式(實際原始值 → bool);不是工程值寫法回傳 None。"""
+        e = self._eng(name, v, what)
+        if e is None:
+            return None
+        rg, x, sig, tol = e
+        exact = from_eng(rg, x, sig)
+        lo, hi = rg["sig" if sig else "eng"]
+        tol_raw = 1.0 if tol is None else abs(tol * (rg["raw"][1] - rg["raw"][0]) / (hi - lo))
+        return lambda got: _num(got) and abs(got - exact) <= tol_raw + 1e-9
+
+    def text(self, name, raw):
+        """`13824 = 50 %(12 mA)` 給結果顯示;變數沒有接到類比通道回傳 None。"""
+        ch = self.channel(name)
+        if ch is None or not _num(raw):
+            return None
+        return f"{raw} = {eng_text(ch['range'], raw)}"
+
+
 def mismatches(tag_points, decls, addressing="s7"):
     """點位表與程式對同一個變數寫了不同的 I/O 位址,或程式宣告了這個變數卻沒有 AT 位址(模擬與匯出都依程式,
     機架燈號以程式為準)→ [{"severity", "line", "tags_line", "name", "msg"}]。"""
@@ -711,6 +1022,7 @@ def view(rack, csv_text=None, code=None, profile=None, addressing=None):
     out["bound"] = len(out["bindings"])
     out["mismatch"] = mismatches(tag_pts, decls, adr) if tag_pts and decls else []
     out["profile_note"] = _profile_note(rack, profile, adr)
+    out["states"] = STATES  # E11 H4:類比原始值狀態的說明(機架燈號 / 提示 / 通道表)
     return out
 
 
@@ -810,6 +1122,22 @@ def format_rack(rack, title=None, addressing="s7"):
                  "(不含通訊模組 CM)")
     lines.append("  依據:手冊 = 手冊明寫的預設位址、推定 = 依規律推定(實機驗證 HV-S11)、自訂 = 組態檔 start;"
                  f"型錄數字{s['verified']}")
+    an = [c for c in rack.channels if c.get("range")]
+    if an:  # E11 H4:每個類比通道的量程與工程值範圍
+        lines.append("類比量程(組態 ranges;預設 = 模組預設量程、同組 = 與同一組通道相同):")
+        tab = [("通道", "位址", "量程", "來源", "原始值 = 工程值(訊號)")]
+        for c in an:
+            rg = c["range"]
+            pl = {"cpu": "CPU", "sb": "SB"}.get(c["place"], f"插槽 {c['place']}")
+            tab.append((f"{pl} {c['kind']}.{c['index']}", _disp(c["address"], addressing), rg["name"],
+                        rg["source"], range_line(rg).split(":", 1)[1]))
+        lines += _table(tab)
+        wb = [c for c in an if c["range"]["wire_break"] is not None]
+        if wb:
+            lines.append(f"  4–20 mA 輸入原始值低於 {wb[0]['range']['wire_break']} 視為斷線(" +
+                         "、".join(f"{c['place'] if c['place'] in ('cpu', 'sb') else '插槽 ' + str(c['place'])} "
+                                  f"{c['kind']}.{c['index']}" for c in wb) + ")")
+        lines.append('  情境 / 批次事件可寫工程值,例 "50%"、"12mA"(plc-st test --rack 組態檔)')
     if rack.issues:
         lines.append(f"組態檢查:{s['errors']} 個錯誤、{len(rack.issues) - s['errors']} 個警告")
         lines += [f"  {i['severity']}: {i['msg']}" for i in rack.issues]

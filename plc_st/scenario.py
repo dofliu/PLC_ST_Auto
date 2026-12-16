@@ -21,14 +21,21 @@ E6 長時程模擬:預設啟用計時器快轉(`VirtualPLC.ff_begin/ff_end`),`"m
 
 E7 設備回授模型:情境頂層 `"feedback": [{"name", "when", "target", "delay", "off_delay"}, ...]`(格式見 plc_st.feedback),
 每個掃描週期結束後依延遲規則改寫輸入;步驟 `"feedback": {"規則名稱": false}` 停用 / 啟用規則(模擬設備故障)。
-`run_scenario_full` 另回傳 `feedback`:每條規則的狀態與觸發次數。"""
+`run_scenario_full` 另回傳 `feedback`:每條規則的狀態與觸發次數。
+
+E11 H4 類比工程值:情境頂層 `"rack"`(機架組態物件,含 `ranges`;或 run_scenario_* 的 rack=,Web 測試頁 / CLI --rack)時,
+程式中 AT 接到類比通道的變數在 set / expect / observe 可寫工程值:`"50%"`(工程值單位)、`"12mA"`(訊號值)、
+`{"eng": 50, "tol": 0.5}`;set 換算為原始值(四捨五入),expect / observe 預設容許 ±1 個原始值,結果附 `actual_text`
+(`13824 = 50 %(12 mA)`)。換算規則見 plc_st.rack(Scaler)。"""
 import json
 import math
+import re
 
 from .coverage import report as case_report
 from .feedback import FeedbackModel
 from .interpreter import VirtualPLC, STError, time_literal
 from .parser import Parser
+from .rack import Scaler, eng_like
 
 
 def _load(spec):
@@ -83,18 +90,32 @@ def _holds(plc, ast, label, name):
     return v
 
 
-def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True):
+_NUMERIC = {"SINT", "INT", "DINT", "LINT", "USINT", "UINT", "UDINT", "ULINT", "BYTE", "WORD", "DWORD", "LWORD", "REAL", "LREAL"}
+
+
+def numeric_var(plc, name):
+    """變數宣告為數值型別(工程值寫法只用在這類變數;TIME / 日期 / 字串 / BOOL 維持原本的錯誤或比對)。"""
+    key = re.sub(r"\[[^\]]*\]", "", str(name).lower())
+    return (plc.types.get(key) or "").upper() in _NUMERIC
+
+
+def _eng_hint(sc, plc, n, v, what):
+    """工程值寫法用在沒有接到類比通道的數值變數:改用可修正的說明取代虛擬 PLC 的型別錯誤。"""
+    return STError((sc or Scaler()).eng_error(n, v, what))
+
+
+def run_scenario_detail(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True, rack=None):
     """逐步結果(UI 用)。回傳 list:每步 {index, step, cycles, t_ms, set, checks:[{var, expected, actual, pass}], passed}。
 
     probe_late=True(評測診斷用,不影響判定):expect 不符時複製 PLC、以相同輸入多掃描 1 週期再比對,
     該 check 多一個 "late_ok"(True = 只是晚 1 個掃描週期才達到期望值)。
     執行期錯誤時拋出 STError,其 `step_index` 屬性為出錯步驟(0 起算;建立 PLC 階段為 None)。"""
-    return run_scenario_full(source, spec, profile, scan_ms, probe_late, fast)["steps"]
+    return run_scenario_full(source, spec, profile, scan_ms, probe_late, fast, rack)["steps"]
 
 
-def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True):
+def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True, rack=None):
     """{"steps": 同 run_scenario_detail, "coverage": CASE 狀態覆蓋率(E4,見 plc_st.coverage.report),
-    "fast_forward": 快轉統計(E6)}。"""
+    "fast_forward": 快轉統計(E6)}。rack:機架組態(E11 H4 工程值寫法;情境本身的 "rack" 優先)。"""
     spec = _load(spec)
     scan_ms = scan_ms or spec.get("scan_ms", 10)
     if not isinstance(scan_ms, int) or isinstance(scan_ms, bool) or scan_ms <= 0:
@@ -105,6 +126,8 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
     ff = ff and fast
     plc = VirtualPLC(source, scan_ms=scan_ms, profile=profile or spec.get("profile", "iec"))
     plc.coverage = {}
+    rk = spec.get("rack", rack)
+    sc = Scaler(rk, source, profile or spec.get("profile", "iec")) if rk is not None else None
     inv_all = _invariants(spec.get("invariants"), "scenario")
     fbm = FeedbackModel(plc, spec.get("feedback"), "scenario feedback").start()
     out, total = [], 0
@@ -125,7 +148,14 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                 if rule:
                     raise STError(f"step {label}: {n} is driven by feedback rule {rule!r}; "
                                   f'disable it first with "feedback": {{"{rule}": false}}')
-                plc.set_input(n, v)
+                what = f"step {label}: set {n}"
+                raw = sc.raw(n, v, what) if sc else v
+                try:
+                    plc.set_input(n, raw)
+                except STError:
+                    if raw is v and eng_like(v) and numeric_var(plc, n):
+                        raise _eng_hint(sc, plc, n, v, what) from None
+                    raise
             if "ms" in st:
                 if not isinstance(st["ms"], (int, float)) or isinstance(st["ms"], bool) or st["ms"] < 0:
                     raise STError(f"step {label}: invalid cycles/ms")
@@ -167,11 +197,20 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                         c += plc.ff_end(fbm.limit(cycles - c))
                 for n, wants in obs.items():
                     for w in wants:
-                        wv = plc.enum_literal(n, w)  # 列舉可寫名稱(E2a)
-                        if not any(_same(v, wv) for v in got_vals[n]):
+                        f = sc.want(n, w, f"step {label}: observe {n}") if sc else None  # E11 H4 工程值
+                        if f is None and eng_like(w) and numeric_var(plc, n):
+                            raise _eng_hint(sc, plc, n, w, f"step {label}: observe {n}")
+                        if f is not None:
+                            hit = any(f(v) for v in got_vals[n])
+                        else:
+                            wv = plc.enum_literal(n, w)  # 列舉可寫名稱(E2a)
+                            hit = any(_same(v, wv) for v in got_vals[n])
+                        if not hit:
                             chk = {"var": f"{n}(observe)", "expected": w, "actual": got_vals[n], "pass": False}
                             if plc.enum_of(n):
                                 chk["actual_text"] = [_enum_text(plc, n, v) for v in got_vals[n]]
+                            elif f is not None:
+                                chk["actual_text"] = [sc.text(n, v) for v in got_vals[n]]
                             checks.append(chk)
             else:
                 plc.scan(cycles, fast=ff)
@@ -181,6 +220,13 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                     got = plc.get(n)
                 except (STError, KeyError):
                     raise STError(f"step {label}: unknown variable {n}")
+                f = sc.want(n, want, f"step {label}: expect {n}") if sc else None  # E11 H4 工程值
+                if f is not None:
+                    chk = {"var": n, "expected": want, "actual": got, "pass": f(got), "actual_text": sc.text(n, got)}
+                    checks.append(chk)
+                    continue
+                if eng_like(want) and numeric_var(plc, n):
+                    raise _eng_hint(sc, plc, n, want, f"step {label}: expect {n}")
                 cmp = plc.enum_literal(n, want)  # 列舉:RUN / E_State#RUN(E2a)
                 if isinstance(cmp, str) and "#" in cmp and isinstance(got, int) and not isinstance(got, bool):
                     try:  # 期望值可寫成 T#1s / TOD#09:30:00 / D#2026-11-30(時間日期以毫秒比對)
@@ -260,6 +306,6 @@ def failures(steps):
             for s in steps for c in s["checks"] if not c["pass"]]
 
 
-def run_scenario(source, spec, profile=None, scan_ms=None):
-    """回傳失敗清單(空=全部通過)。每筆: dict(step, var, expected, actual)。"""
-    return failures(run_scenario_detail(source, spec, profile, scan_ms))
+def run_scenario(source, spec, profile=None, scan_ms=None, rack=None):
+    """回傳失敗清單(空=全部通過)。每筆: dict(step, var, expected, actual)。rack:機架組態(E11 H4 工程值寫法)。"""
+    return failures(run_scenario_detail(source, spec, profile, scan_ms, rack=rack))

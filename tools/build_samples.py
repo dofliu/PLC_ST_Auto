@@ -92,7 +92,9 @@ def build_rack():
     return {"name": "液位槽進料控制(S7-1200 示範機架)", "description": RACK_DESC, "profile": "siemens-s7-1200",
             "rack": rack, "tags_csv": _read(os.path.join(RACK_DIR, "tank_s7_1200.csv")),
             "code": _read(os.path.join(RACK_DIR, "tank_s7_1200.st")),
-            "files": ["examples/rack/s7_1200_demo.json", "examples/rack/tank_s7_1200.csv", "examples/rack/tank_s7_1200.st"]}
+            "scenario": json.loads(_read(os.path.join(RACK_DIR, "tank_s7_1200.scenario.json"))),
+            "files": ["examples/rack/s7_1200_demo.json", "examples/rack/tank_s7_1200.csv", "examples/rack/tank_s7_1200.st",
+                      "examples/rack/tank_s7_1200.scenario.json"]}
 
 
 # 隨套件安裝的範例:(輸出檔, 產生函式)

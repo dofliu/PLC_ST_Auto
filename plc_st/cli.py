@@ -165,9 +165,13 @@ def test_cmd(a):
     if a.pou:  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼,情境用 FB 的參數名稱)
         from .workspace import harness
         src = harness(src, a.pou)
+    rack = None
+    if a.rack:  # E11 H4:情境的工程值寫法(50%、12mA)依機架組態的類比量程換算
+        with open(a.rack, encoding="utf-8") as f:
+            rack = f.read()
     with open(a.scenario, encoding="utf-8") as f:
         t0 = time.monotonic()
-        res = run_scenario_full(src, f.read(), profile=a.profile, fast=not a.no_fast)
+        res = run_scenario_full(src, f.read(), profile=a.profile, fast=not a.no_fast, rack=rack)
         secs = time.monotonic() - t0
     fails, cov, ff = failures(res["steps"]), res["coverage"], res["fast_forward"]
     low = (a.require_coverage is not None and cov["percent"] is not None
@@ -184,7 +188,7 @@ def test_cmd(a):
         if "cycle" in x:
             print(f"FAIL step {x['step']}: {x['var']} violated at cycle {x['cycle']}")
         else:
-            got = x.get("actual_text", x["actual"])  # 列舉變數顯示成員名稱
+            got = x.get("actual_text", x["actual"])  # 列舉變數顯示成員名稱、類比工程值顯示 `13824 = 50 %(12 mA)`
             print(f"FAIL step {x['step']}: {x['var']} expected {x['expected']!r} got {got!r}")
     print("PASS" if not fails else f"{len(fails)} failure(s)")
     if cov["total"] or a.require_coverage is not None:
@@ -452,6 +456,8 @@ def build_parser():
                    help="單元測試 FUNCTION_BLOCK / FUNCTION NAME(自動產生測試外殼,情境用 FB 的參數名稱 set / expect)")
     s.add_argument("--no-fast", action="store_true",
                    help="關閉計時器快轉(E6),每個掃描週期都實際執行(結果相同,只是較慢;用於比對)")
+    s.add_argument("--rack", metavar="RACK_JSON",
+                   help="機架組態(E11 H4):AT 接到類比通道的變數在情境中可寫工程值,例 \"50%%\"、\"12mA\"(量程見組態 ranges)")
     w = sub.add_parser("workspace", help="多 POU 工作區:依 JSON 逐一產生 / 驗證 FB(可附單元情境),再組裝 PROGRAM 並合併")
     w.add_argument("file", help="工作區 JSON(pous:kind / name / requirement 或 file / scenario)")
     w.add_argument("--provider", default="ollama", help="gemini|openai|claude|ollama|mock;所有 POU 都給 file 時不呼叫 LLM")

@@ -76,7 +76,8 @@ def main(argv):
             fails.append(f"{name}: 工作區驗證不通過 {bad[:3]}")
     # E11 H2 機架組態範例:組態沒有錯誤 / 警告;同資料夾的點位表(*_mistakes.csv 是故意寫錯的示範,略過)與 .st 交叉檢查 0 警告
     from plc_st.rack import build, check_points, points_from_tags  # noqa: E402
-    racks = sorted(glob.glob(os.path.join(ROOT, "examples", "rack", "*.json")))
+    racks = sorted(f for f in glob.glob(os.path.join(ROOT, "examples", "rack", "*.json")) if not f.endswith("scenario.json"))
+    rack_scen = 0
     for rk in racks:
         name = os.path.relpath(rk, ROOT)
         try:
@@ -95,7 +96,20 @@ def main(argv):
         print(("FAIL " if bad else "ok   ") + name)
         if bad:
             fails.append(f"{name}: 機架組態 / 點位表交叉檢查 {bad[:3]}")
-    print(f"\n{len(files)} 支範例、{len(pairs)} 個情境、{len(wss)} 個多 POU 工作區、{len(racks)} 個機架組態;失敗 {len(fails)}")
+        # E11 H4:同資料夾的 x.scenario.json(類比工程值寫法)以這個機架組態執行
+        for sc in sorted(glob.glob(os.path.join(os.path.dirname(rk), "*.scenario.json"))):
+            st = sc[:-len(".scenario.json")] + ".st"
+            sname = os.path.relpath(sc, ROOT) + f"(--rack {os.path.basename(rk)})"
+            try:
+                bad = run_scenario(open(st, encoding="utf-8").read(), open(sc, encoding="utf-8").read(),
+                                   rack=open(rk, encoding="utf-8").read())
+            except Exception as e:
+                bad = [f"{type(e).__name__}: {e}"]
+            rack_scen += 1
+            print(("FAIL " if bad else "ok   ") + sname)
+            if bad:
+                fails.append(f"{sname}: 情境不通過 {bad[:3]}")
+    print(f"\n{len(files)} 支範例、{len(pairs) + rack_scen} 個情境、{len(wss)} 個多 POU 工作區、{len(racks)} 個機架組態;失敗 {len(fails)}")
     for m in fails:
         print("  - " + m)
     return 1 if fails else 0

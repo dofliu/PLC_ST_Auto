@@ -181,7 +181,7 @@ class Ui(unittest.TestCase):
         for s in ("rkLive(r)}", "rkMode(m)}", "rk.simErr={msg:e.message,key:simKey()};simMode('err')", "j.key=key;simMode('replay')",
                   "if(sent){rk.simErr={msg:e.message,key};rkApply()}", "function simSet(name,v)", "simSet(meta[k].name,", 'id="rklive"',
                   "function rkApply()", "function rkToggle(t)", "function rkFocusIo(t)", "tg('rksw',i&&i.sw)", 'class="rkav"',
-                  '<td class="lv">', "rkTableVals(L)", "const RK_LEG0=$('rklegend').innerHTML", "rkDraw();rkSum();rkIss();rkTable();rkFit();rkApply()"):
+                  '<td class="lv">', "rkTableVals(L)", "const RK_LEG0=$('rklegend').innerHTML", "rkDraw();rkSum();rkIss();rkTable();rkRgTable();rkFit();rkApply()"):
             self.assertIn(s, html, s)
         # 機架燈號的切換 class 不可用 .sw(I/O 面板開關的全域樣式會蓋掉燈號外觀)
         self.assertNotIn(".rkled.sw", html)

@@ -1,6 +1,6 @@
 {
   "name": "示範機架(原型組合)",
-  "note": "CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2;位址為 TIA Portal 預設配置,插槽 3–5 與類比模組為推定(待實機 HV-S11)",
+  "note": "CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2;位址為 TIA Portal 預設配置,插槽 3–5 與類比模組為推定(待實機 HV-S11);類比量程(ranges,E11 H4):溫度 0–10 V = 0–150 °C、液位與比例閥 4–20 mA = 0–100 %",
   "catalog": "s7_1200",
   "cpu": "CPU 1214C DC/DC/DC",
   "sb": null,
@@ -9,5 +9,10 @@
     "3": "SM 1222 DQ16",
     "4": "SM 1231 AI4",
     "5": "SM 1232 AQ2"
+  },
+  "ranges": {
+    "cpu:AI.0": {"eng": [0, 150], "unit": "°C", "note": "溫度傳送器 0–10 V(CPU 內建 AI 只有 0–10 V)"},
+    "4:AI.0": {"range": "4-20mA", "eng": [0, 100], "unit": "%", "note": "液位傳送器 4–20 mA(通道 0–1 同一組)"},
+    "5:AQ.0": {"range": "4-20mA", "eng": [0, 100], "unit": "%", "note": "比例閥開度命令 4–20 mA"}
   }
 }

@@ -22,8 +22,9 @@ from .dialect import prompt_rules
 from .feedback import FeedbackModel, rules_of
 from .llm import DEFAULT_MODELS, UsageMeter, get_provider, generate_checked
 from .profiles import PROFILES
+from .rack import Scaler, eng_like
 from .rag import VectorStore, sample_sop
-from .scenario import failures, run_scenario_full
+from .scenario import failures, numeric_var, run_scenario_full
 from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
 MAX_CYCLES = 5000
@@ -170,6 +171,12 @@ def _run(p):
     long_mode = bool(p.get("long"))
     cycles = _cycles(p, limit=MAX_LONG_CYCLES if long_mode else MAX_CYCLES)
     events = [(int(e.get("cycle", 0)), e["name"], e["value"]) for e in p.get("events", [])]
+    if any(eng_like(v) for _, _, v in events):  # E11 H4:批次事件可寫工程值(50%、12mA),依目前的機架組態換算
+        sc = Scaler(p.get("rack") or None, p["code"], p.get("profile", "iec"))
+        events = [(c, n, sc.raw(n, v, f"event {c}: {n}")) for c, n, v in events]
+        for c, n, v in events:
+            if eng_like(v) and numeric_var(plc, n):  # 數值變數卻沒有接到有量程的類比通道(TIME / 字串照原本的錯誤)
+                raise STError(sc.eng_error(n, v, f"event {c}: {n}"))
     fbm = _feedback(plc, p)
     for c, n, v in events:
         _no_driven(fbm, n, f"event {c}:")
@@ -496,7 +503,8 @@ def _test(p):
         if p.get("pou"):  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼)
             from .workspace import harness
             code = harness(code, str(p["pou"]))
-        res = run_scenario_full(code, _need(p, "scenario"), profile=p.get("profile") or None)
+        res = run_scenario_full(code, _need(p, "scenario"), profile=p.get("profile") or None,
+                                rack=p.get("rack") or None)  # E11 H4:工程值寫法用目前的機架組態
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
     fails = failures(res["steps"])

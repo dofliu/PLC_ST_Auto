@@ -1,0 +1,23 @@
+{
+  "name": "液位槽:類比工程值、上衝與 4–20 mA 斷線(E11 H4)",
+  "note": "AI_Level / AQ_ValvePos / AI_Temp 以 AT 接到 s7_1200_demo.json 的類比通道,量程依組態 ranges(液位、比例閥 4–20 mA = 0–100 %,溫度 0–10 V = 0–150 °C);plc-st test examples/rack/tank_s7_1200.st examples/rack/tank_s7_1200.scenario.json --rack examples/rack/s7_1200_demo.json",
+  "profile": "siemens-s7-1200",
+  "scan_ms": 100,
+  "invariants": [
+    {"name": "出料閥關閉時開度命令為 4 mA", "expr": "Q_Valve OR AQ_ValvePos = 0"}
+  ],
+  "steps": [
+    {"name": "待機:液位 10 %、溫度 25 °C", "set": {"I_StopOk": true, "I_EStopOk": true, "AI_Level": "10%", "AI_Temp": "25°C"},
+     "ms": 300, "expect": {"Q_Pump": false, "Q_Valve": false, "AQ_ValvePos": "4mA", "AI_Temp": 4608}},
+    {"name": "啟動、液位 50 %", "set": {"I_StartPB": true, "AI_Level": "50%"}, "ms": 200,
+     "expect": {"Q_Valve": true, "level_pct": 50.0, "AQ_ValvePos": {"eng": 50, "tol": 0.1}}, "observe": {"AQ_ValvePos": ["50%"]}},
+    {"name": "放開啟動、液位以訊號值 8 mA 輸入", "set": {"I_StartPB": false, "AI_Level": "8mA"}, "ms": 200,
+     "expect": {"Q_Valve": true, "AI_Level": 6912, "AQ_ValvePos": "25%"}},
+    {"name": "液位上衝 110 %(超出額定、仍可量測):開度命令限制在 100 % = 20 mA", "set": {"AI_Level": "110%"}, "ms": 200,
+     "expect": {"Q_Valve": true, "AQ_ValvePos": "20mA"}},
+    {"name": "液位 15 %:低於 20 % 關閉出料閥", "set": {"AI_Level": "15%"}, "ms": 200,
+     "expect": {"Q_Valve": false, "AQ_ValvePos": "0%"}},
+    {"name": "傳送器斷線(0 mA → 原始值 -6912,低於 -4864):程式把液位當成 -25 %,出料閥維持關閉", "set": {"AI_Level": "0mA"}, "ms": 200,
+     "expect": {"AI_Level": -6912, "Q_Valve": false, "AQ_ValvePos": "4mA"}}
+  ]
+}

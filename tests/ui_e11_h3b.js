@@ -160,13 +160,17 @@ const TANK_EVENTS = '0:I_StopOk=TRUE\n0:I_EStopOk=TRUE\n0:I_LevelLow=TRUE\n1:I_S
   await pg.click('#rkchbox summary');
   await pg.waitForFunction(() => document.querySelector('#rkch tr.ch[data-ch="4:AI.0"] td.lv').innerText.trim() !== '—');  // <details> 的 toggle 事件是非同步的
   const tv = await pg.evaluate(() => Object.fromEntries([...document.querySelectorAll('#rkch tr.ch')].map(r => [r.dataset.ch, r.querySelector('td.lv').innerText.trim()])));
-  ok('E11H3B-20 通道表「模擬值」欄:數位 TRUE / FALSE、類比原始值', tv['cpu:DQ.0'].includes('TRUE') && tv['2:DI.0'].includes('FALSE') && tv['4:AI.0'] === '13824' && tv['cpu:AI.0'] === '0', JSON.stringify(tv));
+  // E11 H4 起示範機架有類比量程:類比值寫成「原始值 = 工程值(訊號值)」
+  ok('E11H3B-20 通道表「模擬值」欄:數位 TRUE / FALSE、類比原始值(H4:= 工程值)', tv['cpu:DQ.0'].includes('TRUE') && tv['2:DI.0'].includes('FALSE') && tv['4:AI.0'] === '13824 = 50 %(12 mA)' && tv['cpu:AI.0'] === '0 = 0 °C(0 V)', JSON.stringify(tv));
   await pg.mouse.move(5, 5);
   await shotEl('#rackcard', '01_live_pump_valve.png');
   await pg.click('#rkchbox summary');
   await clearToasts(pg);
   await pg.click('#rkstage .rkav[data-ch="4:AI.0"]', { force: true });
-  ok('E11H3B-21 點類比輸入的燈號 / 讀值:跳到 I/O 面板 AI_Level 的數值欄(可直接輸入原始值)', await pg.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-label') === 'AI_Level'));
+  // E11 H4:有量程的類比輸入先開「輸入工程值」小視窗,其中「到 I/O 面板輸入原始值」= H3b 原本的行為
+  await pg.waitForFunction("!document.getElementById('rkeng').hidden");
+  await pg.click('#rkengio');
+  ok('E11H3B-21 點類比輸入的燈號 / 讀值:跳到 I/O 面板 AI_Level 的數值欄(可直接輸入原始值;H4 起經工程值小視窗的按鈕)', await pg.evaluate(() => document.activeElement && document.activeElement.getAttribute('aria-label') === 'AI_Level'));
   // 深色主題(讀值晶片維持深底亮字)
   await pg.evaluate(() => setTheme('dark'));
   await pg.mouse.move(2, 2); await pg.waitForTimeout(150);
