@@ -136,6 +136,7 @@ jobs:
           node tests/ui_e11_h3.js "$RUNNER_TEMP/shots/e11_h3"
           node tests/ui_e11_h3b.js "$RUNNER_TEMP/shots/e11_h3b"
           node tests/ui_e11_h4.js "$RUNNER_TEMP/shots/e11_h4"
+          node tests/ui_e11_h5.js "$RUNNER_TEMP/shots/e11_h5"
       - name: 上傳截圖
         if: always()
         uses: actions/upload-artifact@v4

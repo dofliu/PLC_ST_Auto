@@ -10,7 +10,9 @@
        hw 指令(E11 硬體型錄,供對照 TIA 裝置總覽)的輸出存成 <編號>_hw.txt(同一項目第二個起為 <編號>_hw_<子指令>.txt)。
     2. examples/hw_validation/*.st 探測程式複製到 probes/,並匯出為 PLCopen XML / SCL / Sysmac / GX Works3 / L5X;
        不支援的格式在 index.md 記下原因(例:含 FUNCTION_BLOCK 不能匯出 Sysmac)。
-    3. index.md:每個 HV 編號對應的檔案與匯出警告。
+    3. E11 H5:機架組態與液位槽範例(examples/rack/)複製到 rack/;index.md 附機架組態摘要(模組、位址、類比量程),
+       清單中的 `plc-st hw sheet … -o` 產生 HV-S11 / HV-S12 實機對照表,`plc-st tags … --rack` 產生位址依機架的 TIA 標籤表。
+    4. index.md:每個 HV 編號對應的檔案與匯出警告。
 
 export / tags / hw 指令失敗時 exit 1(清單與匯出器 / 型錄不同步),供 tests/test_d3.py 與 CI 使用。
 """
@@ -33,6 +35,8 @@ from plc_st.cli import main as cli_main  # noqa: E402
 
 CHECKLIST = os.path.join(ROOT, "docs", "hardware_validation_checklist.md")
 PROBES = os.path.join(ROOT, "examples", "hw_validation")
+RACKS = os.path.join(ROOT, "examples", "rack")
+RACK_DEMO = "s7_1200_demo.json"
 CMD = re.compile(r"`plc-st ((?:export|tags|check|hw) [^`]+)`")
 ITEM = re.compile(r"\*\*(HV-[A-Z]+\d+)\b")
 PROBE_FORMATS = (("plcopen", "xml"), ("scl", "scl"), ("sysmac", "sysmac.txt"), ("gxworks", "gx.txt"), ("l5x", "L5X"))
@@ -106,6 +110,7 @@ def build(outdir, md=None):
                 rows.append((f"probe {base}", name, "OK" if rc == 0 else f"不支援:{reason}", []))
                 if rc and fmt == "plcopen":  # 每支探測程式至少要能以 PLCopen 匯入 CODESYS / TwinCAT
                     failures.append(f"probe {base}: PLCopen 匯出失敗:{reason}")
+        rack_md = _racks(outdir, rows, failures)
     finally:
         os.chdir(cwd)
     with open(os.path.join(outdir, "index.md"), "w", encoding="utf-8") as f:
@@ -113,7 +118,33 @@ def build(outdir, md=None):
                 "每一項的匯入步驟與預期結果請看清單。\n\n| 項目 | 檔案 | 狀態 | 匯出警告 |\n|---|---|---|---|\n")
         for hv, name, st, warn in rows:
             f.write(f"| {hv} | `{name}` | {st} | {'<br>'.join(w.replace('|', '/') for w in warn)} |\n")
+        f.write(rack_md)
     return rows, failures
+
+
+def _racks(outdir, rows, failures):
+    """E11 H5:examples/rack/ → rack/(機架組態 JSON、液位槽點位表 / 程式 / 情境),回傳 index.md 的機架組態摘要段落。"""
+    from plc_st.rack import build as rack_build, format_rack
+    os.makedirs(os.path.join(outdir, "rack"), exist_ok=True)
+    for path in sorted(glob.glob(os.path.join(RACKS, "*"))):
+        name = os.path.basename(path)
+        shutil.copy(path, os.path.join(outdir, "rack", name))
+        rows.append(("機架組態" if name.endswith(".json") and "scenario" not in name else "HV-S12 範例", f"rack/{name}", "OK", []))
+    try:
+        with open(os.path.join(RACKS, RACK_DEMO), encoding="utf-8") as f:
+            rk = rack_build(f.read())
+    except Exception as e:  # 型錄與範例組態不同步
+        failures.append(f"rack/{RACK_DEMO}: {e}")
+        return ""
+    errs = rk.summary()["errors"]
+    if errs:
+        failures.append(f"rack/{RACK_DEMO}: 機架組態有 {errs} 個錯誤")
+    return ("\n## 機架組態(E11 H5:HV-S11 / HV-S12)\n\n"
+            f"`rack/{RACK_DEMO}` 是 HV-S11 / HV-S12 使用的機架組態(與 Web「模擬」頁機架卡「下載 rack.json」同格式)。"
+            "TIA Portal 裝置總覽的位址與下表不同時,把實際起始位址寫進組態檔的 `start`,再執行 "
+            f"`plc-st hw check rack/{RACK_DEMO}` 確認;對照表 `hv_s11_s12_sheet.md` 可直接填寫實際位址與類比讀值,"
+            "`hv_s11_tags_rack.xlsx` / `hv_s12_tags_rack.xlsx` 為位址依機架配置的 TIA PLC 變數表(類比點註解附量程與工程值)。\n\n"
+            "```text\n" + format_rack(rk, f"rack/{RACK_DEMO}") + "```\n")
 
 
 def main(argv=None):
