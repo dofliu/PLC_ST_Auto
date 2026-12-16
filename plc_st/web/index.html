@@ -319,6 +319,15 @@ pre.exppv{max-height:30vh}
 /* ===== UI5 點位表預覽 / 產生時間軸 / 修正輪差異 ===== */
 #tagslotsw:not([hidden]){display:flex;align-items:center;gap:var(--sp-2)}
 .tagexp{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-2)}.tagexp select{flex:1;min-width:0;width:auto}
+.tagrack .hint{flex:1;min-width:0;font-weight:400}#tagrackst{font-size:var(--fs-sm);margin-top:2px;color:var(--fg-muted)}
+.exprack{margin:var(--sp-2) 0 var(--sp-3);border:1px solid var(--bd);border-left:4px solid var(--ok);border-radius:var(--r-md);padding:8px 12px;background:var(--surface-2);font-size:var(--fs-sm);line-height:1.55}
+.exprack.wn{border-left-color:var(--wn)}.exprack.er{border-left-color:var(--er)}
+.exprack .h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}.exprack .h .m{font-weight:400;color:var(--fg-muted)}
+.exprack .acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:6px}.exprack .acts button{padding:3px 10px;font-size:var(--fs-sm)}
+.exprack .iss{display:block;width:100%;text-align:left;background:transparent;border:0;border-radius:4px;padding:1px 4px;margin:0;font:inherit;color:var(--wn);cursor:pointer;overflow-wrap:anywhere}
+.exprack .an{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px;margin:4px 0}.exprack .an code{font-family:var(--font-code);font-size:var(--fs-xs)}
+.exprack .an span{overflow-wrap:anywhere}.exprack .hint{margin-top:4px}
+@media (max-width:600px){.exprack .an{grid-template-columns:minmax(0,1fr)}.exprack .an span{margin-bottom:4px}.exprack .acts{margin-left:0}}
 .tagwarn{margin:var(--sp-1) 0 0;padding-left:1.2em;font-size:var(--fs-sm);max-height:18vh;overflow:auto}.tagwarn li{color:var(--wn)}#tagexpst{font-size:var(--fs-sm);margin-top:var(--sp-1)}#tagexpst.ok{color:var(--ok)}#tagexpst.wa{color:var(--wn)}#tagexpst.er{color:var(--er)}
 .tagsum{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:var(--sp-2)}
 .tagsum .badge.in{color:var(--info);background:var(--info-bg);border-color:color-mix(in srgb,var(--info) 40%,transparent)}
@@ -663,6 +672,7 @@ END_PROGRAM</textarea></div></div>
   <div class="tagexp"><label for="tagaddr" class="inline">位址定址</label><select id="tagaddr" aria-label="點位表位址定址" title="點位表裡的 %QW2 指什麼;匯出時換成目標廠牌的定址">
    <option value="auto">依廠牌 Profile</option><option value="iec">IEC / CODESYS(%QW2 = 第 2 個 word)</option><option value="s7">Siemens S7(%QW2 = 位元組 2)</option></select>
    <span id="tagslotsw" hidden><label for="tagslots" class="inline">Alias 槽號</label><input id="tagslots" placeholder="I=1,Q=2" aria-label="Logix Alias 模組槽號" style="width:7em"></span></div>
+  <div class="tagexp tagrack" id="tagrackw" hidden><label class="chk" title="E11 H5:依「模擬」頁機架組態配置標籤表位址"><input type="checkbox" id="tagrack" checked> 位址依機架</label><span class="hint" id="tagrackh"></span></div>
   <div id="tagexpout" aria-live="polite"></div>
   <div id="tagpv" aria-live="polite"></div>
  </div>
@@ -779,6 +789,7 @@ END_PROGRAM</textarea></div></div>
 </div>
 <div class="tab" id="tab_exp">
  <div class="card"><h2><svg class="ico"><use href="#i-exp"/></svg>匯出<span class="hint" style="font-weight:400">轉成各廠牌工程軟體可匯入的格式</span><button class="ghost" style="margin-left:auto" onclick="expRefresh()" title="重新檢查" aria-label="重新檢查匯出狀態"><svg class="ico"><use href="#i-reset"/></svg></button></h2>
+  <div id="exprack" class="exprack" hidden aria-live="polite"></div>
   <div id="expasm" class="asmbox none"></div>
   <div id="expcards" class="expgrid"><div class="empty">開啟此頁時自動檢查各格式是否可匯出</div></div>
   <div class="safenote" role="note" id="expsafe"><b>⚠ 非安全等級(Non-Safety-Rated)控制邏輯</b>:本工具產生的是一般控制程式,<b>不是</b>安全等級程式。急停與高風險保護必須實作在認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查。</div>
@@ -977,11 +988,11 @@ function chkPill(l){const ne=l.filter(i=>i.severity=='error').length,nw=l.length
 function drawerInfo(l){const ne=l.filter(i=>i.severity=='error').length,nw=l.length-ne;const d=$('drawerinfo');d.textContent=l.length?`${ne} 錯誤 · ${nw} 警告`:'';d.className=ne?'er':'wn'}
 function tagAddressing(){const v=$('tagaddr').value;return v=='auto'?(/siemens/i.test($('profile').value)?'s7':'iec'):v}
 function tagFmtUI(){$('tagslotsw').hidden=$('tagfmt').value!='logix'}
-async function tagExport(){const done=busy();const f=$('tagfmt').value;try{const j=await api('/api/tags/export',{csv:$('tags').value,format:f,addressing:tagAddressing(),logix_slots:f=='logix'?$('tagslots').value:''});
+async function tagExport(){const done=busy();const f=$('tagfmt').value;try{const j=await api('/api/tags/export',{csv:$('tags').value,format:f,addressing:tagAddressing(),logix_slots:f=='logix'?$('tagslots').value:'',rack:tagRackOn()?rk.cfg:undefined});
  const body=j.b64?Uint8Array.from(atob(j.b64),c=>c.charCodeAt(0)):j.text;
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:j.b64?'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':'text/plain'}));a.download='tags_'+f+'.'+j.ext;a.click();
- $('tagexpout').innerHTML=`<div class="iss ${j.warnings.length?'wa':'ok'}" id="tagexpst">已匯出 ${esc(a.download)}(${j.size} 位元組)${j.warnings.length?','+j.warnings.length+' 項提醒':''}</div>`+(j.warnings.length?`<ul class="tagwarn">${j.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:'');
- toast('已匯出 '+a.download,'ok')}catch(e){$('tagexpout').innerHTML=`<div class="iss er" id="tagexpst">${esc(e.message)}</div>`;toast('匯出失敗:'+e.message,'er')}finally{done()}}
+ $('tagexpout').innerHTML=`<div class="iss ${j.warnings.length?'wa':'ok'}" id="tagexpst">已匯出 ${esc(a.download)}(${j.size} 位元組)${j.warnings.length?','+j.warnings.length+' 項提醒':''}</div>`+tagRackSt(j.rack)+(j.warnings.length?`<ul class="tagwarn">${j.warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:'');
+ toast('已匯出 '+a.download+(j.rack&&j.rack.applied?'(位址依機架)':''),'ok')}catch(e){$('tagexpout').innerHTML=`<div class="iss er" id="tagexpst">${esc(e.message)}</div>`;toast('匯出失敗:'+e.message,'er')}finally{done()}}
 async function tagsToVar(){const done=busy();try{const j=await api('/api/tags',{csv:$('tags').value});$('code').value=j.code;toast('已由點位表產生 VAR 宣告','ok')}catch(e){show('chkout',esc(e.message),'er');toast(e.message,'er')}finally{done()}}
 // silent=true:編輯時自動檢查,只更新行標記/狀態列/問題清單,不開抽屜也不跳 toast
 async function chk(silent){clearTimeout(ed.timer);const seq=++ed.seq,done=silent===true?()=>{}:busy();try{const code=$('code').value,l=(await api('/api/check',{code,profile:$('profile').value})).issues,ne=l.filter(i=>i.severity=='error').length,nw=l.length-ne;
@@ -1478,7 +1489,8 @@ scnFromJson(true);scnVars();['input','codeset'].forEach(t=>ed.ta.addEventListene
 
 // ---- UI6 匯出卡片:每個格式是否可匯出 / 不支援原因 / 方言警告,一鍵下載或預覽 ----
 const xp={seq:0,timer:0,pv:null};
-async function expRefresh(){const seq=++xp.seq,code=$('code').value;try{const j=await api('/api/export/status',{code});if(seq!=xp.seq)return;
+async function expRefresh(){const seq=++xp.seq,code=$('code').value;try{const j=await api('/api/export/status',{code,rack:rk.cfg||undefined,profile:$('profile').value});if(seq!=xp.seq)return;
+ expRackRender(j.rack);
  $('expcards').innerHTML=j.formats.map(f=>{const w=f.warnings.length;
   return`<div class="xcard ${f.ok?'ok':'no'}" data-fmt="${f.format}"><div class="t">${esc(f.label)}<span class="badge ${f.ok?(w?'wn':'ok'):'no'}">${f.ok?(w?`⚠ ${w} 警告`:'✔ 可匯出'):'✘ 不支援'}</span></div>
   <div class="v">${esc(f.vendor)} · .${esc(f.ext)}${f.ok?` · ${f.size.toLocaleString()} 字元`:''}${f.profile?` · 方言 ${esc(f.profile)}`:''}</div>
@@ -1760,8 +1772,8 @@ function rkFromSel(e){const sel=e.target;if(!sel.matches('#rk_cpu,#rk_sb,#rkslot
   if(sel.value)s[k!=null?k:n]=keep(k!=null?s[k]:null,sel.value);else if(k!=null)delete s[k];
   c.slots=Object.fromEntries(Object.entries(s).sort((a,b)=>(+a[0]||99)-(+b[0]||99)))}
  rkSetCfg(c)}
-function rkSetCfg(c,fromJson){rk.cfg=c;mem.set('rack',c);if(!fromJson){$('rkjson').value=c?JSON.stringify(c,null,1):'';$('rkjsonst').textContent=''}rkSyncSel();return rackRefresh()}
-function rackClear(fromJson){rk.cfg=null;rk.res=null;rk.err=null;rk.seq++;try{localStorage.removeItem('plcst.rack')}catch(e){}if(!fromJson)$('rkjson').value='';rkSyncSel();rkRender()}
+function rkSetCfg(c,fromJson){rk.cfg=c;mem.set('rack',c);if(!fromJson){$('rkjson').value=c?JSON.stringify(c,null,1):'';$('rkjsonst').textContent=''}rkSyncSel();rackChanged();return rackRefresh()}
+function rackClear(fromJson){rk.cfg=null;rk.res=null;rk.err=null;rk.seq++;try{localStorage.removeItem('plcst.rack')}catch(e){}if(!fromJson)$('rkjson').value='';rkSyncSel();rkRender();rackChanged()}
 async function rackDemo(){try{await rkInit()}catch(e){toast('讀取硬體型錄失敗:'+e.message,'er');return}await rkSetCfg(rkClone(rk.cat.example.rack));
  toast('已載入示範機架:CPU 1214C DC/DC/DC + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2(位址為 TIA Portal 預設配置,插槽 3–5 與類比模組為推定,待實機)','ok',6000)}
 async function rackTry(){try{await rkInit()}catch(e){toast('讀取硬體型錄失敗:'+e.message,'er');return}const ex=rk.cat.example;
@@ -2061,6 +2073,35 @@ $('rkiss').addEventListener('click',e=>{const b=e.target.closest('button[data-pr
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-tline]');if(b)tagJump(+b.dataset.tline)});
 function tagJump(n){tab('gen');const ta=$('tags'),ls=ta.value.split('\n');n=Math.max(1,Math.min(n,ls.length))-1;let pos=0;for(let k=0;k<n;k++)pos+=ls[k].length+1;
  ta.focus({preventScroll:true});ta.setSelectionRange(pos,pos+ls[n].length);ta.scrollIntoView({block:'center'})}
+// ---- E11 H5:位址依機架 —「產生」頁標籤表匯出(TIA:沒有位址的 BOOL 輸入 / 輸出配置到機架空的 DI / DQ 通道、
+// 類比點註解附量程、交叉檢查;其他格式只提醒)與「匯出」頁提示(程式 AT 位址與機架對照、類比通道量程)----
+function tagRackOn(){return !!rk.cfg&&!$('tagrackw').hidden&&$('tagrack').checked}
+function tagRackUI(){const w=$('tagrackw'),has=!!rk.cfg;w.hidden=!has;if(!has)return;
+ const m=rkModel(rk.cfg.cpu)||'(缺少 CPU)',sl=rk.cfg.slots&&typeof rk.cfg.slots=='object'?Object.keys(rk.cfg.slots).length:0,n=sl+(rk.cfg.sb?1:0),tia=$('tagfmt').value=='tia';
+ $('tagrackh').textContent=`S7-1200 機架 ${m}${n?' + '+n+' 個模組':''}:`+(tia?'沒有位址的 BOOL 輸入 / 輸出配置到機架空的 DI / DQ 通道,類比點註解附量程與工程值,位址與機架交叉檢查':'只套用 TIA Portal 標籤表(其他廠牌沒有機架型錄,匯出時提醒)')}
+function tagRackSt(r){if(!r)return'';if(!r.applied)return`<div id="tagrackst">🧩 機架只套用 TIA 標籤表:位址維持點位表</div>`;
+ const p=[`配置 ${r.assigned.length} 點`,`類比 ${r.analog.length} 點附量程`];if(r.memory.length)p.push(`${r.memory.length} 點暫放 %M`);if(r.issues.length)p.push(`交叉檢查 ${r.issues.length} 個警告`);
+ return`<div id="tagrackst">🧩 位址依機架(${esc(r.cpu)}${r.modules?' + '+r.modules+' 個模組':''}):${p.join('、')}</div>`}
+function rackChanged(){tagRackUI();if($('tab_exp').matches('.on,.on2'))expRefresh()}
+$('tagfmt').addEventListener('change',tagRackUI);$('profile').addEventListener('change',()=>{if(rk.cfg&&$('tab_exp').matches('.on,.on2'))expRefresh()});
+function expRackRender(r){const b=$('exprack');if(!r){b.hidden=true;b.innerHTML='';b.className='exprack';return}b.hidden=false;
+ const go=`<span class="acts"><button type="button" class="s" onclick="expRackGo()">機架視圖</button><button type="button" class="s" onclick="expTagsRack()" title="到「產生」頁以「位址依機架」匯出 TIA Portal PLC 變數表">TIA 標籤表(依機架)</button></span>`;
+ if(r.config){b.className='exprack er';b.innerHTML=`<div class="h">🧩 位址依機架<span class="badge no">✘ 機架組態無法解析</span>${go}</div><div>${esc(r.error)}</div>`;return}
+ const ni=r.issues.length,ce=r.errors,bad=ce||r.error;b.className='exprack'+(bad?' er':ni?' wn':'');
+ const badge=r.error?`<span class="badge no">✘ 程式語法錯誤</span>`:ce?`<span class="badge no">✘ 機架組態 ${ce} 個錯誤</span>`:ni?`<span class="badge wn">⚠ ${ni} 個 AT 位址與機架不符</span>`:
+  r.points?`<span class="badge ok">✔ ${r.points} 個 I/O 位址都在機架通道上</span>`:`<span class="badge">程式沒有 AT 位址</span>`;
+ let h=`<div class="h">🧩 位址依機架<span class="m">${esc(r.title)} · ${esc(r.cpu)}${r.modules?' + '+r.modules+' 個模組':''}</span>${badge}${go}</div>`;
+ if(r.error)h+=`<div class="er">${esc(r.error)}</div>`;
+ if(ce)h+=r.config_errors.map(m=>`<div class="er">✘ ${esc(m)}</div>`).join('');
+ if(ni)h+=r.issues.map(i=>`<button type="button" class="iss" data-line="${i.line}" title="跳到第 ${i.line} 行">line ${i.line}: hw: ${esc(i.msg)}</button>`).join('');
+ if(r.analog.length)h+=`<div class="an">${r.analog.map(a=>`<code>${esc(a.name)} ${esc(a.address)}</code><span>${esc(a.where)} · ${esc(a.text)}</span>`).join('')}</div>`;
+ if(r.profile_note)h+=`<div class="hint wn">${esc(r.profile_note)}</div>`;
+ h+=`<div class="hint">Siemens SCL:檔頭 PLC 變數表的位址 = 程式 AT 位址(上方已與機架對照);PLCopen / L5X / GX Works3 / Sysmac 沒有機架型錄,I/O 位址維持程式原文。標籤表:「產生」頁匯出標籤表勾選「位址依機架」。</div>`;
+ b.innerHTML=h}
+function expRackGo(){tab('sim');const c=$('rackcard');if(c)c.scrollIntoView({block:'start'})}
+function expTagsRack(){tab('gen');$('tagfmt').value='tia';tagFmtUI();tagRackUI();$('tagrack').checked=true;
+ if(!$('tags').value.trim()){toast('「產生」頁點位表是空的:先貼上或上傳點位表 CSV','wn');$('tags').focus();return}
+ tagExport().then(()=>$('tagexpout').scrollIntoView({block:'center'}))}
 $('rkjson').addEventListener('input',()=>{clearTimeout(rk.jt);rk.jt=setTimeout(()=>{const t=$('rkjson').value.trim(),st=$('rkjsonst');st.className='hint';st.textContent='';
  if(!t){rackClear(true);return}let c;try{c=JSON.parse(t)}catch(e){st.className='hint er';st.textContent='JSON 格式錯誤:'+e.message;return}
  if(!c||typeof c!='object'||Array.isArray(c)){st.className='hint er';st.textContent='組態必須是 JSON 物件,例:{"cpu": "CPU 1214C DC/DC/DC", "slots": {"2": "SM 1221 DI16"}}';return}
@@ -2070,7 +2111,7 @@ $('rkjson').addEventListener('input',()=>{clearTimeout(rk.jt);rk.jt=setTimeout((
 setTheme(document.documentElement.dataset.theme||'auto');
 edRender();edCaret();
 // ---- UI7:還原記憶(設定、分欄、程式碼草稿、最後頁籤) ----
-memLoad();tagFmtUI();llmPill();setSplit(mem.get('split',50),false);longUi();['scan','cycles'].forEach(id=>$(id).addEventListener('input',longUi));
+memLoad();tagFmtUI();tagRackUI();llmPill();setSplit(mem.get('split',50),false);longUi();['scan','cycles'].forEach(id=>$(id).addEventListener('input',longUi));
 {const c=mem.get('code',null);if($('keepcode').checked&&typeof c=='string'&&c.trim())$('code').value=c}
 {let mt;['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{clearTimeout(mt);mt=setTimeout(memCode,400)}))}
 wsLoad();  // E8b:還原多 POU 工作區(模式、分頁、需求 / 程式碼 / 情境與驗證狀態)

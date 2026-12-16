@@ -5,6 +5,7 @@
 > 2026-12-14 E11 H1 新增 HV-S11(S7-1200 硬體型錄的點數與預設 I/O 位址,只需 TIA Portal 裝置組態)。
 > 2026-12-14 E11 H2:HV-S11 加上機架組態對照(plc-st hw check 範例組態)與插槽留空的記錄項目。
 > 2026-12-15 E11 H4 新增 HV-S12(S7-1200 類比模組換算:原始值、上衝 / 上溢、4–20 mA 斷線的回報值與通道燈 / DIAG)。
+> 2026-12-16 E11 H5:HV-S11 / HV-S12 加上**實機對照表**(plc-st hw sheet:預期位址與類比測試點,留「實際」欄填寫)與**位址依機架的 PLC 變數表**(plc-st tags 加 --rack);驗證包附機架組態 rack/ 與 index.md 機架摘要。
 > PLC_ST_Auto 的匯出檔與模擬結果目前只經過三種**非實機**驗證:虛擬 PLC、PLCopen TC6 XSD、matiec(OpenPLC 使用的編譯器,
 > 交叉驗證見 [`docs/differential_report.md`](differential_report.md))。**沒有任何一項在實體 PLC 或廠牌軟體上確認過。**
 > 這份清單把散落在 `todo.md` 與各測試報告中標示「待實機」的項目,整理成可以逐項照做、勾選、回報的步驟。
@@ -62,8 +63,8 @@
 | HV-S8 | TIA Portal | TOD 型別與常數 BM-29 | C3 | BM-29 | P3 |
 | HV-S9 | TIA Portal | 列舉 → 整數字面量 + 名稱註解(CASE 標籤) | E2b | `examples/enum_station.st` | P2 |
 | HV-S10 | TIA Portal | FB 實例陣列 → 多重背景陣列、PROGRAM → FB + 背景 DB + OB | E3b | `examples/fb_array_axes.st`、`examples/hw_validation/e3b_fb_array0.st` | P1 |
-| HV-S11 | TIA Portal | S7-1200 硬體型錄:點數、訂貨號與預設 I/O 位址(裝置總覽) | E11 H1 | `docs/hardware_catalog.md` | P2 |
-| HV-S12 | S7-1200 實機 | 類比模組換算:原始值 ⇄ mA / V、上衝 / 上溢、4–20 mA 斷線回報值、通道燈與 DIAG | E11 H4 | `examples/rack/tank_s7_1200.st` + `.scenario.json` | P2 |
+| HV-S11 | TIA Portal | S7-1200 硬體型錄:點數、訂貨號與預設 I/O 位址(裝置總覽)、位址依機架的 PLC 變數表 | E11 H1 / H5 | `docs/hardware_catalog.md` | P2 |
+| HV-S12 | S7-1200 實機 | 類比模組換算:原始值 ⇄ mA / V、上衝 / 上溢、4–20 mA 斷線回報值、通道燈與 DIAG、變數表類比註解 | E11 H4 / H5 | `examples/rack/tank_s7_1200.st` + `.scenario.json` | P2 |
 | HV-R1 | Studio 5000 | 基本匯入 BM-01 → L5X | M13 | BM-01 | P1 |
 | HV-R2 | Studio 5000 | IEC 計時器需改寫 BM-02 → L5X | M30 | BM-02 | P1 |
 | HV-R3 | Studio 5000 | 多維陣列 Tag `Dimensions` 分隔符 | M29 | `examples/hw_validation/l5x_arrays.st` | P2 |
@@ -211,13 +212,19 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
 - [ ] **HV-S11 S7-1200 硬體型錄:點數、訂貨號與預設 I/O 位址**(P2;來源 E11 H1;機架組態的位址自動配置與點位表交叉檢查以此為準)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 擴充模組 / 訊號板 ________ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st hw list`(型錄與預設位址表;驗證包中為 `hv_s11_hw.txt`,完整表格見 `docs/hardware_catalog.md`)、
-    `plc-st hw check examples/rack/s7_1200_demo.json`(下面「沒有實際模組時」那 4 個模組的機架組態與每個模組的位址;驗證包中為 `hv_s11_hw_check.txt`)
+    `plc-st hw check examples/rack/s7_1200_demo.json`(下面「沒有實際模組時」那 4 個模組的機架組態與每個模組的位址;驗證包中為 `hv_s11_hw_check.txt`)、
+    `plc-st hw sheet examples/rack/s7_1200_demo.json -o hv_s11_s12_sheet.md`(E11 H5 實機對照表:每個模組的預期位址與「實際位址」空欄、HV-S12 的類比測試點)、
+    `plc-st tags examples/rack/tank_unassigned.csv --format tia --rack examples/rack/s7_1200_demo.json -o hv_s11_tags_rack.xlsx`(E11 H5:點位表沒有位址的點依機架配置的 PLC 變數表)
   - 步驟:新專案 →「新增裝置」選實驗室的 CPU(版本與韌體要選對)→ 在裝置檢視把實際使用的擴充模組**依插槽順序**拖到插槽 2、3…
     (有訊號板也放上),**不要手動改位址** → 打開「裝置總覽」(Device overview),逐列記下 I address / Q address 與訂貨號。
     沒有實際模組時,用 SM 1221 DI16(插槽 2)、SM 1222 DQ16(插槽 3)、SM 1231 AI4(插槽 4)、SM 1232 AQ2(插槽 5)。
   - 預期:CPU 內建 DI / DQ = I / Q 0 起、AI = I 64 起(CPU 1215C / 1217C 的 AQ = Q 64 起)、訊號板 = 數位 4 / 類比 80 起;
     插槽 n 的數位模組 = 4 × n 起、類比模組 = 64 + 16 × n 起(上例:I 8…9、Q 12…13、I 128…135、Q 144…147);
     點數、訂貨號、模組寬度與 plc-st hw show(後接型號或訂貨號)顯示的相同。型錄中標「推定」的(插槽 3–9、類比模組)是這一項主要要確認的內容。
+    結果直接填在 `hv_s11_s12_sheet.md` 的「實際位址」欄。
+  - 標籤表(E11 H5):PLC 變數 →「匯入」選 `hv_s11_tags_rack.xlsx`。預期:匯入 0 錯誤;`I_StartPB`…`I_LevelLow` = %I0.0–%I0.4、
+    `Q_Pump` / `Q_Valve` = %Q0.0 / %Q0.1(都在 CPU 內建 I/O 上,不會超出 CPU 1214C 的 14 點 DI / 10 點 DQ);
+    INT 輸入 `level` 沒有位址 → 放 %MW0(依機架只自動配置 BOOL 數位點,匯出警告列出機架空的 AI 通道)、`sp_level` = %MW2。
   - 不符時記錄:裝置總覽截圖(含插槽、I address、Q address、型號、訂貨號欄)與模組拖入的順序(TIA 可能依加入順序而不是插槽配置位址)。
     也請把實際位址寫進機架組態檔的 `start`(例 `{"model": "SM 1231 AI4", "start": {"AI": 96}}`),再跑一次 plc-st hw check 確認沒有重疊,連同組態檔回報;
     插槽中間留空(例只放插槽 2 與 4)時 CPU 的反應(組態錯誤或模組錯位)也請記錄(E11 H2 目前只發警告)。
@@ -225,12 +232,15 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
 - [ ] **HV-S12 S7-1200 類比模組換算:原始值、上溢 / 下溢、4–20 mA 斷線**(P2;來源 E11 H4;虛擬 PLC 的類比輸入模擬、情境 `{"eng": 50}` / `"wire_break"` 以此為準)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 類比模組 ________ ・ 訊號源(電流源 / 電壓源 / 傳送器)________ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`examples/rack/tank_s7_1200.st`(液位槽,AI_Level = SM 1231 AI4 通道 0、4–20 mA;斷線 / 超量程 → 停機警報)、
-    `examples/rack/tank_s7_1200.scenario.json`(虛擬 PLC 的預期)、`plc-st hw show "SM 1231 AI4"`(量程與原始值表)
+    `examples/rack/tank_s7_1200.scenario.json`(虛擬 PLC 的預期)、`plc-st hw show "SM 1231 AI4"`(量程與原始值表)、
+    `hv_s11_s12_sheet.md` 的「HV-S12 類比換算」(每個類比通道的測試點、預期原始值 / 輸出,實際值填在表中)、
+    `plc-st tags examples/rack/tank_s7_1200.csv --format tia --rack examples/rack/s7_1200_demo.json -o hv_s12_tags_rack.xlsx`(E11 H5:類比點註解附通道與量程)
   - 步驟:裝置組態把 SM 1231 AI4 通道 0 設為「電流 4–20 mA」並**啟用斷線診斷**(通道 1 同一組也設電流),通道 0 接可調電流源;
     監看表看 `AI_Level`(%IW128),依序給 4 / 12 / 20 / 21.6 / 23.5 mA,再拔掉接線(斷線),最後回到 12 mA;
     另把 SM 1232 AQ2 通道 0 設 4–20 mA,用電表量 `AQ_ValvePos` = 0 / 13824 / 27648 / 32767 時的輸出電流。
   - 預期(型錄,待確認):AI 4 mA = 0、12 mA = 13824、20 mA = 27648、21.6 mA ≈ 30413(上衝)、> 22.81 mA = 32767(上溢);
     斷線(< 1.185 mA)= -32768(下溢),通道燈紅、模組 DIAG 紅並產生診斷中斷;AQ 13824 = 12 mA、32767(上溢)= STOP 模式替代值(預設 0 mA)。
+    匯入 `hv_s12_tags_rack.xlsx` 後 `AI_Level` 的註解結尾為 `[插槽 4 SM 1231 AI4 AI.0 · 4-20mA(0…27648 = 4…20 mA) → 0…100 %]`(註解若被截斷,記下 TIA 註解欄的長度上限)。
   - 不符時記錄:斷線時的實際原始值(-32768 或 32767,是否與「啟用斷線診斷」設定有關)、通道燈 / DIAG 的顏色與閃爍、
     CPU 診斷緩衝區訊息;以及 CPU 內建 AI(0–10 V)輸入負電壓或超過 11.76 V 時的讀值。結果請回報,以修正 `plc_st/analog.py` 與型錄。
 

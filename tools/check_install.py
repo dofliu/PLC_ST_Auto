@@ -13,7 +13,8 @@
     5. bench --tasks BM-01,BM-29(套件內的 30 題題庫)
     6. eval --provider mock --cases BM-01(題庫可被 eval 載入;mock 不是 LLM 評測,只檢查流程)
     7. index --sample + search(套件內的範例廠內 SOP,E9)
-    7b. hw list / hw show --json(套件內的 S7-1200 硬體型錄,E11 H1);hw check 機架組態 + 點位表(E11 H2)
+    7b. hw list / hw show --json(套件內的 S7-1200 硬體型錄,E11 H1);hw check 機架組態 + 點位表(E11 H2);
+        hw sheet 實機對照表、tags --format tia --rack 位址依機架(E11 H5)
     8. serve:GET /、/api/version、/api/profiles、/api/workspace/example、/api/rag/sample,POST /api/check、/api/run
 --url 模式只做第 8 項。
 """
@@ -180,6 +181,15 @@ def check_bin(c, exe, xsd=True):
             rep = {}
         c.ok("plc-st hw check 機架組態 + 點位表交叉檢查(E11 H2:64 個通道、9 個警告)",
              len(rep.get("channels", [])) == 64 and len(rep.get("tags", {}).get("issues", [])) == 9, r.stdout[:300] + r.stderr)
+        r = run("hw", "sheet", os.path.join(EX, "rack", "s7_1200_demo.json"))
+        c.ok("plc-st hw sheet 實機對照表(E11 H5:HV-S11 位址、HV-S12 類比測試點 12 mA = 13824)",
+             r.returncode == 0 and "## HV-S11" in r.stdout and "| 中點 | 12 mA | 13824 | 額定 | 50 % |" in r.stdout,
+             r.stdout[:300] + r.stderr)
+        r = run("tags", os.path.join(EX, "rack", "tank_unassigned.csv"), "--format", "tia",
+                "--rack", os.path.join(EX, "rack", "s7_1200_demo.json"), "-o", "tags_rack.xlsx")
+        c.ok("plc-st tags --format tia --rack 位址依機架(E11 H5:7 點配置到 CPU 內建通道)",
+             r.returncode == 0 and r.stderr.count("依機架配置") == 7 and os.path.exists(os.path.join(work, "tags_rack.xlsx")),
+             r.stderr[:400])
         port = _free_port()
         p = subprocess.Popen([exe, "serve", "--port", str(port)], cwd=work, env=env,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)

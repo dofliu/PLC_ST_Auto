@@ -203,7 +203,8 @@ def _xlsx(sheets):
 
 
 def tia_rows(rows, table="Default tag table", addressing="iec"):
-    """回傳 (PLC Tags 列, User Constants 列, 警告)。"""
+    """回傳 (PLC Tags 列, User Constants 列, 警告)。
+    E11 H5:列可帶 `alloc_area`("M":依機架配置不到 I/O 通道的輸入 / 輸出改放 %M)與 `alloc_note`(自動配置警告的說明)。"""
     warn, tags, consts = [], [], []
     s7 = {r["name"]: convert_addr(r["address"], addressing, "s7") for r in rows if r["address"]}
     alloc, auto = _Alloc(s7.values()), {}
@@ -211,7 +212,8 @@ def tia_rows(rows, table="Default tag table", addressing="iec"):
     for r in sorted(rows, key=lambda r: r["direction"] != "RETAIN"):
         t = r["type"]
         if not r["address"] and r["direction"] != "CONST" and t in _TIA_TYPE and _BYTES[t] != 8:
-            auto[r["name"]] = alloc.take({"IN": "I", "OUT": "Q"}.get(r["direction"], "M"), _BYTES[t])
+            area = r.get("alloc_area") or {"IN": "I", "OUT": "Q"}.get(r["direction"], "M")
+            auto[r["name"]] = alloc.take(area, _BYTES[t])
     for r in rows:
         t, n = r["type"], r["name"]
         if r["direction"] == "CONST":
@@ -232,7 +234,8 @@ def tia_rows(rows, table="Default tag table", addressing="iec"):
                 warn.append(f"{n}: {t} 需 8 位元組,不自動配置 64 位元位址,請改放全域 DB 或在點位表指定位址,已略過")
                 continue
             addr = auto[n]
-            warn.append(f"{n}: 點位表未指定位址,自動配置 {addr}")
+            warn.append(f"{n}: " + r["alloc_note"].replace("{addr}", addr) if r.get("alloc_note") else
+                        f"{n}: 點位表未指定位址,自動配置 {addr}")
         if r["direction"] == "RETAIN":
             warn.append(f"{n}: TIA 的 %M 斷電保持由「Retain」範圍設定(從 MB0 起連續),請確認 {_tia_addr(addr)} 在範圍內")
         if r["init"]:
@@ -241,14 +244,92 @@ def tia_rows(rows, table="Default tag table", addressing="iec"):
     return tags, consts, warn
 
 
-def to_tia(csv_text, addressing="iec", **_):
-    tags, consts, warn = tia_rows(tag_rows(csv_text), addressing=addressing)
+def to_tia(csv_text, addressing="iec", rack=None, info=None, **_):
+    rows = tag_rows(csv_text)
+    pre = []
+    if rack is not None:  # E11 H5:位址依機架
+        rows, pre, ri = rack_rows(csv_text, rack, addressing)
+        if info is not None:
+            info.update(ri)
+    tags, consts, warn = tia_rows(rows, addressing=addressing)
     head = ["Name", "Path", "Data Type", "Logical Address", "Comment", "Hmi Visible", "Hmi Accessible",
             "Hmi Writeable", "Typeobject ID", "Version ID"]
     sheets = [("PLC Tags", [head] + tags)]
     if consts:
         sheets.append(("User Constants", [["Name", "Path", "Data Type", "Value", "Comment"]] + consts))
-    return _xlsx(sheets), warn
+    return _xlsx(sheets), pre + warn
+
+
+# ---------------------------------------------------------------- E11 H5:位址依機架(Siemens S7-1200)
+_KIND_DIR = {"IN": ("DI", "AI", "輸入"), "OUT": ("DQ", "AQ", "輸出")}
+
+
+def rack_rows(csv_text, rack, addressing="iec"):
+    """TIA 標籤表依機架組態(`rack.py`):
+    - 沒有位址的 BOOL 輸入 / 輸出依序配置到機架空的 DI / DQ 通道(CPU 內建 → 訊號板 → 插槽 2、3…,同 `plc-st hw assign`)
+    - 配置不到的輸入 / 輸出(通道不足、INT 等數值點)改放 %M 並說明原因(I / Q 區只放機架上真的有的通道);
+      數值點列出機架空的類比通道,類比點請在點位表填位址
+    - 接到類比通道的點位:註解附 `[插槽 4 SM 1231 AI4 AI.0 · 4-20mA(0…27648 = 4…20 mA)→ 0…100 %]`(量程見 `analog.py`)
+    - 點位與機架交叉檢查(位址不在模組上、種類 / 型別不符、重複通道、點數不足)→ `hw:` 警告
+    機架組態有錯誤時丟 STError(同 `hw assign`)。回傳 (列, 警告, info)。"""
+    from .rack import as_rack, assign, bind_targets, check_points, points_from_tags, where, _disp, _resolve
+    rk = as_rack(rack)
+    errs = [i["msg"] for i in rk.issues if i["severity"] == "error"]
+    if errs:
+        raise STError(f"機架組態有 {len(errs)} 個錯誤,請先修正(plc-st hw check)再依機架匯出:" + ";".join(errs[:3]))
+    new_csv, done, skipped = assign(rk, csv_text, addressing)
+    rows = tag_rows(new_csv)
+    by = {r["name"]: r for r in rows}
+    warn, info = [], {"applied": True, "cpu": rk.cpu["id"], "name": rk.name, "catalog": rk.cat.name,
+                      "modules": sum(1 for pl in rk.places if pl["place"] != "cpu"),
+                      "assigned": [], "memory": [], "analog": [], "issues": []}
+    for line, n, addr, ch in done:
+        tia = convert_addr(addr, addressing, "s7")
+        info["assigned"].append({"line": line, "name": n, "address": tia, "where": ch})
+        warn.append(f"{n}: 點位表未指定位址,依機架配置 {tia}({ch})")
+    used_words = set()
+    for r in rows:
+        x = _resolve(r["address"], addressing)
+        if x is not None and x[2] == 2:
+            used_words.add((x[0], x[1]))
+    for line, n, _ in skipped:
+        r = by.get(n)
+        if r is None:
+            continue
+        dq, aq, label = _KIND_DIR[r["direction"]]
+        if r["type"] == "BOOL":
+            note = (f"機架 {dq} 通道不足(共 {rk.totals.get(dq, 0)} 點),{label}暫放 {{addr}}(實機上沒有接到端子);"
+                    "請加裝模組或在點位表指定位址")
+        else:
+            free = [c for c in rk.channels if c["kind"] == aq and (c["area"], c["byte"]) not in used_words]
+            note = (f"{r['type']} {label}未指定位址,暫放 {{addr}}:依機架只自動配置 BOOL 數位點(數值點可能是 HMI 設定值或計數);"
+                    + (f"若是類比{label}請在點位表填位址(機架空的 {aq} 通道:"
+                       + "、".join(_disp(c["address"], addressing) for c in free[:4]) + ("…" if len(free) > 4 else "") + ")"
+                       if free else f"機架沒有空的 {aq} 通道"))
+        r["alloc_area"], r["alloc_note"] = "M", note  # {addr} 由 tia_rows 填入實際配置的 %M 位址
+        info["memory"].append({"line": line, "name": n, "reason": note.replace("{addr}", "%M")})
+    for r in rows:
+        if not r["address"]:
+            continue
+        tg = bind_targets(rk, {"address": r["address"], "type": r["type"]}, addressing)
+        if len(tg) != 1 or tg[0][1] is not None or tg[0][0]["id"] not in rk.achan:
+            continue
+        ch = tg[0][0]
+        text = f"{where(ch)} {ch['kind']}.{ch['index']} · {rk.achan[ch['id']].describe()}"
+        r["comment"] = (r["comment"] + " " if r["comment"] else "") + f"[{text}]"
+        info["analog"].append({"name": r["name"], "address": convert_addr(r["address"], addressing, "s7"), "text": text})
+    pts = points_from_tags(new_csv)
+    for it in check_points(rk, pts, addressing, lang="zh"):
+        warn.append(f"hw: {it['msg']}")
+        info["issues"].append(it["msg"])
+    return rows, warn, info
+
+
+def rack_note(rk, fmt):
+    """非 TIA 格式帶機架組態:機架只套用 TIA 標籤表(其他廠牌的 I/O 模組沒有型錄),維持點位表位址。"""
+    vendor = TAG_FORMATS[fmt][1]
+    return (f"機架組態({rk.cpu['id']},{rk.cat.title.split('(')[0]})只套用 TIA Portal 標籤表:{vendor} 的 I/O 模組沒有型錄,"
+            "位址不依機架配置,維持點位表位址" + (";Alias 槽號請依 Studio 5000 的 I/O 組態填寫" if fmt == "logix" else ""))
 
 
 # ---------------------------------------------------------------- Rockwell Studio 5000
@@ -425,12 +506,27 @@ TAG_FORMATS = {
 }
 
 
-def export_tags(csv_text, fmt, addressing="iec", logix_slots=None):
-    """回傳 (內容 str|bytes, 副檔名, 警告清單)。addressing:點位表位址的定址("iec" | "s7")。"""
+def export_tags(csv_text, fmt, addressing="iec", logix_slots=None, rack=None, info=None):
+    """回傳 (內容 str|bytes, 副檔名, 警告清單)。addressing:點位表位址的定址("iec" | "s7")。
+    rack(E11 H5,選用):機架組態(dict / JSON 文字 / rack.Rack)→ TIA 標籤表位址依機架(`rack_rows`);
+    其他格式只在警告第一筆說明沒有套用。info(dict,選用)填入 `rack` 摘要(applied、assigned、memory、analog、issues)。"""
     if fmt not in TAG_FORMATS:
         raise STError(f"unknown tag format {fmt!r}; available: {', '.join(TAG_FORMATS)}")
     if addressing not in ADDRESSING:
         raise STError(f"unknown addressing {addressing!r}; available: {', '.join(ADDRESSING)}")
     ext, _, fn = TAG_FORMATS[fmt]
-    data, warn = fn(csv_text, addressing=addressing, logix_slots=logix_slots)
+    rk, ri = None, {}
+    if rack is not None:
+        from .rack import as_rack
+        rk = as_rack(rack)
+    if rk is not None and fmt == "tia":
+        data, warn = fn(csv_text, addressing=addressing, logix_slots=logix_slots, rack=rk, info=ri)
+    else:
+        data, warn = fn(csv_text, addressing=addressing, logix_slots=logix_slots)
+        if rk is not None:
+            warn = [rack_note(rk, fmt)] + warn
+            ri = {"applied": False, "cpu": rk.cpu["id"], "name": rk.name, "catalog": rk.cat.name,
+                  "modules": sum(1 for pl in rk.places if pl["place"] != "cpu"), "note": warn[0]}
+    if info is not None and rk is not None:
+        info["rack"] = ri
     return data, ext, warn

@@ -789,6 +789,14 @@ CASE 覆蓋率 8/8 個標籤(100%)
 | Omron Sysmac Studio | `program.txt` | 變數表(Tab 分隔)+ ST 本體 |
 | 純 ST | `program.st` | 任何 IEC 61131-3 編輯器 |
 
+**位址依機架**(E11 H5):「模擬」頁設定了 S7-1200 機架(見 [7.5](#75-機架視圖s7-1200))時,匯出頁最上方出現「🧩 位址依機架」提示:
+程式 `AT` 位址與機架交叉檢查(✔ 都在機架通道上 / ⚠ 幾個不符,點擊跳到該行;規則同 `check --rack`)、接到類比通道的變數與量程
+(例 `AI_Level %IW128 · 插槽 4 SM 1231 AI4 AI.0 · 4-20mA(0…27648 = 4…20 mA) → 0…100 %`),Profile 不是 Siemens 時建議切換。
+Siemens SCL 檔頭的 PLC 變數表位址就是程式的 `AT` 位址;PLCopen / L5X / GX Works3 / Sysmac 沒有機架型錄,I/O 位址維持程式原文。
+「TIA 標籤表(依機架)」按鈕直接到「產生」頁以位址依機架匯出 PLC 變數表(9.3)。
+
+![匯出頁:位址依機架提示](screenshots/e11_h5/02_export_rack.png)
+
 匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):54 項,每項有匯入步驟、預期結果與範例檔)。
 `python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行)。
 
@@ -812,6 +820,18 @@ CASE 覆蓋率 8/8 個標籤(100%)
 | CODESYS / TwinCAT | GVL | 保留 `AT` 位址 |
 
 「位址定址」決定點位表裡的 `%QW2` 指什麼:IEC/CODESYS 是第 2 個 word,Siemens S7 是位元組 2;預設依目前 Profile。
+
+**位址依機架**(E11 H5):設定了機架(「模擬」頁機架卡片)時,匯出標籤表下方多一個「位址依機架」勾選(預設勾選)。TIA Portal 標籤表:
+- 沒有位址的 **BOOL 輸入 / 輸出**依序配置到機架空的 DI / DQ 通道(CPU 內建 → 訊號板 → 插槽 2、3…;與 `plc-st hw assign` 相同),
+  不會再配置到 CPU 沒有的位元組(例 CPU 1214C 只有 14 點 DI,第 15 點起到插槽 2 的 `%I8.0`);
+- 配置不到的輸入 / 輸出(通道不足、INT 等數值點)改放 `%M` 並說明原因,數值點另列出機架空的類比通道(類比點請在點位表填 `%IW` / `%QW`);
+  沒有機架時這類點位會被放進 `%IW2` 之類不存在的位址;
+- 接到類比通道的點位,註解附通道與量程:`[插槽 4 SM 1231 AI4 AI.0 · 4-20mA(0…27648 = 4…20 mA) → 0…100 %]`;
+- 位址與機架交叉檢查,問題以 `hw:` 列在提醒;機架組態有錯誤(例位址重疊)時拒絕匯出並列出原因。
+
+其他格式(Studio 5000 / GX Works3 / Sysmac / CODESYS)沒有機架型錄,內容不變,只在第一筆提醒說明。取消勾選即回到原本的自動配置。
+
+![產生頁:位址依機架匯出 TIA 標籤表](screenshots/e11_h5/01_tags_rack.png)
 
 ### 9.4 現場電氣 / 接線假設檢核卡(匯出前確認)
 程式常隱含接線前提:停止鈕是常開還是常閉、急停由誰切斷、感測器 PNP / NPN 與 TRUE 代表什麼、正反轉換相要停頓多久……
@@ -1066,6 +1086,8 @@ plc-st hw check examples/rack/s7_1200_demo.json --tags examples/rack/tank_mistak
 plc-st hw check examples/rack/s7_1200_demo.json --tags examples/rack/tank_s7_1200.csv --strict
 plc-st hw assign examples/rack/s7_1200_demo.json --tags examples/rack/tank_unassigned.csv -o points_addr.csv
 plc-st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_1200_demo.json
+plc-st tags examples/rack/tank_unassigned.csv --format tia --rack examples/rack/s7_1200_demo.json -o tags_tia.xlsx
+plc-st hw sheet examples/rack/s7_1200_demo.json -o hw_sheet.md
 ```
 ```
 機架組態 examples/rack/s7_1200_demo.json · 示範機架(原型組合)
@@ -1105,6 +1127,11 @@ plc-st check examples/rack/tank_s7_1200.st --rack examples/rack/s7_1200_demo.jso
   配置結果列在 stderr;INT 等數值點位不自動配置(常是 HMI 設定值或計數),類比點請手動填 `%IW` / `%QW`。
 - `check --rack`:程式中的 `AT` 位址做同樣的交叉檢查(英文 `hw:` 警告,格式與其他檢查訊息相同;陣列逐元素檢查、同一陣列的同類問題合併成一筆);
   沒指定 `--profile` 時用機架的 `siemens-s7-1200`。產生 ST(`generate`)目前不帶機架組態。
+- `tags --format tia --rack`(E11 H5):TIA PLC 變數表位址依機架(規則見 [9.3](#93-點位表--各廠牌標籤表));指定 `--rack` 時點位表定址預設 `s7`。
+  其他格式加 `--rack` 只會在 stderr 第一筆提醒沒有套用;沒有 `--format` 時 `--rack` 是錯誤(要把位址寫回點位表請用 `hw assign`)。
+- `hw sheet`(E11 H5):**實機對照表**(Markdown)——HV-S11 每個模組的預期位址與「實際位址」空欄、HV-S12 每個類比通道的測試點
+  (額定下限 / 中點 / 上限、上衝、上溢、下衝、斷線或下溢)與預期原始值 / 輸出;預期值由虛擬 PLC 的換算算出,可直接印出到現場填寫。
+  `tools/hw_pack.py` 產生的實機驗證包也附這份對照表、機架組態 `rack/` 與位址依機架的 TIA 標籤表。
 
 **模組正視圖模型庫**(E11 H0):型錄的 40 個型號都有自行建模的示意正視圖(Blender 算圖,不是廠商照片、不含商標)與每顆燈的像素座標,
 隨套件安裝;`plc-st serve` 以 `GET /hw/s7_1200/index.json` 與 `/hw/s7_1200/<型號>.off.webp` 等提供,Web UI 的機架視圖(H3)用它顯示燈號。

@@ -1,0 +1,112 @@
+[
+ {
+  "name": "E11H5-01 沒有機架組態時「產生」頁沒有「位址依機架」選項",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H5-02 沒有機架組態時「匯出」頁沒有「位址依機架」提示",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H5-03 有機架時「位址依機架」預設勾選,說明 TIA 的配置規則與機架型號",
+  "pass": true,
+  "detail": "S7-1200 機架 CPU 1214C DC/DC/DC + 4 個模組:沒有位址的 BOOL 輸入 / 輸出配置到機架空的 DI / DQ 通道,類比點註解附量程與工程值,位址與機架交叉檢查"
+ },
+ {
+  "name": "E11H5-04 匯出時送出機架組態;回應 applied、配置 7 點(5 個 DI + 2 個 DQ,CPU 內建通道)",
+  "pass": true,
+  "detail": "[\"%I0.0\",\"%I0.1\",\"%I0.2\",\"%I0.3\",\"%I0.4\",\"%Q0.0\",\"%Q0.1\"]"
+ },
+ {
+  "name": "E11H5-05 INT 輸入 level 沒有位址:暫放 %MW0 並列出機架空的 AI 通道(不自動配置類比)",
+  "pass": true,
+  "detail": "I_StartPB: 點位表未指定位址,依機架配置 %I0.0(CPU 1214C DC/DC/DC 內建 DI 通道 0) | I_StopOk: 點位表未指定位址,依機架配置 %I0.1(CPU 1214C DC/DC/DC 內建 DI 通道 1) | I_EStopOk: 點位表未指定位址,依機架配置 %I0.2(CPU 1214C DC/DC/DC 內建 DI 通道 2) | I_LevelHigh: 點位表未指定位址,依機架配置 %I0.3(CPU 1214C DC/DC/DC 內建 DI 通道 3) | I_LevelLow: 點位表未指定位址,依機架配置 %I0.4(CPU 1214C DC/DC/DC 內建 DI 通道 4) | Q_Pump: 點位表未指定位址,依機架配置 %Q0.0(CPU 1214C DC/DC/DC 內建 DQ 通道 0) | Q_Valve: 點位表未指定位址,依機架配置 %Q0.1(CPU 1214C DC/DC/DC 內建 DQ 通道 1) | level: INT 輸入未指定位址,暫放 %MW0:依機架只自動配置 BOOL 數位點(數值點可能是 HMI 設定值或計數);若是類比輸入請在點位表填位址(機架空的 AI 通道:%IW64、%IW66、%IW128、%IW130…) | sp_level: 點位表未指定位址,自動配置 %MW2 | sp_level: PLC 變數表沒有初值欄,初值 800 未匯出(請在啟動 OB100 指派)"
+ },
+ {
+  "name": "E11H5-06 狀態列顯示「位址依機架:配置 7 點、類比 0 點附量程、1 點暫放 %M」,提醒逐項列出",
+  "pass": true,
+  "detail": "已匯出 tags_tia.xlsx(2319 位元組),10 項提醒\n🧩 位址依機架(CPU 1214C DC/DC/DC + 4 個模組):配置 7 點、類比 0 點附量程、1 點暫放 %M\nI_StartPB: 點位表未指定位址,依機架配置 %I0.0(CPU 1214C DC/DC/DC 內建 DI 通道 0)\nI_StopOk: 點位表未指定位址,依機架配置 %I0.1(CPU 1214C DC/DC/DC 內建 DI 通道 1)\nI_EStopOk: 點位表未指定位址,依機架配置 %I0.2(CPU 1214C DC/DC/DC 內建 DI 通道 2)\nI_LevelHigh: 點位表未指定位址,依機架配置 %I0.3(CPU 1214C DC/DC/DC 內建 DI 通道 3)\nI_LevelLow: 點位表未指定位址,依機架配置 %I0.4(CPU 1214C DC/DC/DC 內建 DI 通道 4)\nQ_Pump: 點位表未指定位址,依機架配置 %Q0.0(CPU 1214C DC/DC/DC 內建 DQ 通道 0)\nQ_Valve: 點位表未指定位址,依機架配置 %Q0.1(CPU 1214C DC/DC/DC 內建 DQ 通道 1)\nlevel: INT 輸入未指定位址,暫放 %MW0:依機架只自動配置 BOOL 數位點(數值點可能是 HMI 設定值或計數);若是類比輸入請在點位表填位址(機架空的 AI 通道:%IW64、%IW66、%IW128、%IW130…)\nsp_level: 點位表未指定位址,自動配置 %MW2\nsp_level: PLC 變數表沒有初值欄,初值 800 未匯出(請在啟動 OB100 指派)"
+ },
+ {
+  "name": "E11H5-07 類比點 3 個附通道與量程:AI_Level = 插槽 4 SM 1231 AI4 AI.0 · 4-20mA → 0…100 %",
+  "pass": true,
+  "detail": "[{\"name\":\"AI_Level\",\"address\":\"%IW128\",\"text\":\"插槽 4 SM 1231 AI4 AI.0 · 4-20mA(0…27648 = 4…20 mA) → 0…100 %\"},{\"name\":\"AI_Temp\",\"address\":\"%IW64\",\"text\":\"CPU 1214C DC/DC/DC 內建 AI.0 · 0-10V(0…27648 = 0…10 V)\"},{\"name\":\"AQ_ValvePos\",\"address\":\"%QW144\",\"text\":\"插槽 5 SM 1232 AQ2 AQ.0 · 4-20mA(0…27648 = 4…20 mA) → 0…100 %\"}]"
+ },
+ {
+  "name": "E11H5-08 取消「位址依機架」:不送機架組態、回應沒有機架摘要、狀態列沒有 🧩",
+  "pass": true,
+  "detail": "已匯出 tags_tia.xlsx(2584 位元組),1 項提醒\nlevel_pct: 點位表未指定位址,自動配置 %MD0"
+ },
+ {
+  "name": "E11H5-09 Logix:說明只套用 TIA;匯出第一筆提醒「只套用 TIA Portal 標籤表」、Alias 槽號依 Studio 5000 I/O 組態",
+  "pass": true,
+  "detail": "機架組態(CPU 1214C DC/DC/DC,Siemens SIMATIC S7-1200)只套用 TIA Portal 標籤表:Rockwell Studio 5000 標籤 CSV 的 I/O 模組沒有型錄,位址不依機架配置,維持點位表位址;Alias 槽號請依 Studio 5000 的 I/O 組態填寫"
+ },
+ {
+  "name": "E11H5-10 「匯出」頁「位址依機架」:S7-1200 · CPU 1214C DC/DC/DC + 4 個模組,12 個 I/O 位址都在機架通道上",
+  "pass": true,
+  "detail": "Siemens SIMATIC S7-1200 · CPU 1214C DC/DC/DC + 4 個模組 | ✔ 12 個 I/O 位址都在機架通道上 | exprack"
+ },
+ {
+  "name": "E11H5-11 類比通道量程列出 3 個(AI_Level、AI_Temp、AQ_ValvePos),並說明 SCL 檔頭位址 / 其他廠牌維持原文",
+  "pass": true,
+  "detail": "[\"插槽 4 SM 1231 AI4 AI.0 · 4-20mA(0…27648 = 4…20 mA) → 0…100 %\",\"CPU 1214C DC/DC/DC 內建 AI.0 · 0-10V(0…27648 = 0…10 V)\",\"插槽 5 SM 1232 AQ2 AQ.0 · 4-20mA(0…27648 = 4…20 mA) → 0…100 %\"]"
+ },
+ {
+  "name": "E11H5-12 AI_Level 改成 %IW200:⚠ 1 個 AT 位址與機架不符,訊息說明不在任何模組上",
+  "pass": true,
+  "detail": "[{\"line\":19,\"text\":\"line 19: hw: AI_Level 的 %IW200 不在機架任何模組上(%I 區已配置:CPU 1214C DC/DC/DC 內建 AI %IW64–%IW66、插槽 4 SM 1231 AI4 AI %IW128–%IW134):實機上這個輸入永遠不會變化\"}]"
+ },
+ {
+  "name": "E11H5-13 點警告跳到程式該行",
+  "pass": true,
+  "detail": "caret line 19, issue line 19"
+ },
+ {
+  "name": "E11H5-14 Profile 改為 iec:提示以 IEC word 編號比對、建議切換為 siemens-s7-1200",
+  "pass": true,
+  "detail": "⚠ 2 個 AT 位址與機架不符"
+ },
+ {
+  "name": "E11H5-15 「TIA 標籤表(依機架)」:切到「產生」頁、格式 TIA、勾選位址依機架並匯出",
+  "pass": true,
+  "detail": "3"
+ },
+ {
+  "name": "E11H5-16 機架位址重疊:「匯出」頁 ✘ 機架組態 1 個錯誤並列出原因",
+  "pass": true,
+  "detail": "✘ 機架組態 1 個錯誤"
+ },
+ {
+  "name": "E11H5-17 組態有錯誤時 TIA 依機架匯出明確拒絕(同 hw assign),不產生檔案",
+  "pass": true,
+  "detail": "STError: 機架組態有 1 個錯誤,請先修正(plc-st hw check)再依機架匯出:位址重疊:插槽 3 SM 1222 DQ16 的 DQ %Q0.0–%Q1.7 與 CPU 1214C DC/DC/DC 內建的 DQ %Q0"
+ },
+ {
+  "name": "E11H5-18 清除機架後「位址依機架」選項隱藏",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H5-19 清除機架後「匯出」頁提示隱藏",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H5-20 重新載入後機架組態從記憶還原,「位址依機架」選項出現",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E11H5-21 手機:「位址依機架」提示換行排列、頁面不橫向溢出",
+  "pass": true,
+  "detail": "{\"page\":390,\"vw\":390,\"box\":true}"
+ },
+ {
+  "name": "E11H5-22 沒有 JavaScript 錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]

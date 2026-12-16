@@ -336,10 +336,20 @@ def assumptions_cmd(a):
 
 
 def hw_rack_cmd(a):
-    """E11 H2:`plc-st hw check rack.json [--tags points.csv]`、`plc-st hw assign rack.json --tags points.csv [-o]`。"""
-    from .rack import assign, build, format_rack, format_tags, report
+    """E11 H2:`plc-st hw check rack.json [--tags points.csv]`、`plc-st hw assign rack.json --tags points.csv [-o]`;
+    E11 H5:`plc-st hw sheet rack.json [-o sheet.md]`。"""
+    from .rack import assign, build, format_rack, format_tags, report, sheet
     with open(a.rack, encoding="utf-8-sig") as f:
         rack = build(f.read())
+    if a.hw_cmd == "sheet":
+        md = sheet(rack, a.rack.replace(os.sep, "/"))
+        if a.output:
+            with open(a.output, "w", encoding="utf-8", newline="\n") as f:
+                f.write(md)
+            print(f"wrote {a.output}", file=sys.stderr)
+        else:
+            sys.stdout.write(md)
+        return 0
     text = None
     if a.tags:
         with open(a.tags, encoding="utf-8-sig") as f:
@@ -378,7 +388,7 @@ def hw_rack_cmd(a):
 
 def hw_cmd(a):
     """E11 H1:`plc-st hw list [--type cpu|sm|sb] [--json]`、`plc-st hw show 型號 [--slot N] [--json]`。"""
-    if a.hw_cmd in ("check", "assign"):
+    if a.hw_cmd in ("check", "assign", "sheet"):
         return hw_rack_cmd(a)
     from .hwcatalog import format_list, format_show, load, show_data
     cat = load()
@@ -432,9 +442,13 @@ def build_parser():
     t.add_argument("file")
     t.add_argument("--format", help="tia(xlsx)|logix(CSV)|gxworks|sysmac|codesys(GVL);省略則輸出 VAR 宣告")
     t.add_argument("-o", "--output", help="輸出檔(tia 必填,因為是 xlsx 二進位)")
-    t.add_argument("--addressing", default="iec", choices=["iec", "s7"],
-                   help="點位表位址的定址:iec(預設,%%QW2=第 2 個 word)| s7(%%QW2=位元組 2);匯出時換成目標廠牌定址")
+    t.add_argument("--addressing", choices=["iec", "s7"],
+                   help="點位表位址的定址:iec(預設,%%QW2=第 2 個 word)| s7(%%QW2=位元組 2;指定 --rack 時預設);"
+                        "匯出時換成目標廠牌定址")
     t.add_argument("--logix-slots", help="logix:為 BOOL 位元位址建立 ALIAS,例 I=1,Q=2 → Local:1:I.Data.n")
+    t.add_argument("--rack", metavar="JSON",
+                   help="機架組態(E11 H5,搭配 --format tia):沒有位址的 BOOL 輸入 / 輸出依機架配置到空的 DI / DQ 通道"
+                        "(同 hw assign)、類比點註解附量程與工程值、位址與機架交叉檢查(hw: 警告);其他格式只提醒沒有套用")
     g = sub.add_parser("generate", help="呼叫 LLM 產生 ST,並以靜態檢查驗證(輸出到 stdout 或 -o)")
     g.add_argument("requirement", help="需求文字,或 @檔案 讀取")
     g.add_argument("--provider", default="ollama", help="gemini|openai|claude|ollama|mock(離線示範)")
@@ -541,6 +555,10 @@ def build_parser():
                     help="點位表位址的定址:s7(預設,%%IW64 = 位元組 64)| iec(%%IW32 = 第 32 個 word = 位元組 64)")
     hc.add_argument("--json", action="store_true", help="輸出 JSON(rack / channels / tags)")
     hc.add_argument("--strict", action="store_true", help="有警告也以 exit 1 結束(CI 用)")
+    hsh = hws.add_parser("sheet", help="實機對照表(Markdown,E11 H5):HV-S11 每個模組的預期位址、HV-S12 每個類比通道的"
+                                       "測試點與預期原始值 / 輸出,「實際」欄留給 TIA Portal / 實機填寫")
+    hsh.add_argument("rack", help="機架組態 JSON")
+    hsh.add_argument("-o", "--output", help="寫入檔案(預設 stdout)")
     ha = hws.add_parser("assign", help="把點位表中沒有位址的 BOOL 輸入 / 輸出依序配置到機架空的 DI / DQ 通道(E11 H2)")
     ha.add_argument("rack", help="機架組態 JSON")
     ha.add_argument("--tags", required=True, help="點位表 CSV")
@@ -676,9 +694,16 @@ def main(argv=None):
             return run(a)
         with open(a.file, encoding="utf-8-sig") as f:
             text = f.read()
+        if a.rack and not a.format:
+            raise STError("--rack 用於 --format 匯出標籤表(要把位址寫回點位表請用 plc-st hw assign)")
         if a.format:
             from .tagexport import export_tags
-            data, ext, warn = export_tags(text, a.format, a.addressing, a.logix_slots)
+            rack = None
+            if a.rack:
+                with open(a.rack, encoding="utf-8-sig") as f:
+                    rack = f.read()
+            data, ext, warn = export_tags(text, a.format, a.addressing or ("s7" if rack else "iec"), a.logix_slots,
+                                          rack=rack)
             for w in warn:
                 print(f"warning: {w}", file=sys.stderr)
             if isinstance(data, bytes) and not a.output:

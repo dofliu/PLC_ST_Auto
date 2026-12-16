@@ -1,6 +1,6 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
+POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,hw/rack,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
 GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/api/hw/catalog、/;
 GET /hw/<型錄>/<檔名>:模組正視圖模型庫(E11 H0,plc_st/web/hw/,只限 .webp / .json)。
 handle() 與 HTTP 分離,方便單元測試。"""
@@ -605,7 +605,15 @@ def handle(method, path, payload, state):
             fmt = payload.get("format", "plcopen")
             return 200, {"text": export(_need(payload, "code"), fmt), "ext": FORMATS[fmt][0]}
         if path == "/api/export/status":
-            return 200, {"formats": export_status(_need(payload, "code"))}
+            code = _need(payload, "code")
+            out = {"formats": export_status(code)}
+            if payload.get("rack"):  # E11 H5:「匯出」頁「位址依機架」— 程式 AT 位址與機架交叉檢查、類比通道量程
+                from .rack import build, export_summary
+                try:
+                    out["rack"] = export_summary(build(payload["rack"]), code, payload.get("profile") or None)
+                except STError as e:
+                    out["rack"] = {"error": str(e), "config": True}
+            return 200, out
         if path == "/api/assumptions":  # E10(U7):現場電氣 / 接線假設清單(UI 檢核卡;key 依程式邏輯記住勾選)
             from .assumptions import summary
             code = payload.get("code") or ""
@@ -617,9 +625,11 @@ def handle(method, path, payload, state):
         if path == "/api/tags/export":
             import base64
             from .tagexport import export_tags
+            info = {}  # E11 H5:rack(選用)→ TIA 標籤表位址依機架,info["rack"] 為配置摘要
             data, ext, warn = export_tags(_need(payload, "csv"), payload.get("format", "codesys"),
-                                         payload.get("addressing") or "iec", payload.get("logix_slots"))
-            out = {"ext": ext, "warnings": warn, "size": len(data)}
+                                         payload.get("addressing") or "iec", payload.get("logix_slots"),
+                                         rack=payload.get("rack") or None, info=info)
+            out = {"ext": ext, "warnings": warn, "size": len(data), "rack": info.get("rack")}
             if isinstance(data, bytes):
                 out["b64"] = base64.b64encode(data).decode("ascii")
             else:

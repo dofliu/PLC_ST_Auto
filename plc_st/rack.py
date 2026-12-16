@@ -910,6 +910,143 @@ def format_rack(rack, title=None, addressing="s7"):
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- E11 H5:匯出整合
+def export_summary(rack, code, profile=None):
+    """`POST /api/export/status` 帶 rack(Web「匯出」頁「位址依機架」提示):程式 AT 位址與機架交叉檢查、
+    接到類比通道的變數與量程。addressing 依 profile(同 checker / 虛擬 PLC),沒有給時用 S7 位元組定址。"""
+    from .parser import parse
+    adr = addressing_for(profile) if profile else "s7"
+    s = rack.summary()
+    out = {"cpu": rack.cpu["id"], "name": rack.name, "title": rack.cat.title.split("(")[0], "profile": rack.cat.profile,
+           "modules": sum(1 for pl in rack.places if pl["place"] != "cpu"), "errors": s["errors"],
+           "config_errors": [i["msg"] for i in rack.issues if i["severity"] == "error"],
+           "addressing": adr, "points": 0, "bound": 0, "issues": [], "analog": [], "error": None,
+           "profile_note": _profile_note(rack, profile, adr)}
+    try:
+        prog = parse(code)
+    except STError as e:
+        out["error"] = str(e)
+        return out
+    pts = [p for p in program_points(prog, adr) if (_resolve(p["address"], adr) or ("M",))[0] in ("I", "Q")]
+    out["points"] = len(pts)
+    out["issues"] = [{"line": i["line"], "name": i["name"], "msg": i["msg"]}
+                     for i in check_points(rack, pts, adr, lang="zh", type_check=False, count=False)]
+    for p in pts:
+        tg = bind_targets(rack, p, adr)
+        if tg:
+            out["bound"] += 1
+        if len(tg) == 1 and tg[0][1] is None and tg[0][0]["id"] in rack.achan:
+            ch = tg[0][0]
+            out["analog"].append({"name": p["name"], "line": p["line"], "address": _disp(ch["address"], adr),
+                                  "where": f"{where(ch)} {ch['kind']}.{ch['index']}",
+                                  "text": rack.achan[ch["id"]].describe()})
+    return out
+
+
+def _step(rng):
+    return 0.1 if rng["eng"][1] - rng["eng"][0] >= 5 else 0.01
+
+
+def _nice(x, step):
+    return round(round(x / step) * step, 2)
+
+
+def _ai_points(ch):
+    """類比輸入的測試點:[(說明, 訊號值或 None, special)];額定下限 / 中點 / 上限、上衝、上溢、下衝、斷線或下溢、
+    不支援負值的量程給負電壓(讀為 0)。訊號值取 0.1(小量程 0.01)的整數倍,預期原始值由 `analog.Channel` 算出。"""
+    r = ch.rng
+    (e0, e1), o, u = r["eng"], r["over"], r["under"]
+    st, span_ = _step(r), r["eng"][1] - r["eng"][0]
+    pts = [("額定下限", e0, None), ("中點", _nice((e0 + e1) / 2, st), None), ("額定上限", e1, None),
+           ("上衝", _nice(e1 + (o["eng"] - e1) / 2, st), None), ("上溢", _nice(o["eng"] + span_ * 0.05, st), None)]
+    if u is not None:
+        pts.append(("下衝", _nice(e0 - (e0 - u["eng"]) / 2, st), None))
+    if r.get("wire_break_below") is not None:
+        pts.append(("斷線(拔掉接線)", None, "wire_break"))
+    elif u is not None and r.get("underflow"):
+        pts.append(("下溢", _nice(u["eng"] - span_ * 0.05, st), None))
+    elif u is None:
+        pts.append(("負值(不支援)", _nice(-span_ * 0.05, st), None))
+    return pts
+
+
+def _aq_points(ch):
+    """類比輸出的測試點:寫入的原始值 → 預期輸出(`analog.Channel.read`)。"""
+    r = ch.rng
+    (r0, r1), o, u = r["raw"], r["over"], r["under"]
+    pts = [r0, (r0 + r1) // 2, r1, o["max"], 32767]
+    if u is not None:
+        pts.append(u["min"])
+        if r.get("underflow"):
+            pts.append(-32768)
+    else:
+        pts.append(-1000)
+    return list(dict.fromkeys(pts))
+
+
+def sheet(rack, title=None):
+    """E11 H5:`plc-st hw sheet` 實機對照表(Markdown)— HV-S11 每個模組的預期位址(TIA Portal 裝置總覽)、
+    HV-S12 每個類比通道的測試點與預期原始值 / 輸出(由型錄與 `analog.py` 算出,與虛擬 PLC 相同);「實際」欄留給實機填寫。"""
+    from .analog import _fmt
+    s = rack.summary()
+    nmod = sum(1 for pl in rack.places if pl["place"] != "cpu")
+    L = [f"# 實機對照表{':' + rack.name if rack.name else ''}", "",
+         f"- 機架組態:`{title}`" if title else "- 機架組態:(未命名)",
+         f"- {rack.cat.title} · Profile `{rack.cat.profile}` · {rack.cpu['id']}(訂貨號 {rack.cpu['order_no']})+ {nmod} 個模組 / 訊號板",
+         f"- 型錄:{rack.cat.source_line()};數字{s['verified']}",
+         "- 環境:TIA Portal V____ ・ CPU 韌體 V____ ・ 日期 ____ ・ 驗證人 ____", ""]
+    if rack.issues:
+        L += [f"> 組態檢查:{s['errors']} 個錯誤、{len(rack.issues) - s['errors']} 個警告(`plc-st hw check`)"]
+        L += [f"> - {i['severity']}: {i['msg']}" for i in rack.issues] + [""]
+    L += ["## HV-S11 位址對照(TIA Portal 裝置總覽)", "",
+          "在裝置檢視依下表的插槽放入相同模組(**不要手動改位址**),打開「裝置總覽」(Device overview)逐列填入 I / Q address。"
+          "不同時把實際起始位址寫進組態檔的 `start`(例 `{\"model\": \"SM 1231 AI4\", \"start\": {\"AI\": 96}}`),"
+          "再 `plc-st hw check` 確認沒有重疊。依據:手冊 = 手冊明寫、推定 = 依規律推定、自訂 = 組態檔 start。", "",
+          "| 位置 | 型號 | 訂貨號 | I/O | 預期位址 | 依據 | 實際位址 | 相符 |", "|---|---|---|---|---|---|---|---|"]
+    for pl in rack.places:
+        for i, r in enumerate(pl["rows"]):
+            first = i == 0
+            L.append(f"| {pl['label'] if first else ''} | {pl['module'] if first else ''} | {pl['order_no'] if first else ''} "
+                     f"| {r['kind']} {r['count']} | {span(r)} | {r['basis']} |  | ☐ |")
+    groups = []
+    for c in rack.channels:
+        ac = rack.achan.get(c["id"])
+        if ac is None:
+            continue
+        key = (c["place"], c["kind"], ac.describe())
+        if groups and groups[-1][0] == key:
+            groups[-1][1].append(c)
+        else:
+            groups.append((key, [c]))
+    if groups:
+        L += ["", "## HV-S12 類比換算(監看表 / 訊號源 / 電表)", "",
+              "裝置組態把每個通道設成下表的量程(4–20 mA 請啟用斷線診斷);輸入接可調訊號源,在監看表讀原始值;"
+              "輸出在監看表寫入原始值、用電表量測。預期值 = 虛擬 PLC 的換算(`plc_st/analog.py`,型錄表 A-56 / A-59 / A-79 / A-80 / "
+              "A-138 / A-159~A-162),不同時請記下實際值回報。"]
+        for (place, kind, desc), chs in groups:
+            ac = rack.achan[chs[0]["id"]]
+            ids = "、".join(f"{c['kind']}.{c['index']}" for c in chs)
+            addrs = "、".join(c["address"] for c in chs)
+            L += ["", f"### {where(chs[0])} {ids} · {addrs} · {desc}" + ("(預設量程)" if not any(
+                c["id"] in rack._aset for c in chs) else ""), ""]
+            if kind.startswith("AI"):
+                eng = bool(ac.scale)
+                L += ["| 測試點 | 輸入訊號 | 預期原始值 | 預期狀態 | " + ("工程值 | " if eng else "") + "實際原始值 | 通道燈 / DIAG |",
+                      "|---|---|---|---|" + ("---|" if eng else "") + "---|---|"]
+                for label, sig, sp in _ai_points(ac):
+                    raw = ac.raw_of(special=sp) if sp else ac.raw_of(signal=sig)
+                    rd = ac.read(raw)
+                    sig_t = "0 mA(開路)" if sp == "wire_break" else _fmt(sig, ac.rng["unit"])
+                    L.append(f"| {label} | {sig_t} | {raw} | {rd['state_text']} | "
+                             + (f"{_fmt(rd['eng'], ac.unit)} | " if eng else "") + " |  |")
+            else:
+                L += ["| 寫入原始值 | 預期輸出 | 預期狀態 | 實際量測 |", "|---|---|---|---|"]
+                for raw in _aq_points(ac):
+                    rd = ac.read(raw)
+                    L.append(f"| {raw} | {rd['text']} | {rd['state_text']} |  |")
+    return "\n".join(L) + "\n"
+
+
 def format_tags(tags, title=None):
     t = tags
     lines = [f"點位表{' ' + title if title else ''}:{t['rows']} 個點位 · I/O 位址 {t['io']} 個 · "
