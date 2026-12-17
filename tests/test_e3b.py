@@ -285,7 +285,7 @@ class DialectHints(unittest.TestCase):
         for p in ("siemens-s7-1200", "rockwell", "mitsubishi", "omron"):
             self.assertEqual(self.msgs(plain, p), [])
         hits = [f for f in all_sources() if self.msgs(read(f), "siemens-s7-1200")]
-        self.assertEqual(sorted(os.path.basename(f) for f in hits), ["e3b_fb_array0.st", "fb_array_axes.st"])
+        self.assertEqual(sorted(os.path.basename(f) for f in hits), ["e3b_fb_array0.st", "fb_array_axes.st", "lift4.st"])  # E12 多軸範例
 
 
 class MelsecDeviceLabel(unittest.TestCase):

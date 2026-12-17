@@ -1,0 +1,14 @@
+{
+  "name": "四柱同步升降平台(CPU 1214C + SM 1221 DI16 + SM 1222 DQ16 + SM 1231 AI4)",
+  "note": "E12 多軸綜合範例(自行撰寫的匿名設備):原型組合 CPU 1214C DC/DC/DC + 插槽 2 SM 1221 DI16 + 插槽 3 SM 1222 DQ16 + 插槽 4 SM 1231 AI4;位址為 TIA Portal 預設配置(CPU、插槽 2 為手冊數字,插槽 3 / 4 為推定,待實機 HV-S11);荷重 4–20 mA → 0…20 t(待實機 HV-S12)",
+  "catalog": "s7_1200",
+  "cpu": "CPU 1214C DC/DC/DC",
+  "sb": null,
+  "slots": {
+    "2": "SM 1221 DI16",
+    "3": "SM 1222 DQ16",
+    "4": {"model": "SM 1231 AI4", "analog": {
+      "AI.0": {"range": "4-20mA", "scale": [0, 20], "unit": "t", "note": "平台荷重(四支荷重元合計,荷重放大器 4–20 mA)"},
+      "AI.1": {"range": "4-20mA", "note": "備用(與 AI.0 同一組,電流)"}}}
+  }
+}

@@ -40,10 +40,16 @@ class CiWorkflow(unittest.TestCase):
 class CiExamples(unittest.TestCase):
     def test_every_scenario_has_program(self):
         pairs = list(ci_examples.scenario_pairs())
-        n = len(glob.glob(os.path.join(ROOT, "examples", "*scenario.json"))
-                + glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*scenario.json"), recursive=True))  # E11 H4 / H6:機架範例(含子資料夾)的情境
-        self.assertEqual(len(pairs), n)
-        self.assertGreaterEqual(n, 3)
+        # E11 H4 / H6:機架範例(含子資料夾)的情境;E12:所有範例子資料夾(examples/multiaxis/),工作區 POU 片段檔的情境除外
+        every = glob.glob(os.path.join(ROOT, "examples", "**", "*scenario.json"), recursive=True)
+        parts = [sc for sc in every if os.path.normpath(sc.replace("_scenario.json", ".st").replace(".scenario.json", ".st"))
+                 in ci_examples.ws_parts(os.path.dirname(sc))]
+        self.assertEqual([os.path.relpath(x, ROOT).replace(os.sep, "/") for x in parts], ["examples/workspace/main.scenario.json"])
+        self.assertEqual(len(pairs), len(every) - len(parts))
+        self.assertGreaterEqual(len(pairs), 3)
+        rel = [os.path.relpath(sc, ROOT).replace(os.sep, "/") for _, sc in pairs]
+        self.assertIn("examples/multiaxis/lift4.scenario.json", rel)
+        self.assertIn("examples/rack/mixer_1215c/mixer.scenario.json", rel)
         for st, sc in pairs:
             self.assertTrue(os.path.exists(st), sc)
 

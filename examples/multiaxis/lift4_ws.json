@@ -1,0 +1,8 @@
+{"description": "E12 多軸綜合範例:四柱同步升降平台(自行撰寫的匿名設備)。TYPE(兩個列舉)→ FB_Axis(單一立柱軸,先通過單元情境 fb_axis.unit.json)→ PROGRAM Lift4(ax : ARRAY[1..4] OF FB_Axis,整合情境 lift4.scenario.json 含設備回授、長時程與 CASE 覆蓋率)。合併結果即 lift4.st:plc-st workspace examples/multiaxis/lift4_ws.json -o lift4.st",
+ "profile": "siemens-s7-1200",
+ "max_rounds": 3,
+ "pous": [
+  {"kind": "type", "name": "E_AxisState", "file": "types.st"},
+  {"kind": "fb", "name": "FB_Axis", "file": "fb_axis.st", "scenario": "fb_axis.unit.json"},
+  {"kind": "program", "name": "Lift4", "file": "main.st", "scenario": "lift4.scenario.json"}
+ ]}

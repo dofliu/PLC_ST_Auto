@@ -1,0 +1,53 @@
+name,type,direction,init,comment,address
+I_RaisePB,BOOL,IN,,上升按鈕(常開),%I0.0
+I_LowerPB,BOOL,IN,,下降按鈕(常開),%I0.1
+I_StopOk,BOOL,IN,,停止按鈕(常閉:未按 = TRUE),%I0.2
+I_ResetPB,BOOL,IN,,復歸按鈕(常開),%I0.3
+I_EStopOk,BOOL,IN,,急停迴路正常(安全繼電器輔助接點),%I0.4
+I_GuardOk,BOOL,IN,,安全光柵正常(未遮斷 = TRUE),%I0.5
+I_LubePress,BOOL,IN,,集中給油壓力開關,%I0.6
+I_Ax1_BottomSw,BOOL,IN,,第 1 軸下極限,%I1.0
+I_Ax2_BottomSw,BOOL,IN,,第 2 軸下極限,%I1.1
+I_Ax3_BottomSw,BOOL,IN,,第 3 軸下極限,%I1.2
+I_Ax4_BottomSw,BOOL,IN,,第 4 軸下極限,%I1.3
+I_Ax1_Unlocked,BOOL,IN,,第 1 軸鎖銷已解除,%I8.0
+I_Ax2_Unlocked,BOOL,IN,,第 2 軸鎖銷已解除,%I8.1
+I_Ax3_Unlocked,BOOL,IN,,第 3 軸鎖銷已解除,%I8.2
+I_Ax4_Unlocked,BOOL,IN,,第 4 軸鎖銷已解除,%I8.3
+I_Ax1_Ready,BOOL,IN,,第 1 軸伺服就緒(驅動器 STO 斷電或異常時 OFF),%I8.4
+I_Ax2_Ready,BOOL,IN,,第 2 軸伺服就緒(驅動器 STO 斷電或異常時 OFF),%I8.5
+I_Ax3_Ready,BOOL,IN,,第 3 軸伺服就緒(驅動器 STO 斷電或異常時 OFF),%I8.6
+I_Ax4_Ready,BOOL,IN,,第 4 軸伺服就緒(驅動器 STO 斷電或異常時 OFF),%I8.7
+I_Ax1_BrakeOpen,BOOL,IN,,第 1 軸煞車已放開,%I9.0
+I_Ax2_BrakeOpen,BOOL,IN,,第 2 軸煞車已放開,%I9.1
+I_Ax3_BrakeOpen,BOOL,IN,,第 3 軸煞車已放開,%I9.2
+I_Ax4_BrakeOpen,BOOL,IN,,第 4 軸煞車已放開,%I9.3
+I_Ax1_TopSw,BOOL,IN,,第 1 軸上極限,%I9.4
+I_Ax2_TopSw,BOOL,IN,,第 2 軸上極限,%I9.5
+I_Ax3_TopSw,BOOL,IN,,第 3 軸上極限,%I9.6
+I_Ax4_TopSw,BOOL,IN,,第 4 軸上極限,%I9.7
+AI_Load,INT,IN,,平台荷重 4–20 mA 原始值(SM 1231 AI4 通道 0;0…27648 = 0…20 t),%IW128
+Q_Ax1_Down,BOOL,OUT,,第 1 軸下降運轉,%Q0.0
+Q_Ax2_Down,BOOL,OUT,,第 2 軸下降運轉,%Q0.1
+Q_Ax3_Down,BOOL,OUT,,第 3 軸下降運轉,%Q0.2
+Q_Ax4_Down,BOOL,OUT,,第 4 軸下降運轉,%Q0.3
+Q_RunLamp,BOOL,OUT,,運轉燈,%Q0.4
+Q_AlarmLamp,BOOL,OUT,,警報燈,%Q0.5
+Q_Lube,BOOL,OUT,,集中給油泵,%Q0.6
+Q_MaintLamp,BOOL,OUT,,保養提示燈(給油壓力異常),%Q0.7
+Q_Ax1_Unlock,BOOL,OUT,,第 1 軸鎖銷解除電磁閥,%Q12.0
+Q_Ax2_Unlock,BOOL,OUT,,第 2 軸鎖銷解除電磁閥,%Q12.1
+Q_Ax3_Unlock,BOOL,OUT,,第 3 軸鎖銷解除電磁閥,%Q12.2
+Q_Ax4_Unlock,BOOL,OUT,,第 4 軸鎖銷解除電磁閥,%Q12.3
+Q_Ax1_ServoOn,BOOL,OUT,,第 1 軸伺服 ON,%Q12.4
+Q_Ax2_ServoOn,BOOL,OUT,,第 2 軸伺服 ON,%Q12.5
+Q_Ax3_ServoOn,BOOL,OUT,,第 3 軸伺服 ON,%Q12.6
+Q_Ax4_ServoOn,BOOL,OUT,,第 4 軸伺服 ON,%Q12.7
+Q_Ax1_BrakeRel,BOOL,OUT,,第 1 軸放開煞車,%Q13.0
+Q_Ax2_BrakeRel,BOOL,OUT,,第 2 軸放開煞車,%Q13.1
+Q_Ax3_BrakeRel,BOOL,OUT,,第 3 軸放開煞車,%Q13.2
+Q_Ax4_BrakeRel,BOOL,OUT,,第 4 軸放開煞車,%Q13.3
+Q_Ax1_Up,BOOL,OUT,,第 1 軸上升運轉,%Q13.4
+Q_Ax2_Up,BOOL,OUT,,第 2 軸上升運轉,%Q13.5
+Q_Ax3_Up,BOOL,OUT,,第 3 軸上升運轉,%Q13.6
+Q_Ax4_Up,BOOL,OUT,,第 4 軸上升運轉,%Q13.7
