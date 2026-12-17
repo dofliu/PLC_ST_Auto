@@ -367,12 +367,19 @@ END_PROGRAM"""
             "warning 11: function block instance t2 (TON) is used but never called — its outputs never update; call t2(...) every scan"]))
 
     def test_no_new_issues_on_existing_programs(self):
-        """稽核:examples/ 與 30 題參考解不得出現 E3a 新訊息(從未呼叫 / 實例陣列)。"""
+        """稽核:examples/ 與 30 題參考解不得出現 E3a 新訊息(從未呼叫 / 實例陣列)。
+        多 POU 工作區的片段檔(例 examples/multiaxis/main.st 用到另一個檔案的 FB_Axis)不能單獨檢查,改檢查合併後的程式(E12)。"""
         import glob
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        from ci_examples import ws_parts
         files = glob.glob(os.path.join(ROOT, "examples", "**", "*.st"), recursive=True) + \
             glob.glob(os.path.join(ROOT, "plc_st", "benchmark_tasks", "**", "*.st"), recursive=True)
         self.assertGreater(len(files), 50)
+        parts = set().union(*(ws_parts(os.path.dirname(f)) for f in files))
+        self.assertIn(os.path.normpath(os.path.join(ROOT, "examples", "multiaxis", "main.st")), parts)
         for f in files:
+            if os.path.normpath(f) in parts:
+                continue
             src = _read(f)
             hits = [m for m in msgs(src) if "never called" in m or "array of" in m
                     or "not a function block instance" in m]

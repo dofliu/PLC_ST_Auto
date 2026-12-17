@@ -167,7 +167,8 @@ class Keys(unittest.TestCase):
 
 class Audit(unittest.TestCase):
     """誤報稽核與真實 LLM 輸出:範例與題庫參考解只有 sop_conveyor.st、rack/tank_s7_1200.st(E11 H2,刻意寫了
-    3 項 ASSUMPTIONS)與 rack/mixer_1215c/mixer.st(E11 H6,4 項)有假設;真實輸出的假設區塊都抽得出來。"""
+    3 項 ASSUMPTIONS)、rack/mixer_1215c/mixer.st(E11 H6,4 項)與 multiaxis/main.st、合併後的 multiaxis/lift4.st
+    (E12,6 項)有假設;真實輸出的假設區塊都抽得出來。"""
 
     def test_examples_and_benchmark_no_false_positive(self):
         files = sorted(glob.glob(os.path.join(ROOT, "examples", "**", "*.st"), recursive=True)
@@ -175,7 +176,8 @@ class Audit(unittest.TestCase):
         self.assertGreater(len(files), 60)
         hits = {os.path.relpath(f, ROOT).replace(os.sep, "/"): len(extract(read(f))) for f in files if extract(read(f))}
         self.assertEqual(hits, {"examples/sop_conveyor.st": 6, "examples/rack/tank_s7_1200.st": 3,
-                                "examples/rack/mixer_1215c/mixer.st": 4})
+                                "examples/rack/mixer_1215c/mixer.st": 4,
+                                "examples/multiaxis/main.st": 6, "examples/multiaxis/lift4.st": 6})
 
     def test_sop_conveyor_sample(self):
         s = summary(read("examples", "sop_conveyor.st"))

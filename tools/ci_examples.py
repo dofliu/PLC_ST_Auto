@@ -1,6 +1,8 @@
 """CI 範例檢查:對 examples/ 每支 .st 跑靜態檢查(含所有廠牌 profile)、PLCopen 匯出 + TC6 XSD 驗證,
 並執行所有情境腳本(*scenario.json)與多 POU 工作區範例(examples/*/*_ws.json,E8a)、
 機架組態範例(examples/rack/ 與其子資料夾的 *.json 與同資料夾的點位表、.st 交叉檢查,E11 H2;子資料夾 E11 H6)。任一失敗 exit 1。
+E12:其他範例子資料夾(例 examples/multiaxis/)的情境與 rack.json 也一併檢查;工作區的 POU 片段檔(*_ws.json 的 file)
+不能單獨執行 / 檢查,由工作區步驟驗證,情境與機架交叉檢查只用合併後的程式。
 
 用法:python tools/ci_examples.py [--no-xsd]
 """
@@ -16,16 +18,28 @@ from plc_st.export import to_plcopen, validate_plcopen  # noqa: E402
 from plc_st.scenario import run_scenario  # noqa: E402
 
 
+def ws_parts(folder):
+    """資料夾內多 POU 工作區(*_ws.json / *_llm.json)列出的 POU 片段檔(絕對路徑):單獨不能執行 / 檢查,由工作區步驟驗證(E12)。"""
+    import json
+    out = set()
+    for w in glob.glob(os.path.join(folder, "*_ws.json")) + glob.glob(os.path.join(folder, "*_llm.json")):
+        with open(w, encoding="utf-8") as f:
+            for p in json.load(f).get("pous") or []:
+                if isinstance(p, dict) and p.get("file"):
+                    out.add(os.path.normpath(os.path.join(folder, p["file"])))
+    return out
+
+
 def scenario_pairs():
-    """情境檔 → 同資料夾對應的 .st:`x.scenario.json` / `x_scenario.json` → `x.st`(examples/ 與 examples/rack/ 含子資料夾,
-    E11 H4 / H6)。"""
-    for sc in sorted(glob.glob(os.path.join(ROOT, "examples", "*scenario.json"))
-                     + glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*scenario.json"), recursive=True)):
+    """情境檔 → 同資料夾對應的 .st:`x.scenario.json` / `x_scenario.json` → `x.st`(examples/ 與所有子資料夾,
+    E11 H4 / H6 機架範例、E12 多軸範例);對應到工作區 POU 片段檔的(例 examples/workspace/main.scenario.json)略過。"""
+    for sc in sorted(glob.glob(os.path.join(ROOT, "examples", "**", "*scenario.json"), recursive=True)):
         base = os.path.basename(sc)
         for suffix in (".scenario.json", "_scenario.json"):
             if base.endswith(suffix):
                 st = os.path.join(os.path.dirname(sc), base[: -len(suffix)] + ".st")
-                yield st, sc
+                if os.path.normpath(st) not in ws_parts(os.path.dirname(sc)):
+                    yield st, sc
                 break
 
 
@@ -79,8 +93,10 @@ def main(argv):
     # E11 H2 機架組態範例:組態沒有錯誤 / 警告;同資料夾的點位表(*_mistakes.csv 是故意寫錯的示範,略過)與 .st 交叉檢查 0 警告
     # (E11 H6:一個子資料夾一組機架 + 點位表 + 程式,例 examples/rack/mixer_1215c/)
     from plc_st.rack import build, check_points, points_from_tags  # noqa: E402
-    racks = sorted(f for f in glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*.json"), recursive=True)
-                   if not f.endswith("scenario.json"))
+    racks = sorted([f for f in glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*.json"), recursive=True)
+                    if not f.endswith("scenario.json")]
+                   + [f for f in glob.glob(os.path.join(ROOT, "examples", "*", "rack.json"))  # E12:其他範例資料夾的機架組態
+                      if os.path.basename(os.path.dirname(f)) != "rack"])
     for rk in racks:
         name = os.path.relpath(rk, ROOT)
         try:
@@ -91,7 +107,10 @@ def main(argv):
                     continue
                 pts = points_from_tags(open(csvf, encoding="utf-8").read())
                 bad += [f"{os.path.basename(csvf)}: {i['msg']}" for i in check_points(rack, pts)]
+            parts = ws_parts(os.path.dirname(rk))
             for stf in sorted(glob.glob(os.path.join(os.path.dirname(rk), "*.st"))):  # 程式的 AT 位址:0 錯誤、0 個 hw 警告
+                if os.path.normpath(stf) in parts:  # 工作區 POU 片段檔:只檢查合併後的程式(E12)
+                    continue
                 iss = check(open(stf, encoding="utf-8").read(), rack.cat.profile, rack=rack)
                 bad += [f"{os.path.basename(stf)}: {i}" for i in iss if i.severity == "error" or i.msg.startswith("hw:")]
         except Exception as e:

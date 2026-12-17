@@ -18,19 +18,19 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-15)
+## 目前狀態(2026-12-17)
 v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)、E10 現場假設檢核卡(LLM 在檔頭列出停止鈕 NO / NC、急停迴路等接線假設,「產生」/「匯出」頁逐項勾選,依程式邏輯記住,匯出檔也帶著假設)。E11 S7-1200 機型與模組進行中:H0 模組正視圖模型庫完成(型錄 40 個型號各自以 Blender 算出示意正視圖 + 燈號精靈圖與座標,`GET /hw/s7_1200/`)、H1 硬體型錄完成(13 種 CPU、18 個擴充模組、9 個訊號板的訂貨號、點數、預設位址與類比量程,`plc-st hw list / show`)、H2 機架組態與位址配置完成(組態 JSON → 每個通道的 S7 位址、組態檢查、點位表 / 程式 `AT` 位址交叉檢查、自動配置位址,`plc-st hw check / assign`、`check --rack`)、H3 機架視圖完成(「模擬」頁機架卡片:組態、通道綁定與交叉檢查;燈號跟著互動模擬 / 批次回放,點輸入燈切換、類比原始值、RUN / STOP / ERROR)、H4 類比模組換算完成(原始值 ⇄ mA / V ⇄ 工程值、斷線與超量程)、H5 匯出整合完成(TIA 標籤表位址依機架、類比點註解附量程、匯出頁「位址依機架」提示、`plc-st hw sheet` 實機對照表)。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E10,E11 的 H0–H5(機架視圖、燈號跟著模擬、類比模組換算、匯出位址依機架)。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
+D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)、E10 現場假設檢核卡(LLM 在檔頭列出停止鈕 NO / NC、急停迴路等接線假設,「產生」/「匯出」頁逐項勾選,依程式邏輯記住,匯出檔也帶著假設)。E11 S7-1200 機型與模組完成:H0 模組正視圖模型庫完成(型錄 40 個型號各自以 Blender 算出示意正視圖 + 燈號精靈圖與座標,`GET /hw/s7_1200/`)、H1 硬體型錄完成(13 種 CPU、18 個擴充模組、9 個訊號板的訂貨號、點數、預設位址與類比量程,`plc-st hw list / show`)、H2 機架組態與位址配置完成(組態 JSON → 每個通道的 S7 位址、組態檢查、點位表 / 程式 `AT` 位址交叉檢查、自動配置位址,`plc-st hw check / assign`、`check --rack`)、H3 機架視圖完成(「模擬」頁機架卡片:組態、通道綁定與交叉檢查;燈號跟著互動模擬 / 批次回放,點輸入燈切換、類比原始值、RUN / STOP / ERROR)、H4 類比模組換算完成(原始值 ⇄ mA / V ⇄ 工程值、斷線與超量程)、H5 匯出整合完成(TIA 標籤表位址依機架、類比點註解附量程、匯出頁「位址依機架」提示、`plc-st hw sheet` 實機對照表)、H6 從選型到匯出走一遍(手冊第 10 節)。E12 大型多軸綜合驗收進行中:E12a 完成(自行撰寫的四柱同步升降平台範例 `examples/multiaxis/` 串起階段 E 全部新功能,見下方「大型多軸綜合範例」)。
+- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E11(E11 = S7-1200 H0–H6:型錄、機架組態、模組正視圖、機架視圖、類比模組換算、匯出位址依機架、整合走查)、E12a(大型多軸綜合範例)。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
   靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
   以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 1330 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
+- 測試:單元測試 1433 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,84 支程式(含題庫參考解 30 支、列舉 4 支、FB 實例陣列 2 支):75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 54 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
-- 尚未完成:階段 E 功能完整化(E11 S7-1200 機型與模組的 H5 匯出整合 → H6、E12 大型多軸綜合驗收)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
+- 尚未完成:階段 E 的 E12b(多軸範例的 Web UI 完整走查與手冊章節)、階段 F 發布(手冊補齊、全專案回歸、使用者確認後打 tag v1.0.0)。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝
@@ -329,6 +329,24 @@ python -m plc_st test examples/rack/mixer_1215c/mixer.st examples/rack/mixer_121
 細節見手冊 10、`docs/test_report_E11_H6.md`。
 
 ![從下拉選單建立 CPU 1215C + SB 1231 AI1 + SM 1223 機架,互動模擬中燈號與類比讀值跟著變數](docs/screenshots/e11_h6/04_live.png)
+
+## 大型多軸綜合範例(E12a)
+`examples/multiaxis/` 是自行撰寫的匿名設備 **四柱同步升降平台**,把階段 E 的新功能串在一支「大型」程式裡驗收:
+多 POU 工作區(`lift4_ws.json`:TYPE 兩個列舉 → FUNCTION_BLOCK `FB_Axis` 先通過單元情境 → PROGRAM `Lift4`,合併為 `lift4.st` 360 行)、
+四軸 FB 實例陣列 `ax : ARRAY[1..4] OF FB_Axis`(每軸鎖銷 + 伺服 + 保持煞車 + 上下極限,每一步等回授、逾時記下故障步驟)、
+S7-1200 原型機架(CPU 1214C + SM 1221 DI16 + SM 1222 DQ16 + SM 1231 AI4,52 個 I/O 依機架配置,荷重 4–20 mA → 0…20 t)、
+6 項現場假設、安全 lint 乾淨。整合情境 38 步用 **21 條設備回授規則**模擬四軸現場(急停時伺服 STO 斷電、停用規則注入煞車放不開 / 上極限不動作 /
+給油管路堵塞)、**8 條逐週期安全不變式**、warm 重啟與兩段 2.5 h 待機:模擬 5 h(18 萬個掃描週期)快轉 0.5 秒跑完、與逐週期結果相同,
+**CASE 覆蓋率 14/14**;單元測試另以 11 種故意寫錯的程式(放煞車不等鎖銷、沒有傾斜保護、超載仍可上升、急停不警報…)確認情境都抓得到。
+```
+python -m plc_st workspace examples/multiaxis/lift4_ws.json -o lift4.st
+python -m plc_st test examples/multiaxis/lift4.st examples/multiaxis/lift4.scenario.json --require-coverage
+python -m plc_st hw check examples/multiaxis/rack.json --tags examples/multiaxis/lift4.csv
+python -m plc_st check examples/multiaxis/lift4.st --rack examples/multiaxis/rack.json
+```
+細節見 `docs/test_report_E12a.md`(Web UI 完整走查與手冊章節在 E12b)。
+
+![四柱同步升降平台:機架回放上升途中的燈號,釘選的交握波形(第 3 軸晚 0.5 s 到位)](docs/screenshots/e12a/02_rack_replay.png)
 
 ## 注意:「無警告」不等於相容
 `check` 的廠牌方言檢查(`plc_st/dialect.py`)是保守的啟發式規則,只涵蓋少數已知差異。
