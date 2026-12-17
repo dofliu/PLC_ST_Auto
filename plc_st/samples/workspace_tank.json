@@ -1,4 +1,5 @@
 {
+ "id": "tank",
  "name": "儲槽轉送站",
  "description": "儲槽轉送站(examples/workspace/):TYPE E_Tank、電動閥 FUNCTION_BLOCK FB_Valve(單元情境 8 步)、主程式 PROGRAM Main(整合情境 6 步,含 4 條設備回授規則)。每個 POU 都附既有程式碼與 LLM 需求:預設「使用既有程式碼」只驗證(不需 LLM),改成「由 LLM 產生」即可用同一份需求試 LLM。",
  "profile": "siemens-s7-1200",

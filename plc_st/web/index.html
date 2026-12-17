@@ -422,6 +422,7 @@ ol.tl li.sel .tlbody{box-shadow:0 0 0 2px var(--ac)}
 #wsiss .iss.er{color:var(--er)}#wsiss .iss.wn{color:var(--wn)}
 #wsiss button.iss:hover,#wsiss button.iss:focus-visible{background:color-mix(in srgb,var(--fg) 8%,transparent)}
 .wsfoot{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:var(--sp-2)}.wsfoot button{margin:0}
+.wsex{display:inline-flex;gap:4px;align-items:center;max-width:100%}.wsex select{width:auto;min-width:0;max-width:100%;padding:4px 6px;font-size:var(--fs-sm);margin:0}
 #wsmerge{margin-top:var(--sp-2);border:1px solid var(--bd);border-radius:var(--r-md);padding:6px 10px;font-size:var(--fs-sm);background:var(--surface-2)}
 #wsmerge .wsmh{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 #wsmerge .wsml,#wsmerge .wsgo{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
@@ -658,7 +659,7 @@ END_PROGRAM</textarea></div></div>
     <div id="wsres" class="wsres" aria-live="polite"></div>
     <div id="wsiss"></div>
    </fieldset>
-   <div class="wsfoot"><button type="button" class="s" id="wsmergebtn" onclick="wsMerge()" title="把所有 POU 合併成一份原始碼(TYPE → FB / FUNCTION → PROGRAM)放進編輯器"><svg class="ico"><use href="#i-code"/></svg>合併 → 編輯器</button><button type="button" class="ghost" id="wsexbtn" onclick="wsExample()">載入範例(儲槽轉送站)</button><button type="button" class="ghost" id="wsclrbtn" onclick="wsClear()"><svg class="ico"><use href="#i-trash"/></svg>清空工作區</button></div>
+   <div class="wsfoot"><button type="button" class="s" id="wsmergebtn" onclick="wsMerge()" title="把所有 POU 合併成一份原始碼(TYPE → FB / FUNCTION → PROGRAM)放進編輯器"><svg class="ico"><use href="#i-code"/></svg>合併 → 編輯器</button><span class="wsex"><label for="wsexsel" class="sr">要載入的範例</label><select id="wsexsel" title="儲槽轉送站:3 個 POU(電動閥 FB + 主程式),附 LLM 需求文字。四柱同步升降平台:大型多軸綜合範例(FB_Axis × 4、21 條設備回授、5 h 長時程),一併套用 S7-1200 機架與 52 點點位表"><option value="tank">儲槽轉送站</option><option value="lift4">四柱同步升降平台(多軸 · 機架)</option></select><button type="button" class="ghost" id="wsexbtn" onclick="wsExample()">載入範例</button></span><button type="button" class="ghost" id="wsclrbtn" onclick="wsClear()"><svg class="ico"><use href="#i-trash"/></svg>清空工作區</button></div>
    <div id="wsmerge" hidden aria-live="polite"></div>
   </div>
   <label for="tags">點位表 CSV(可貼上或上傳,可選)<span id="wstaghint" hidden> — 工作區:只提供給 PROGRAM</span></label><textarea id="tags" style="min-height:70px" placeholder="name,type,direction,init,comment,address(address 選用,例 %IX0.0;direction 可用 IN/OUT/INOUT/VAR/CONST/RETAIN)"></textarea>
@@ -1588,6 +1589,8 @@ function wsResRender(p){const s=WSST[p.st]||WSST.none,r=p.res;let h=`<span class
   h+=`<span class="hint">check ${ne} 錯 / ${nw} 警告</span>`;
   if(sc)h+=`<span class="${sc.passed?'ok':'er'}" id="wsscres">${p.kind=='program'?'整合':'單元'}情境 ${sc.passed?`PASS ${sc.steps}/${sc.steps}`:`FAIL ${sc.failures.length} 項`}</span>`;
   if(cv&&cv.total)h+=`<span class="hint">CASE ${cv.covered}/${cv.total}</span>`;
+  if(sc&&sc.feedback)h+=`<span class="hint" id="wsfbres" title="設備回授規則觸發 ${sc.feedback.fires} 次">🔌 回授 ${sc.feedback.rules} 條</span>`;
+  if(sc&&sc.fast_forward&&sc.fast_forward.cycles>=10000)h+=`<span class="hint" id="wsffres" title="${sc.fast_forward.cycles.toLocaleString()} 個掃描週期${sc.fast_forward.enabled?`,快轉跳過 ${sc.fast_forward.skipped.toLocaleString()} 個`:''}">⏩ 模擬 ${fmtDur(sc.t_ms||0)}</span>`;
   if(r.rounds)h+=`<span class="hint">修正 ${r.rounds} 輪</span>`;
   iss=r.issues.map(i=>{const c=i.severity=='error'?'er':'wn';return i.line?`<button type="button" class="iss ${c}" data-wline="${i.line}" title="選取程式碼第 ${i.line} 行">${i.severity} <b>line ${i.line}</b>: ${esc(i.msg)}</button>`
    :`<div class="iss ${c}">${i.severity}: ${esc(i.msg)}</div>`}).join('')}
@@ -1636,12 +1639,21 @@ function wsDel(){if(genCtl)return;const p=wsP();if(!p)return;
  const i=ws.cur;ws.pous.splice(i,1);ws.cur=Math.max(0,Math.min(i,ws.pous.length-1));wsDirty(i);wsRender();toast(`已刪除 ${p.name}`,'info')}
 function wsMove(d){if(genCtl)return;const i=ws.cur,j=i+d,P=ws.pous;if(j<0||j>=P.length||P[i].kind=='program'||P[j].kind=='program')return;
  [P[i],P[j]]=[P[j],P[i]];ws.cur=j;wsDirty(Math.min(i,j));wsRender();const b=$(d<0?'wsup':'wsdown');if(!b.disabled)b.focus()}
-async function wsExample(){if(genCtl)return;
- if(ws.pous.some(p=>p.code.trim()||p.req.trim()||p.scn.trim())&&!confirm('載入範例會取代目前的工作區(所有 POU 的需求、程式碼與情境),確定?'))return;
- const done=busy();try{const ex=await api('/api/workspace/example');
+// E12b:範例選單(儲槽轉送站 / 四柱同步升降平台)→ GET /api/workspace/example/<id>;範例附機架組態與點位表時一併套用
+// (「模擬」頁機架卡片、「產生」頁點位表),合併後就能在機架上回放。會取代的內容先列出確認(同「試用:液位槽範例」)
+async function wsExample(){if(genCtl)return;const id=($('wsexsel')&&$('wsexsel').value)||'tank',done=busy();
+ try{const ex=await api('/api/workspace/example/'+encodeURIComponent(id));
+  const dirty=[];if(ws.pous.some(p=>p.code.trim()||p.req.trim()||p.scn.trim()))dirty.push('工作區(所有 POU 的需求、程式碼與情境)');
+  const tg=$('tags');if(ex.tags_csv&&tg.value.trim()&&tg.value!=tg.defaultValue&&tg.value.trim()!=ex.tags_csv.trim())dirty.push('「產生」頁點位表');
+  if(ex.rack&&rk.cfg&&JSON.stringify(rk.cfg)!=JSON.stringify(ex.rack))dirty.push('「模擬」頁機架組態');
+  if(dirty.length&&!confirm(`載入範例「${ex.name}」會取代目前的${dirty.join('、')},確定?`))return;
   ws.pous=ex.pous.map(p=>wsNew(p.kind,p.name,{src:p.code?'code':'llm',req:p.requirement||'',code:p.code||'',scn:p.scenario||''}));ws.cur=0;ws.merged=null;
   let pf='';if(ex.profile&&$('profile').value!=ex.profile&&[...$('profile').options].some(o=>o.value==ex.profile)){$('profile').value=ex.profile;$('profile').dispatchEvent(new Event('change',{bubbles:true}));pf=`,Profile 改為 ${ex.profile}`}
-  wsRender();wsSave();toast(`已載入範例「${ex.name}」(${ex.pous.length} 個 POU${pf}),按「逐一產生 / 驗證」`,'ok',6000)}
+  wsRender();wsSave();const extra=[];
+  if(ex.tags_csv){tg.value=ex.tags_csv;tagPreview();extra.push(`點位表 ${ex.tags_csv.trim().split('\n').length-1} 點`)}
+  if(ex.rack){try{await rkInit();await rkSetCfg(rkClone(ex.rack));extra.push(`機架 ${rkModel(ex.rack.cpu)}${Object.keys(ex.rack.slots||{}).length?` + ${Object.keys(ex.rack.slots).length} 個模組`:''}`)}
+   catch(e){toast('套用範例機架失敗:'+e.message,'er')}}
+  toast(`已載入範例「${ex.name}」(${ex.pous.length} 個 POU${pf}${extra.length?';也已套用'+extra.join('、'):''}),按「逐一產生 / 驗證」`,'ok',7000)}
  catch(e){toast('載入範例失敗:'+e.message,'er')}finally{done()}}
 function wsClear(){if(genCtl)return;if(!confirm('清空工作區?所有 POU 的需求、程式碼與情境都會刪除(編輯器內容不變)'))return;
  ws.pous=[wsNew('program','Main')];ws.cur=0;ws.merged=null;wsRender();wsSave();toast('已清空工作區','info')}

@@ -34,8 +34,9 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 12. [手機、平板與寬螢幕](#12-手機平板與寬螢幕)
 13. [指令列完整流程](#13-指令列完整流程)
 14. [實務題庫與 LLM 評測](#14-實務題庫與-llm-評測)
-15. [疑難排解](#15-疑難排解)
-16. [附錄:檔案格式與快捷鍵](#16-附錄檔案格式與快捷鍵)
+15. [綜合演練:大型多軸範例](#15-綜合演練大型多軸範例四柱同步升降平台)(四柱同步升降平台:多 POU 工作區逐一驗證 → 情境 / 回授 / 長時程 / 覆蓋率 → 機架回放 → SCL 匯出)
+16. [疑難排解](#16-疑難排解)
+17. [附錄:檔案格式與快捷鍵](#17-附錄檔案格式與快捷鍵)
 
 ---
 
@@ -217,8 +218,9 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 
 #### 在 Web UI 操作(E8b)
 1. 「產生」頁「需求輸入」卡片右上角切到 **多 POU 工作區**(切回「單一程式」即恢復原本的需求欄)。第一次切換時工作區只有一個
-   `PROGRAM Main`(帶入原本的需求文字);按 **載入範例(儲槽轉送站)** 可直接載入 `examples/workspace/` 的三個 POU
-   (TYPE `E_Tank`、電動閥 `FB_Valve` + 8 步單元情境、主程式 `Main` + 6 步整合情境;Profile 改為 `siemens-s7-1200`)。
+   `PROGRAM Main`(帶入原本的需求文字);工作區下方的範例選單選「儲槽轉送站」(預設)再按 **載入範例**,可直接載入 `examples/workspace/` 的三個 POU
+   (TYPE `E_Tank`、電動閥 `FB_Valve` + 8 步單元情境、主程式 `Main` + 6 步整合情境;Profile 改為 `siemens-s7-1200`);
+   選「四柱同步升降平台(多軸 · 機架)」則載入[第 15 節](#15-綜合演練大型多軸範例四柱同步升降平台)的大型多軸範例(一併套用點位表與 S7-1200 機架)。
 
    ![工作區分頁(載入範例)](screenshots/e8b/01_ws_example.png)
 
@@ -311,7 +313,9 @@ plc-st workspace examples/workspace/tank_ws.json -o tank.st
 **Web API**(UI 使用,也可自行呼叫):`/api/generate`(含 `/stream`)加 `pou_kind` / `pou_name` / `verified`(只產生一個 POU,
 已驗證 POU 只以介面放進 prompt)、`/api/workspace/verify`(既有程式碼的單一 POU:check + 單元 / 整合情境,回傳 FB 介面)、
 `/api/workspace/merge`(合併 + check + 每個 POU 的起始行)、`/api/workspace/generate`(整個工作區,非串流)、
-`GET /api/workspace/example`(UI「載入範例」;範例隨套件安裝)、`/api/test` 加 `pou`(FB 單元情境)。
+`GET /api/workspace/examples`(範例清單)與 `GET /api/workspace/example/<id>`(`tank` 儲槽轉送站、`lift4` 四柱同步升降平台;
+不帶 id 為 `tank`;UI「載入範例」,範例隨套件安裝)、`/api/test` 加 `pou`(FB 單元情境)。`/api/workspace/verify` 的情境摘要含
+模擬時間 `t_ms`、快轉統計 `fast_forward` 與設備回授 `feedback`(`{rules, fires}`)。
 
 ## 6. 步驟四:靜態檢查與廠牌 Profile
 
@@ -666,7 +670,7 @@ S7-1200 類比模組把訊號換成 16 位元**原始值**:電流 0 / 4–20 mA 
 
 > 注意:修正 prompt 會包含情境的步驟名稱與期望值,LLM 可能「針對測試」修改。產生後請再讀一次程式,並用你沒給 LLM 看過的情境再測一次。
 
-情境 JSON 欄位見 [16.2](#162-情境-json)。
+情境 JSON 欄位見 [17.2](#172-情境-json)。
 
 ### 8.4 CASE 狀態覆蓋率
 情境全部 PASS 不代表每個狀態都測過。實測中一支狀態機 10/10 PASS,但情境都從初始狀態出發,
@@ -1369,7 +1373,139 @@ python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwel
 
 ---
 
-## 15. 疑難排解
+## 15. 綜合演練:大型多軸範例(四柱同步升降平台)
+
+前面各章各自介紹一個功能;這一章用一支**大型多軸程式**把它們串起來,從「產生」頁的多 POU 工作區一路走到 S7-1200 匯出,
+作為實際專案的操作範本。範例是本專案**自行撰寫的匿名設備**「四柱同步升降平台」(`examples/multiaxis/`):四支立柱各有機械鎖銷、
+伺服驅動器、保持煞車與上下極限,四軸同步上升 / 下降。三個 POU 都附既有程式碼,**整章不需要 LLM 金鑰**。
+
+| 檔案 | 內容 |
+|---|---|
+| `examples/multiaxis/types.st` | TYPE:軸狀態 `E_AxisState`(9 個狀態)、主順序 `E_Seq`(5 個狀態)兩個列舉 |
+| `examples/multiaxis/fb_axis.st` | FUNCTION_BLOCK `FB_Axis`(單一立柱軸):解鎖 → 伺服 ON → 放煞車 → 就緒 → 移動,斷電順序相反;每一步等現場回授,逾時 / 就緒中失去回授 / 上下極限同時 ON → FAULT 並記下在哪一步故障 |
+| `examples/multiaxis/fb_axis.unit.json` | FB 單元情境 14 步、5 條設備回授規則 |
+| `examples/multiaxis/main.st` | PROGRAM `Lift4`:`ax : ARRAY[1..4] OF FB_Axis`、順序 IDLE → POWER_UP → TRAVEL → POWER_DOWN / ALARM、保護(急停、軸故障、荷重 4–20 mA 斷線 / 上溢、光柵、四軸到位時間差 > 2 s 傾斜、超載只能下降)、每 2 h 集中給油、6 項現場假設 |
+| `examples/multiaxis/lift4.scenario.json` | 整合情境 38 步:21 條設備回授規則、8 條逐週期安全不變式、荷重工程值與斷線、warm 重啟、兩段 2.5 h 待機 |
+| `examples/multiaxis/lift4_ws.json` | 多 POU 工作區(TYPE → FB → PROGRAM);合併結果即 `examples/multiaxis/lift4.st`(360 行) |
+| `examples/multiaxis/rack.json`、`examples/multiaxis/lift4.csv` | S7-1200 原型機架(CPU 1214C DC/DC/DC + SM 1221 DI16 + SM 1222 DQ16 + SM 1231 AI4)與 52 點點位表 |
+
+| 步驟 | 用到的功能 | 詳細說明 |
+|---|---|---|
+| 15.1 載入範例、逐一驗證 POU | 多 POU 工作區、列舉、FB 實例陣列、單元 / 整合情境 | [5.3](#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式)、[6.2](#62-列舉型別enum)、[6.3](#63-功能塊實例陣列多軸多泵多工站) |
+| 15.2 情境測試 | 設備回授、不變式、長時程快轉、CASE 覆蓋率 | [8.4](#84-case-狀態覆蓋率)、[8.5](#85-設備回授模型)、[7.3](#73-長時程模擬計時器快轉) |
+| 15.3 模擬 | 機架回放、波形釘選 | [7.4](#74-波形訊號篩選與釘選)、[7.5](#75-機架視圖s7-1200) |
+| 15.4 匯出 | SCL(FB + 背景 DB + OB)、現場假設檢核卡、標籤表依機架 | [9.1](#91-匯出卡片)、[9.4](#94-現場電氣--接線假設檢核卡匯出前確認)、[10.5](#105-位址依機架匯出與實機對照表) |
+
+### 15.1 載入範例、逐一驗證三個 POU
+1. 「**產生**」頁 → 需求輸入卡片右上角切到「**多 POU 工作區**」。
+2. 工作區下方的範例選單選「**四柱同步升降平台(多軸 · 機架)**」→ 按「**載入範例**」。工作區、「產生」頁點位表或「模擬」頁機架組態
+   已有自己的內容時,會先列出要取代哪些項目讓你確認(按取消就什麼都不改)。載入後:
+   - 三個 POU 分頁:`TYPE E_AxisState`、`FB FB_Axis`、`PRG Lift4`,狀態都是 ○ 未驗證,來源都是「使用既有程式碼(只驗證)」;
+   - Profile 改為 `siemens-s7-1200`;
+   - 同時套用範例的**點位表 52 點**(「產生」頁)與 **S7-1200 原型機架**(「模擬」頁機架卡片),提示訊息會列出。
+   (另一個範例「儲槽轉送站」沒有附機架與點位表,載入它時不會動到這兩項。)
+3. 點 `FB_Axis` 分頁:單元情境徽章「14 步 · 回授 5 條」,下方的參數晶片只列 FB 介面(11 個輸入 + 12 個輸出,內部變數不列)。
+   單元情境直接用 FB 的參數名稱寫 set / expect,工具自動產生測試外殼;5 條回授規則模擬鎖銷 / 伺服 / 煞車 / 上下行程。
+
+![載入「四柱同步升降平台」:三個 POU 分頁,FB_Axis 的程式碼、單元情境 14 步 · 回授 5 條與參數晶片](screenshots/e12b/01_ws_lift4_loaded.png)
+
+4. 按「**逐一產生 / 驗證**」(或在每個分頁按「驗證此 POU」):依序驗證 TYPE → FB → PROGRAM,後面的 POU 以前面已驗證的版本為前提,
+   約 1 秒完成、自動合併放進編輯器。每個分頁的結果列:
+
+   | POU | 結果列 |
+   |---|---|
+   | `E_AxisState` | ✔ 已驗證 · check 0 錯 / 2 警告(TIA 沒有使用者列舉型別,SCL 匯出改寫成數值 + 名稱註解) |
+   | `FB_Axis` | ✔ 已驗證 · check 0 錯 / 0 警告 · 單元情境 PASS 14/14 · CASE 9/9 · 🔌 回授 5 條 |
+   | `Lift4` | ✔ 已驗證 · check 0 錯 / 2 警告 · 整合情境 PASS 38/38 · CASE 14/14 · 🔌 回授 21 條 · ⏩ 模擬 5 h 1 min 49 s |
+
+   - 「🔌 回授 n 條」滑過可看觸發次數;「⏩ 模擬 …」只在 1 萬個掃描週期以上的長時程情境出現,滑過可看週期數與快轉跳過的週期
+     (本例 181,091 個週期、跳過 180,333 個)。
+   - `Lift4` 的 2 個警告是 S7-1200 方言提示:FB 實例陣列在 SCL 會成為多重背景陣列、AT 位址會移到 PLC 變數表(見 15.4),不是錯誤。
+   - CASE 14/14 = FB_Axis 的 9 個狀態(四個實例合併計算)+ Lift4 的 5 個狀態。
+5. 合併結果卡片:「✔ 已合併 360 行放進編輯器」、POU 位置晶片(`TYPE E_AxisState, E_Seq · 第 3 行`、`FB FB_Axis · 第 17 行`、
+   `PRG Lift4 · 第 152 行`,點一下跳到編輯器該行),並說明「Lift4 的整合情境已放到『測試』頁」。編輯器內容與
+   `examples/multiaxis/lift4.st` **逐字相同**(也就是指令列 `plc-st workspace` 的輸出)。
+
+![逐一驗證完成:Lift4 整合情境 PASS 38/38、CASE 14/14、回授 21 條、模擬 5 h 1 min 49 s;合併 360 行與 POU 位置晶片](screenshots/e12b/02_ws_lift4_verified.png)
+
+> 想看單元情境擋下錯誤:在 `FB_Axis` 分頁把程式碼改壞(例如拿掉看門狗計時器的逾時判斷),再按「逐一產生 / 驗證」——FB 分頁變 ✘、
+> 列出不符的步驟,`Lift4` 不會被處理(後面的 POU 以前面的 POU 為前提)。改回原樣再驗證即可。實際用 LLM 時,這就是
+> 「先把 FB 做對、再組裝主程式」的流程:把分頁來源改成「由 LLM 依需求產生」並寫需求(見 5.3)。
+
+### 15.2 情境測試:21 條設備回授、8 條不變式、5 h 長時程
+切到「**測試**」頁:合併時已帶入 `Lift4` 的整合情境(設備回授規則表 21 條)。按「**執行情境**」:
+
+- 結果 `PASS · 38/38 步驟`,狀態列 `✔ 情境 PASS 38/38 · CASE 100%`;
+- `⏩ 長時程:模擬 5 h 1 min 49 s(181,091 個掃描週期,快轉跳過 180,333 個,結果與逐週期相同)`,實際約 0.5 秒;
+- CASE 覆蓋率卡片 14/14:FB_Axis 9 個狀態、Lift4 5 個狀態全部走過。
+
+情境的內容(每一步的名稱就是說明):正常上升 / 下降、已在上方再按上升不動作、超載 17 t 不允許上升、上升途中停止(停在中間)再上升;
+保護:下降途中光柵遮斷、第 2 軸煞車放不開(停用回授規則注入故障 → `BRAKE_OPEN` 2 s 逾時 FAULT)、第 2 軸上極限不動作(其他三軸到位 2 s
+後**傾斜保護**)、上升途中超載 18 t、荷重訊號斷線、上升途中急停(伺服被 STO 斷電但依序上鎖);其他:停電再復電(warm,RETAIN 上升次數
+保留)、夜間待機 2.5 h 自動給油、給油管路堵塞 2.5 h 後保養燈。8 條**逐週期**不變式(各軸上下互斥、四軸方向一致、運轉時煞車已放開且鎖銷
+已解除、到極限後不再往同方向運轉、急停 / 光柵 / 警報 / 荷重異常時沒有任何軸運轉、超載不上升)在 18 萬個週期裡一次都沒有違反。
+
+![「測試」頁:21 條設備回授規則、38/38 PASS、長時程快轉、CASE 覆蓋率 14/14(FB_Axis 9 個狀態合併四個實例)](screenshots/e12a/01_test_coverage.png)
+
+> 練習覆蓋率:拿掉注入軸故障的兩步(停用 / 恢復回授規則「煞車2」),並在下一步「傾斜保護」的 `set` 補上 `"I_LowerPB": false`
+> (下降鈕原本由被拿掉的步驟放開;情境裡按鈕狀態會延續到後面的步驟)再執行:情境仍然全部 PASS,但覆蓋率變 13/14、
+> FB_Axis 那一列出現 `⚠ 未覆蓋狀態:E_AxisState#FAULT` —— 全部 PASS 不代表每個狀態都測過(使用者實測時正是這種情形)。
+> 指令列加 `--require-coverage` 時未滿 100% 會 exit 1,可以放進 CI。
+
+### 15.3 模擬:機架回放與釘選波形
+切到「**模擬**」頁:機架卡片已是範例機架(CPU 1214C + 插槽 2 SM 1221 DI16 / 插槽 3 SM 1222 DQ16 / 插槽 4 SM 1231 AI4),
+徽章「**已綁定 52 / 62**」(點位表與合併後程式的 52 個 I/O 全部對到通道、沒有警告)。接著批次執行一次上升循環:
+
+1. 波形卡片展開「批次執行」:掃描週期 `100` ms、週期數 `110`,事件腳本:
+   ```
+   0:I_EStopOk=TRUE
+   0:I_GuardOk=TRUE
+   0:I_StopOk=TRUE
+   0:AI_Load=6912
+   5:I_RaisePB=TRUE
+   7:I_RaisePB=FALSE
+   ```
+   (`AI_Load=6912` 是 4–20 mA 原始值,= 荷重 5 t;其餘現場輸入由設備回授規則跟隨。)
+2. 確認「**套用設備回授規則**」已勾選(共用「測試」頁的 21 條規則)→ 執行。最後一個週期:四軸上極限燈(插槽 2 DI.12–15)亮、
+   輸出全部熄滅(已上鎖)。
+3. 波形上方「選擇訊號」把關注的訊號 📌 釘選(本例:`seq`、上升鈕、第 1 軸鎖銷 / 伺服 / 煞車的命令與回授、第 1 / 3 軸上升與上極限、運轉燈),
+   切到「釘選」檢視只畫這些。
+4. 滑鼠移到上升途中(約第 46 週期):機架回放那個週期——插槽 3 的 16 個輸出(四軸解鎖 / 伺服 / 放煞車 / 上升)全亮、鎖銷 / 伺服 / 煞車回授燈亮;
+   波形上看得到第 3 軸行程慢 0.5 s(規則延遲 4.5 s),仍在 2 s 傾斜容許內。
+
+![機架回放上升途中的燈號(插槽 3 DQ 16 點全亮)+ 釘選的交握波形,游標在第 46 週期](screenshots/e12b/03_sim_rack_replay.png)
+
+### 15.4 匯出 S7-1200:SCL 與現場假設
+切到「**匯出**」頁:
+
+- 卡片:**PLCopen XML / Siemens SCL / 純 ST 可匯出**;Rockwell L5X 不支援(實例陣列下界須為 0)、GX Works3 / Sysmac 不支援
+  (尚未支援自訂 FUNCTION_BLOCK),卡片寫明原因。
+- SCL「**預覽**」:`FUNCTION_BLOCK "FB_Axis"`;PROGRAM `Lift4` 改為 `FUNCTION_BLOCK "Lift4_FB"` + 背景資料塊 `DATA_BLOCK "Lift4_DB"` +
+  `ORGANIZATION_BLOCK "Lift4"`(TIA 的 OB 沒有靜態區),四軸實例陣列成為多重背景陣列 `ax : ARRAY[1..4] OF "FB_Axis";`,
+  `TON` → `TON_TIME`,列舉寫成數值 + 名稱註解,檔頭列出要先建立的 PLC 變數(52 個 AT 位址)。這個結構是 S7-1200 實機最優先要確認的項目
+  (實機驗證清單 HV-S1、HV-S10)。
+- 卡片上方的「**現場電氣 / 接線假設確認**」列出程式檔頭的 6 項假設(常閉停止鈕、急停 STO、光柵輔助輸出、彈簧鎖銷 / 煞車失電保持、
+  伺服就緒訊號、荷重 4–20 mA 量程,以及「非安全等級」聲明),到現場逐項確認後勾選,6 / 6 時卡片變綠。
+- 需要 TIA 標籤表時:「產生」頁「匯出標籤表」選 TIA 並勾「位址依機架」(類比點註解附量程,見 10.5)。
+
+![匯出頁:現場假設 6 / 6 已確認、PLCopen / SCL / ST 可匯出,SCL 預覽(列舉對照、PLC 變數表)](screenshots/e12b/04_export_scl_assumptions.png)
+
+### 15.5 指令列對照
+同一個流程的指令列版本(在任一資料夾執行;`lift4.st` 等輸出寫在目前資料夾):
+```
+plc-st workspace examples/multiaxis/lift4_ws.json -o lift4.st
+plc-st test lift4.st examples/multiaxis/lift4.scenario.json --require-coverage
+plc-st hw check examples/multiaxis/rack.json --tags examples/multiaxis/lift4.csv
+plc-st export lift4.st --format scl -o lift4.scl
+plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/rack.json -o lift4_tags.xlsx
+```
+`workspace` 逐一印出三個 POU 的結果(`[2/3] ✔ FUNCTION_BLOCK FB_Axis(既有程式)· check 0 error / 0 warning · 單元情境 PASS 14/14 · CASE 9/9(100%)`),
+最後 `工作區完成:3 個 POU 已驗證,合併 360 行 → lift4.st`;`test` 印出模擬時間與快轉比例、21 條回授規則的觸發次數、類比通道量程與覆蓋率;`hw check` 確認組態與 52 個點位
+「沒有問題」;`export` 提醒程式列出 6 項現場假設。手機上也能操作(「產生」頁的範例選單與按鈕在畫面內,見第 12 節)。
+
+---
+
+## 16. 疑難排解
 
 | 狀況 | 原因與處理 |
 |---|---|
@@ -1390,9 +1526,9 @@ python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwel
 
 ---
 
-## 16. 附錄:檔案格式與快捷鍵
+## 17. 附錄:檔案格式與快捷鍵
 
-### 16.1 點位表 CSV
+### 17.1 點位表 CSV
 | 欄位 | 必填 | 說明 |
 |---|---|---|
 | `name` | 是 | 變數名稱 |
@@ -1402,7 +1538,7 @@ python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwel
 | `comment` | 否 | 說明(含逗號要加雙引號) |
 | `address` | 否 | IEC 直接位址 `%IX0.0`、`%QW2`、`%MD10`… |
 
-### 16.2 情境 JSON
+### 17.2 情境 JSON
 以下為各欄位的寫法示意(變數取自不同題目,不是同一支程式的情境;完整範例見 `plc_st/benchmark_tasks/*/scenario.json`):
 ```json
 {"scan_ms": 100,
@@ -1427,7 +1563,7 @@ python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwel
 | `feedback` | 設備回授規則清單 `[{"name", "when", "target", "delay", "off_delay"}]`(見 [8.5](#85-設備回授模型)) |
 | `steps[].feedback` | `{"規則名稱": false}` 停用 / `true` 啟用回授規則(模擬設備故障 / 修復) |
 
-### 16.3 快捷鍵
+### 17.3 快捷鍵
 | 按鍵 | 功能 |
 |---|---|
 | `Ctrl`+`Enter` | 執行模擬 |

@@ -15,7 +15,7 @@
     7. index --sample + search(套件內的範例廠內 SOP,E9)
     7b. hw list / hw show --json(套件內的 S7-1200 硬體型錄,E11 H1);hw check 機架組態 + 點位表(E11 H2);
         hw sheet 實機對照表、tags --format tia --rack 位址依機架(E11 H5)
-    8. serve:GET /、/api/version、/api/profiles、/api/workspace/example、/api/rag/sample,POST /api/check、/api/run
+    8. serve:GET /、/api/version、/api/profiles、/api/workspace/example(s)、/api/rag/sample,POST /api/check、/api/run
 --url 模式只做第 8 項。
 """
 import argparse
@@ -79,6 +79,16 @@ def check_server(c, base):
     except OSError as e:
         st, body, kinds = None, str(e).encode(), []
     c.ok("GET /api/workspace/example 套件內的多 POU 工作區範例", st == 200 and kinds == ["type", "fb", "program"], body[:200])
+    try:  # E12b:「載入範例」選單的第二個範例(四柱同步升降平台,plc_st/samples/workspace_lift4.json,附機架組態與點位表)
+        st, body = _get(base + "/api/workspace/examples")
+        ids = [e.get("id") for e in json.loads(body)]
+        st2, body2 = _get(base + "/api/workspace/example/lift4")
+        ex = json.loads(body2)
+    except (OSError, ValueError) as e:
+        st, st2, ids, ex, body = None, None, [], {}, str(e).encode()
+    c.ok("GET /api/workspace/examples + /api/workspace/example/lift4 套件內的大型多軸工作區範例(附機架與點位表)",
+         st == 200 and ids == ["tank", "lift4"] and st2 == 200 and [p.get("name") for p in ex.get("pous", [])] == ["E_AxisState", "FB_Axis", "Lift4"]
+         and ex.get("rack", {}).get("cpu") and "AI_Load" in ex.get("tags_csv", ""), body[:200])
     try:  # E9 U3b:「文件」頁「載入範例廠內 SOP」用的範例文件要隨套件安裝(plc_st/samples/sop_docs.json)
         st, body = _get(base + "/api/rag/sample")
         docs = [d.get("chars", 0) for d in json.loads(body).get("docs", [])]
