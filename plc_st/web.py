@@ -1,7 +1,7 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
 POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,hw/rack,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
-GET /api/profiles、/api/version、/api/workspace/example、/api/rag/status、/api/rag/sample、/api/hw/catalog、/;
+GET /api/profiles、/api/version、/api/workspace/example[/<id>]、/api/workspace/examples、/api/rag/status、/api/rag/sample、/api/hw/catalog、/;
 GET /hw/<型錄>/<檔名>:模組正視圖模型庫(E11 H0,plc_st/web/hw/,只限 .webp / .json)。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
@@ -35,6 +35,9 @@ MAX_SIMS = 16  # 互動模擬 session 上限(超過時淘汰最久未用的)
 INDEX_HTML = os.path.join(os.path.dirname(__file__), "web", "index.html")
 # E8b:隨套件安裝的多 POU 工作區範例(由 examples/workspace/ 以 tools/build_samples.py 產生,測試確認兩者一致)
 WS_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "workspace_tank.json")
+# 「產生」頁多 POU 工作區「載入範例」選單(E12b):id → 套件內範例檔(第一個是 GET /api/workspace/example 的預設)
+WS_EXAMPLES = {"tank": WS_EXAMPLE,
+               "lift4": os.path.join(os.path.dirname(__file__), "samples", "workspace_lift4.json")}
 # E11 H3:機架卡片「試用:液位槽範例」(由 examples/rack/ 以 tools/build_samples.py 產生)
 RACK_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "rack_s7_1200.json")
 # E11 H0:模組正視圖模型庫(plc_st/web/hw/<型錄>/:WebP + index.json,由 tools/blender/ 產生;H3 機架視圖使用)
@@ -291,11 +294,18 @@ def _generate(p, state, emit=None):
 
 
 def _scen(res):
-    """情境結果摘要(E8a 工作區每個 POU):passed / failures / coverage;沒有情境時 None。"""
+    """情境結果摘要(E8a 工作區每個 POU):passed / failures / coverage;沒有情境時 None。
+    E12b:另附模擬時間 t_ms(最後一步結束時)、快轉統計 fast_forward、設備回授 feedback = {rules, fires}(有規則時)。"""
     if not res:
         return None
-    fails = failures(res["steps"])
-    return {"passed": not fails, "failures": fails, "steps": len(res["steps"]), "coverage": res["coverage"]}
+    steps = res["steps"]
+    fails = failures(steps)
+    out = {"passed": not fails, "failures": fails, "steps": len(steps), "coverage": res["coverage"],
+           "t_ms": steps[-1].get("t_ms", 0) if steps else 0, "fast_forward": res.get("fast_forward")}
+    rules = res.get("feedback") or []
+    if rules:
+        out["feedback"] = {"rules": len(rules), "fires": sum(r.get("fires", 0) for r in rules)}
+    return out
 
 
 def _pou_spec(p):
@@ -342,9 +352,24 @@ def _ws_verify(p):
     return out
 
 
-def _ws_example():
-    with open(WS_EXAMPLE, encoding="utf-8") as f:
+def _ws_example(ex_id="tank"):
+    """多 POU 工作區範例(套件內 samples/);未知 id → None。"""
+    path = WS_EXAMPLES.get(ex_id)
+    if not path:
+        return None
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def _ws_examples():
+    """範例清單(E12b「載入範例」選單):id、名稱、說明、Profile、POU 種類 / 名稱、是否附機架組態與點位表。"""
+    out = []
+    for ex_id in WS_EXAMPLES:
+        ex = _ws_example(ex_id)
+        out.append({"id": ex_id, "name": ex["name"], "description": ex.get("description", ""), "profile": ex.get("profile"),
+                    "pous": [{"kind": p["kind"], "name": p["name"]} for p in ex["pous"]],
+                    "rack": bool(ex.get("rack")), "tags": bool(ex.get("tags_csv"))})
+    return out
 
 
 def _ws_generate(p, state):
@@ -565,6 +590,12 @@ def handle(method, path, payload, state):
             return 200, [{"name": p.name, "overflow": p.overflow, "note": p.note} for p in PROFILES.values()]
         if method == "GET" and path == "/api/workspace/example":
             return 200, _ws_example()
+        if method == "GET" and path == "/api/workspace/examples":  # E12b:「載入範例」選單
+            return 200, _ws_examples()
+        if method == "GET" and path.startswith("/api/workspace/example/"):  # E12b:/api/workspace/example/<id>
+            ex = _ws_example(path.rsplit("/", 1)[1])
+            return (200, ex) if ex else (404, {"error": f"unknown workspace example {path.rsplit('/', 1)[1]!r}; "
+                                                        f"available: {', '.join(WS_EXAMPLES)}"})
         if method == "GET" and path == "/api/rag/status":
             return 200, _rag_summary(state)
         if method == "GET" and path == "/api/rag/sample":

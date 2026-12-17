@@ -11,6 +11,10 @@ sop_docs.json(E9 U3b):「文件」頁「載入範例廠內 SOP」。examples/doc
 (程式撰寫規範、二號輸送線啟停 SOP)+ 範例查詢 + 「試用 RAG 產生」用的需求 / 點位表 / 情境
 (examples/sop_conveyor.req.txt / .csv / .scenario.json;參考解 examples/sop_conveyor.st 由 tests/test_e9.py 驗證)。
 
+workspace_lift4.json(E12b):examples/multiaxis/ 的四柱同步升降平台(大型多軸綜合範例,多 POU 工作區)。三個 POU 只帶既有
+程式碼與情境(lift4_ws.json;沒有 LLM 需求版),另附 S7-1200 原型機架組態 rack.json 與 52 點點位表 lift4.csv:UI 載入時一併
+套用到「模擬」頁機架卡片與「產生」頁點位表,合併後即可在機架上回放。
+
 rack_s7_1200.json(E11 H3):「模擬」頁機架卡片的「載入示範機架」與「試用:液位槽範例」。examples/rack/ 的示範機架組態
 (CPU 1214C + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2)、液位槽點位表與程式(tests/test_e11_h2.py 驗證
 0 個 hw: 警告)。
@@ -25,6 +29,8 @@ sys.path.insert(0, ROOT)
 from plc_st.workspace import load_workspace  # noqa: E402
 
 OUT = os.path.join(ROOT, "plc_st", "samples", "workspace_tank.json")
+LIFT4_OUT = os.path.join(ROOT, "plc_st", "samples", "workspace_lift4.json")
+LIFT4_DIR = os.path.join(ROOT, "examples", "multiaxis")
 SOP_OUT = os.path.join(ROOT, "plc_st", "samples", "sop_docs.json")
 RACK_OUT = os.path.join(ROOT, "plc_st", "samples", "rack_s7_1200.json")
 RACK_DIR = os.path.join(ROOT, "examples", "rack")
@@ -48,6 +54,11 @@ SOP_QUERIES = [
 SOP_DESC = ("虛構「範例工廠」的兩份廠內文件(專案自行撰寫,不對應任何真實工廠):SOP-PLC-01 程式撰寫規範"
             "(命名、急停與安全輸入、計時器寫法、警報保持、狀態機、4–20 mA)、SOP-CV-02 二號輸送線啟停作業標準"
             "(啟動預警 3 s、下游先啟動、上游先停、急停 / 過載 / 堵料)。離線 TF-IDF 即可檢索。")
+LIFT4_DESC = ("四柱同步升降平台(examples/multiaxis/,自行撰寫的匿名設備):TYPE E_AxisState / E_Seq、單一立柱軸 "
+              "FUNCTION_BLOCK FB_Axis(鎖銷 + 伺服 + 保持煞車 + 上下極限;單元情境 14 步、5 條設備回授)、主程式 PROGRAM Lift4"
+              "(ax : ARRAY[1..4] OF FB_Axis;整合情境 38 步、21 條設備回授、8 條逐週期不變式、兩段 2.5 h 長時程)。"
+              "另附 S7-1200 原型機架(CPU 1214C DC/DC/DC + SM 1221 DI16 + SM 1222 DQ16 + SM 1231 AI4)與 52 點點位表,"
+              "載入時一併套用;三個 POU 都是既有程式碼(只驗證,不需 LLM)。")
 DESC = ("儲槽轉送站(examples/workspace/):TYPE E_Tank、電動閥 FUNCTION_BLOCK FB_Valve(單元情境 8 步)、"
         "主程式 PROGRAM Main(整合情境 6 步,含 4 條設備回授規則)。每個 POU 都附既有程式碼與 LLM 需求:"
         "預設「使用既有程式碼」只驗證(不需 LLM),改成「由 LLM 產生」即可用同一份需求試 LLM。")
@@ -66,8 +77,24 @@ def build():
         if p.get("scenario"):
             item["scenario"] = p["scenario"]
         pous.append(item)
-    return {"name": "儲槽轉送站", "description": DESC, "profile": spec.get("profile", "iec"),
+    return {"id": "tank", "name": "儲槽轉送站", "description": DESC, "profile": spec.get("profile", "iec"),
             "max_rounds": spec.get("max_rounds", 3), "pous": pous}
+
+
+def build_lift4():
+    """E12b:四柱同步升降平台工作區 + 機架組態 + 點位表(UI「載入範例」選單的第二個範例)。"""
+    spec, given = load_workspace(os.path.join(LIFT4_DIR, "lift4_ws.json"))
+    pous = []
+    for p in given:
+        item = {"kind": p["kind"], "name": p["name"], "code": p["code"]}
+        if p.get("scenario"):
+            item["scenario"] = p["scenario"]
+        pous.append(item)
+    return {"id": "lift4", "name": "四柱同步升降平台", "description": LIFT4_DESC, "profile": spec.get("profile", "iec"),
+            "max_rounds": spec.get("max_rounds", 3), "pous": pous,
+            "rack": json.loads(_read(os.path.join(LIFT4_DIR, "rack.json"))),
+            "tags_csv": _read(os.path.join(LIFT4_DIR, "lift4.csv")),
+            "files": ["examples/multiaxis/lift4_ws.json", "examples/multiaxis/rack.json", "examples/multiaxis/lift4.csv"]}
 
 
 def _read(path):
@@ -96,7 +123,8 @@ def build_rack():
 
 
 # 隨套件安裝的範例:(輸出檔, 產生函式)
-TARGETS = [(OUT, lambda: build()), (SOP_OUT, lambda: build_sop()), (RACK_OUT, lambda: build_rack())]
+TARGETS = [(OUT, lambda: build()), (LIFT4_OUT, lambda: build_lift4()), (SOP_OUT, lambda: build_sop()),
+           (RACK_OUT, lambda: build_rack())]
 
 
 def render(obj):
