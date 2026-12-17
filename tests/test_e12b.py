@@ -192,6 +192,19 @@ class VerifyChain(unittest.TestCase):
         self.assertEqual(j["rack"]["issues"], [])
         self.assertFalse(j["mismatch"])
 
+    def test_manual_exercise_unit_scenario_catches_broken_fb(self):
+        """手冊 15.1 的練習:FB_Axis 的看門狗逾時失效 → 單元情境在「煞車放不開」步驟失敗(FB 分頁 ✘),Lift4 不會被處理。"""
+        p = self.ex["pous"][1]
+        old = "  IF tWd.Q OR swFault"
+        self.assertEqual(p["code"].count(old), 1, "fb_axis.st 改了,請同步這個測試")
+        st, r = post("/api/workspace/verify", {"kind": "fb", "name": "FB_Axis", "code": p["code"].replace(old, "  IF FALSE AND tWd.Q OR swFault"),
+                                               "verified": self.res[0]["code"].strip(), "scenario": p["scenario"],
+                                               "profile": self.ex["profile"]})
+        self.assertEqual(st, 200, r)
+        self.assertFalse(r["scenario"]["passed"])
+        msgs = [i["msg"] for i in errors(r["issues"])]
+        self.assertTrue(msgs and all(m.startswith("scenario step 故障:煞車放不開") for m in msgs[:3]), msgs[:3])
+
     def test_scenario_summary_without_feedback(self):
         """沒有設備回授規則的情境:摘要沒有 feedback 欄位(UI 不顯示 🔌),仍有 t_ms / fast_forward。"""
         st, r = post("/api/workspace/verify", {"kind": "fb", "name": "FB_L", "profile": "iec",
