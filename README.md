@@ -4,7 +4,10 @@
 
 PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RAG)產生 ST → 虛擬 PLC 驗證 → 輸出可上傳實體 PLC 的程式碼。
 
-**📖 操作手冊:[`docs/user_manual.md`](docs/user_manual.md)**(安裝 → 需求 → 產生 → 模擬 → 情境測試 → 匯出,附截圖與指令列對照)
+**📖 操作手冊:[`docs/user_manual.md`](docs/user_manual.md)**(安裝 → 需求 → 產生 → 模擬 → 情境測試 → 匯出,附截圖與指令列對照;
+依功能找章節:[功能索引](docs/user_manual.md#21-功能索引依功能找章節))
+
+![PLC ST Studio 雙頁籤:左欄「模擬」—— 四柱同步升降平台批次回放的 S7-1200 機架燈號與釘選波形;右欄「測試」—— 21 條設備回授規則、情境 PASS 38/38、CASE 覆蓋率 100%](docs/screenshots/f1b/02_dual_sim_test.png)
 
 > ⚠ **非安全等級(Non-Safety-Rated)控制邏輯**:本工具產生的是一般控制程式,不是安全等級程式。急停與高風險保護必須實作在
 > 認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查,
@@ -18,20 +21,43 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-17)
-v1.0 衝刺中,階段 A(標準函式庫與正確性稽核)、B(交叉驗證)、C(實務工控題庫)已完成,階段 D(發布收尾)進行中:D1 打包(`pip install .` → `plc-st` 指令、Docker 映像)、
-D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回應截斷偵測與 `--max-tokens`、點位表有錯誤時不產生、測試環境隔離)、D3 實機驗證清單(`docs/hardware_validation_checklist.md`)完成,2026-12-08 依使用者大型專案實測回饋擴大 v1.0 範圍:先補齊工控安全檢查、列舉型別、功能塊實例陣列、CASE 覆蓋率、長時程模擬、多 POU 工作區與 S7-1200 機型/模組視圖(階段 E),功能完整並經使用者確認後才發布 v1.0.0(階段 F;詳見 `todo.md` 的「📌 v1.0 衝刺計畫」)。階段 E 已完成 E1 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE)與非安全等級提示、E2 列舉型別(E2a 解析 / 虛擬 PLC / 檢查器 / 情境與 UI 以名稱顯示;E2b 方言提示與 6 種格式匯出)、E3 功能塊實例陣列(`ARRAY[1..4] OF FB_Axis`、`ARRAY OF TON`;E3a 虛擬 PLC、檢查器、I/O 面板與情境;E3b 各廠牌匯出,SCL 改為 PROGRAM → FB + 背景 DB + OB)、E4 CASE 狀態覆蓋率(情境測試列出未走過的狀態,`--require-coverage`)、E5 依廠牌 Profile 把平台規則注入 prompt 與產生時間軸 tokens / 估算費用、E6 長時程模擬(計時器快轉:7200 s 等級情境數秒內跑完、結果與逐週期相同)、E7 設備回授模型(情境 / 模擬以延遲跟隨規則自動產生現場回授,步驟可停用規則注入故障)、E8 多 POU 工作區(E8a 後端:先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式,CLI `workspace` / `merge` / `test --pou`;E8b「產生」頁 POU 分頁:逐一產生 / 驗證、狀態徽章、每個 POU 的時間軸、合併後送進檢查 / 模擬 / 測試 / 匯出)、E9 波形訊號篩選 / 釘選(訊號多時只畫關注的幾條、輸入輸出同屏對照)與「文件」頁一鍵載入範例廠內 SOP(虛構的程式撰寫規範與輸送線 SOP、範例查詢、試用 RAG 產生)、E10 現場假設檢核卡(LLM 在檔頭列出停止鈕 NO / NC、急停迴路等接線假設,「產生」/「匯出」頁逐項勾選,依程式邏輯記住,匯出檔也帶著假設)。E11 S7-1200 機型與模組完成:H0 模組正視圖模型庫完成(型錄 40 個型號各自以 Blender 算出示意正視圖 + 燈號精靈圖與座標,`GET /hw/s7_1200/`)、H1 硬體型錄完成(13 種 CPU、18 個擴充模組、9 個訊號板的訂貨號、點數、預設位址與類比量程,`plc-st hw list / show`)、H2 機架組態與位址配置完成(組態 JSON → 每個通道的 S7 位址、組態檢查、點位表 / 程式 `AT` 位址交叉檢查、自動配置位址,`plc-st hw check / assign`、`check --rack`)、H3 機架視圖完成(「模擬」頁機架卡片:組態、通道綁定與交叉檢查;燈號跟著互動模擬 / 批次回放,點輸入燈切換、類比原始值、RUN / STOP / ERROR)、H4 類比模組換算完成(原始值 ⇄ mA / V ⇄ 工程值、斷線與超量程)、H5 匯出整合完成(TIA 標籤表位址依機架、類比點註解附量程、匯出頁「位址依機架」提示、`plc-st hw sheet` 實機對照表)、H6 從選型到匯出走一遍(手冊第 10 節)。E12 大型多軸綜合驗收完成:E12a 自行撰寫的四柱同步升降平台範例 `examples/multiaxis/` 串起階段 E 全部新功能、E12b Web UI 完整走查(「產生」頁多 POU 工作區的範例選單可直接載入這個範例,連同點位表與 S7-1200 機架;逐一驗證 → 測試 → 機架回放 → SCL 匯出,手冊第 15 節),見下方「大型多軸綜合範例」。**階段 E 12/12 完成**,接著是階段 F 發布。
-- 已完成:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E12(E11 = S7-1200 H0–H6:型錄、機架組態、模組正視圖、機架視圖、類比模組換算、匯出位址依機架、整合走查;E12 = 大型多軸綜合範例與 Web UI 完整走查)。ST 解譯器 / 虛擬 PLC(STRUCT、列舉、多維 ARRAY、FB 實例陣列、自訂 FUNCTION / FB、VAR_GLOBAL、RETAIN、日期時間型別)、
-  靜態檢查器與 9 種廠牌 profile 方言提示、LLM(gemini / gpt / claude / ollama)+ RAG 產生與自動修正、情境測試、Web UI,
-  以及 PLCopen XML(TC6 XSD 驗證)、TIA SCL、Studio 5000 L5X、GX Works3、Sysmac 匯出與各廠牌標籤表。
-- 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。
-- 測試:單元測試 1451 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、UI E2E、打包(wheel 安裝 + Docker),
-  以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,84 支程式(含題庫參考解 30 支、列舉 4 支、FB 實例陣列 2 支):75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
-- 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
-- LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
-- 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 58 項待驗證項目(每項有匯入步驟、預期結果、範例檔;S7-1200 建議順序見清單第 0 節,含多軸綜合範例 HV-S13 的 PLCSIM 冒煙測試、現場假設註解是否保留 HV-S14 / HV-R12、機架燈號對照 HV-S15;CASE 覆蓋率、設備回授、快轉等虛擬 PLC 專屬功能不需實機,見清單 1.1 節),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案(附多軸範例與虛擬 PLC 情境結果);歡迎有實機的使用者協助勾選回報。
-- 尚未完成:階段 F 發布(F1a 實機驗證清單補齊階段 E / H 系列已完成;F1b 手冊 / README 補齊、F2 全專案回歸,使用者確認後才打 tag v1.0.0)。
-- 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
+## 目前狀態(2026-12-18)
+**v1.0 發布前驗收中(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
+階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔,接著 F2 全專案回歸,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
+- 測試:單元測試 1499 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、32 套 UI E2E(Playwright)、
+  打包(wheel 安裝 + Docker),以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`:84 支程式,75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
+- 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。實務工控題庫 30 題(`plc-st bench`):參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥ 3 種廠牌匯出。
+- LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測):2026-12-06 gpt-5-mini 31/44、gpt-4.1-mini 18/44(`docs/eval_report_20261206_openai.md`);
+  階段 E 改版 prompt(平台規則、允許 FB、假設固定格式)後的真實評測與 Claude 44 題待 API 金鑰,不以 mock 代替。
+- 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 58 項待驗證項目(每項有匯入步驟、預期結果、範例檔;S7-1200 建議順序見清單第 0 節,
+  含多軸綜合範例 HV-S13 的 PLCSIM 冒煙測試;CASE 覆蓋率、設備回授、快轉等虛擬 PLC 專屬功能不需實機,見清單 1.1 節),
+  `python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案(附虛擬 PLC 情境結果);歡迎有實機的使用者協助勾選回報。
+- 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。開發歷程:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E12、F1(見 `roadmap.md`)。
+
+## 功能一覽
+每個功能在 Web UI 的位置見手冊 [2.1 功能索引](docs/user_manual.md#21-功能索引依功能找章節);標 E1–E12 的是 v1.0 衝刺階段 E 依使用者實測回饋新增的功能。
+
+| 功能 | 說明 | 指令列 | 手冊 |
+|---|---|---|---|
+| 需求輸入 | 文字、上傳 .txt / .md、點位表 CSV(即時預覽、錯誤列提示、轉成 VAR 宣告) | `plc-st tags` | [3](docs/user_manual.md#3-步驟一需求與點位表) |
+| LLM 產生 + 自動修正 | Gemini / OpenAI / Claude / Ollama(另有離線示範 `mock`);檢查或情境不通過時把錯誤回饋 LLM 修正,串流時間軸顯示每一輪 | `plc-st generate` | [5](docs/user_manual.md#5-步驟三產生-st) |
+| 平台規則、tokens 與費用(E5) | 依廠牌 Profile 把方言規則放進 prompt;時間軸顯示每輪 tokens 與估算費用 | `plc-st generate --profile --price` | [5.1](docs/user_manual.md#51-依廠牌-profile-的平台規則)、[5.2](docs/user_manual.md#52-token-用量與估算費用) |
+| 多 POU 工作區(E8) | 先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式 | `plc-st workspace` / `merge` | [5.3](docs/user_manual.md#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式) |
+| RAG 文件庫(E9) | TF-IDF / 向量嵌入索引降低幻覺;範例廠內 SOP 一鍵載入 | `plc-st index` / `search` | [11](docs/user_manual.md#11-rag-文件庫) |
+| 靜態檢查 | 語法、型別、未宣告變數、直接位址重疊、9 種廠牌 Profile 的方言與可攜性警告 | `plc-st check` | [6](docs/user_manual.md#6-步驟四靜態檢查與廠牌-profile) |
+| 工控安全檢查(E1) | CASE 永假分支(error)、計時器 / 邊緣偵測只在分支內呼叫、安全輸入預設 TRUE;非安全等級提示 | `plc-st check` | [6.1](docs/user_manual.md#61-工控安全檢查safety) |
+| 列舉、FB 實例陣列(E2、E3) | `TYPE E_Step : (IDLE, RUN)`、`ARRAY[1..4] OF FB_Axis` / `ARRAY OF TON`:模擬、檢查與各廠牌匯出 | `plc-st check` / `export` | [6.2](docs/user_manual.md#62-列舉型別enum)、[6.3](docs/user_manual.md#63-功能塊實例陣列多軸多泵多工站) |
+| 虛擬 PLC 模擬 | 掃描週期模擬、I/O 面板、斷電重啟(RETAIN)、批次執行與波形 | `plc-st run` | [7](docs/user_manual.md#7-步驟五虛擬-plc-模擬) |
+| 長時程模擬(E6) | 計時器快轉:數小時的情境數秒內跑完,結果與逐週期執行相同 | `plc-st test` | [7.3](docs/user_manual.md#73-長時程模擬計時器快轉) |
+| 波形篩選與釘選(E9) | 訊號多時只畫關注的幾條,輸入與輸出同屏對照 | — | [7.4](docs/user_manual.md#74-波形訊號篩選與釘選) |
+| 情境測試 | 輸入序列 + 預期輸出 + 每個掃描週期都檢查的安全不變式 | `plc-st test` | [8](docs/user_manual.md#8-步驟六情境測試) |
+| CASE 狀態覆蓋率(E4) | 列出情境沒有走過的狀態;未達門檻時 exit 1(可放進 CI) | `plc-st test --require-coverage` | [8.4](docs/user_manual.md#84-case-狀態覆蓋率) |
+| 設備回授模型(E7) | 以延遲跟隨規則自動產生現場回授,步驟可停用規則注入設備故障 | `plc-st test`、`plc-st run --feedback` | [8.5](docs/user_manual.md#85-設備回授模型) |
+| 多廠牌匯出 | PLCopen XML(TC6 XSD 驗證)、Siemens SCL、Rockwell L5X、Mitsubishi GX Works3、Omron Sysmac、純 ST;各廠牌標籤表 | `plc-st export` | [9](docs/user_manual.md#9-步驟七匯出到各廠牌) |
+| 現場假設檢核卡(E10) | 程式檔頭的接線假設變成匯出前逐項勾選的清單,匯出檔也帶著假設 | `plc-st assumptions` | [9.4](docs/user_manual.md#94-現場電氣--接線假設檢核卡匯出前確認) |
+| S7-1200 機型與模組(E11) | 硬體型錄、機架組態與位址配置、機架視圖(燈號跟著模擬)、類比換算與斷線、位址依機架匯出 | `plc-st hw` | [10](docs/user_manual.md#10-選擇機型與模組s7-1200) |
+| 實務題庫與 LLM 評測 | 30 題實務工控題庫、44 題評測(通過率、一次正確率、tokens) | `plc-st bench` / `eval` | [14](docs/user_manual.md#14-實務題庫與-llm-評測) |
+| 大型多軸綜合範例(E12) | 四柱同步升降平台:多 POU、設備回授、長時程、機架回放、SCL 匯出一次串起來 | `plc-st workspace` | [15](docs/user_manual.md#15-綜合演練大型多軸範例四柱同步升降平台) |
 
 ## 安裝
 需要 Python 3.10 以上。
@@ -362,15 +388,13 @@ python -m plc_st check examples/multiaxis/lift4.st --rack examples/multiaxis/rac
 ## Web UI
 `python -m plc_st serve --port 8765`(或 `plc-st serve`)後開啟 http://127.0.0.1:8765 (預設僅本機;`--host 0.0.0.0` 會對外開放並印出警告,Docker 容器內使用)。設定頁「關於」顯示版本(`/api/version`)。
 
-| 桌機 1920×1080 | 手機 390×844(底部導覽) |
+| 桌機 1440×900(① 頂列 ② 狀態列 ③ 頁籤導覽 ④ ST 程式碼 ⑤ 頁籤內容 ⑥ 問題 / 輸出,說明見手冊第 2 節) | 手機(底部導覽) |
 |---|---|
-| ![桌機](docs/screenshots/ui7/desktop_1920.png) | ![手機](docs/screenshots/ui7/mobile_390_jump.png) |
+| ![介面總覽](docs/screenshots/f1b/01_overview_annotated.png) | ![手機版情境測試](docs/screenshots/D2/13_mobile_test.png) |
 
 版面(UI7):整頁不捲動;程式碼欄與頁籤欄中間的分欄把手可拖曳(或聚焦後用 ←/→、Shift 加大步距、Home/End,雙擊或 Enter 還原 50%)。
 
-雙頁籤(UI8,視窗寬度 ≥1600px):按頂列「雙頁籤」後右側同時顯示兩個頁籤(例:左欄模擬看波形、右欄測試跑情境)。右欄用上方下拉選單、`Shift`+點頁籤或 `Alt+Shift+1~6` 指定,可「對調」;設定會記住,視窗變窄時自動回到單頁籤。
-
-![雙頁籤:模擬 + 情境測試](docs/screenshots/ui8/01_dual_sim_test.png)
+雙頁籤(UI8,視窗寬度 ≥1600px):按頂列「雙頁籤」後右側同時顯示兩個頁籤(例:左欄模擬看波形、右欄測試跑情境;本頁最上方的截圖)。右欄用上方下拉選單、`Shift`+點頁籤或 `Alt+Shift+1~6` 指定,可「對調」;設定會記住,視窗變窄時自動回到單頁籤。
 寬度 ≤820px(手機/平板直向)改為底部導覽列,「程式碼」鍵與各頁籤一次顯示一個;點問題清單會自動切到編輯器並定位。
 介面會記住 provider/model/base URL、修正輪數、廠牌 profile、模擬參數、最後頁籤、分欄寬度與程式碼草稿(瀏覽器 localStorage,前綴 `plcst.`);**API Key 一律不儲存**。設定頁可關閉「記住程式碼草稿」或「清除記憶」。
 無障礙:第一個 Tab 為「跳到程式碼編輯器」、問題抽屜可用鍵盤開關、所有互動元素有可讀名稱(E2E 稽核)。

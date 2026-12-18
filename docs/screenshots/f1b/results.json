@@ -1,0 +1,52 @@
+[
+ {
+  "name": "F1B-01 多軸範例逐一驗證完成、合併 360 行放進編輯器(介面總覽的畫面)",
+  "pass": true,
+  "detail": " ✔ 工作區完成:3 個 POU 已驗證(本次處理 3 個,0.5 s),合併 360 行 → 編輯器"
+ },
+ {
+  "name": "F1B-02 手冊第 2 節列出的 48 個介面元件都在所寫的頁籤內",
+  "pass": true,
+  "detail": "48 個"
+ },
+ {
+  "name": "F1B-03 狀態列:「檢查」打開問題抽屜、「模擬」「情境」「LLM」切到模擬 / 測試 / 設定頁",
+  "pass": true,
+  "detail": "true sim test set"
+ },
+ {
+  "name": "F1B-04 Alt+1~6 依序切到 產生 / 模擬 / 測試 / 匯出 / 文件 / 設定",
+  "pass": true,
+  "detail": "gen,sim,test,exp,rag,set"
+ },
+ {
+  "name": "F1B-05 頂列:Profile = siemens-s7-1200(範例套用)、主題「自動」、雙頁籤按鈕在 < 1600 px 時不顯示",
+  "pass": true,
+  "detail": "{\"prof\":\"siemens-s7-1200\",\"theme\":\"自動\",\"dual\":\"none\"}"
+ },
+ {
+  "name": "F1B-06 六個區域都有大小(頂列、狀態列、頁籤導覽、程式碼、頁籤內容、問題 / 輸出)",
+  "pass": true,
+  "detail": "header:1440x45 #statusbar:1440x36 #nav:84x792 #codepane:675x792 #tabpane:675x792 #drawer:1440x27"
+ },
+ {
+  "name": "F1B-07 「測試」頁:多軸整合情境 PASS 38/38、CASE 100%",
+  "pass": true,
+  "detail": "✔ 情境 PASS 38/38 · CASE 100%"
+ },
+ {
+  "name": "F1B-08 雙頁籤(1920 px):左欄模擬、右欄測試並排顯示",
+  "pass": true,
+  "detail": "{\"on\":true,\"vis\":[\"615+640\",\"1268+640\"]}"
+ },
+ {
+  "name": "F1B-09 機架燈號跟著批次回放(有亮燈)",
+  "pass": true,
+  "detail": "37 顆亮燈"
+ },
+ {
+  "name": "F1B-10 全程沒有 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

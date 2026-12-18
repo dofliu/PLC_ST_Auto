@@ -22,7 +22,7 @@
  {
   "name": "D2-05 時間軸:初稿 ✘(未宣告 coast)→ 第 1 輪修正 ✔ 通過",
   "pass": true,
-  "detail": "openai · demo-fixed-reply 2 輪 · 共 6 ms ✔ 經 1 輪修正後通過 初稿 ✘ 2 錯 4 ms · 25 行 套用 line 13: call target coast is not a declared function block line"
+  "detail": "openai · demo-fixed-reply 2 輪 · 共 9 ms tokens 輸入 602 / 輸出 350 ✔ 經 1 輪修正後通過 初稿 ✘ 2 錯 7 ms · 25 行 · 170 / 167 tokens 套用 line 13: call target c"
  },
  {
   "name": "D2-06 LLM 收到需求與點位表(prompt 含 Tag table 與需求)",
@@ -52,7 +52,7 @@
  {
   "name": "D2-10b Rockwell profile:方言警告 TOF→TOFR、T# 常數(問題抽屜列出行號)",
   "pass": true,
-  "detail": "warning line 13: dialect: Logix has no IEC TOF block; use a TIMER tag with the TOFR instruction | warning line 16: dialect: Logix has no T# literal; use DINT mi"
+  "detail": "warning line 13: dialect: Logix has no IEC TOF block; use an FBD_TIMER tag with the TOFR instruction | warning line 16: dialect: Logix has no T# literal; use DI"
  },
  {
   "name": "D2-11 按 fwd_btn 後 fwd 燈亮",
@@ -87,7 +87,7 @@
  {
   "name": "D2-17 情境驗證:初稿靜態檢查通過但情境失敗 → 第 1 輪修正通過",
   "pass": true,
-  "detail": "openai · demo-fixed-reply 2 輪 · 共 5 ms ✔ 經 1 輪修正後通過 初稿 ✘ 2 錯 3 ms · 28 行 套用 scenario step 等待中按逆轉無效: rev expected False but program produced True scenario step 等"
+  "detail": "openai · demo-fixed-reply 2 輪 · 共 7 ms tokens 輸入 628 / 輸出 360 ✔ 經 1 輪修正後通過 初稿 ✘ 2 錯 3 ms · 28 行 · 170 / 177 tokens 套用 scenario step 等待中按逆轉無效: rev expected False"
  },
  {
   "name": "D2-18 修正 prompt 帶情境失敗(等待中按逆轉)",

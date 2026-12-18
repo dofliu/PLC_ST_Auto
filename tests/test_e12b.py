@@ -250,7 +250,8 @@ class DocsAndTooling(unittest.TestCase):
         m = re.search(r"\n## 15\. 綜合演練:大型多軸範例(.*?)\n## 16\. 疑難排解", man, re.S)
         self.assertTrue(m, "手冊缺少「## 15. 綜合演練:大型多軸範例」(在疑難排解之前)")
         ch = m.group(1)
-        self.assertIn("[綜合演練:大型多軸範例](#15-綜合演練大型多軸範例四柱同步升降平台)", man)
+        # 目錄連結(F1b 起目錄由 tools/manual_toc.py 依完整標題產生)
+        self.assertIn("[綜合演練:大型多軸範例(四柱同步升降平台)](#15-綜合演練大型多軸範例四柱同步升降平台)", man)
         self.assertIn("## 17. 附錄:檔案格式與快捷鍵", man)
         self.assertIn("[17.2](#172-情境-json)", man)
         for img in re.findall(r"\]\((screenshots/[\w./-]+\.png)\)", ch):
