@@ -68,6 +68,8 @@ const PINS = ['seq', 'I_RaisePB', 'Q_Ax1_Unlock', 'I_Ax1_Unlocked', 'Q_Ax1_Servo
   dlgMode = 'accept';
   await pg.click('#wsexbtn'); await pg.waitForFunction("document.querySelectorAll('#wstabs button').length===3");
   await pg.waitForFunction(() => rk.cfg && rk.cfg.slots && Object.keys(rk.cfg.slots).length === 3 && rk.res, null, { timeout: 10000 });
+  // 載入完成的提示在機架組態送伺服器檢查(rkSetCfg)之後才出現;rk.res 此時可能還是先前示範機架的結果,所以等提示本身(CI 較慢時會先讀到舊提示)
+  await pg.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some(t => t.textContent.includes('已載入範例「四柱同步升降平台」')), null, { timeout: 10000 }).catch(() => {});
   const tg = await pg.inputValue('#tags');
   const t3 = await toasts();
   ok('E12B-04 確定 → TYPE / FB / PRG 三個分頁皆未驗證、Profile siemens-s7-1200', JSON.stringify(await tabs()) === JSON.stringify(['TYPE E_AxisState ○', 'FB FB_Axis ○', 'PRG Lift4 ○'])
