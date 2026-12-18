@@ -39,6 +39,8 @@ const WHERE = {
   const loadLift4 = async pg => {      // 多 POU 工作區 → 範例「四柱同步升降平台」→ 逐一產生 / 驗證(既有程式碼,不需 LLM)
     await pg.click('#genmode_w'); await pg.selectOption('#wsexsel', 'lift4'); await pg.click('#wsexbtn');
     await pg.waitForFunction("document.querySelectorAll('#wstabs button').length===3");
+    // 範例的機架組態送伺服器檢查之後才顯示「已載入範例」提示(載入流程結束)
+    await pg.waitForFunction(() => [...document.querySelectorAll('#toasts .toast')].some(t => t.textContent.includes('已載入範例「四柱同步升降平台」')), null, { timeout: 15000 });
     await pg.click('#genbtn');
     await pg.waitForFunction("document.getElementById('genstop').hidden && /✔|✘|已停止/.test(document.getElementById('genst').textContent)", null, { timeout: 90000 });
     return pg.innerText('#genst');
