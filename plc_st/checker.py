@@ -15,9 +15,47 @@ _BITS = {"BOOL": 1, "SINT": 8, "USINT": 8, "BYTE": 8, "INT": 16, "UINT": 16, "WO
          "LINT": 64, "ULINT": 64, "LWORD": 64, "LREAL": 64}
 
 
-def _addr_issues(decls, prof, in_pou=None):
-    """直接位址(AT %I/%Q/%M)檢查:大小與型別相符、位址重疊;CONSTANT 需有初值。"""
+def _written(body):
+    """程式本體寫入的變數 → 第一次寫入的行號:指派目標(含陣列元素 / 成員的基底變數)與 FB 呼叫的 `=>` 輸出。
+    只收「一定會寫」的寫法(VAR_IN_OUT 傳入不算),供輸出位址重疊檢查(ISS-20261218-02)。"""
+    out = {}
+
+    def base(t):
+        while isinstance(t, tuple) and t and t[0] in ("index", "member"):
+            t = t[1]
+        return t[1].lower() if isinstance(t, tuple) and len(t) > 1 and t[0] == "var" and isinstance(t[1], str) else None
+
+    def walk(n, ln=0):
+        if isinstance(n, list):
+            for x in n:
+                walk(x, ln)
+            return
+        if not isinstance(n, tuple) or not n:
+            return
+        if n[0] == "assign" and len(n) >= 3:
+            b = base(n[1])
+            if b:
+                out.setdefault(b, n[3] if len(n) > 3 and isinstance(n[3], int) else ln)
+        elif n[0] == "call" and len(n) >= 3 and isinstance(n[2], list):
+            for a in n[2]:
+                if isinstance(a, tuple) and len(a) == 3 and a[1] == "=>":
+                    b = base(a[2])
+                    if b:
+                        out.setdefault(b, n[3] if len(n) > 3 and isinstance(n[3], int) else ln)
+        for x in n[1:]:
+            if isinstance(x, (list, tuple)):
+                walk(x, ln)
+
+    walk(body)
+    return out
+
+
+def _addr_issues(decls, prof, in_pou=None, written=None):
+    """直接位址(AT %I/%Q/%M)檢查:大小與型別相符、位址重疊;CONSTANT 需有初值。
+    written(程式本體寫入的變數 → 行號,選用):兩個位址重疊的 %Q 變數都被寫入 → error(ISS-20261218-02:
+    `Q_State AT %QW0 := 90` 會把同一位元組內 `Q_Pump2 AT %QX0.1` 的實際輸出改成 TRUE)。"""
     out, used = [], []
+    written = written or {}
     byte_addr = prof.name.split("-")[0] == "siemens"  # S7:%IW1 = byte 1..2;IEC/CODESYS:%IW1 = word 1
     consts = {d["name"].lower(): d for d in decls if d.get("const") and d.get("init") is not None and not d.get("array")}
 
@@ -68,6 +106,14 @@ def _addr_issues(decls, prof, in_pou=None):
         width = a["bits"] * ((count(d) or 1) if is_arr else 1)
         for area, s0, s1, other, oaddr, oarr in used:
             if area == a["area"] and start < s1 and s0 < start + width:
+                wa, wb = written.get(d["name"].lower()), written.get(other.lower())
+                if area == "Q" and wa is not None and wb is not None:
+                    # 兩個變數寫同一段實際輸出:寫其中一個就改變另一個的輸出位元(不是刻意的別名)
+                    out.append(Issue("error", ln, f"output {d['name']} at {d['addr']} overlaps output {other} at {oaddr} "
+                                                  f"and the program writes both (lines {wb} and {wa}): writing one changes "
+                                                  "the other's physical output bits; give each output its own address "
+                                                  "(keep internal values such as a state word in %M or a plain variable)"))
+                    continue
                 if is_arr or oarr:
                     # 虛擬 PLC 只同步純量的重疊位址,陣列元素不會同步:模擬結果與實機可能不同,一律警告
                     arr = d["name"] if is_arr else other
@@ -376,7 +422,7 @@ def check(src, profile="iec", rack=None):
         """直接位址檢查用:列舉型別以基底整數型別計算大小(`st AT %MW10 : E_State;`)。"""
         return [dict(d, type=edef(d["type"])["base"]) if edef(d["type"]) else d for d in ds]
 
-    issues += _addr_issues(ebase(prog["decls"]), prof)
+    issues += _addr_issues(ebase(prog["decls"]), prof, written=_written(prog["body"]))
 
     def const_guard(target, ln):
         b = target

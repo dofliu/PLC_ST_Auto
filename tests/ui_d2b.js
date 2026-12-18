@@ -55,7 +55,7 @@ const FIXED_TAGS = BAD_TAGS.replace('停止按鈕(NC,紅色)', '"停止按鈕(NC
   };
   await pg.fill('#req', '按下 start 馬達啟動並自保持,按下 stop 停止');
   await setup();
-  ok('D2BUI-00 設定頁有「最大輸出 tokens」欄位,預設空白(= Claude 8192)', await pg.locator('#maxtok').count() === 1 && (await pg.inputValue('#maxtok')) === '');
+  ok('D2BUI-00 設定頁有「最大輸出 tokens」欄位,預設空白(= Claude 16384)', await pg.locator('#maxtok').count() === 1 && (await pg.inputValue('#maxtok')) === '');
 
   // ---- 1. U1 回應被截斷:明確原因 + 調整入口 ----
   mode = 'cut';
@@ -63,7 +63,7 @@ const FIXED_TAGS = BAD_TAGS.replace('停止按鈕(NC,紅色)', '"停止按鈕(NC
   await pg.waitForFunction("!document.getElementById('genout').hidden && document.getElementById('genout').textContent.includes('max_tokens')", null, { timeout: 15000 });
   const e1 = await pg.innerText('#genout');
   ok('D2BUI-01 截斷時顯示「被截斷」與原因 stop_reason=max_tokens,不是 no ST code found', e1.includes('被截斷') && e1.includes('stop_reason=max_tokens') && !e1.includes('no ST code found'), e1.replace(/\n/g, ' ').slice(0, 200));
-  ok('D2BUI-02 訊息顯示目前上限 8192,且送到 API 的 max_tokens 是 8192(原本寫死 4096)', e1.includes('max_tokens=8192') && seen[seen.length - 1] === 8192, `seen=${seen}`);
+  ok('D2BUI-02 訊息顯示目前上限 16384,且送到 API 的 max_tokens 是 16384(原本寫死 4096,ISS-20261218-03 起 16384)', e1.includes('max_tokens=16384') && seen[seen.length - 1] === 16384, `seen=${seen}`);
   ok('D2BUI-03 截斷時不進入修正輪(只呼叫 1 次)、時間軸標示產生失敗', seen.length === 1 && (await pg.innerText('#gentl')).includes('產生失敗'));
   ok('D2BUI-04 顯示「調高最大輸出 tokens」按鈕;錯誤訊息不含 API 金鑰', await pg.isVisible('#gotomaxtok') && !e1.includes('sk-ant-test'));
   await shot('01_truncated_error.png', true);

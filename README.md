@@ -198,7 +198,7 @@ PLCopen 必須通過且至少 3 種成功。目前 30 題:馬達啟停、正逆�
 python -m plc_st generate @req.txt --scenario examples/motor_scenario.json --provider claude -o out.st
 ```
 靜態檢查通過後在虛擬 PLC 跑情境,不符的步驟會回饋 LLM 修正(受 `--max-rounds` 限制)。
-LLM 單次回應的輸出上限用 `--max-tokens N` 調整(Claude 預設 8192,其他沿用服務端預設);回應被截斷時會明確報錯(`LLM response truncated … 被截斷`),不會只說找不到程式碼。
+LLM 單次回應的輸出上限用 `--max-tokens N` 調整(Claude 預設 16384,其他沿用服務端預設);回應被截斷時會明確報錯(`LLM response truncated … 被截斷`),不會只說找不到程式碼。
 
 ## LLM 評測 (M30、C4)
 ```

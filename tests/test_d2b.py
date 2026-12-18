@@ -65,9 +65,9 @@ class MaxTokensPayload(unittest.TestCase):
         CLS[name](api_key="k", transport=t, **kw).complete("s", "u")
         return t.calls[0]["payload"]
 
-    def test_claude_default_is_8192_not_4096(self):
-        self.assertEqual(DEFAULT_MAX_TOKENS, 8192)
-        self.assertEqual(self.sent("claude")["max_tokens"], 8192)
+    def test_claude_default_is_16384_not_4096(self):  # U1:原本 4096;ISS-20261218-03:8192 → 16384
+        self.assertEqual(DEFAULT_MAX_TOKENS, 16384)
+        self.assertEqual(self.sent("claude")["max_tokens"], 16384)
         self.assertEqual(self.sent("claude", max_tokens=16000)["max_tokens"], 16000)
 
     def test_openai_official_uses_max_completion_tokens(self):
@@ -95,7 +95,7 @@ class MaxTokensPayload(unittest.TestCase):
 
     def test_get_provider_and_mock_accept_max_tokens(self):
         self.assertEqual(get_provider("mock", max_tokens=777).effective_max_tokens, 777)
-        self.assertEqual(get_provider("claude", api_key="k").effective_max_tokens, 8192)
+        self.assertEqual(get_provider("claude", api_key="k").effective_max_tokens, 16384)
         self.assertIsNone(get_provider("openai", api_key="k").effective_max_tokens)
 
 
@@ -121,7 +121,7 @@ class TruncationDetected(unittest.TestCase):
     def test_message_shows_limit(self):
         with self.assertRaises(LLMTruncated) as cm:
             Claude(api_key="k", transport=recorder(CUT_RESP["claude"])).complete("s", "u")
-        self.assertIn("max_tokens=8192", str(cm.exception))
+        self.assertIn("max_tokens=16384", str(cm.exception))
         with self.assertRaises(LLMTruncated) as cm:
             OpenAI(api_key="k", transport=recorder(CUT_RESP["openai"])).complete("s", "u")
         self.assertIn("max_tokens=service default", str(cm.exception))
@@ -198,7 +198,7 @@ class MaxTokensPlumbing(unittest.TestCase):
         out = io.StringIO()
         with fake_http(OK_RESP["claude"]) as t, mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
             self.assertEqual(main(["generate", "馬達啟停", "--provider", "claude"]), 0)
-        self.assertEqual(t.calls[0]["payload"]["max_tokens"], 8192)
+        self.assertEqual(t.calls[0]["payload"]["max_tokens"], 16384)
         self.assertIn("END_PROGRAM", out.getvalue())
 
     def test_api_generate_passes_max_tokens(self):
