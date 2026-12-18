@@ -22,6 +22,7 @@ E11 H4:類比通道的量程與工程值寫在 `"analog"`:`{"model": "SM 1231 AI
 import csv
 import io
 import json
+import os
 import re
 
 from .hwcatalog import AREA, KINDS, TYPE_LABEL, _table, io_bytes, load
@@ -988,6 +989,8 @@ def sheet(rack, title=None):
     """E11 H5:`plc-st hw sheet` 實機對照表(Markdown)— HV-S11 每個模組的預期位址(TIA Portal 裝置總覽)、
     HV-S12 每個類比通道的測試點與預期原始值 / 輸出(由型錄與 `analog.py` 算出,與虛擬 PLC 相同);「實際」欄留給實機填寫。"""
     from .analog import _fmt
+    if title:  # 標題中的路徑一律用 /(Windows 的 \\ 與 CLI / 匯出檔一致;ISS-20261218-01)
+        title = title.replace(os.sep, "/")
     s = rack.summary()
     nmod = sum(1 for pl in rack.places if pl["place"] != "cpu")
     L = [f"# 實機對照表{':' + rack.name if rack.name else ''}", "",

@@ -824,7 +824,7 @@ END_PROGRAM</textarea></div></div>
   <div class="row"><div><label for="key">API Key(僅送至本機伺服器,不儲存)</label><input id="key" type="password" autocomplete="off"></div>
   <div><label for="base">Base URL(可選)</label><input id="base"></div></div>
   <div class="row"><div><label for="rounds">自動修正輪數</label><input id="rounds" type="number" value="3" min="0" max="10"></div>
-  <div><label for="maxtok">最大輸出 tokens(空=預設)</label><input id="maxtok" type="number" min="256" max="200000" step="256" placeholder="Claude 8192;其他沿用服務端"></div></div>
+  <div><label for="maxtok">最大輸出 tokens(空=預設)</label><input id="maxtok" type="number" min="256" max="200000" step="256" placeholder="Claude 16384;其他沿用服務端"></div></div>
   <p class="hint">LLM 單次回應的輸出上限。程式很長(例:200 行以上、數十個點位)而出現「回應被截斷」時調高,例如 16000。</p>
   <div class="row"><div><label for="pricein">輸入單價(USD / 百萬 tokens,可選)</label><input id="pricein" type="number" min="0" step="0.01" placeholder="例 3"></div>
   <div><label for="priceout">輸出單價(USD / 百萬 tokens,可選)</label><input id="priceout" type="number" min="0" step="0.01" placeholder="例 15"></div></div>

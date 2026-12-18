@@ -342,7 +342,7 @@ def hw_rack_cmd(a):
     with open(a.rack, encoding="utf-8-sig") as f:
         rack = build(f.read())
     if a.hw_cmd == "sheet":
-        md = sheet(rack, a.rack.replace(os.sep, "/"))
+        md = sheet(rack, a.rack)
         if a.output:
             with open(a.output, "w", encoding="utf-8", newline="\n") as f:
                 f.write(md)
@@ -460,7 +460,7 @@ def build_parser():
     g.add_argument("--top-k", type=int, default=4)
     g.add_argument("--max-rounds", type=int, default=3, help="check 有 error 時回饋 LLM 修正的最大次數(0=不修正)")
     g.add_argument("--max-tokens", type=int, metavar="N",
-                   help="LLM 單次回應的輸出 token 上限(Claude 預設 8192,其他 provider 預設沿用服務端設定);回應被截斷時調高")
+                   help="LLM 單次回應的輸出 token 上限(Claude 預設 16384,其他 provider 預設沿用服務端設定);回應被截斷時調高")
     g.add_argument("--scenario", help="情境腳本 JSON;check 通過後在虛擬 PLC 驗證,不符則回饋 LLM 修正")
     g.add_argument("--price", metavar="IN,OUT",
                    help="估算費用:輸入,輸出 USD/百萬 token(依官方價目自行填入,例 3,15);結束時與 token 用量一起印出")
