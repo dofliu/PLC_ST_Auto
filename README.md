@@ -29,8 +29,8 @@ D2 操作手冊(`docs/user_manual.md`)、D2b 使用者實測缺陷修正(LLM 回
   以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`,84 支程式(含題庫參考解 30 支、列舉 4 支、FB 實例陣列 2 支):75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 實務工控題庫:`plc_st/benchmark_tasks/` 30 題(`plc-st bench`,隨套件安裝),參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥3 種廠牌匯出(29 題 5/5;TOD 題 Logix/GX 無對應型別),並與 matiec 逐週期一致(2 題差異已證明來自 matiec 缺陷 M-D5)。
 - LLM 評測:`python -m plc_st eval` 共 44 題(14 功能案例 + 30 題題庫),真實評測結果見 `docs/eval_report_20261206_openai.md`。
-- 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 54 項待驗證項目(每項有匯入步驟、預期結果、範例檔),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案;歡迎有實機的使用者協助勾選回報。
-- 尚未完成:階段 F 發布(F1 手冊 / README 補齊與實機驗證清單補 H 系列、F2 全專案回歸,使用者確認後才打 tag v1.0.0)。
+- 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 58 項待驗證項目(每項有匯入步驟、預期結果、範例檔;S7-1200 建議順序見清單第 0 節,含多軸綜合範例 HV-S13 的 PLCSIM 冒煙測試、現場假設註解是否保留 HV-S14 / HV-R12、機架燈號對照 HV-S15;CASE 覆蓋率、設備回授、快轉等虛擬 PLC 專屬功能不需實機,見清單 1.1 節),`python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案(附多軸範例與虛擬 PLC 情境結果);歡迎有實機的使用者協助勾選回報。
+- 尚未完成:階段 F 發布(F1a 實機驗證清單補齊階段 E / H 系列已完成;F1b 手冊 / README 補齊、F2 全專案回歸,使用者確認後才打 tag v1.0.0)。
 - 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。
 
 ## 安裝

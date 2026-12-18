@@ -1,0 +1,62 @@
+[
+ {
+  "name": "F1AUI-01 試用:液位槽範例 → 示範機架(CPU 1214C + SM 1221 / 1222 / 1231 / 1232)與液位槽程式,MAINT 燈不亮",
+  "pass": true,
+  "detail": "{\"on\":[\"2:DI.0\",\"2:DI.1\",\"2:DI.2\",\"3:DQ.0\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"],\"pend\":[],\"av\":[\"cpu:AI.0=AI_Temp\",\"4:AI.0=AI_Level\",\"5:AQ.0=AQ_ValvePos\"],\"run\":\"alt\",\"err\":\"-\",\"maint\":\"-\",\"live\":\"\",\"mode\":\"stop\"}"
+ },
+ {
+  "name": "F1AUI-02 HV-S15 ①:亮 CPU DI .1 / .2、SM 1221 DI .1 / .2、CPU DQ .0(Q_Pump)/ .1(Q_Valve),SM 1222 DQ .0(Q_AlarmLamp)不亮(類比通道有模擬值為綠)",
+  "pass": true,
+  "detail": "[\"2:DI.1\",\"2:DI.2\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"]"
+ },
+ {
+  "name": "F1AUI-03 HV-S15 ①:AI_Level 讀值 13824(12 mA)、閥開度 AQ_ValvePos = 13824(12 mA)",
+  "pass": true,
+  "detail": "[\"cpu:AI.0=0\",\"4:AI.0=13824\",\"5:AQ.0=13824\"]"
+ },
+ {
+  "name": "F1AUI-04 暫停中(單步):RUN/STOP 黃、ERROR 不亮、MAINT 不亮",
+  "pass": true,
+  "detail": "{\"on\":[\"2:DI.1\",\"2:DI.2\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"],\"pend\":[],\"av\":[\"cpu:AI.0=0\",\"4:AI.0=13824\",\"5:AQ.0=13824\"],\"run\":\"alt\",\"err\":\"-\",\"maint\":\"-\",\"live\":\"暫停 · 週期 4 · 40 ms\",\"mode\":\"pause\"}"
+ },
+ {
+  "name": "F1AUI-05 HV-S15 ③ 執行中:RUN/STOP 綠、3.5 s 後輸出燈不變(有接觸器回授 → 不警報)、MAINT 不亮",
+  "pass": true,
+  "detail": "▶ 執行中 · 週期 354 · 3,540 ms [\"2:DI.1\",\"2:DI.2\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"]"
+ },
+ {
+  "name": "F1AUI-06 HV-S15 ③ 暫停:RUN/STOP 黃,輸出燈 CPU DQ .0 / .1 維持最後的值(實機 STOP 時改為替代值 → 待實機對照)",
+  "pass": true,
+  "detail": "暫停 · 週期 359 · 3,590 ms [\"2:DI.1\",\"2:DI.2\",\"4:AI.0\",\"5:AQ.0\",\"cpu:DI.1\",\"cpu:DI.2\",\"cpu:DQ.0\",\"cpu:DQ.1\"]"
+ },
+ {
+  "name": "F1AUI-07 HV-S15 ④:整個過程 MAINT 燈都不亮(示意;實機強制 I/O 時 MAINT 黃燈 → 待實機對照)",
+  "pass": true,
+  "detail": "-"
+ },
+ {
+  "name": "F1AUI-08 多軸範例:SCL / PLCopen / ST 可匯出(L5X 陣列下界、GX / Sysmac 自訂 FB 不支援;HV-S13 只用 SCL)",
+  "pass": true,
+  "detail": "plcopen:ok,scl:ok,l5x:no,gxworks:no,sysmac:no,st:ok"
+ },
+ {
+  "name": "F1AUI-09 HV-S13:SCL 預覽有 FB \"FB_Axis\"、FB \"Lift4_FB\"(多重背景陣列 ax、VAR RETAIN nLifts / nLube)、DATA_BLOCK \"Lift4_DB\"、OB \"Lift4\"",
+  "pass": true,
+  "detail": "預覽 program.scl(368 行)"
+ },
+ {
+  "name": "F1AUI-10 HV-S14:Lift4_FB 的 BEGIN 之後第一段就是 (* ASSUMPTIONS (field wiring …) *) 區塊,6 項(與「匯出」頁檢核卡相同)",
+  "pass": true,
+  "detail": "6 / (* ASSUMPTIONS (field wiring / electrical; confirm on site before commissioning):\n   - I_S"
+ },
+ {
+  "name": "F1AUI-11 截圖時預覽已捲到 Lift4_FB(說明行、宣告、BEGIN 與整個假設區塊)",
+  "pass": true,
+  "detail": "{\"a\":6661,\"e\":8665,\"y0\":3543.8125,\"y1\":4543.28125}"
+ },
+ {
+  "name": "F1AUI-12 沒有 JavaScript 錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]
