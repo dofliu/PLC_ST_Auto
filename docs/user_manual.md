@@ -803,8 +803,10 @@ Siemens SCL 檔頭的 PLC 變數表位址就是程式的 `AT` 位址;PLCopen / L
 
 ![匯出頁:位址依機架提示](screenshots/e11_h5/02_export_rack.png)
 
-匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):54 項,每項有匯入步驟、預期結果與範例檔)。
-`python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行)。
+匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):58 項,每項有匯入步驟、預期結果與範例檔;
+S7-1200 的建議順序在清單第 0 節,多軸綜合範例是 HV-S13、現場假設註解是否保留是 HV-S14)。CASE 覆蓋率、設備回授、長時程快轉等只存在虛擬 PLC 裡的功能
+不需要實機驗證,清單 1.1 節逐項說明它們與實機的關係。
+`python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行),並附上同一支程式在虛擬 PLC 上的情境結果(`hv_*_test.txt`)當作對照。
 
 ### 9.2 匯出時常見的不支援原因
 - L5X 不支援自訂 `FUNCTION`(Logix 沒有可在運算式內呼叫的使用者函式),請改寫成 `FUNCTION_BLOCK`。
@@ -877,6 +879,7 @@ Siemens SCL 檔頭的 PLC 變數表位址就是程式的 `AT` 位址;PLCopen / L
 - **匯出檔也帶著假設**:PLCopen / SCL / L5X / GX Works3 / Sysmac 的輸出不會保留檔頭的註解(PLCopen / L5X / GX Works3 / Sysmac 連宣告區的註解也不保留),
   所以匯出時把這些位置上的假設整理成一段 `(* ASSUMPTIONS (field wiring / electrical; confirm on site before commissioning): … *)`
   放在 PROGRAM 本體開頭,在工程軟體裡打開程式就看得到;寫在本體內的假設註解原樣保留、不重複。沒有假設的程式匯出結果不變。
+  匯入 TIA Portal / Studio 5000 之後這段註解(與中文)是否完整保留**待實機**:實機驗證清單 HV-S14(SCL)、HV-R12(L5X)。
 
 ![範例 sop_conveyor.st:檔頭「現場假設」小節 6 項](screenshots/e10/05_sop_conveyor_export.png)
 
@@ -1487,6 +1490,9 @@ python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwel
 - 卡片上方的「**現場電氣 / 接線假設確認**」列出程式檔頭的 6 項假設(常閉停止鈕、急停 STO、光柵輔助輸出、彈簧鎖銷 / 煞車失電保持、
   伺服就緒訊號、荷重 4–20 mA 量程,以及「非安全等級」聲明),到現場逐項確認後勾選,6 / 6 時卡片變綠。
 - 需要 TIA 標籤表時:「產生」頁「匯出標籤表」選 TIA 並勾「位址依機架」(類比點註解附量程,見 10.5)。
+- **上實機**:實機驗證清單 **HV-S13** 是這個範例的 TIA Portal 匯入步驟 —— 裝置組態同 `rack.json`、匯入位址依機架的變數表與 SCL、編譯,
+  再用 PLCSIM 做一段**不必接回授**的冒煙測試(上電警報 → 復歸 → 上升 → 四軸解除鎖銷 → 2 s 沒有鎖銷回授 → 逾時故障、警報 → 復歸),
+  每一步的預期值都由虛擬 PLC 實際執行確認。`tools/hw_pack.py` 產生的驗證包附 `multiaxis/` 與 `hv_s13_*` 檔案。
 
 ![匯出頁:現場假設 6 / 6 已確認、PLCopen / SCL / ST 可匯出,SCL 預覽(列舉對照、PLC 變數表)](screenshots/e12b/04_export_scl_assumptions.png)
 

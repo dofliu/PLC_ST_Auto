@@ -6,6 +6,9 @@
 > 2026-12-14 E11 H2:HV-S11 加上機架組態對照(plc-st hw check 範例組態)與插槽留空的記錄項目。
 > 2026-12-15 E11 H4 新增 HV-S12(S7-1200 類比模組換算:原始值、上衝 / 上溢、4–20 mA 斷線的回報值與通道燈 / DIAG)。
 > 2026-12-16 E11 H5:HV-S11 / HV-S12 加上**實機對照表**(plc-st hw sheet:預期位址與類比測試點,留「實際」欄填寫)與**位址依機架的 PLC 變數表**(plc-st tags 加 --rack);驗證包附機架組態 rack/ 與 index.md 機架摘要。
+> 2026-12-18 F1a 補齊階段 E 新功能:HV-S13(E12 多軸綜合範例:多 POU 合併的 SCL + 位址依機架的變數表 + 不接回授的 PLCSIM 冒煙測試)、
+> HV-S14 / HV-R12(E10 匯出檔中的現場假設註解與中文註解在 TIA Portal / Studio 5000 匯入後是否保留)、HV-S15(E11 H3 機架視圖燈號與實機對照,STOP 時的輸出);
+> 新增 [1.1 節](#11-不需要實機驗證的功能):CASE 覆蓋率、設備回授、長時程快轉等只存在虛擬 PLC / 本工具裡的功能不需要實機;驗證包附多軸範例 multiaxis/,並執行清單中的 plc-st test 存下虛擬 PLC 參考結果。
 > PLC_ST_Auto 的匯出檔與模擬結果目前只經過三種**非實機**驗證:虛擬 PLC、PLCopen TC6 XSD、matiec(OpenPLC 使用的編譯器,
 > 交叉驗證見 [`docs/differential_report.md`](differential_report.md))。**沒有任何一項在實體 PLC 或廠牌軟體上確認過。**
 > 這份清單把散落在 `todo.md` 與各測試報告中標示「待實機」的項目,整理成可以逐項照做、勾選、回報的步驟。
@@ -16,13 +19,17 @@
    ```bash
    python tools/hw_pack.py -o hw_pack --zip      # 原始碼目錄;產生 hw_pack/ 與 hw_pack.zip
    ```
-   會執行本清單中每一個 export / tags / check / hw 指令(輸出檔名就是指令裡的 `-o`;沒有 `-o` 的存成 `<編號>_<指令>.txt`),並把 `examples/hw_validation/` 的探測程式
-   匯出為 PLCopen XML / SCL / Sysmac / GX Works3 / L5X 放在 `probes/`,`index.md` 列出每一項對應的檔案與匯出警告。
+   會執行本清單中每一個 export / tags / check / hw / test 指令(輸出檔名就是指令裡的 `-o`;沒有 `-o` 的存成 `<編號>_<指令>.txt`,
+   `test` 是同一支程式在虛擬 PLC 上的情境結果,當作實機的對照),並把 `examples/hw_validation/` 的探測程式
+   匯出為 PLCopen XML / SCL / Sysmac / GX Works3 / L5X 放在 `probes/`,機架範例放在 `rack/`、多軸綜合範例放在 `multiaxis/`,
+   `index.md` 列出每一項對應的檔案與匯出警告。
    也可以手動逐條執行清單中的指令(安裝版用 `plc-st`,原始碼目錄用 `python -m plc_st`)。
 2. **挑你有的平台**做對應章節;每個平台先做 P1 的「基本匯入」——它不通過,同平台其他項目多半也不會通過。
 3. **每項填寫**:軟體版本、CPU/韌體、測試日期,勾選結果;不符時記下錯誤訊息全文或截圖。
 4. **回報**:把勾選後的本檔(或截圖)交回。排程依結果修正匯出器或虛擬 PLC,並刪除 `todo.md` 中對應的「待實機」;
    各結果會導致哪些修改見 [第 9 節](#9-結果與後續修正對照)。
+5. **不在清單上的功能**:CASE 覆蓋率、設備回授模型、長時程快轉、波形釘選等只存在虛擬 PLC / 本工具裡,不需要實機驗證,
+   每一項與實機的關係見 [1.1 節](#11-不需要實機驗證的功能)。
 
 結果記號:☐ 未測 ・ ✅ 符合預期 ・ ❌ 不符 ・ ⚠ 部分符合(請說明)
 
@@ -35,12 +42,15 @@
 | 1b | HV-S10 | TIA 編譯 + PLCSIM | FB 實例陣列(多軸 / 多工站的寫法)→ 多重背景陣列 |
 | 1c | HV-S11 | 只需 TIA 裝置組態 | 硬體型錄的預設 I/O 位址(插槽 3–9 與類比模組為推定):不必匯入程式,隨時可以先做;機架組態與點位表交叉檢查以此為準 |
 | 1d | HV-S12 | 實機 + 類比模組(訊號產生器或可調電流源) | 類比原始值換算、上溢 / 下溢與 4–20 mA 斷線的回報值;PLCSIM 不模擬類比電氣訊號,需要實際模組 |
+| 1e | HV-S13 | TIA 編譯 + PLCSIM(裝置組態同 HV-S11) | 多軸綜合範例(與實際設備同類型):多 POU 合併、多重背景陣列、列舉常數、RETAIN、位址依機架的變數表一起編譯;PLCSIM 冒煙測試不必接回授。建議 HV-S1、HV-S10 通過後再做 |
+| 1f | HV-S14 | 只需 TIA | 匯出檔中的現場假設註解與中文註解在產生區塊後是否保留(做 HV-S1 時就能順便看中文註解) |
 | 2 | HV-K6、HV-K3 | PLCSIM | 驗證包 `probes/kd6_dint_to_time.scl`、`probes/kd3_round_half.scl`;最可能造成實機事故的兩個差異 |
 | 3 | HV-S3、HV-S4、HV-S8 | TIA 編譯(+ PLCSIM) | 自訂 FC/FB/OB、OB 內 CONSTANT/RETAIN、TOD |
 | 4 | HV-S5 | PLCSIM | 輸入請在 PLCSIM 的 **SIM table** 設定 `%I0.0`/`%I0.1`,不要用強制表(PLCSIM 的強制支援因版本而異) |
 | 5 | HV-S6、HV-S7 | 只需 TIA | 變數表 xlsx 匯入;HV-S7 只做 S7-1200 那一半(預期 `DT`、`LTIME` 編譯錯誤) |
 | 6 | HV-K1、HV-K2、HV-K9、HV-K10、HV-A1、HV-A2 | PLCSIM | 驗證包 `probes/*.scl`;HV-K2 請在 PLCSIM 冷啟動(MRES 或重新下載)後測 |
 | 7 | HV-K11 | 實機較佳 | PLCSIM 依電腦時鐘執行,不是即時系統,`q_scan` 只能當參考;有實體 CPU 時再測一次 |
+| 8 | HV-S15 | 實機(PLCSIM 沒有模組燈號) | 機架視圖的燈號與實機對照:CPU 切到 STOP 時的輸出與燈號、MAINT / ERROR;可與 HV-S12 同一次接線完成 |
 
 所有探測程式與第 2 節用到的範例,以 S7-1200 profile(`--profile siemens-s7-1200`)靜態檢查都沒有型別錯誤。
 其他廠牌(第 3–6、8 節)暫不需要做;有機會接觸到再補。
@@ -63,8 +73,11 @@
 | HV-S8 | TIA Portal | TOD 型別與常數 BM-29 | C3 | BM-29 | P3 |
 | HV-S9 | TIA Portal | 列舉 → 整數字面量 + 名稱註解(CASE 標籤) | E2b | `examples/enum_station.st` | P2 |
 | HV-S10 | TIA Portal | FB 實例陣列 → 多重背景陣列、PROGRAM → FB + 背景 DB + OB | E3b | `examples/fb_array_axes.st`、`examples/hw_validation/e3b_fb_array0.st` | P1 |
-| HV-S11 | TIA Portal | S7-1200 硬體型錄:點數、訂貨號與預設 I/O 位址(裝置總覽)、位址依機架的 PLC 變數表 | E11 H1 / H5 | `docs/hardware_catalog.md` | P2 |
+| HV-S11 | TIA Portal | S7-1200 硬體型錄:點數、訂貨號與預設 I/O 位址(裝置總覽)、機架組態、位址依機架的 PLC 變數表 | E11 H1 / H2 / H5 | `docs/hardware_catalog.md` | P2 |
 | HV-S12 | S7-1200 實機 | 類比模組換算:原始值 ⇄ mA / V、上衝 / 上溢、4–20 mA 斷線回報值、通道燈與 DIAG、變數表類比註解 | E11 H4 / H5 | `examples/rack/tank_s7_1200.st` + `.scenario.json` | P2 |
+| HV-S13 | TIA Portal | 多軸綜合範例:多 POU 合併的 SCL(多重背景陣列 + 列舉常數 + RETAIN)、位址依機架的 PLC 變數表、PLCSIM 冒煙測試 | E12 / E8 | `examples/multiaxis/lift4.st` | P1 |
+| HV-S14 | TIA Portal | 匯出檔中的現場假設(ASSUMPTIONS)註解與中文註解是否保留 | E10 | `examples/sop_conveyor.st` | P2 |
+| HV-S15 | S7-1200 實機 | 機架視圖燈號與實機對照:I/O 通道燈、CPU STOP 時的輸出與燈號、MAINT / ERROR | E11 H3 | `examples/rack/tank_s7_1200.st` | P3 |
 | HV-R1 | Studio 5000 | 基本匯入 BM-01 → L5X | M13 | BM-01 | P1 |
 | HV-R2 | Studio 5000 | IEC 計時器需改寫 BM-02 → L5X | M30 | BM-02 | P1 |
 | HV-R3 | Studio 5000 | 多維陣列 Tag `Dimensions` 分隔符 | M29 | `examples/hw_validation/l5x_arrays.st` | P2 |
@@ -76,6 +89,7 @@
 | HV-R9 | Studio 5000 | ALIAS 列(`Local:槽:I.Data.n`) | M39 | `examples/points_addr.csv` | P2 |
 | HV-R10 | Studio 5000 | 列舉 → INT/DINT 標籤 + 數值字面量 | E2b | `examples/enum_station.st` | P3 |
 | HV-R11 | Studio 5000 | 自訂 FB 實例陣列 → AOI 標籤陣列 | E3b | `examples/hw_validation/e3b_fb_array0.st` | P2 |
+| HV-R12 | Studio 5000 | MainRoutine 中的現場假設(ASSUMPTIONS)註解與中文註解是否保留 | E10 | `examples/sop_conveyor.st` | P3 |
 | HV-M1 | GX Works3 | 基本匯入 BM-01(標籤表 + ST 貼上) | M14 | BM-01 | P1 |
 | HV-M2 | GX Works3 | 計時器 FB 實例 BM-02 | M14 | BM-02 | P1 |
 | HV-M3 | GX Works3 | 結構體定義表、陣列型別寫法 | M42 | `examples/struct_gx_sysmac.st` | P2 |
@@ -111,6 +125,27 @@
 BM-xx 是實務題庫的參考解:`plc_st/benchmark_tasks/<編號>_*/reference.st`(需求、點位表、情境在同一資料夾)。
 BM-01 馬達啟停(無計時器,各廠牌都能直接用)是「基本匯入」的共同測試程式;BM-02 正逆轉互鎖含一個 TOF 實例,用來確認計時器 FB 的對應。
 
+### 1.1 不需要實機驗證的功能
+
+下列功能只存在虛擬 PLC 或本工具裡(測試、顯示、產生流程),實體 PLC 上沒有對應的東西,**不需要實機驗證**;
+它們產出的程式碼與匯出檔仍由上表各格式的項目涵蓋。「實機相關」欄是與該功能有關、需要實機確認的項目。
+
+| 功能 | 來源 | 為什麼不需要實機 | 實機相關 |
+|---|---|---|---|
+| 工控安全檢查(CASE 永假分支、分支內計時器、安全輸入預設 TRUE) | E1 | 靜態檢查原始碼,結果是修改程式;不產生任何 PLC 端的東西 | — |
+| 列舉型別、FB 實例陣列在虛擬 PLC 上的執行與檢查 | E2a / E3a | 虛擬 PLC 的行為由單元測試與 matiec 交叉驗證確認 | 匯出:HV-S9、S10、R10、R11、M6、O6、C8、C9 |
+| CASE 狀態覆蓋率 | E4 | 情境測試時在虛擬 PLC 上記錄走過的分支;實機沒有對應功能 | — |
+| 依 Profile 注入 prompt 的平台規則、tokens / 費用 | E5 | LLM 產生流程;規則有沒有效以評測(`plc-st eval --suite bench --profile rockwell`)衡量 | 產生的程式照各格式項目匯入 |
+| 長時程模擬(計時器快轉) | E6 | 只是加速模擬,快轉與逐週期結果相同由 `tests/test_e6.py` 逐週期比對;實機一律依實際時間執行 | HV-K11(計時器在實機成立的掃描週期) |
+| 設備回授模型 | E7 | 在虛擬 PLC 上代替現場回授訊號的測試替身;實機用真實的感測器與回授 | HV-S13 的 PLCSIM 冒煙測試刻意不給回授 |
+| 多 POU 工作區(逐一產生 / 驗證、合併) | E8 | 產生與驗證流程;合併後就是一般 IEC 原始碼 | HV-S3、HV-C3(自訂 FB)、HV-S13(工作區合併的多軸範例) |
+| 波形訊號篩選 / 釘選、範例廠內 SOP 與 RAG | E9 | 顯示與文件檢索 | — |
+| 現場假設檢核卡(逐項勾選) | E10 | 勾選紀錄只存在瀏覽器;到現場確認接線本身是人工作業 | HV-S14、HV-R12(匯出檔中的假設註解是否保留) |
+| 模組正視圖、機架視圖的燈號 | E11 H0 / H3 | 示意圖;燈號 = 虛擬 PLC 的變數值 | HV-S15(燈號與 STOP 時的行為對照) |
+| 情境測試、逐週期安全不變式 | C1 / E7 | 測試框架;實機上的對應是照步驟操作與觀察 | HV-S13(冒煙測試步驟) |
+
+硬體型錄、機架組態與位址配置(E11 H1 / H2)、類比換算(E11 H4)、依機架匯出(E11 H5)**需要**實機確認,分別是 HV-S11、HV-S12。
+
 ---
 
 ## 2. Siemens TIA Portal(S7-1200 / S7-1500)
@@ -121,6 +156,8 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
 匯出為 `FUNCTION_BLOCK "P_FB"`(原 VAR / VAR_INPUT / VAR_OUTPUT 與本體)+ 背景 DB `DATA_BLOCK "P_DB"` + `ORGANIZATION_BLOCK "P"`(本體只有 `"P_DB"();`);
 監看表用 `"P_DB".變數`。IEC 計時器 / 計數器型別改為 TIA 名稱(`TON` → `TON_TIME`、`CTU` → `CTU_INT`…),呼叫寫法不變。
 只有 VAR_TEMP / VAR CONSTANT / AT 位址變數的 PROGRAM 仍直接輸出為 OB。
+**中文註解的編碼**:匯出檔是 UTF-8(沒有 BOM)。產生的區塊中中文註解若變成亂碼,用記事本「另存新檔」選「UTF-8(有 BOM)」再匯入一次,
+並把哪一種可以記在 HV-S14。
 
 - [ ] **HV-S1 基本匯入:BM-01 → SCL**(P1)
   - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 日期 ____ ・ 結果 ☐
@@ -244,6 +281,66 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 不符時記錄:斷線時的實際原始值(-32768 或 32767,是否與「啟用斷線診斷」設定有關)、通道燈 / DIAG 的顏色與閃爍、
     CPU 診斷緩衝區訊息;以及 CPU 內建 AI(0–10 V)輸入負電壓或超過 11.76 V 時的讀值。結果請回報,以修正 `plc_st/analog.py` 與型錄。
 
+- [ ] **HV-S13 多軸綜合範例:多 POU 合併的 SCL 與位址依機架的 PLC 變數表**(P1;來源 E12 / E8;與實際設備同類型的整合驗收)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 擴充模組 ________ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/multiaxis/lift4.st --format scl -o hv_s13_lift4.scl`(四柱同步升降平台,手冊第 15 節;多 POU 工作區合併後的 TYPE + `FB_Axis` + `PROGRAM Lift4`)、
+    `plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/rack.json -o hv_s13_tags_rack.xlsx`(52 點,位址依機架)、
+    `plc-st hw check examples/multiaxis/rack.json --tags examples/multiaxis/lift4.csv`(組態與點位表交叉檢查都沒有問題;驗證包中為 `hv_s13_hw.txt`)
+  - 虛擬 PLC 參考:`plc-st test examples/multiaxis/lift4.st examples/multiaxis/lift4.scenario.json`(完整動作 38 步 PASS、CASE 14/14、21 條設備回授、模擬約 5 h;驗證包中為 `hv_s13_test.txt`)
+  - 步驟:① 裝置組態同 HV-S11 的原型:CPU 1214C DC/DC/DC、插槽 2 SM 1221 DI16、插槽 3 SM 1222 DQ16、插槽 4 SM 1231 AI4(通道 0 / 1 設電流 4–20 mA;插槽 5 有沒有 SM 1232 都可以)。
+    ② PLC 變數 →「匯入」`hv_s13_tags_rack.xlsx`(SCL 檔頭的 `// === PLC 變數表` 註解是同一份清單,匯入 xlsx 後不必手動建立)。
+    ③ 外部原始檔加入 `hv_s13_lift4.scl` → 從原始檔產生區塊 → 編譯。
+    ④ **冒煙測試(不必接回授)**:下載到 PLCSIM(或實機)後冷啟動,用 SIM table(實機用監看表)依序操作,監看 `"Lift4_DB".seq`、`"Lift4_DB".alarmAt`、
+    `"Lift4_DB".ax[1].State`、`"Lift4_DB".ax[1].FaultAt` 與 `"Q_Ax1_Unlock"`…`"Q_Ax4_Unlock"`、`"Q_RunLamp"`、`"Q_AlarmLamp"`:
+    a. 上電(輸入全部 FALSE,急停迴路未正常)→ 警報;
+    b. `I_EStopOk`、`I_GuardOk`、`I_StopOk` 設 TRUE(`AI_Load` 維持 0 = 0 t)→ 警報保持(`seq` 仍為 90);按一下 `I_ResetPB` → 待機;
+    c. 按一下 `I_RaisePB` → 上電順序第一步:四軸解除鎖銷;
+    d. 不給鎖銷回授,等 2 s(`FB_Axis` 的 StepTimeout)→ 四軸逾時故障 → 警報、輸出全部 OFF;
+    e. 按住 `I_ResetPB` 約 0.5 s → 四軸回到 LOCKED、待機。
+  - 虛擬 PLC:`plc-st run examples/multiaxis/lift4.st --cycles 3 --scan-ms 100` → `seq=90` `alarmAt=0` `Q_AlarmLamp=TRUE` `Q_Ax1_Unlock=FALSE`
+  - 虛擬 PLC:`plc-st run examples/multiaxis/lift4.st --cycles 12 --scan-ms 100 --at 2:I_EStopOk=TRUE --at 2:I_GuardOk=TRUE --at 2:I_StopOk=TRUE --at 4:I_ResetPB=TRUE --at 6:I_ResetPB=FALSE --at 8:I_RaisePB=TRUE --at 10:I_RaisePB=FALSE` → `seq=10` `Q_RunLamp=TRUE` `Q_Ax1_Unlock=TRUE` `Q_Ax4_Unlock=TRUE` `Q_AlarmLamp=FALSE`
+  - 虛擬 PLC:`plc-st run examples/multiaxis/lift4.st --cycles 40 --scan-ms 100 --at 2:I_EStopOk=TRUE --at 2:I_GuardOk=TRUE --at 2:I_StopOk=TRUE --at 4:I_ResetPB=TRUE --at 6:I_ResetPB=FALSE --at 8:I_RaisePB=TRUE --at 10:I_RaisePB=FALSE` → `seq=90` `alarmAt=10` `Q_Ax1_Unlock=FALSE` `Q_Ax4_Unlock=FALSE` `Q_AlarmLamp=TRUE`
+  - 虛擬 PLC:`plc-st run examples/multiaxis/lift4.st --cycles 50 --scan-ms 100 --at 2:I_EStopOk=TRUE --at 2:I_GuardOk=TRUE --at 2:I_StopOk=TRUE --at 4:I_ResetPB=TRUE --at 6:I_ResetPB=FALSE --at 8:I_RaisePB=TRUE --at 10:I_RaisePB=FALSE --at 42:I_ResetPB=TRUE --at 45:I_ResetPB=FALSE` → `seq=0` `alarmAt=10` `Q_AlarmLamp=FALSE`
+  - 預期:產生 `FUNCTION_BLOCK "FB_Axis"`、`FUNCTION_BLOCK "Lift4_FB"`、背景 DB `"Lift4_DB"`、`ORGANIZATION_BLOCK "Lift4"`,編譯 0 錯誤:
+    `ax : ARRAY[1..4] OF "FB_Axis"` 成為多重背景陣列(同 HV-S10)、列舉為 `INT` + 數值字面量與名稱註解(同 HV-S9;`FB_Axis` 的 `State`、`FaultAt` 也是 `INT`)、
+    `VAR RETAIN`(`nLifts`、`nLube` : `UDINT`)與 `VAR CONSTANT`(`LUBE_INTERVAL : TIME := T#2h`)被接受(同 HV-S4)、計時器為 `TON_TIME`、按鈕上升緣為 `R_TRIG`;
+    變數表匯入 52 筆 0 錯誤,`AI_Load` = %IW128 的註解結尾為 `[插槽 4 SM 1231 AI4 AI.0 · 4-20mA(0…27648 = 4…20 mA) → 0…20 t]`;
+    冒煙測試 a–e 的監看值同上列虛擬 PLC 結果:`seq` 依序 90(ALARM)→ 90 → 0(IDLE)→ 10(POWER_UP)→ 90 → 0,`ax[1].State` 在 c 為 10(UNLOCKING)、d 為 90(FAULT)、e 為 0(LOCKED);
+    d 之後 `alarmAt` = 10(在 POWER_UP 發生)、四軸 `FaultAt` = 10(在 UNLOCKING 逾時),復歸後兩者都保留原值。
+    完整的上升 / 下降需要 20 個回授訊號(每軸鎖銷、伺服就緒、煞車、上下極限),在虛擬 PLC 以設備回授模型驗證(見「虛擬 PLC 參考」);
+    有實際機構時再依 `examples/multiaxis/lift4.scenario.json` 的步驟逐步對照。
+  - 不符時記錄:編譯錯誤訊息與行號(先確認用到同類寫法的 HV-S4 / S9 / S10 是否通過)、變數表匯入錯誤;冒煙測試哪一步、哪個變數不同(含實際值)。
+
+- [ ] **HV-S14 現場假設(ASSUMPTIONS)註解與中文註解是否保留**(P2;來源 E10;「產生」/「匯出」頁的現場假設檢核卡列的就是這些項目)
+  - 環境:TIA Portal V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/sop_conveyor.st --format scl -o hv_s14_assumptions.scl`(範例廠內 SOP 的二號輸送線,檔頭「現場假設」6 項;
+    `plc-st assumptions examples/sop_conveyor.st` 列出這 6 項)
+  - 背景:廠牌軟體匯入時通常不保留區塊以外的檔頭註解,所以匯出器把程式中的假設整理成
+    `(* ASSUMPTIONS (field wiring / electrical; confirm on site before commissioning): … *)` 放在**程式本體的開頭**(SCL 是 `"ConveyorLine_FB"` 的 `BEGIN` 之後)。
+  - 步驟:依共同步驟產生區塊(不必下載);打開 `"ConveyorLine_FB"`,看程式本體開頭,以及介面中變數的中文註解(例 `I_StopOk` 的「停止按鈕(常閉…)」)。
+  - 預期:本體第一段就是上述 `(* ASSUMPTIONS … *)` 區塊註解,6 項都在、順序與上面 assumptions 指令列出的相同、中文沒有亂碼;介面的中文註解正常顯示。
+    檔頭的 `//` 註解(列舉對照表、PROGRAM → FB 的說明)在區塊以外,不保留是預期行為。
+  - 不符時記錄:假設區塊被刪掉、被移到別處(例如區塊屬性的「註解」欄)或變成亂碼;中文亂碼時依共同步驟改存「UTF-8(有 BOM)」再匯入,
+    記下哪一種編碼可以(用來決定 SCL 匯出是否加 BOM)。
+
+- [ ] **HV-S15 機架視圖燈號與實機對照:I/O 通道燈、CPU STOP 時的輸出、MAINT / ERROR**(P3;來源 E11 H3;「模擬」頁機架卡片的燈號是虛擬 PLC 變數值的示意)
+  - 環境:TIA Portal V____ ・ CPU ________ ・ 韌體 V____ ・ 擴充模組 ________ ・ 日期 ____ ・ 結果 ☐(PLCSIM 沒有模組燈號,需要實機)
+  - 檔案:`examples/rack/tank_s7_1200.st`(液位槽;示範機架 `examples/rack/s7_1200_demo.json`,與 HV-S12 相同的模組與接線,可接著做)、
+    `plc-st export examples/rack/tank_s7_1200.st --format scl -o hv_s15_tank.scl`
+  - 步驟:① Web「模擬」頁機架卡片「試用:液位槽範例」→ 單步開始互動模擬,點燈號(或 I/O 面板)讓 `I_StopOk`、`I_EStopOk`、`I_LevelLow`、`I_PumpFb` = TRUE,
+    類比輸入模擬列把 `AI_Level` 設為 12 mA(50 %),按一下 `I_StartPB` → 記下機架圖亮的燈。
+    ② 實機下載同一支程式,用實際開關(或強制表)給相同的輸入、AI 通道 0 接 12 mA → 逐顆對照 CPU、SM 1221、SM 1222 的通道燈與 SM 1232 的輸出。
+    ③ TIA 線上把 CPU 切到 STOP → 記下輸出(`Q_Pump` %Q0.0、`Q_Valve` %Q0.1、`AQ_ValvePos` 的實際電流)與燈號;Web 按「暫停」對照機架圖。
+    ④ 用強制表強制一個輸入(例 `%I8.0:P`)→ 記下 MAINT 燈,以及輸入通道燈跟著實際接線還是強制值。
+    ⑤(選做)TIA 裝置組態把插槽 3 換成不同的模組再下載(組態不符)→ 記下 CPU ERROR、該模組 DIAG 的亮法;CPU 內建 AI 0 給超過 11.76 V(上溢)時 CPU 有沒有燈號或診斷訊息。
+  - 預期(機架圖,①③④ 由 `tests/ui_f1a.js` 實際操作驗證):①亮 CPU DI .1 / .2、SM 1221 DI .1 / .2、CPU DQ .0(`Q_Pump`)/ .1(`Q_Valve`,液位 50 % > 20 %),
+    SM 1222 DQ .0(`Q_AlarmLamp`)不亮,`AQ_ValvePos` = 13824(12 mA),RUN/STOP 綠;③機架圖暫停時 RUN/STOP 黃、輸出燈**維持最後的值**;
+    ④機架圖的 MAINT 燈不會亮(示意);⑤機架組態錯誤時 CPU ERROR 紅、該模組 DIAG 紅。
+    實機(依 S7-1200 系統手冊,待確認):②通道燈與虛擬 PLC 的變數值一致;③STOP 時數位輸出改為替代值(預設 OFF)、類比輸出依「對 CPU STOP 的反應」設定,RUN/STOP 黃;
+    ④強制時 MAINT 黃燈。
+  - 不符時記錄:每顆燈的實際顏色與亮 / 閃爍,STOP 時各輸出的實際值,以及 TIA 裝置組態中「對 CPU STOP 的反應」的設定值;
+    結果用來決定機架視圖在暫停 / STOP 時是否改顯示替代值、MAINT / ERROR / DIAG 的亮法是否要改。
+
 ## 3. Rockwell Studio 5000 Logix Designer
 
 共同步驟:匯出的 L5X 是 **Program**(`TargetType="Program"`)。在控制器的 Task(例 MainTask)上右鍵 →「Add」→「Import Program…」→ 選 `.L5X`;
@@ -331,6 +428,14 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 注意:Logix 陣列從 0 起算,下界不是 0 的 FB 實例陣列(例 `ARRAY[1..4] OF FB_Axis`)匯出時明確報錯;
     `ARRAY OF TON` 等標準 FB 陣列不匯出(Logix ST 沒有 IEC 計時器呼叫,需改成 `FBD_TIMER` 陣列 + `TONR`,見 HV-R2)。
   - 不符時記錄:Verify 錯誤(AOI 背景標籤能否用變數索引的陣列元素)。
+
+- [ ] **HV-R12 MainRoutine 中的現場假設(ASSUMPTIONS)註解與中文註解**(P3;來源 E10)
+  - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
+  - 檔案:`plc-st export examples/sop_conveyor.st --format l5x -o hv_r12_assumptions.L5X`(同 HV-S14 的二號輸送線,6 項現場假設)
+  - 預期:匯入 Program `ConveyorLine` 後打開 ST Routine `MainRoutine`:第 0–1 行是 `//` 列舉對照表、第 2–9 行是
+    `(* ASSUMPTIONS (field wiring / electrical; confirm on site before commissioning): … *)` 區塊(6 項),中文沒有亂碼(L5X 是 UTF-8,XML 宣告 `encoding="UTF-8"`);
+    這些註解在 Verify 時不產生錯誤(計時器 `tmrStep` 等的 Verify 錯誤屬於 HV-R2,依該項改寫)。
+  - 不符時記錄:註解被刪除或亂碼、多行 `(* *)` 註解或 `//` 註解的錯誤訊息。
 
 ## 4. Mitsubishi GX Works3(iQ-R / iQ-F)
 
@@ -567,6 +672,9 @@ OpenPLC Runtime 以 matiec 編譯 ST,不需要授權,適合在沒有商用軟體
 | HV-S1 / HV-S3 / HV-S4 | 匯出的 OB 不是程式循環 OB、或與 Main [OB1] 衝突 | SCL 匯出改為不產生 OB,檔頭說明在 Main [OB1] 呼叫 `"P_DB"();` |
 | HV-S2 / HV-S10 | `TON_TIME` 不被接受(需 `IEC_TIMER`)或多重背景陣列不支援 | 改 `plc_st/export.py` 的 `_SCL_FBTYPE`;多重背景陣列不支援時 SCL 匯出改為展開成獨立實例或明確拒絕 |
 | HV-R11 | AOI 背景標籤不能用變數索引的陣列元素 | L5X 匯出改為明確拒絕自訂 FB 實例陣列(恢復 E3a 前的行為)或展開成獨立 AOI 標籤 |
+| HV-S13 | 多軸範例編譯失敗(HV-S4 / S9 / S10 卻都通過)或冒煙測試的值不同 | 依錯誤訊息修正 SCL 匯出(多 POU 合併的順序、列舉降轉、RETAIN 區段);監看值不同時以 `lift4.scenario.json` 在虛擬 PLC 重現並修正差異 |
+| HV-S14 / HV-R12 | 假設註解沒有保留,或中文亂碼 | 匯出器把假設改放到廠牌會保留的位置(區塊屬性註解、L5X `Description`);需要 BOM 時 SCL 匯出改為 UTF-8 加 BOM |
+| HV-S15 | STOP 時輸出改為替代值、燈號亮法與機架圖不同 | 機架視圖暫停 / 停止時改顯示替代值,調整 MAINT / ERROR / DIAG 燈號規則(`plc_st/web/` 機架卡片) |
 | HV-C9 | 匯入後 FB 實例陣列型別錯誤 | 改 `to_plcopen` 的陣列型別輸出 |
 | HV-S5 / HV-C5 | 位元組順序與預期相反 | 修正 `plc_st/memory.py` 該 profile 的 endian |
 | HV-S7 / HV-M5 / HV-O5 | 型別支援與預期不同 | 修正 `plc_st/profiles.py` 型別表與 `docs/stdlib_coverage.md` |
