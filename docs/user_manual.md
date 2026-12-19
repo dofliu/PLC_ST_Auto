@@ -31,7 +31,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 5. [步驟三:產生 ST](#5-步驟三產生-st)
    - [5.1 依廠牌 Profile 的平台規則](#51-依廠牌-profile-的平台規則) · [5.2 token 用量與估算費用](#52-token-用量與估算費用) · [5.3 多 POU 工作區(先逐一產生並驗證 FB,再組裝主程式)](#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式)
 6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)
-   - [6.1 工控安全檢查(safety:)](#61-工控安全檢查safety) · [6.2 列舉型別(ENUM)](#62-列舉型別enum) · [6.3 功能塊實例陣列(多軸、多泵、多工站)](#63-功能塊實例陣列多軸多泵多工站)
+   - [6.1 工控安全檢查(safety:)](#61-工控安全檢查safety) · [6.2 列舉型別(ENUM)](#62-列舉型別enum) · [6.3 功能塊實例陣列(多軸、多泵、多工站)](#63-功能塊實例陣列多軸多泵多工站) · [6.4 控制規格檢查(spec)](#64-控制規格檢查spec)
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
    - [7.1 互動模擬](#71-互動模擬) · [7.2 批次執行與波形](#72-批次執行與波形) · [7.3 長時程模擬(計時器快轉)](#73-長時程模擬計時器快轉) · [7.4 波形訊號篩選與釘選](#74-波形訊號篩選與釘選) · [7.5 機架視圖(S7-1200)](#75-機架視圖s7-1200) · [7.6 類比模組換算(原始值 ⇄ 工程值、斷線與超量程)](#76-類比模組換算原始值--工程值斷線與超量程)
 8. [步驟六:情境測試](#8-步驟六情境測試)
@@ -139,6 +139,7 @@ v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標
 | 匯出 6 種格式 | 匯出 → 格式卡片 | `plc-st export --format` | [9.1](#91-匯出卡片) |
 | 標籤表、位址依機架(E11 H5) | 產生 → 匯出標籤表;匯出 → 🧩 位址依機架 | `plc-st tags --format --rack` | [9.3](#93-點位表--各廠牌標籤表)、[10.5](#105-位址依機架匯出與實機對照表) |
 | 現場假設檢核卡(E10) | 產生 / 匯出 → 現場電氣 / 接線假設 | `plc-st assumptions` | [9.4](#94-現場電氣--接線假設檢核卡匯出前確認) |
+| 控制規格:完整度、簽核、程式與規格一致(E13) | (指令列;規格頁籤 E16) | `plc-st spec check`、`plc-st check --spec` | [6.4](#64-控制規格檢查spec) |
 | 硬體型錄、機架組態與位址配置(E11 H1 / H2) | 模擬 → 機架 → 機架組態 | `plc-st hw list`、`plc-st hw show`、`plc-st hw assign`、`plc-st hw sheet`、`plc-st check --rack` | [10.1](#101-選擇-cpu-與模組)、[10.2](#102-位址配置與交叉檢查) |
 | RAG 文件庫、範例廠內 SOP(E9) | 文件 | `plc-st index --sample`、`plc-st search` | [11](#11-rag-文件庫)、[11.1](#111-範例廠內-sop一鍵載入) |
 | 手機、平板、雙頁籤 | 底部導覽(≤ 820 px)、頂列「雙頁籤」(≥ 1600 px) | — | [12](#12-手機平板與寬螢幕) |
@@ -168,6 +169,9 @@ fwd_btn,BOOL,IN,,正轉按鈕,
 fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 ```
 - `direction`:`IN` / `OUT` / `INOUT` / `VAR` / `CONST` / `RETAIN`;`address`(選用)填 IEC 直接位址,如 `%IX0.0`、`%QW2`。
+- 接線極性(選用,E13):`contact`(`NO` / `NC`)、`active`(TRUE 代表什麼,例「未按下」)、`fail_state`(斷線時讀到的值)、
+  `safety`(`none` / `backup` / `hardwired`)。有填時 VAR 宣告與各廠牌標籤表的註解會帶上 `[NC; TRUE=未按下; 斷線=FALSE; 安全=hardwired]`,
+  並可用控制規格檢查極性(見 [6.4](#64-控制規格檢查spec));沒有這些欄位的舊點位表照常可用。
 - 註解裡有半形逗號時請用雙引號包起來,例如 `stop,BOOL,IN,,"停止按鈕(NC,紅色)"`。沒加引號時點位預覽會標示「✘ 1 處錯誤」,
   並指出是哪一欄多了逗號、附上加好引號的整列可直接複製。
 - **點位表有錯誤時按「產生 ST」不會呼叫 LLM**:產生頁會列出每一處錯誤(行號 + 原因),選取點位表中出錯的那一行並把預覽捲到錯誤列;
@@ -521,6 +525,43 @@ END_FOR;
 ![實例陣列匯出:SCL 的 PROGRAM 轉成 FB + 背景 DB + OB(OB 只呼叫背景 DB)](screenshots/e3b/03_export_scl_db_ob.png)
 
 ![ARRAY OF TON:L5X / GX Works3 / Sysmac 明確拒絕並說明改寫方式](screenshots/e3b/05_export_ton_array_rejections.png)
+
+### 6.4 控制規格檢查(spec)
+需求、點位與功能邏輯由人提供並簽核;在產生 ST **之前**先把它寫成結構化的「控制規格」(JSON),檢查就不必靠 LLM 猜(E13,目前為指令列;
+Web UI「規格」頁籤與 AI 規格訪談在後續版本加入)。範例:`examples/spec/water_tank.spec.json` 與 `examples/spec/water_tank.st`(題庫 BM-05 改寫)。
+
+規格內容(每個單元 `units[]` 對應一個 PROGRAM / FUNCTION_BLOCK):
+| 欄位 | 內容 |
+|---|---|
+| `io` | 點位(與點位表相同欄位,加 `contact` / `active` / `fail_state` / `safety`,停止類可加 `role: "stop"`);或 `"tags": "points.csv"` |
+| `setpoints` / `timeouts` | 設定值(`value`、`unit`、選用 `hysteresis`)與逾時秒數(`seconds`);`name` 即程式中的常數名稱 |
+| `sequences` | 啟停順序(文字步驟) |
+| `interlocks` | 互鎖條件:ST 布林運算式,每個掃描週期都必須成立,例 `NOT (pump AND alarm_high)` |
+| `safety_functions` | 安全功能與責任:`safety_relay` / `safety_plc`(認證安全裝置)/ `plc_backup`(主控 PLC 只做功能層備援) |
+| `open_questions` | 待確認問題(`question` / `answer`) |
+| `signoff` | 簽核:誰、何時、規格內容雜湊(規格之後改變 → 簽核失效) |
+
+**每個數值都要有來源** `source`:`user`(使用者 / 業主)、`doc`(文件)、`tbd`(待確認)。沒有來源的數值視為待補 —— 原則是「AI 只找缺口與提問,不替人填數值」。
+
+```
+plc-st spec check examples/spec/water_tank.spec.json          # 完整度 % + 待補清單;--strict:未達 100% 或未簽核 → exit 1
+plc-st spec sign examples/spec/water_tank.spec.json --by 王工程師   # 寫入簽核(姓名、日期、雜湊)
+plc-st spec tags examples/spec/water_tank.spec.json -o points.csv   # 規格的 io → 點位表(含極性欄位)
+plc-st check examples/spec/water_tank.st --spec examples/spec/water_tank.spec.json   # 程式與規格一致
+```
+
+`spec check` 列出:TBD 或沒有來源的數值、設定值沒有單位、BOOL 輸入沒有接點型式 / 沒寫 TRUE 代表什麼、NC 輸入沒寫斷線狀態、
+停止類輸入沒有安全等級、互鎖引用不存在的點位或語法錯誤、安全功能沒有責任歸屬、未回答的待確認問題、簽核狀態。
+
+`check --spec`(訊息以 `spec[單元]:` 開頭)檢查:
+- 規格的點位都有宣告,型別相同(不同 → error),方向 / 位址不同 → warning;
+- 設定值與逾時常數:程式中同名常數的初值與規格不同 → error(`T#10m` 與 600 s 視為相同);沒有宣告 → warning(數值可能寫死在程式中);
+- **停止類輸入的極性**(error):NC 接點按下 / 斷線時為 FALSE,所以停止條件要寫 `NOT estop_ok`、自保持要寫 `AND estop_ok`;
+  NO 接點相反。只檢查兩種明確的結構:自保持指派 `out := (start OR out) AND …` 的 AND 項,以及 IF 中把輸出設回 FALSE(或狀態機回到初始狀態)
+  那個分支條件的 OR 項 —— 警示燈 `lamp := NOT estop_ok` 這類寫法不會報;
+- 標成 `hardwired` 的輸出(由安全繼電器驅動)被程式寫入 → error;責任為 `plc_backup` 的安全功能,其輸入在程式中沒有被讀取 → warning。
+
+題庫 30 題參考解依點位表推定接點型式後 0 誤報;把接點型式反過來,11 個停止類輸入抓到 10 個(另 1 個是「循環停止」請求)。
 
 ---
 
