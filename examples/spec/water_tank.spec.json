@@ -1,0 +1,46 @@
+{
+  "spec_version": 1,
+  "project": "水塔供水示範(題庫 BM-05 改寫;自行撰寫的匿名範例)",
+  "units": [
+    {
+      "name": "WaterTank",
+      "description": "液位傳送器 0–1000(0.1 %)控制供水泵浦,低液位啟動、高液位停止,含高 / 低液位警報、液位計故障、供水逾時與急停。",
+      "io": [
+        {"name": "level", "type": "INT", "direction": "IN", "address": "%IW64", "comment": "液位 0.1 %", "fail_state": "-32768", "safety": "none"},
+        {"name": "auto_on", "type": "BOOL", "direction": "IN", "address": "%I0.0", "comment": "自動運轉選擇開關", "contact": "NO", "active": "自動", "safety": "none"},
+        {"name": "estop_ok", "type": "BOOL", "direction": "IN", "address": "%I0.1", "comment": "急停", "contact": "NC", "active": "急停未按下(迴路正常)", "fail_state": "FALSE", "safety": "hardwired"},
+        {"name": "stop_pb", "type": "BOOL", "direction": "IN", "address": "%I0.2", "comment": "停止按鈕", "contact": "NO", "active": "按下", "safety": "none"},
+        {"name": "overflow_ok", "type": "BOOL", "direction": "IN", "address": "%I0.3", "comment": "溢流浮球開關", "contact": "NC", "active": "未溢流", "fail_state": "FALSE", "safety": "backup", "role": "stop"},
+        {"name": "pump", "type": "BOOL", "direction": "OUT", "address": "%Q0.0", "comment": "供水泵浦接觸器", "safety": "none"},
+        {"name": "alarm_high", "type": "BOOL", "direction": "OUT", "address": "%Q0.1", "comment": "高液位警報"},
+        {"name": "alarm_low", "type": "BOOL", "direction": "OUT", "address": "%Q0.2", "comment": "低液位警報"},
+        {"name": "sensor_fault", "type": "BOOL", "direction": "OUT", "address": "%Q0.3", "comment": "液位計故障"}
+      ],
+      "setpoints": [
+        {"name": "LEVEL_ON", "value": 300, "unit": "0.1 %", "source": "user", "comment": "低於此值啟動泵浦"},
+        {"name": "LEVEL_OFF", "value": 800, "unit": "0.1 %", "source": "user", "comment": "高於此值停止泵浦"},
+        {"name": "ALARM_HIGH_SP", "value": 950, "unit": "0.1 %", "hysteresis": 50, "source": "user"},
+        {"name": "ALARM_LOW_SP", "value": 100, "unit": "0.1 %", "hysteresis": 50, "source": "user"}
+      ],
+      "timeouts": [
+        {"name": "FILL_TIMEOUT", "seconds": 600, "source": "doc", "comment": "泵浦運轉 10 分鐘液位仍在低液位警報 → 供水異常"}
+      ],
+      "sequences": [
+        {"name": "啟動", "steps": ["auto_on = TRUE、無急停 / 溢流 / 故障", "液位 < LEVEL_ON → pump 啟動"]},
+        {"name": "停止", "steps": ["液位 > LEVEL_OFF、或任一停止條件 → pump 立即停止"]}
+      ],
+      "interlocks": [
+        {"name": "高液位警報時泵浦停止", "expr": "NOT (pump AND alarm_high)", "source": "user"},
+        {"name": "急停時泵浦停止", "expr": "estop_ok OR NOT pump", "source": "user"},
+        {"name": "溢流時泵浦停止", "expr": "overflow_ok OR NOT pump", "source": "user"}
+      ],
+      "safety_functions": [
+        {"name": "急停", "description": "急停按鈕經安全繼電器切斷泵浦接觸器線圈電源", "responsibility": "safety_relay", "io": ["estop_ok"]},
+        {"name": "溢流保護", "description": "溢流浮球開關;主控 PLC 程式停泵(功能層)", "responsibility": "plc_backup", "io": ["overflow_ok"]}
+      ],
+      "open_questions": [
+        {"id": "Q1", "question": "液位計斷線時類比模組回報的值?", "answer": "-32768(S7-1200 斷線診斷啟用時;程式以 < 0 判定故障)"}
+      ]
+    }
+  ]
+}

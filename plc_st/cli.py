@@ -438,6 +438,25 @@ def build_parser():
     c.add_argument("file")
     c.add_argument("--profile", help="廠牌 profile(預設 iec;指定 --rack 時預設為機架的 profile,例 siemens-s7-1200)")
     c.add_argument("--rack", metavar="JSON", help="機架組態(E11 H2):AT 位址與機架模組通道交叉檢查,警告以 hw: 開頭")
+    c.add_argument("--spec", metavar="JSON", help="控制規格(E13):程式與規格一致(I/O 宣告、設定值 / 逾時常數、停止輸入極性、"
+                                                  "hardwired 輸出),訊息以 spec 開頭")
+    c.add_argument("--unit", help="與 --spec 一起用:規格中的單元名稱(預設依 POU 名稱對應)")
+    sp = sub.add_parser("spec", help="控制規格(E13):完整度檢查、簽核、轉成點位表")
+    sps = sp.add_subparsers(dest="spec_cmd", required=True)
+    spc = sps.add_parser("check", help="規格完整度:TBD / 沒有來源的數值、互鎖引用不存在的點位、安全功能責任、NC 輸入斷線狀態"
+                                       "→ 完整度百分比與待補清單;規格有錯 exit 1(--strict:未達 100% 也 exit 1)")
+    spc.add_argument("file")
+    spc.add_argument("--json", action="store_true", help="輸出 JSON")
+    spc.add_argument("--strict", action="store_true", help="完整度未達 100% 或簽核失效時 exit 1")
+    sps_ = sps.add_parser("sign", help="簽核:寫入 signoff(姓名、日期、規格內容雜湊);規格之後再改變,簽核即失效")
+    sps_.add_argument("file")
+    sps_.add_argument("--by", required=True, help="簽核人")
+    sps_.add_argument("--date", help="日期(預設今天,YYYY-MM-DD)")
+    sps_.add_argument("-o", "--output", help="輸出檔(預設覆寫原檔)")
+    spt = sps.add_parser("tags", help="單元的 io → 點位表 CSV(含 contact / active / fail_state / safety 欄位)")
+    spt.add_argument("file")
+    spt.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
+    spt.add_argument("-o", "--output", help="輸出 CSV 檔(預設 stdout)")
     t = sub.add_parser("tags", help="CSV 點位表 → VAR 宣告,或以 --format 匯出各廠牌標籤表")
     t.add_argument("file")
     t.add_argument("--format", help="tia(xlsx)|logix(CSV)|gxworks|sysmac|codesys(GVL);省略則輸出 VAR 宣告")
@@ -572,6 +591,47 @@ def build_parser():
     return p
 
 
+def spec_cmd(a):
+    """E13 控制規格:check / sign / tags。"""
+    from .spec import format_spec_check, load_spec, sign, spec_check, unit_tags_csv
+    spec = load_spec(a.file)
+    if a.spec_cmd == "check":
+        res = spec_check(spec)
+        if a.json:
+            print(json.dumps(res, ensure_ascii=False, indent=2))
+        else:
+            print(format_spec_check(res))
+        if any(i["severity"] == "error" for i in res["issues"]):
+            return 1
+        return 1 if a.strict and (res["percent"] < 100 or res["signoff"][0] != "valid") else 0
+    if a.spec_cmd == "sign":
+        import datetime as _dt
+        with open(a.file, encoding="utf-8-sig") as f:
+            raw = json.load(f)  # 簽核原始內容(不展開 tags CSV),雜湊與 load_spec 後一致才有意義
+        if any(u.get("tags") and not u.get("io") for u in raw.get("units", [])):
+            raise STError("spec sign: 單元以 tags 引用 CSV 時無法簽核(CSV 內容不在規格中),請把點位寫進 io")
+        out = sign(spec, a.by, a.date or _dt.date.today().isoformat())
+        with open(a.output or a.file, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        print(f"signed by {out['signoff']['by']} {out['signoff']['date']} hash {out['signoff']['hash']}"
+              f" -> {a.output or a.file}")
+        return 0
+    units = spec["units"]
+    if a.unit:
+        units = [u for u in units if u["name"].lower() == a.unit.lower()]
+    if len(units) != 1:
+        raise STError(f"spec tags: 請用 --unit 指定單元(有:{', '.join(u['name'] for u in spec['units'])})")
+    text = unit_tags_csv(units[0])
+    if a.output:
+        with open(a.output, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(f"wrote {a.output} ({len(units[0]['io'])} points)", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 def main(argv=None):
     a = build_parser().parse_args(argv)
     try:
@@ -619,6 +679,8 @@ def main(argv=None):
             return 0
         if a.cmd == "assumptions":
             return assumptions_cmd(a)
+        if a.cmd == "spec":
+            return spec_cmd(a)
         if a.cmd == "hw":
             return hw_cmd(a)
         if a.cmd == "check":
@@ -628,7 +690,13 @@ def main(argv=None):
                 with open(a.rack, encoding="utf-8-sig") as f:
                     rack = build(f.read())
             with open(a.file, encoding="utf-8") as f:
-                issues = check(f.read(), a.profile or (rack.cat.profile if rack else "iec"), rack=rack)
+                src = f.read()
+            issues = check(src, a.profile or (rack.cat.profile if rack else "iec"), rack=rack)
+            if a.unit and not a.spec:
+                raise STError("--unit 要與 --spec 一起使用")
+            if a.spec:
+                from .spec import check_program, load_spec
+                issues += check_program(load_spec(a.spec), src, unit=a.unit)
             for i in issues:
                 print(i)
             return 1 if any(i.severity == "error" for i in issues) else 0

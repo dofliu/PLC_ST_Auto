@@ -14,6 +14,42 @@ from .safety_lint import is_safety_name
 SECTIONS = {"IN": "VAR_INPUT", "OUT": "VAR_OUTPUT", "INOUT": "VAR_IN_OUT", "VAR": "VAR",
             "CONST": "VAR CONSTANT", "CONSTANT": "VAR CONSTANT", "RETAIN": "VAR RETAIN"}
 ORDER = ["VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR CONSTANT", "VAR RETAIN", "VAR"]
+# E13(U21)選用的接線極性欄位;沒有這些欄位的舊點位表照常可用
+POLARITY_COLS = ("contact", "active", "fail_state", "safety")
+_POL_VALUES = {"contact": ("NO", "NC"), "fail_state": ("TRUE", "FALSE"), "safety": ("NONE", "BACKUP", "HARDWIRED")}
+
+
+def _polarity_error(r):
+    """選用極性欄位的值檢查 → 錯誤訊息或 None。fail_state 只對 BOOL 限定 TRUE / FALSE(類比點可填讀值)。"""
+    for col, allowed in _POL_VALUES.items():
+        v = (r.get(col) or "").strip().upper()
+        if not v or (col == "fail_state" and (r.get("type") or "").upper() != "BOOL"):
+            continue
+        if v not in allowed:
+            return f"{col} {r.get(col)!r} 應為 {' / '.join(a if col != 'safety' else a.lower() for a in allowed)}"
+    if (r.get("contact") or "").strip() and (r.get("type") or "").upper() not in ("", "BOOL"):
+        return "contact(NO / NC)只用於 BOOL 點位"
+    return None
+
+
+def polarity_note(r):
+    """點位的極性摘要(附在註解後面,例 `[NC; TRUE=未按下; 斷線=FALSE; 安全=hardwired]`);沒有極性欄位回傳 ''。"""
+    parts = []
+    if (r.get("contact") or "").strip():
+        parts.append(r["contact"].strip().upper())
+    if (r.get("active") or "").strip():
+        parts.append(f"TRUE={r['active'].strip()}")
+    if (r.get("fail_state") or "").strip():
+        parts.append(f"斷線={r['fail_state'].strip().upper() if (r.get('type') or '').upper() == 'BOOL' else r['fail_state'].strip()}")
+    sf = (r.get("safety") or "").strip().lower()
+    if sf and sf != "none":
+        parts.append(f"安全={sf}")
+    return f"[{'; '.join(parts)}]" if parts else ""
+
+
+def _with_polarity(comment, r):
+    note = polarity_note(r)
+    return (comment + " " + note if comment else note) if note else comment
 
 
 def _address(r, d):
@@ -83,8 +119,12 @@ def parse_tags(text):
         addr, aerr = _address(r, d)
         if aerr:
             raise STError(f"tag table line {i}: {aerr}")
+        perr = _polarity_error(r)
+        if perr:
+            raise STError(f"tag table line {i}: {perr}")
         rows.append({"name": r["name"], "type": r["type"].upper(), "section": "VAR" if addr else SECTIONS[d],
-                     "init": r.get("init", ""), "comment": r.get("comment", ""), "address": addr})
+                     "init": r.get("init", ""), "comment": _with_polarity(r.get("comment", ""), r), "address": addr,
+                     **{c: r.get(c, "") for c in POLARITY_COLS}})
     return rows
 
 
@@ -146,8 +186,9 @@ def _preview(text):
             d = (r.get("direction") or "VAR").upper()
             row = {"line": i, "name": r.get("name", ""), "type": (r.get("type") or "").upper(),
                    "direction": d, "section": SECTIONS.get(d, ""), "init": r.get("init", ""),
-                   "comment": r.get("comment", ""), "error": None}
+                   "comment": r.get("comment", ""), "error": None, **{c: r.get(c, "") for c in POLARITY_COLS}}
             row["address"], aerr = _address(r, d)
+            perr = _polarity_error(r)
             if row["address"] and not aerr:
                 row["section"] = "VAR"
             if extra:
@@ -164,6 +205,8 @@ def _preview(text):
                 row["error"] = "缺少 type"
             elif aerr:
                 row["error"] = aerr
+            elif perr:
+                row["error"] = perr
             if row["name"]:
                 seen.setdefault(row["name"].lower(), i)
             row["warn"] = None if row["error"] else _safety_warn(row)

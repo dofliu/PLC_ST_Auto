@@ -23,7 +23,7 @@ from xml.sax.saxutils import escape
 
 from .interpreter import STError
 from .parser import parse_addr
-from .tags import preview_tags
+from .tags import _with_polarity, preview_tags
 
 _ARR = re.compile(r"^ARRAY\s*\[\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*\]\s*OF\s+(\w+)$", re.I)
 _BYTES = {"BOOL": 0, "SINT": 1, "USINT": 1, "BYTE": 1, "CHAR": 1, "INT": 2, "UINT": 2, "WORD": 2,
@@ -93,6 +93,7 @@ def tag_rows(csv_text):
         raise STError("點位表沒有任何點位")
     for r in pv["rows"]:
         r["direction"] = {"CONSTANT": "CONST"}.get(r["direction"], r["direction"])
+        r["comment"] = _with_polarity(r["comment"], r)  # E13:各廠牌標籤表註解帶上接線極性
     return pv["rows"]
 
 
