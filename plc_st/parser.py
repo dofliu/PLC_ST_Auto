@@ -222,13 +222,22 @@ class Parser:
         LLM 先寫 PROGRAM 再寫 FB 都常見),語意與寫在前面相同;匯出時由 workspace.normalize 依相依順序重排。"""
         functions, fbdefs, types, enums, gdecls = {}, {}, {}, {}, []
         self._toplevel(functions, fbdefs, types, enums, gdecls)
-        name = "Main"
-        if self.accept("kw", "PROGRAM"):
+        name, hdr_line = "Main", None
+        if self.is_("kw", "PROGRAM"):
+            hdr_line = self.next()[2]
             name = self.expect("id")[1]
         decls = []
         while self.peek()[0] == "kw" and self.peek()[1] in SECTIONS:
             decls += self.var_block()
         body = self.statements({"END_PROGRAM"})
+        # 沒有 PROGRAM 標頭的片段(只有 VAR + 敘述)可以模擬;但標頭與 END_PROGRAM 只寫一半是不完整的程式:
+        # 2026-12-19 使用者實測 gpt-5.4-mini 有 6 題漏寫 `PROGRAM <名稱>`,原本 parse / check 都通過、匯出才失敗,修正迴圈沒有機會補上
+        if self.is_("kw", "END_PROGRAM") and hdr_line is None:
+            raise STError(f"line {self.peek()[2]}: END_PROGRAM without a PROGRAM header; the program must start with "
+                          "'PROGRAM <name>' before its first VAR block (required by every IEC 61131-3 tool and for export)")
+        if hdr_line is not None and not self.is_("kw", "END_PROGRAM"):
+            raise STError(f"line {hdr_line}: PROGRAM {name} has no END_PROGRAM (the answer may be truncated); "
+                          "end the program with END_PROGRAM")
         if self.accept("kw", "END_PROGRAM"):
             self._toplevel(functions, fbdefs, types, enums, gdecls)
             if self.is_("kw", "PROGRAM"):
