@@ -271,9 +271,11 @@ class Prompts(unittest.TestCase):
         self.assertEqual(rounds, 1)
         self.assertIn("has no PROGRAM ... END_PROGRAM (it only defined: FB FB_Latch)", prov.calls[1][1])
         self.assertEqual([i for i in issues if i.severity == "error"], [])
-        prov = Scripted(["x := TRUE;"])  # 沒有 PROGRAM 標頭的舊寫法不受影響(交給 check)
+        # 沒有 PROGRAM 的片段:虛擬 PLC 可以模擬,但無法匯出 → 產生時是 error(2026-12-19 起;原本交給 check、不回饋)
+        prov = Scripted(["x := TRUE;"])
         _, issues, _ = generate_checked(prov, "x", max_rounds=0)
-        self.assertFalse(any("has no PROGRAM" in i.msg for i in issues))
+        self.assertTrue(any("has no PROGRAM <name> ... END_PROGRAM wrapper" in i.msg and i.severity == "error" for i in issues))
+        self.assertFalse(any("it only defined" in i.msg for i in issues))
 
     def test_mock_single_shot_unchanged(self):
         out = Mock().complete(system_prompt("iec"), "Requirement:\nstart stop")

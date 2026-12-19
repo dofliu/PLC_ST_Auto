@@ -422,11 +422,20 @@ def _scenario_issues(code, scenario, vendor):
 
 def _missing_program(code):
     """E8a:允許先定義 FB 之後,LLM 可能只回答 FB 沒有 PROGRAM(check 會當成空的主程式而通過)→ 明確 error 回饋修正。"""
+    from .parser import Parser
     from .workspace import split
+    try:
+        toks = Parser(code).t
+    except STError:
+        return []  # 詞法錯誤:交給 check
+    if not any(k == "kw" and v in ("PROGRAM", "END_PROGRAM", "FUNCTION_BLOCK", "FUNCTION") for k, v, *_ in toks):
+        # 只有 VAR + 敘述的片段:虛擬 PLC 可以模擬,但沒有 PROGRAM 就無法匯出到任何廠牌 → 產生時一律要完整的 PROGRAM
+        return [Issue("error", 0, "the answer has no PROGRAM <name> ... END_PROGRAM wrapper; write one complete "
+                                  "PROGRAM (it is required for export to the target PLC)")]
     try:
         chunks = split(code)
     except STError:
-        return []  # 沒有 PROGRAM 標頭的舊寫法 / 語法錯誤:交給 check
+        return []  # 語法錯誤(含只寫一半的 PROGRAM / END_PROGRAM):check 已列出
     if chunks and not any(c["kind"] == "program" for c in chunks):
         got = ", ".join(f"{c['kind'].upper()} {c['name'] or ''}".strip() for c in chunks)
         return [Issue("error", 0, f"the answer has no PROGRAM ... END_PROGRAM (it only defined: {got}); "

@@ -37,8 +37,7 @@
 - `claude-sonnet-5-5` 題庫只有 BM-03、BM-05、BM-24、BM-26 未通過。
 - **TC 沒有點位表的題目會被改名**:`claude-haiku-5-5` 有 6 題(`stop` ×3、`green`、`raw_in`、`clear`)、`claude-sonnet-5-5` 有 TC-08 / TC-09
   自行改了變數名稱,情境直接 `unknown variable`(2026-11-09 Claude 評測已見過)。有點位表的題庫沒有這個問題 → 實務上請一律附點位表。
-- 「PLCopen 未通過」欄是 PLCopen 匯出結果不是 ok(XSD 不符**或匯出時發生例外**,例如程式無法解析);`gpt-5.4-mini` 的 6 題需要看原始輸出才能分辨,
-  若有任何一支是「check 沒有 error、但 PLCopen XSD 不符」,就是匯出器缺陷(見第 6 節待辦)。
+- 「PLCopen 未通過」欄是 PLCopen 匯出結果不是 ok(XSD 不符**或匯出時發生例外**)。`gpt-5.4-mini` 的 6 題(BM-02、03、07、09、24、28)經使用者分析原始輸出:**都是 LLM 漏寫 `PROGRAM <名稱>` 標頭**(有 `END_PROGRAM`),不是匯出器缺陷;但解析與檢查原本靜默接受(0 error),修正迴圈沒有機會補上 → 已修正為語法錯誤並回饋 LLM(`docs/test_report_ISS1219.md`)。
 - `gpt-5.4-mini` 速度快但題庫 7/30,接近 2026-12-06 的 `gpt-4.1-mini`(9/30),遠低於已下架的推理模型 `gpt-5-mini`(20/30)。
 
 ## 2. E5 平台規則注入:方言警告(`tools/dialect_stats.py`)
@@ -100,7 +99,7 @@ rockwell 剩下的 19 項都是 `TON` 的提醒:程式仍要在虛擬 PLC 上以
 - **建議模型**:實務題目以 `claude-sonnet-5-5` 最穩(題庫 26/30、0 不變式違反);速度優先時 `gemini-2.5-flash` 最快但題庫 8/30。
   不管哪個模型,題庫仍有 13%–77% 的題目最後沒有通過 —— 情境測試與逐週期不變式是必要的,這次 Gemini 多軸版的安全漏洞也是在整合情境被攔下。
 - **待辦(F2 或之後)**:
-  1. `gpt-5.4-mini` 題庫「PLCopen 未通過」6 題:取得原始 `.st` 分類(無法解析 vs 匯出器 XSD 缺陷),若有匯出器缺陷就修正並加回歸測試。
-  2. 把使用者的 `lift4_llm.json` 收進 `examples/multiaxis/`(或依同樣規格撰寫),讓排程能重跑。
+  1. ~~`gpt-5.4-mini` 題庫「PLCopen 未通過」6 題分類~~ → 已完成:LLM 漏寫 PROGRAM 標頭,檢查器改為語法錯誤並回饋修正(`docs/test_report_ISS1219.md`);有金鑰的排程可重跑 gpt-5.4-mini 題庫確認。
+  2. ~~`lift4_llm.json` 收進 repo~~ → 已完成:`examples/multiaxis/lift4_llm.json`(使用者撰寫)。
   3. TC 無點位表的改名問題屬評測設計(盲測不給點位表);v1.1 評估在 TC 需求文字補上變數名稱表。
   4. 有金鑰的排程:`--repeat 3` 補足 U8 的重複次數,確認單次誤差。

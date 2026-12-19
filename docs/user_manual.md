@@ -386,6 +386,7 @@ plc-st workspace examples/workspace/tank_ws.json -o tank.st
 
 檢查內容:語法、未宣告變數、型別不符、寫入 `VAR_INPUT` 或常數、FB 呼叫參數、陣列索引越界(常數)、整數初值超出範圍、
 直接位址大小/重疊,以及依 Profile 的型別限制與**方言警告**。
+**PROGRAM 標頭與 END_PROGRAM 要成對**:有 `END_PROGRAM` 卻沒有 `PROGRAM <名稱>`(或反過來)→ 語法錯誤,產生時回饋 LLM 補上(2026-12-19 使用者實測 `gpt-5.4-mini` 有 6 題漏寫標頭,原本檢查通過、匯出才失敗);只有 VAR + 敘述的片段仍可模擬,但無法匯出,LLM 產生時也算錯誤。
 **輸出位址重疊**:兩個位址重疊的 `%Q` 變數都被程式寫入(例 `Q_Pump2 AT %QX0.1` 與 `Q_State AT %QW0`,寫 `Q_State := 90` 會把
 Q_Pump2 的實際輸出改成 TRUE)→ **錯誤**,產生時回饋 LLM 修正;狀態字這類內部值請放 `%M` 或一般變數。只讀回整個輸出位元組、
 `%M` 的刻意共用(見 7 節共用記憶體)不受影響。
@@ -1592,6 +1593,8 @@ plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/
 `workspace` 逐一印出三個 POU 的結果(`[2/3] ✔ FUNCTION_BLOCK FB_Axis(既有程式)· check 0 error / 0 warning · 單元情境 PASS 14/14 · CASE 9/9(100%)`),
 最後 `工作區完成:3 個 POU 已驗證,合併 360 行 → lift4.st`;`test` 印出模擬時間與快轉比例、21 條回授規則的觸發次數、類比通道量程與覆蓋率;`hw check` 確認組態與 52 個點位
 「沒有問題」;`export` 提醒程式列出 6 項現場假設。手機上也能操作(「產生」頁的範例選單與按鈕在畫面內,見第 12 節)。
+
+**LLM 產生版**:`examples/multiaxis/lift4_llm.json` 保留 `types.st`,FB_Axis 與 Lift4 改由 LLM 依需求文字逐一產生,同樣以單元情境 14 步與整合情境 38 步驗證(需求文字由使用者撰寫並實測:2026-12-19 `claude-sonnet-5-5`、`gpt-5.4-mini` 都是 2 次呼叫、0 輪修正就通過,見 `docs/eval_report_20261219_user.md`)。指令:`plc-st workspace examples/multiaxis/lift4_llm.json --provider claude --model claude-sonnet-5-5 -o lift4_llm.st`(需要 API 金鑰)。
 
 ---
 
