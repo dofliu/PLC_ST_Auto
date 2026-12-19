@@ -1,4 +1,4 @@
-{"description": "E8a 多 POU 工作區(LLM 版):與 tank_ws.json 相同的儲槽轉送站,FB_Valve 與 Main 改由 LLM 逐一產生;FB 先通過單元情境才組裝主程式。用法:plc-st workspace examples/workspace/tank_llm.json --provider openai --model gpt-5-mini -o tank.st",
+{"description": "E8a 多 POU 工作區(LLM 版):與 tank_ws.json 相同的儲槽轉送站,FB_Valve 與 Main 改由 LLM 逐一產生;FB 先通過單元情境才組裝主程式。用法:plc-st workspace examples/workspace/tank_llm.json --provider claude --model claude-sonnet-5-5 -o tank.st",
  "profile": "siemens-s7-1200",
  "max_rounds": 3,
  "pous": [
