@@ -24,11 +24,12 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 ## 目前狀態(2026-12-18)
 **v1.0 發布前驗收中(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
 階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔,接著 F2 全專案回歸,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
-- 測試:單元測試 1499 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、32 套 UI E2E(Playwright)、
+- 測試:單元測試 1503 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、32 套 UI E2E(Playwright)、
   打包(wheel 安裝 + Docker),以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`:84 支程式,75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。實務工控題庫 30 題(`plc-st bench`):參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥ 3 種廠牌匯出。
-- LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測):2026-12-06 gpt-5-mini 31/44、gpt-4.1-mini 18/44(`docs/eval_report_20261206_openai.md`);
-  階段 E 改版 prompt(平台規則、允許 FB、假設固定格式)後的真實評測與 Claude 44 題待 API 金鑰,不以 mock 代替。
+- LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測),2026-12-19 使用者實測(階段 E 新 prompt,每題 1 次):claude-sonnet-5-5 **35/44**(題庫 26/30、安全不變式違反 0)、
+  claude-haiku-5-5 24/44、gpt-5.4-mini 17/44、gemini-2.5-flash 15/44;平台規則注入後 rockwell 方言警告每支 9.5 → 0.63 項、現場假設格式遵循率 100%、
+  範例 SOP 加 RAG 後 claude-sonnet-5-5 由 19 處不符變成一次通過(`docs/eval_report_20261219_user.md`;舊 prompt 見 `docs/eval_report_20261206_openai.md`)。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 58 項待驗證項目(每項有匯入步驟、預期結果、範例檔;S7-1200 建議順序見清單第 0 節,
   含多軸綜合範例 HV-S13 的 PLCSIM 冒煙測試;CASE 覆蓋率、設備回授、快轉等虛擬 PLC 專屬功能不需實機,見清單 1.1 節),
   `python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案(附虛擬 PLC 情境結果);歡迎有實機的使用者協助勾選回報。
@@ -229,7 +230,7 @@ LLM 單次回應的輸出上限用 `--max-tokens N` 調整(Claude 預設 16384,�
 ## LLM 評測 (M30、C4)
 ```
 python -m plc_st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --repeat 3
-python -m plc_st eval --provider openai --model gpt-5-mini --suite bench      # 只跑 30 題實務題庫
+python -m plc_st eval --provider openai --model gpt-5.4-mini --suite bench    # 只跑 30 題實務題庫(gpt-5-mini 已於 2026-12 下架)
 ```
 共 44 題(`--suite all`,預設):
 - `tc` 14 個功能案例 TC-01–TC-14(工控原語、點位表、RAG、方言、TC6 XSD、多廠牌匯出、情境修正、防溢位、安全假設、Web API),判定條件固定寫在 `plc_st/llm_eval.py`。

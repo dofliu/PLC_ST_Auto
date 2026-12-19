@@ -64,12 +64,12 @@ const stub = http.createServer((req, res) => {
 
   // ---- 2. LLM 設定(截圖時 Base URL 留空,截圖後才指向本機假端點) ----
   await T('set');
-  await pg.selectOption('#prov', 'openai'); await pg.fill('#model', 'gpt-5-mini');
+  await pg.selectOption('#prov', 'openai'); await pg.fill('#model', 'gpt-5.4-mini');
   await pg.fill('#key', 'sk-demo-not-a-real-key'); await pg.fill('#rounds', '3');
   await pg.waitForFunction("document.getElementById('ver').textContent!=='—'");
   ok('D2-03 設定頁「關於」顯示版本', /\d+\.\d+\.\d+/.test(await pg.innerText('#ver')), await pg.innerText('#ver'));
   await shot('02_llm_settings.png');
-  // 之後的畫面來自本機固定回應端點,model 改名為 demo-fixed-reply,避免截圖被誤認為真實 gpt-5-mini 的輸出
+  // 之後的畫面來自本機固定回應端點,model 改名為 demo-fixed-reply,避免截圖被誤認為真實 gpt-5.4-mini 的輸出
   await pg.fill('#base', `http://127.0.0.1:${STUB_PORT}/v1`); await pg.fill('#model', 'demo-fixed-reply');
 
   // ---- 3. 產生:預設勾選的「以測試頁情境驗證」此時還是範例馬達情境 → D2-F1 自動略過,不浪費修正輪 ----

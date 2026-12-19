@@ -183,7 +183,7 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 
 | Provider | 金鑰(UI 留空時改用伺服器環境變數) | 預設 Model(Model 欄留空時) | 備註 |
 |---|---|---|---|
-| `openai` | `OPENAI_API_KEY` | `gpt-4o` | 可填 `gpt-5-mini` 等;Base URL 可指向相容 OpenAI API 的服務 |
+| `openai` | `OPENAI_API_KEY` | `gpt-4o` | 可填 `gpt-5.4-mini` 等(`gpt-5-mini` 已於 2026-12 下架,HTTP 404);Base URL 可指向相容 OpenAI API 的服務 |
 | `claude` | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` | |
 | `gemini` | `GEMINI_API_KEY` | `gemini-2.5-flash` | 原預設 `gemini-2.0-flash` 已被 Google 下架(HTTP 404),1.0 起改為 2.5 |
 | `ollama` | 不需要 | `llama3.1` | 本機模型,Base URL 預設 `http://localhost:11434` |
@@ -221,7 +221,7 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 
 > **截圖說明**:為了讓畫面可重現,本手冊第 5、8.3 節截圖中的 LLM 回應來自 `tests/ui_d2.js` 的本機固定回應端點
 > (Model 顯示為 `demo-fixed-reply`,內容為題庫參考解,初稿故意少宣告 `coast : TOF`)。真實模型的輸出每次都不同,
-> 實際表現見 [14.3](#143-真實模型產生範例bm-02--gpt-5-mini) 與 `docs/eval_report_20261206_openai.md`。
+> 實際表現見 [14.2](#142-llm-評測)(2026-12-19 三家模型 44 題)、[14.3](#143-真實模型產生範例bm-02--gpt-5-mini) 與 `docs/eval_report_20261219_user.md`。
 
 **產生之後一定要讀程式**:確認互鎖、停止優先、上電狀態等安全條件確實寫在程式裡,而不是只「通過了這次的測試」。
 
@@ -368,7 +368,7 @@ plc-st workspace examples/workspace/tank_ws.json -o tank.st
 [3/3] ✔ PROGRAM Main(既有程式)· check 0 error / 0 warning · 整合情境 PASS 6/6 · CASE 4/4(100%)
 工作區完成:3 個 POU 已驗證,合併 86 行 → tank.st
 ```
-- LLM 產生:`plc-st workspace examples/workspace/tank_llm.json --provider openai --model gpt-5-mini -o tank.st`
+- LLM 產生:`plc-st workspace examples/workspace/tank_llm.json --provider claude --model claude-sonnet-5-5 -o tank.st`
   (`--max-rounds`、`--index`(每個 POU 以自己的需求檢索 RAG)、`--price`、`--json`、`--out-dir 資料夾`(每個 POU 另存 `<名稱>.st`))
 - 單獨測一個 FB:`plc-st test examples/workspace/fb_valve.st examples/workspace/fb_valve.unit.json --pou FB_Valve`
 - 合併幾個 POU 檔(依相依順序重排、PROGRAM 最後,並檢查):`plc-st merge main.st fb_valve.st types.st -o all.st`
@@ -1214,10 +1214,10 @@ VAR_OUTPUT
 **產生**(`@檔案` 表示從檔案讀需求;`--scenario` 讓情境也參與修正;沒有金鑰可先用 `--provider mock` 試流程)
 ```
 plc-st generate @req.md --tags points.csv --provider mock -o mock.st
-plc-st generate @req.md --tags points.csv --provider openai --model gpt-5-mini --scenario scenario.json -o main.st
+plc-st generate @req.md --tags points.csv --provider openai --model gpt-5.4-mini --scenario scenario.json -o main.st
 plc-st generate @req.md --tags points.csv --provider claude --index docs.idx.json --top-k 4 -o main.st
 plc-st generate @req.md --tags points.csv --provider claude --max-tokens 16000 -o main.st
-plc-st generate @req.md --tags points.csv --provider openai --model gpt-5-mini --profile rockwell --price 0.25,2 -o main.st
+plc-st generate @req.md --tags points.csv --provider openai --model gpt-5.4-mini --profile rockwell --price 0.25,2 -o main.st
 ```
 產生後自動執行 check;有修正時印出 `info: auto-repair used 1 round(s)`。`--profile` 決定 prompt 帶入的平台規則(見 [5.1](#51-依廠牌-profile-的平台規則));
 每次結束印出服務端回報的 token 用量,加 `--price 輸入,輸出`(USD / 百萬 tokens)時一併估算費用(見 [5.2](#52-token-用量與估算費用))。回應被截斷時印出
@@ -1420,8 +1420,8 @@ PASS  BM-02  馬達正逆轉互鎖 + 換向停頓時間  [匯出 5/5: plcopen✓
 ### 14.2 LLM 評測
 比較不同模型在 44 題(14 個功能案例 + 30 題題庫)上的表現。題庫是**盲測**:LLM 只拿到需求與點位表,情境與安全不變式不放進 prompt。
 ```
-plc-st eval --provider openai --model gpt-5-mini --suite bench
-plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --repeat 3
+plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all
+plc-st eval --provider openai --model gpt-5.4-mini --suite bench
 ```
 輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、耗時、token、未通過分類、方言警告)與每一輪的 `.st`。
 
@@ -1429,14 +1429,28 @@ plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5
 與注入平台規則前的輸出比較:
 ```
 python tools/dialect_stats.py docs/eval_20261206/results_*.json --profile rockwell   # 注入前(2026-12-06 輸出,iec prompt)
-plc-st eval --provider openai --model gpt-5-mini --suite bench --profile rockwell   # 注入後
+plc-st eval --provider openai --model gpt-5.4-mini --suite bench --profile rockwell   # 注入後
 python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwell
 ```
-2026-12-06 的實測(每題 1 次):gpt-5-mini **31/44**(題庫 20/30)、gpt-4.1-mini **18/44**(題庫 9/30),
-詳見 `docs/eval_report_20261206_openai.md`。也就是說,**即使是較好的模型,仍有約三分之一的實務題目沒有一次做對**,這正是需要情境測試的原因。
+**2026-12-19 使用者實測**(階段 E 的新 prompt:平台規則、允許 FB、假設固定格式;每題 1 次,單次誤差約 ±4 題;排程尚未重現),
+詳見 `docs/eval_report_20261219_user.md`:
+
+| 模型 | 44 題 | 功能案例 TC | 題庫 BM | 題庫安全不變式違反 | 平均每題 |
+|---|---:|---:|---:|---:|---:|
+| `claude-sonnet-5-5` | **35/44** | 9/14 | **26/30** | 0 | 15.0 s |
+| `claude-haiku-5-5` | 24/44 | 6/14 | 18/30 | 1 | 20.2 s |
+| `gpt-5.4-mini` | 17/44 | 10/14 | 7/30 | 2 | 8.0 s |
+| `gemini-2.5-flash` | 15/44 | 7/14 | 8/30 | 1 | 4.1 s |
+
+- 平台規則注入後(5.1),`gpt-5.4-mini` 的 rockwell 題庫方言警告每支 0.63 項(注入前 9.5 項)、型別錯誤 0(注入前 96 項);S7-1200 / iec 0 項。
+- 現場假設固定格式(9.4)遵循率 100%(225 / 225 支,舊 prompt 39.9%)。
+- 沒有點位表的功能案例(TC)會有模型自行改變數名稱(例 `stop`),情境直接 `unknown variable` —— 實務上請一律附點位表。
+- 2026-12-06 舊 prompt:`gpt-5-mini` 31/44(題庫 20/30,該模型已下架)、`gpt-4.1-mini` 18/44(題庫 9/30),見 `docs/eval_report_20261206_openai.md`。
+
+也就是說,**最好的模型仍有 4 / 30 道實務題目沒有通過**,這正是需要情境測試與逐週期不變式的原因。
 
 ### 14.3 真實模型產生範例(BM-02 · gpt-5-mini)
-2026-12-07 以第 13 節的指令(`--provider openai --model gpt-5-mini --scenario scenario.json`)實際產生一次:
+2026-12-07 以第 13 節的指令(當時為 `--provider openai --model gpt-5-mini --scenario scenario.json`;`gpt-5-mini` 已於 2026-12 下架)實際產生一次:
 - 共 2 次呼叫(初稿 + 1 輪修正),約 63 秒;產生的程式通過 check,14 步情境(含互鎖不變式)PASS。
 - 程式寫法與參考解不同(用 `TON` + `F_TRIG` + 自保持旗標,而不是 `TOF`),但行為符合需求——情境測試驗的是行為,不是寫法。
 - check 回報 **8 個 `END_IF without ';'` 警告**:這份程式拿去 matiec/OpenPLC 編譯會失敗(8 個錯誤),補上分號後即可編譯、情境仍 PASS。
