@@ -1,0 +1,36 @@
+{
+  "spec_version": 1,
+  "project": "星-三角降壓啟動(題庫 BM-03 寫成控制規格;自行撰寫的匿名範例)",
+  "units": [
+    {
+      "name": "StarDelta",
+      "description": "大型馬達 Y-Δ 降壓啟動:主 + 星形接觸器吸合 5 s → 星形斷開 → 0.3 s 空檔 → 三角形;停止或過載三個接觸器全部斷開。",
+      "io": [
+        {"name": "start", "type": "BOOL", "direction": "IN", "comment": "啟動按鈕", "contact": "NO", "active": "按下", "safety": "none"},
+        {"name": "stop", "type": "BOOL", "direction": "IN", "comment": "停止按鈕", "contact": "NO", "active": "按下", "safety": "none"},
+        {"name": "overload", "type": "BOOL", "direction": "IN", "comment": "過載熱繼電器", "contact": "NO", "active": "跳脫", "safety": "backup", "role": "stop"},
+        {"name": "km_main", "type": "BOOL", "direction": "OUT", "comment": "主接觸器"},
+        {"name": "km_star", "type": "BOOL", "direction": "OUT", "comment": "星形接觸器"},
+        {"name": "km_delta", "type": "BOOL", "direction": "OUT", "comment": "三角形接觸器"},
+        {"name": "running", "type": "BOOL", "direction": "OUT", "comment": "三角形運轉中"}
+      ],
+      "timeouts": [
+        {"name": "STAR_TIME", "seconds": 5, "source": "user", "comment": "星形運轉時間"},
+        {"name": "GAP_TIME", "seconds": 0.3, "source": "user", "comment": "Y → Δ 切換空檔"}
+      ],
+      "sequences": [
+        {"name": "啟動", "steps": ["按 start → km_main + km_star", "STAR_TIME 後 km_star 斷開", "GAP_TIME 後 km_delta 吸合、running"]},
+        {"name": "停止", "steps": ["stop 或 overload → 三個接觸器全部斷開,下次從星形開始"]}
+      ],
+      "interlocks": [
+        {"name": "星形三角形互鎖", "expr": "NOT (km_star AND km_delta)", "source": "user"},
+        {"name": "三角形需主接觸器", "expr": "NOT km_delta OR km_main", "source": "user"},
+        {"name": "星形需主接觸器", "expr": "NOT km_star OR km_main", "source": "user"},
+        {"name": "停止 / 過載時全部斷開", "expr": "NOT ((stop OR overload) AND (km_main OR km_star OR km_delta))", "source": "user"}
+      ],
+      "safety_functions": [
+        {"name": "過載保護", "description": "熱繼電器 95-96 接點串在接觸器線圈迴路;程式停機為功能層備援", "responsibility": "plc_backup", "io": ["overload"]}
+      ]
+    }
+  ]
+}

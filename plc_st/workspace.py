@@ -15,6 +15,8 @@
           {"kind": "fb", "name": "FB_Pump", "requirement": "…", "scenario": {...}},
           {"kind": "program", "name": "Main", "requirement": "@main.txt", "scenario": "main.scenario.json"}]}
 每個 POU 給 `file` / `code`(既有程式,只驗證不呼叫 LLM)或 `requirement`(LLM 產生;`@檔案` 讀檔);路徑相對於 JSON 檔。
+E14:頂層 `"spec": "plant.spec.json"`(控制規格,見 plc_st.spec)→ POU 的 `"unit"`(或與單元同名)對應的單元規格
+放進該 POU 的 prompt(CONTROL SPECIFICATION 區段),單元情境另加規格互鎖產生的逐週期不變式。
 """
 import json
 import os
@@ -383,8 +385,9 @@ def _output_rule(kind, name):
             "Verified POUs listed in the request already exist: call them, never redefine them.")
 
 
-def pou_prompt(kind, name, requirement, verified="", tags_text="", vendor="iec", context=None):
-    """回傳 (system, user):system 同 llm.system_prompt 但輸出規則改為單一 POU;user 附已驗證 POU 的介面。"""
+def pou_prompt(kind, name, requirement, verified="", tags_text="", vendor="iec", context=None, spec_text=None):
+    """回傳 (system, user):system 同 llm.system_prompt 但輸出規則改為單一 POU;user 附已驗證 POU 的介面。
+    E14:spec_text 為這個 POU 對應單元的控制規格區段(spec_assets.prompt_section),放在需求之前。"""
     from .llm import system_prompt
     parts = []
     if context:
@@ -395,6 +398,8 @@ def pou_prompt(kind, name, requirement, verified="", tags_text="", vendor="iec",
                      "```st\n" + lib.strip("\n") + "\n```")
     if kind == "program" and tags_text.strip():
         parts.append("Tag table (declare these exactly):\n" + tags_text.strip())
+    if spec_text and spec_text.strip():
+        parts.append(spec_text.strip())
     parts.append(f"Requirement for {KIND_WORD[kind]} {name}:\n" + requirement.strip())
     return system_prompt(vendor, output=_output_rule(kind, name)), "\n\n".join(parts)
 
@@ -494,12 +499,12 @@ def verify_pou(code, kind, name, verified="", vendor="iec", scenario=None):
 
 
 def generate_pou(provider, kind, name, requirement, verified="", tags_text="", vendor="iec", context=None,
-                 max_rounds=3, scenario=None, on_round=None):
+                 max_rounds=3, scenario=None, on_round=None, spec_text=None):
     """產生單一 POU → check(+ 單元情境)→ error 回饋 LLM 修正,最多 max_rounds 次。
     回傳 (code, issues, rounds, scenario_result);code 只含本次 POU(與 LLM 新增的輔助定義),不含已驗證 POU。"""
     from .llm import build_repair_prompt, extract_st
     kind = kind_of(kind)
-    system, user = pou_prompt(kind, name, requirement, verified, tags_text, vendor, context)
+    system, user = pou_prompt(kind, name, requirement, verified, tags_text, vendor, context, spec_text)
 
     def attempt(prompt):
         code, notes, missing = _select(extract_st(provider.complete(system, prompt), kind), kind, name, verified)
@@ -527,7 +532,7 @@ def plan_check(pous):
     for n, p in enumerate(pous, 1):
         if not isinstance(p, dict):
             raise STError(f"pous[{n}] must be an object")
-        bad = set(p) - {"kind", "name", "requirement", "code", "file", "scenario"}
+        bad = set(p) - {"kind", "name", "requirement", "code", "file", "scenario", "unit"}
         if bad:
             raise STError(f"pous[{n}]: unknown field(s) {', '.join(sorted(bad))}")
         kind = kind_of(p.get("kind"))
@@ -553,13 +558,23 @@ def plan_check(pous):
     return out
 
 
-def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=None, max_rounds=3, on_event=None):
+def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=None, max_rounds=3, on_event=None,
+                       spec=None):
     """依計畫逐一產生 / 驗證 POU,全部通過後合併。provider 可為 None(全部 POU 都有 code 時)。
     context_for(requirement) → RAG 片段(選用);on_event(dict) 於每個 POU 開始 / 每輪 / 完成時呼叫。
+    E14:spec 為控制規格(spec.load_spec);POU 的 `unit`(或與單元同名 / 單元 pou 欄位相同)對應的單元規格
+    加進該 POU 的 prompt,單元情境另加規格互鎖產生的不變式。
     回傳 {"ok", "pous": [...], "code", "issues", "failed"}:有 POU 驗證失敗時停止(ok=False、code=None)。"""
     from .checker import check
     plan = plan_check(pous)
     verified, results = "", []
+    units = {}
+    if spec is not None:
+        from .spec_assets import find_unit, pick_unit
+        for p in plan:
+            u = pick_unit(spec, p["unit"]) if p.get("unit") else find_unit(spec, p["name"])
+            if u:
+                units[p["name"]] = u
 
     def emit(ev):
         if on_event:
@@ -568,8 +583,14 @@ def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=N
     for p in plan:
         kind, name = p["kind"], p["name"]
         emit({"type": "pou_start", "kind": kind, "name": name, "source": "given" if p.get("code") else "llm"})
+        scen, spec_text = p.get("scenario"), None
+        if name in units:
+            from .spec_assets import merge_invariants, prompt_section
+            spec_text = prompt_section(spec, units[name])
+            if scen is not None:
+                scen = merge_invariants(scen, spec, units[name])
         if p.get("code"):
-            code, issues, res = verify_pou(p["code"], kind, name, verified, vendor, p.get("scenario"))
+            code, issues, res = verify_pou(p["code"], kind, name, verified, vendor, scen)
             rounds, source = 0, "given"
         else:
             if provider is None:
@@ -579,7 +600,7 @@ def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=N
             def on_round(n, c, iss, _name=name):
                 emit({"type": "pou_round", "name": _name, "round": n, "code": c, "issues": iss})
             code, issues, rounds, res = generate_pou(provider, kind, name, p["requirement"], verified, tags_text,
-                                                     vendor, ctx, max_rounds, p.get("scenario"), on_round)
+                                                     vendor, ctx, max_rounds, scen, on_round, spec_text)
             source = "llm"
         item = {"kind": kind, "name": name, "source": source, "code": code, "issues": issues, "rounds": rounds,
                 "scenario": res}
@@ -602,7 +623,7 @@ def load_workspace(path):
             raise STError(f"{path}: invalid JSON: {e}") from None
     if not isinstance(spec, dict):
         raise STError(f"{path}: workspace must be a JSON object with \"pous\"")
-    bad = set(spec) - {"profile", "tags", "max_rounds", "pous", "description"}
+    bad = set(spec) - {"profile", "tags", "max_rounds", "pous", "description", "spec"}
     if bad:
         raise STError(f"{path}: unknown field(s) {', '.join(sorted(bad))}")
 
@@ -623,4 +644,8 @@ def load_workspace(path):
         pous.append(p)
     if spec.get("tags"):
         spec["tags_text"] = read(spec["tags"], "utf-8-sig")
+    if spec.get("spec"):  # E14:控制規格(路徑相對於工作區 JSON,或直接內嵌)
+        from .spec import load_spec
+        sp = spec["spec"]
+        spec["spec_data"] = load_spec(sp, base_dir=base) if isinstance(sp, dict) else load_spec(os.path.join(base, sp))
     return spec, pous

@@ -1,0 +1,32 @@
+[
+ {
+  "name": "E14UI-1 規格檔頭 8 項(7 項極性 / 安全責任 + 規格雜湊)直接出現在假設檢核卡(0 / 8 已確認)",
+  "pass": true,
+  "detail": "⚠️ 現場電氣 / 接線假設確認 8"
+ },
+ {
+  "name": "E14UI-2 檢核卡列出 NC 急停極性與安全責任「急停:認證安全繼電器」",
+  "pass": true,
+  "detail": "⚠️ 現場電氣 / 接線假設確認 | 0 / 8 已確認 |  | 程式依賴以下現場條件(停止鈕 NO / NC、急停迴路、換相死區、感測器極性…),靜態檢查與模擬都驗證不到。請到現場逐項確認接線與設定後勾選;程式邏輯改變時需重新確認(勾選只記在這個瀏覽器)。 |  | level(%IW64):斷線時讀到 -32768 | 第 2 行 | auto_on(%I0.0):NO 接點,TRUE = 自動 | 第 3 行 | estop_o"
+ },
+ {
+  "name": "E14UI-3 SCL 匯出預覽:安全責任清單在 OB / FB 本體的假設註解內",
+  "pass": true,
+  "detail": "BEGIN@970 安全責任@1384"
+ },
+ {
+  "name": "E14UI-4 參考程式 + 規格不變式:PASS 15/15",
+  "pass": true,
+  "detail": "PASS · 15/15 步驟 · 22 項檢查"
+ },
+ {
+  "name": "E14UI-5 拿掉溢流停泵 → 規格不變式「規格:溢流時泵浦停止」違反(含週期)",
+  "pass": true,
+  "detail": "FAIL step 觸發 overflow_ok(NC,FALSE = 溢流): ⚠ 規格:溢流時泵浦停止 違反 @第 6042 週期 | FAIL step 觸發 overflow_ok(NC,FALSE = 溢流): pump expected false got true"
+ },
+ {
+  "name": "E14UI-6 沒有頁面錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]
