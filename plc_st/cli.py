@@ -85,15 +85,32 @@ def run(args):
 
 def gen(args):
     price = _price(args.price) if args.price else None  # 先驗證,格式錯誤時不呼叫 LLM
-    req = args.requirement
+    req = args.requirement or ""
     if req.startswith("@"):
         with open(req[1:], encoding="utf-8") as f:
             req = f.read()
+    spec = unit = None
+    if args.unit and not args.spec:
+        raise STError("--unit 要與 --spec 一起使用")
+    if args.spec:  # E14:控制規格 → prompt 區段、點位表(未給 --tags 時)、不變式、程式與規格一致檢查
+        from .spec import load_spec
+        from .spec_assets import pick_unit
+        spec = load_spec(args.spec)
+        unit = pick_unit(spec, args.unit)
+        if not req.strip():
+            req = unit.get("description") or ""
+    if not req.strip():
+        raise STError("需要需求文字(或 --spec 的單元有 description)")
     tags = ""
     if args.tags:
         with open(args.tags, encoding="utf-8-sig") as f:
             text = f.read()
         validate_tags(text)  # U2:點位表有錯誤時不呼叫 LLM
+        tags = tags_to_var_blocks(text)
+    elif spec and unit["io"]:
+        from .spec import unit_tags_csv
+        text = unit_tags_csv(unit)
+        validate_tags(text)
         tags = tags_to_var_blocks(text)
     prov = get_provider(args.provider, model=args.model, base_url=args.base_url, max_tokens=args.max_tokens)
     ctx = None
@@ -105,9 +122,20 @@ def gen(args):
     if args.scenario:
         with open(args.scenario, encoding="utf-8") as f:
             scenario = f.read()
+    spec_text = extra = None
+    if spec:
+        from .spec import check_program
+        from .spec_assets import invariants, merge_invariants, prompt_section, scenario_skeleton
+        spec_text = prompt_section(spec, unit)
+        if scenario is not None:
+            scenario = merge_invariants(scenario, spec, unit)
+        elif invariants(unit):  # 沒有情境時以規格的情境骨架驗證(沒有 expect 的步驟只檢查互鎖不變式)
+            scenario = scenario_skeleton(spec, unit)
+        extra = lambda code: check_program(spec, code, unit=unit["name"])  # noqa: E731
     meter = UsageMeter(prov)
     try:
-        code, issues, rounds = generate_checked(prov, req, tags, args.profile, ctx, args.max_rounds, scenario)
+        code, issues, rounds = generate_checked(prov, req, tags, args.profile, ctx, args.max_rounds, scenario,
+                                                spec_text=spec_text, extra_check=extra)
     finally:  # U3a:失敗(例:回應被截斷)前已呼叫的 token 也已計費,一併列出
         if meter.calls:
             print(usage_line(meter.totals(), price), file=sys.stderr)
@@ -115,6 +143,9 @@ def gen(args):
         print(f"info: auto-repair used {rounds} round(s)", file=sys.stderr)
     for i in issues:
         print(i, file=sys.stderr)
+    if spec:  # 檔頭附規格的點位極性 / 安全責任(假設檢核卡、匯出檔都帶著)
+        from .spec_assets import apply_header
+        code = apply_header(code, spec, unit)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(code)
@@ -173,9 +204,16 @@ def test_cmd(a):
             rk = build(f.read())
         analog = analog_map(rk, parse(src), addressing_for(a.profile) if a.profile else "s7")
     with open(a.scenario, encoding="utf-8") as f:
-        t0 = time.monotonic()
-        res = run_scenario_full(src, f.read(), profile=a.profile, fast=not a.no_fast, analog=analog)
-        secs = time.monotonic() - t0
+        scen = f.read()
+    if a.unit and not a.spec:
+        raise STError("--unit 要與 --spec 一起使用")
+    if a.spec:  # E14:加上規格互鎖產生的逐週期不變式
+        from .spec import load_spec
+        from .spec_assets import merge_invariants
+        scen = merge_invariants(scen, load_spec(a.spec), a.unit or _only_unit(a.spec, src))
+    t0 = time.monotonic()
+    res = run_scenario_full(src, scen, profile=a.profile, fast=not a.no_fast, analog=analog)
+    secs = time.monotonic() - t0
     fails, cov, ff = failures(res["steps"]), res["coverage"], res["fast_forward"]
     low = (a.require_coverage is not None and cov["percent"] is not None
            and cov["percent"] < a.require_coverage)
@@ -256,7 +294,7 @@ def workspace_cmd(a):
 
     meter = UsageMeter(prov) if prov else None
     try:
-        res = generate_workspace(prov, pous, tags, profile, ctx, max_rounds, on_event)
+        res = generate_workspace(prov, pous, tags, profile, ctx, max_rounds, on_event, spec=spec.get("spec_data"))
     finally:
         if meter and meter.calls:
             print(usage_line(meter.totals(), price), file=sys.stderr)
@@ -441,7 +479,7 @@ def build_parser():
     c.add_argument("--spec", metavar="JSON", help="控制規格(E13):程式與規格一致(I/O 宣告、設定值 / 逾時常數、停止輸入極性、"
                                                   "hardwired 輸出),訊息以 spec 開頭")
     c.add_argument("--unit", help="與 --spec 一起用:規格中的單元名稱(預設依 POU 名稱對應)")
-    sp = sub.add_parser("spec", help="控制規格(E13):完整度檢查、簽核、轉成點位表")
+    sp = sub.add_parser("spec", help="控制規格(E13 / E14):完整度檢查、簽核、轉成點位表 / 情境骨架 / prompt 區段 / 檔頭")
     sps = sp.add_subparsers(dest="spec_cmd", required=True)
     spc = sps.add_parser("check", help="規格完整度:TBD / 沒有來源的數值、互鎖引用不存在的點位、安全功能責任、NC 輸入斷線狀態"
                                        "→ 完整度百分比與待補清單;規格有錯 exit 1(--strict:未達 100% 也 exit 1)")
@@ -453,6 +491,20 @@ def build_parser():
     sps_.add_argument("--by", required=True, help="簽核人")
     sps_.add_argument("--date", help="日期(預設今天,YYYY-MM-DD)")
     sps_.add_argument("-o", "--output", help="輸出檔(預設覆寫原檔)")
+    sss = sps.add_parser("scenario", help="規格 → 情境骨架 JSON(E14):互鎖 → 逐週期不變式、啟停順序 / 逾時 / 停止輸入觸發與復歸 / "
+                                          "類比斷線各一步(每步 todo 寫明要補的 set / expect),可直接 plc-st test")
+    sss.add_argument("file")
+    sss.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
+    sss.add_argument("--scan-ms", type=int, default=100)
+    sss.add_argument("-o", "--output", help="輸出 JSON 檔(預設 stdout)")
+    ssp = sps.add_parser("prompt", help="規格 → 送給 LLM 的「CONTROL SPECIFICATION」區段(E14,generate --spec 使用)")
+    ssp.add_argument("file")
+    ssp.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
+    ssh = sps.add_parser("header", help="規格 → 程式檔頭的假設 / 安全責任註解(E14);--st 指定程式時輸出加上檔頭後的程式")
+    ssh.add_argument("file")
+    ssh.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
+    ssh.add_argument("--st", metavar="FILE", help="要加上檔頭的 ST 程式(已有同一單元的規格檔頭時換成新的)")
+    ssh.add_argument("-o", "--output", help="輸出檔(預設 stdout)")
     spt = sps.add_parser("tags", help="單元的 io → 點位表 CSV(含 contact / active / fail_state / safety 欄位)")
     spt.add_argument("file")
     spt.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
@@ -469,7 +521,7 @@ def build_parser():
                    help="機架組態(E11 H5,搭配 --format tia):沒有位址的 BOOL 輸入 / 輸出依機架配置到空的 DI / DQ 通道"
                         "(同 hw assign)、類比點註解附量程與工程值、位址與機架交叉檢查(hw: 警告);其他格式只提醒沒有套用")
     g = sub.add_parser("generate", help="呼叫 LLM 產生 ST,並以靜態檢查驗證(輸出到 stdout 或 -o)")
-    g.add_argument("requirement", help="需求文字,或 @檔案 讀取")
+    g.add_argument("requirement", nargs="?", help="需求文字,或 @檔案 讀取(有 --spec 時可省略,改用單元的 description)")
     g.add_argument("--provider", default="ollama", help="gemini|openai|claude|ollama|mock(離線示範)")
     g.add_argument("--model")
     g.add_argument("--base-url")
@@ -481,6 +533,11 @@ def build_parser():
     g.add_argument("--max-tokens", type=int, metavar="N",
                    help="LLM 單次回應的輸出 token 上限(Claude 預設 16384,其他 provider 預設沿用服務端設定);回應被截斷時調高")
     g.add_argument("--scenario", help="情境腳本 JSON;check 通過後在虛擬 PLC 驗證,不符則回饋 LLM 修正")
+    g.add_argument("--spec", metavar="JSON",
+                   help="控制規格(E14):prompt 加「CONTROL SPECIFICATION」區段、未給 --tags 時用規格的點位、"
+                        "互鎖成為情境不變式(沒有 --scenario 時用規格的情境骨架)、程式與規格不一致的 error 回饋修正、"
+                        "輸出檔頭附點位極性與安全責任")
+    g.add_argument("--unit", help="與 --spec 一起用:規格中的單元名稱(規格只有一個單元時可省略)")
     g.add_argument("--price", metavar="IN,OUT",
                    help="估算費用:輸入,輸出 USD/百萬 token(依官方價目自行填入,例 3,15);結束時與 token 用量一起印出")
     g.add_argument("-o", "--output")
@@ -493,6 +550,8 @@ def build_parser():
     s.add_argument("--json", action="store_true", help="以 JSON 輸出 passed / failures / steps / coverage")
     s.add_argument("--pou", metavar="NAME",
                    help="單元測試 FUNCTION_BLOCK / FUNCTION NAME(自動產生測試外殼,情境用 FB 的參數名稱 set / expect)")
+    s.add_argument("--spec", metavar="JSON", help="控制規格(E14):情境加上規格互鎖產生的逐週期不變式(名稱以「規格:」開頭)")
+    s.add_argument("--unit", help="與 --spec 一起用:規格中的單元名稱(預設依 POU 名稱對應)")
     s.add_argument("--no-fast", action="store_true",
                    help="關閉計時器快轉(E6),每個掃描週期都實際執行(結果相同,只是較慢;用於比對)")
     s.add_argument("--rack", metavar="JSON",
@@ -533,6 +592,8 @@ def build_parser():
     e.add_argument("--format", default="plcopen")
     e.add_argument("-o", "--output")
     e.add_argument("--validate", action="store_true", help="plcopen:以 TC6 XSD 驗證(需 lxml),失敗 exit 1")
+    e.add_argument("--spec", metavar="JSON", help="控制規格(E14):匯出檔附點位極性與安全責任清單(放進 PROGRAM 本體的假設註解)")
+    e.add_argument("--unit", help="與 --spec 一起用:規格中的單元名稱(預設依 PROGRAM 名稱對應)")
     am = sub.add_parser("assumptions", help="列出程式註解中的現場電氣 / 接線假設((* ASSUMPTIONS: … *) 等),上機前逐項確認")
     am.add_argument("file")
     am.add_argument("--json", action="store_true", help="輸出 JSON(items:text / line / key、logic、count)")
@@ -591,8 +652,22 @@ def build_parser():
     return p
 
 
+def _only_unit(spec, src):
+    """--spec 沒給 --unit:規格只有一個單元 → 它;否則依程式中的 PROGRAM / FUNCTION_BLOCK 名稱對應。"""
+    from .spec import load_spec
+    from .spec_assets import find_unit
+    sp = load_spec(spec) if isinstance(spec, str) else spec
+    if len(sp["units"]) == 1:
+        return sp["units"][0]["name"]
+    for m in re.finditer(r"\b(?:PROGRAM|FUNCTION_BLOCK)\s+(\w+)", src, re.I):
+        u = find_unit(sp, m.group(1))
+        if u:
+            return u["name"]
+    raise STError(f"spec: 程式中找不到規格單元對應的 POU,請用 --unit 指定(有:{', '.join(u['name'] for u in sp['units'])})")
+
+
 def spec_cmd(a):
-    """E13 控制規格:check / sign / tags。"""
+    """E13 / E14 控制規格:check / sign / tags / scenario / prompt / header。"""
     from .spec import format_spec_check, load_spec, sign, spec_check, unit_tags_csv
     spec = load_spec(a.file)
     if a.spec_cmd == "check":
@@ -616,6 +691,26 @@ def spec_cmd(a):
             f.write("\n")
         print(f"signed by {out['signoff']['by']} {out['signoff']['date']} hash {out['signoff']['hash']}"
               f" -> {a.output or a.file}")
+        return 0
+    if a.spec_cmd in ("scenario", "prompt", "header"):
+        from .spec_assets import apply_header, header_block, pick_unit, prompt_section, scenario_skeleton
+        unit = pick_unit(spec, a.unit)
+        if a.spec_cmd == "prompt":
+            print(prompt_section(spec, unit))
+            return 0
+        if a.spec_cmd == "scenario":
+            text = json.dumps(scenario_skeleton(spec, unit, a.scan_ms), ensure_ascii=False, indent=1) + "\n"
+        elif a.st:
+            with open(a.st, encoding="utf-8") as f:
+                text = apply_header(f.read(), spec, unit)
+        else:
+            text = header_block(spec, unit) + "\n"
+        if a.output:
+            with open(a.output, "w", encoding="utf-8") as f:
+                f.write(text)
+            print(f"wrote {a.output}", file=sys.stderr)
+        else:
+            sys.stdout.write(text)
         return 0
     units = spec["units"]
     if a.unit:
@@ -656,7 +751,15 @@ def main(argv=None):
         if a.cmd == "export":
             from .export import export
             with open(a.file, encoding="utf-8") as f:
-                out = export(f.read(), a.format)
+                src = f.read()
+            if a.unit and not a.spec:
+                raise STError("--unit 要與 --spec 一起使用")
+            if a.spec:  # E14:檔頭附規格的點位極性與安全責任清單(匯出時帶進 PROGRAM 本體)
+                from .spec import load_spec
+                from .spec_assets import apply_header
+                sp = load_spec(a.spec)
+                src = apply_header(src, sp, a.unit or _only_unit(sp, src))
+            out = export(src, a.format)
             if a.validate:
                 if a.format != "plcopen":
                     raise STError("--validate 僅支援 --format plcopen")

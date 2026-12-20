@@ -140,6 +140,7 @@ v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標
 | 標籤表、位址依機架(E11 H5) | 產生 → 匯出標籤表;匯出 → 🧩 位址依機架 | `plc-st tags --format --rack` | [9.3](#93-點位表--各廠牌標籤表)、[10.5](#105-位址依機架匯出與實機對照表) |
 | 現場假設檢核卡(E10) | 產生 / 匯出 → 現場電氣 / 接線假設 | `plc-st assumptions` | [9.4](#94-現場電氣--接線假設檢核卡匯出前確認) |
 | 控制規格:完整度、簽核、程式與規格一致(E13) | (指令列;規格頁籤 E16) | `plc-st spec check`、`plc-st check --spec` | [6.4](#64-控制規格檢查spec) |
+| 規格 → 情境骨架 / 不變式 / prompt / 檔頭安全責任(E14) | (指令列;規格頁籤 E16) | `plc-st spec scenario`、`plc-st generate --spec`、`plc-st test --spec`、`plc-st export --spec` | [6.4](#64-控制規格檢查spec) |
 | 硬體型錄、機架組態與位址配置(E11 H1 / H2) | 模擬 → 機架 → 機架組態 | `plc-st hw list`、`plc-st hw show`、`plc-st hw assign`、`plc-st hw sheet`、`plc-st check --rack` | [10.1](#101-選擇-cpu-與模組)、[10.2](#102-位址配置與交叉檢查) |
 | RAG 文件庫、範例廠內 SOP(E9) | 文件 | `plc-st index --sample`、`plc-st search` | [11](#11-rag-文件庫)、[11.1](#111-範例廠內-sop一鍵載入) |
 | 手機、平板、雙頁籤 | 底部導覽(≤ 820 px)、頂列「雙頁籤」(≥ 1600 px) | — | [12](#12-手機平板與寬螢幕) |
@@ -562,6 +563,29 @@ plc-st check examples/spec/water_tank.st --spec examples/spec/water_tank.spec.js
 - 標成 `hardwired` 的輸出(由安全繼電器驅動)被程式寫入 → error;責任為 `plc_backup` 的安全功能,其輸入在程式中沒有被讀取 → warning。
 
 題庫 30 題參考解依點位表推定接點型式後 0 誤報;把接點型式反過來,11 個停止類輸入抓到 10 個(另 1 個是「循環停止」請求)。
+
+**規格 → 驗證資產與 prompt(E14)**:簽核後的規格直接轉成產生與驗證要用的東西,全部是確定性的轉換(不經過 LLM):
+
+```
+plc-st spec scenario examples/spec/water_tank.spec.json -o tank.scenario.json   # 情境骨架:互鎖 → 逐週期不變式 + 待補步驟
+plc-st test examples/spec/water_tank.st examples/spec/water_tank.scenario.json --spec examples/spec/water_tank.spec.json
+plc-st spec prompt examples/spec/water_tank.spec.json                            # 送給 LLM 的 CONTROL SPECIFICATION 區段
+plc-st generate --provider openai --model gpt-5.4-mini --spec examples/spec/water_tank.spec.json -o tank.st
+plc-st spec header examples/spec/water_tank.spec.json --st examples/spec/water_tank.st -o tank.st   # 檔頭附極性 / 安全責任
+plc-st export examples/spec/water_tank.st --format scl --spec examples/spec/water_tank.spec.json -o tank.scl
+```
+
+| 規格項目 | 轉成 | 用在 |
+|---|---|---|
+| 互鎖 `interlocks` | 情境的逐週期不變式(名稱以「規格:」開頭) | `test --spec`、`generate --spec`(違反 → 回饋 LLM 修正)、工作區單元情境 |
+| 啟停順序 / 逾時 / 停止類輸入 / 類比斷線值 | 情境骨架的步驟(初始值、每個順序步驟、逾時秒數 + 2 週期、觸發與復歸、斷線),每步 `todo` 寫明要補的 set / expect | `spec scenario` → 補好後 `plc-st test` |
+| 設定值 / 逾時 / 極性 / 安全責任 / 已回答與未回答的問題 | prompt 的「CONTROL SPECIFICATION」區段:常數名稱與數值照規格宣告,**TBD 不得自行假設**(宣告為 0 並註明 TBD) | `generate --spec`、工作區 JSON 頂層 `"spec"`(POU 的 `"unit"` 或同名單元) |
+| 點位極性、斷線值、安全責任、規格雜湊與簽核 | 程式檔頭 `(* ASSUMPTIONS (control spec 單元): … *)` | 現場假設檢核卡([9.4](#94-現場電氣--接線假設檢核卡匯出前確認))直接列出;匯出時帶進 PROGRAM 本體 → 匯出檔附安全責任清單 |
+
+`generate --spec`:沒有 `--tags` 時用規格的點位當點位表、省略需求文字時用單元的 `description`;每一輪除了 `check` 也跑 `check --spec`,
+規格不一致(例:常數值不同、極性寫反)的 error 與不變式違反一樣回饋 LLM 修正;沒有 `--scenario` 時以情境骨架驗證(沒有 expect 的步驟只檢查不變式);
+輸出的程式檔頭附規格的極性與安全責任。離線驗證(`tests/test_e14.py`):題庫 BM-02、BM-03 與水塔範例寫成規格,**只用規格產生的不變式**
+(情境的 expect 拿掉)→ 參考解 0 違反,6 個故意寫錯的版本(換向互鎖、停止優先、過載、Y-Δ 互鎖、溢流、急停)全部抓到。
 
 ---
 

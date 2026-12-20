@@ -1,0 +1,22 @@
+{
+  "description": "水塔供水情境:由 `plc-st spec scenario water_tank.spec.json` 產生的骨架補上 set / expect(E14)。不變式不寫在這裡,用 `plc-st test … --spec water_tank.spec.json` 由規格的互鎖加入。",
+  "scan_ms": 100,
+  "steps": [
+    {"name": "初始:輸入在正常狀態", "set": {"auto_on": false, "estop_ok": true, "stop_pb": false, "overflow_ok": true, "level": 500}, "ms": 200,
+     "expect": {"pump": false, "alarm_high": false, "alarm_low": false, "sensor_fault": false}},
+    {"name": "啟動 1:auto_on = TRUE(液位在中間,不啟動)", "set": {"auto_on": true}, "ms": 1000, "expect": {"pump": false}},
+    {"name": "啟動 2:液位 < LEVEL_ON → pump 啟動", "set": {"level": 250}, "ms": 300, "expect": {"pump": true}},
+    {"name": "停止 1:液位 > LEVEL_OFF → pump 停止", "set": {"level": 850}, "ms": 300, "expect": {"pump": false}},
+    {"name": "低液位警報、泵浦運轉", "set": {"level": 50}, "ms": 300, "expect": {"pump": true, "alarm_low": true}},
+    {"name": "逾時 FILL_TIMEOUT(600 s)液位未回升 → 停泵", "ms": 600200, "expect": {"pump": false, "alarm_low": true}},
+    {"name": "切回手動復歸、液位回升", "set": {"auto_on": false, "level": 250}, "ms": 300, "expect": {"pump": false, "alarm_low": false}},
+    {"name": "再切自動 → 運轉", "set": {"auto_on": true}, "ms": 300, "expect": {"pump": true}},
+    {"name": "觸發 estop_ok(NC,FALSE = 按下)", "set": {"estop_ok": false}, "ms": 300, "expect": {"pump": false}},
+    {"name": "復歸 estop_ok(液位控制自動恢復)", "set": {"estop_ok": true}, "ms": 300, "expect": {"pump": true}},
+    {"name": "觸發 stop_pb(NO,TRUE = 按下)", "set": {"stop_pb": true}, "ms": 300, "expect": {"pump": false}},
+    {"name": "復歸 stop_pb", "set": {"stop_pb": false}, "ms": 300, "expect": {"pump": true}},
+    {"name": "觸發 overflow_ok(NC,FALSE = 溢流)", "set": {"overflow_ok": false}, "ms": 300, "expect": {"pump": false}},
+    {"name": "復歸 overflow_ok", "set": {"overflow_ok": true}, "ms": 300, "expect": {"pump": true}},
+    {"name": "斷線 level(讀到 -32768)", "set": {"level": -32768}, "ms": 300, "expect": {"sensor_fault": true, "pump": false}}
+  ]
+}

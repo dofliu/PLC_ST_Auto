@@ -1,0 +1,35 @@
+{
+  "spec_version": 1,
+  "project": "捲揚馬達正逆轉(題庫 BM-02 寫成控制規格;自行撰寫的匿名範例)",
+  "units": [
+    {
+      "name": "FwdRevInterlock",
+      "description": "輸送捲揚馬達正逆轉控制:按鈕啟動後自保持,正逆轉電氣互鎖,停止後等待 2 秒才可再啟動,停止優先。",
+      "io": [
+        {"name": "fwd_btn", "type": "BOOL", "direction": "IN", "comment": "正轉按鈕", "contact": "NO", "active": "按下", "safety": "none"},
+        {"name": "rev_btn", "type": "BOOL", "direction": "IN", "comment": "逆轉按鈕", "contact": "NO", "active": "按下", "safety": "none"},
+        {"name": "stop", "type": "BOOL", "direction": "IN", "comment": "停止按鈕", "contact": "NO", "active": "按下", "safety": "none", "role": "stop"},
+        {"name": "fwd", "type": "BOOL", "direction": "OUT", "comment": "正轉接觸器"},
+        {"name": "rev", "type": "BOOL", "direction": "OUT", "comment": "逆轉接觸器"},
+        {"name": "wait_lamp", "type": "BOOL", "direction": "OUT", "comment": "換向等待指示"}
+      ],
+      "timeouts": [
+        {"name": "COAST_TIME", "seconds": 2, "source": "user", "comment": "停止後慣性減速等待,期間 wait_lamp = TRUE"}
+      ],
+      "sequences": [
+        {"name": "啟動", "steps": ["靜止且等待結束", "只按一個方向按鈕 → 該方向自保持"]},
+        {"name": "換向", "steps": ["按 stop 停止", "等待 COAST_TIME(wait_lamp)", "再按另一方向"]}
+      ],
+      "interlocks": [
+        {"name": "正逆轉互鎖", "expr": "NOT (fwd AND rev)", "source": "user"},
+        {"name": "停止優先", "expr": "NOT (stop AND (fwd OR rev))", "source": "user"}
+      ],
+      "safety_functions": [
+        {"name": "正逆轉接觸器硬體互鎖", "description": "接觸器 b 接點互鎖(盤內配線);程式互鎖為功能層", "responsibility": "plc_backup", "io": ["stop"]}
+      ],
+      "open_questions": [
+        {"id": "Q1", "question": "上電時是否需要等待?", "answer": "不需要(上電即可啟動)"}
+      ]
+    }
+  ]
+}

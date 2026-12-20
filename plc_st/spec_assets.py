@@ -1,0 +1,326 @@
+"""規格 → 驗證資產與 prompt(E14 / 使用者決定 U21)。
+
+控制規格(plc_st.spec)由人提供並簽核;本模組把規格**確定性地**轉成產生與驗證要用的東西,不經過 LLM:
+
+- `invariants(unit)`:互鎖條件 → 情境的逐週期不變式(`{"name", "expr"}`,TBD 或語法錯誤的略過)。
+- `scenario_skeleton(spec, unit)`:情境骨架(`plc-st spec scenario`)—— 不變式 + 初始步驟(BOOL 輸入設在正常值)
+  + 每個啟停順序步驟 / 逾時 / 停止跳脫輸入的觸發與復歸 / 類比斷線各一步;沒有 expect 的步驟只檢查不變式,
+  `todo` 欄位寫明要補什麼。骨架立即可執行(`plc-st test`),人再依順序補 set / expect。
+- `assumption_lines(spec, unit)` / `apply_header(src, spec, unit)`:點位極性、斷線值、安全責任 → 程式檔頭的
+  `(* ASSUMPTIONS (control spec …): … *)`,現場假設檢核卡(E10)直接列出、不再只靠 LLM 抽取;匯出時
+  `export._carry_assumptions` 把它帶進 PROGRAM 本體 → 匯出檔附安全責任清單(`plc-st export --spec`)。
+- `prompt_section(spec, unit)`:system prompt 之外、需求之前的「CONTROL SPECIFICATION」區段
+  (`plc-st generate --spec`、工作區 `"spec"`):設定值 / 逾時用規格的名稱與數值,TBD 不得自行假設。
+- `merge_invariants(scenario, spec, unit)`:既有情境加上規格的不變式(`plc-st test --spec`)。
+"""
+import copy
+import json
+import re
+
+from .lexer import STError
+from .spec import (_expr_names, _num, is_trip_input, signoff_state, spec_hash, trip_value)
+
+RESP_TEXT = {
+    "safety_relay": "implemented by a certified safety relay (hardwired)",
+    "safety_plc": "implemented by a certified safety PLC",
+    "plc_backup": "functional backup in this PLC program (NOT safety-rated)",
+}
+RESP_ZH = {"safety_relay": "認證安全繼電器", "safety_plc": "認證安全 PLC", "plc_backup": "本程式功能層備援(非安全等級)"}
+HEADER_MARK = "control spec"
+
+
+def pick_unit(spec, unit=None):
+    """規格中的單元:指定名稱(不分大小寫),或規格只有一個單元時取它。"""
+    units = spec["units"]
+    if unit:
+        for u in units:
+            if u["name"].lower() == str(unit).lower() or str(u.get("pou") or "").lower() == str(unit).lower():
+                return u
+        raise STError(f"spec: 找不到單元 {unit}(有:{', '.join(u['name'] for u in units)})")
+    if len(units) == 1:
+        return units[0]
+    raise STError(f"spec: 規格有 {len(units)} 個單元,請用 --unit 指定(有:{', '.join(u['name'] for u in units)})")
+
+
+def find_unit(spec, pou_name):
+    """多 POU 工作區:POU 名稱 → 對應的單元(unit.pou 或 unit.name);沒有回傳 None。"""
+    for u in spec["units"]:
+        if str(u.get("pou") or u["name"]).lower() == str(pou_name).lower():
+            return u
+    return None
+
+
+def _io(unit):
+    return [r for r in unit["io"] if str(r.get("name") or "").strip()]
+
+
+def _is_input(r):
+    return str(r.get("direction") or "").upper() == "IN" or str(r.get("address") or "").upper().startswith("%I")
+
+
+def _is_bool(r):
+    return str(r.get("type") or "").upper() == "BOOL"
+
+
+def _num_value(v):
+    """fail_state 等文字 → 數字(-32768、"32767")或 None。"""
+    if _num(v):
+        return v
+    try:
+        f = float(str(v).strip())
+    except (TypeError, ValueError):
+        return None
+    return int(f) if f.is_integer() else f
+
+
+def _secs(s):
+    return f"{s:g}"
+
+
+# ---------------------------------------------------------------- 不變式 / 情境
+def invariants(unit):
+    """互鎖 → [{"name", "expr", "source"}];TBD、空白、語法錯誤的互鎖略過(spec check 會列出)。"""
+    out = []
+    for k, it in enumerate(unit["interlocks"]):
+        ex = str(it.get("expr") or "").strip()
+        if not ex or ex.upper() == "TBD":
+            continue
+        try:
+            _expr_names(ex)
+        except STError:
+            continue
+        out.append({"name": str(it.get("name") or f"interlock {k + 1}"), "expr": ex, "source": "spec"})
+    return out
+
+
+def normal_inputs(unit):
+    """BOOL 輸入的正常值:停止 / 跳脫類 = 跳脫值的相反(NC 急停 → TRUE),其他 = FALSE(未按下)。"""
+    out = {}
+    for r in _io(unit):
+        if not (_is_input(r) and _is_bool(r)):
+            continue
+        tv = trip_value(r)
+        out[r["name"]] = (not tv) if (tv is not None and is_trip_input(r)) else False
+    return out
+
+
+def scenario_skeleton(spec, unit, scan_ms=100):
+    """規格 → 情境骨架 dict(見模組說明)。每一步都可執行;沒有 expect 的步驟只檢查不變式。"""
+    unit = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
+    if not isinstance(scan_ms, int) or isinstance(scan_ms, bool) or scan_ms <= 0:
+        raise STError("scan_ms must be a positive integer")
+    st = signoff_state(spec)
+    steps = [{"name": "初始:輸入在正常狀態", "set": normal_inputs(unit), "ms": 2 * scan_ms,
+              "todo": "補 expect:上電後各輸出的初始值(通常全部 FALSE)"}]
+    for sq in unit["sequences"]:
+        for k, text in enumerate(sq.get("steps") or [], 1):
+            steps.append({"name": f"{sq.get('name') or '順序'} {k}:{text}", "set": {}, "ms": 10 * scan_ms,
+                          "todo": "依此步驟填 set(操作 / 感測器)與 expect(預期輸出)"})
+    for t in unit["timeouts"]:
+        s = t.get("seconds")
+        if not _num(s):
+            continue
+        steps.append({"name": f"逾時 {t['name']}({_secs(s)} s)", "set": {}, "ms": int(round(s * 1000)) + 2 * scan_ms,
+                      "todo": f"先在前一步讓逾時條件成立({t.get('comment') or '見規格'}),"
+                              "此步 expect 逾時後的故障 / 停止輸出;長時間步驟會自動快轉(E6)"})
+    normal = normal_inputs(unit)
+    breaks = []  # 類比斷線放最後(斷線值會留在之後的步驟)
+    for r in _io(unit):
+        if not _is_input(r):
+            continue
+        nm = r["name"]
+        tv = trip_value(r)
+        if _is_bool(r) and tv is not None and is_trip_input(r):
+            steps.append({"name": f"觸發 {nm}({str(r.get('contact')).upper()},{'TRUE' if tv else 'FALSE'} = 按下 / 跳脫)",
+                          "set": {nm: tv}, "ms": 3 * scan_ms,
+                          "todo": "先在前面的步驟讓設備運轉,再觸發;expect 被停止的輸出 = FALSE(互鎖不變式逐週期檢查)"})
+            steps.append({"name": f"復歸 {nm}", "set": {nm: normal.get(nm, not tv)}, "ms": 3 * scan_ms,
+                          "todo": "expect:復歸後是否需要重新按啟動(不得自行再啟動時填 FALSE)"})
+        elif not _is_bool(r):
+            fv = _num_value(r.get("fail_state"))
+            if fv is not None:
+                breaks.append({"name": f"斷線 {nm}(讀到 {fv})", "set": {nm: fv}, "ms": 3 * scan_ms,
+                               "todo": "expect:故障輸出 = TRUE、相關輸出停止"})
+    steps += breaks
+    return {"description": f"由控制規格產生的情境骨架:單元 {unit['name']}、規格雜湊 {spec_hash(spec)}"
+                           f"({'已簽核' if st[0] == 'valid' else '未簽核' if st[0] == 'unsigned' else '簽核失效'})。"
+                           "不變式來自規格的互鎖條件(每個掃描週期檢查);依每步的 todo 補 set / expect 後刪除 todo。",
+            "scan_ms": scan_ms, "spec": {"unit": unit["name"], "hash": spec_hash(spec)},
+            "invariants": [{"name": x["name"], "expr": x["expr"]} for x in invariants(unit)],
+            "steps": steps}
+
+
+def merge_invariants(scenario, spec, unit=None):
+    """既有情境(JSON 文字或 dict)加上規格的不變式(同名或同運算式者不重複)→ 新 dict。"""
+    sc = json.loads(scenario) if isinstance(scenario, str) else copy.deepcopy(scenario)
+    if not isinstance(sc, dict):
+        raise STError("scenario must be an object with a 'steps' list")
+    u = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
+    have = sc.get("invariants") or []
+    if not isinstance(have, list):
+        raise STError("scenario: invariants must be a list")
+    keys = {(x.get("name") if isinstance(x, dict) else x) for x in have} | \
+           {re.sub(r"\s+", "", (x.get("expr") if isinstance(x, dict) else x) or "").lower() for x in have}
+    add = [{"name": f"規格:{x['name']}", "expr": x["expr"]} for x in invariants(u)
+           if x["name"] not in keys and re.sub(r"\s+", "", x["expr"]).lower() not in keys]
+    sc["invariants"] = list(have) + add
+    return sc
+
+
+# ---------------------------------------------------------------- 假設檢核卡 / 匯出檔頭
+def assumption_lines(spec, unit):
+    """點位極性、斷線值、安全責任 → 檔頭假設清單(每項一行文字)。"""
+    unit = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
+    out = []
+    for r in _io(unit):
+        nm, addr = r["name"], str(r.get("address") or "").strip()
+        where = f"{nm}({addr})" if addr else nm
+        c = str(r.get("contact") or "").upper()
+        act = str(r.get("active") or "").strip()
+        fs = str(r.get("fail_state") or "").strip()
+        sf = str(r.get("safety") or "").lower()
+        parts = []
+        if c in ("NO", "NC"):
+            parts.append(f"{c} 接點")
+        if act:
+            parts.append(f"TRUE = {act}")
+        if fs:
+            parts.append(f"斷線時讀到 {fs.upper() if _is_bool(r) else fs}")
+        if sf == "hardwired":
+            parts.append("由安全迴路硬體處理(hardwired),程式只能讀取 / 備援" if _is_input(r)
+                         else "由安全繼電器 / 安全 PLC 驅動(hardwired),本程式不得寫入")
+        elif sf == "backup":
+            parts.append("本程式為功能層備援(非安全等級)")
+        if parts:
+            out.append(f"{where}:" + ",".join(parts))
+    for f in unit["safety_functions"]:
+        resp = str(f.get("responsibility") or "").lower()
+        who = RESP_ZH.get(resp, "責任未定(TBD)")
+        io = "、".join(str(x) for x in (f.get("io") or []))
+        tail = ";主控 PLC 程式只算功能層備援,不可取代" if resp in ("safety_relay", "safety_plc") else ""
+        out.append(f"安全責任「{f.get('name') or '?'}」:{who}" + (f"(點位 {io})" if io else "") + tail)
+    return out
+
+
+def header_block(spec, unit):
+    """檔頭註解 `(* ASSUMPTIONS (control spec <單元> <雜湊>): … *)`;沒有任何項目回傳 ""。"""
+    from .assumptions import comment_block
+    unit = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
+    lines = assumption_lines(spec, unit)
+    if not lines:
+        return ""
+    st = signoff_state(spec)
+    so = spec.get("signoff") or {}
+    lines.append(f"控制規格 {unit['name']} 雜湊 {spec_hash(spec)}:"
+                 + (f"{so.get('by')} {so.get('date')} 簽核" if st[0] == "valid" else
+                    "簽核已失效" if st[0] == "stale" else "尚未簽核"))
+    return comment_block(lines, header=f"ASSUMPTIONS ({HEADER_MARK} {unit['name']}; confirm on site):")
+
+
+_OLD = re.compile(r"\(\*\s*ASSUMPTIONS\s*\(" + HEADER_MARK + r" (?P<u>\w+)[^)]*\):(?:(?!\*\)).)*\*\)[ \t]*\n?", re.S | re.I)
+
+
+def apply_header(src, spec, unit):
+    """把規格的假設 / 安全責任檔頭放在原始碼最前面;已有同一單元的規格檔頭時換成新的(冪等)。"""
+    unit = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
+    block = header_block(spec, unit)
+    rest = src
+    for m in list(_OLD.finditer(src)):
+        if m.group("u").lower() == unit["name"].lower():
+            rest = rest.replace(m.group(0), "", 1)
+    if not block:
+        return rest
+    return block + "\n" + rest.lstrip("\n")
+
+
+# ---------------------------------------------------------------- prompt
+def _tlit(s):
+    ms = int(round(s * 1000))
+    return f"T#{ms // 1000}s" if ms % 1000 == 0 else f"T#{ms}ms"
+
+
+def prompt_section(spec, unit):
+    """規格 → prompt 區段(英文指示 + 規格原文;LLM 不得自行填 TBD 數值)。"""
+    unit = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
+    L = ["CONTROL SPECIFICATION (authoritative: follow it exactly; it overrides the requirement text. "
+         "Never invent a number, polarity or responsibility that is not given here.)",
+         f"Unit: {unit['name']}" + (f" (POU {unit['pou']})" if unit.get("pou") else "")
+         + (f" — {unit['description']}" if unit.get("description") else "")]
+    tbd = []
+    if unit["setpoints"]:
+        L.append("Setpoints — declare each in VAR CONSTANT with exactly this name and value:")
+        for s in unit["setpoints"]:
+            v = s.get("value")
+            if _num(v) and str(s.get("source") or "").lower() != "tbd":
+                extra = f", hysteresis {s['hysteresis']}" if _num(s.get("hysteresis")) else ""
+                L.append(f"- {s['name']} = {v}" + (f" [{s['unit']}]" if s.get("unit") else "") + extra
+                         + (f" — {s['comment']}" if s.get("comment") else ""))
+            else:
+                tbd.append(s["name"])
+                L.append(f"- {s['name']} = TBD" + (f" [{s['unit']}]" if s.get("unit") else "")
+                         + (f" — {s['comment']}" if s.get("comment") else ""))
+    if unit["timeouts"]:
+        L.append("Timeouts — declare each in VAR CONSTANT as a TIME with exactly this name and value:")
+        for t in unit["timeouts"]:
+            s = t.get("seconds")
+            if _num(s) and str(t.get("source") or "").lower() != "tbd":
+                L.append(f"- {t['name']} : TIME := {_tlit(s)}" + (f" — {t['comment']}" if t.get("comment") else ""))
+            else:
+                tbd.append(t["name"])
+                L.append(f"- {t['name']} = TBD" + (f" — {t['comment']}" if t.get("comment") else ""))
+    if tbd:
+        L.append(f"TBD values ({', '.join(tbd)}): do NOT guess. Still declare the named constant with value 0 "
+                 "(or T#0s) and the comment (* TBD: not confirmed *), and list it in the ASSUMPTIONS header.")
+    if unit["sequences"]:
+        L.append("Start / stop sequences (implement in this order):")
+        for sq in unit["sequences"]:
+            steps = sq.get("steps") or []
+            L.append(f"- {sq.get('name') or 'sequence'}: " + " → ".join(f"({k}) {x}" for k, x in enumerate(steps, 1)))
+    inv = invariants(unit)
+    if inv:
+        L.append("Interlocks — each BOOL expression must be TRUE at the end of EVERY scan "
+                 "(they are checked automatically on the virtual PLC):")
+        L += [f"- {x['name']}: {x['expr']}" for x in inv]
+    pol = []
+    for r in _io(unit):
+        if not (_is_input(r) and _is_bool(r)):
+            continue
+        c = str(r.get("contact") or "").upper()
+        if c not in ("NO", "NC"):
+            continue
+        line = f"- {r['name']}: {c} contact" + (f", TRUE = {r['active']}" if r.get("active") else "")
+        if r.get("fail_state"):
+            line += f", reads {str(r['fail_state']).upper()} on wire break"
+        tv = trip_value(r)
+        if is_trip_input(r) and tv is not None:
+            line += (f" → stop / trip when {r['name']} = {'TRUE' if tv else 'FALSE'} "
+                     f"(write `{'' if tv else 'NOT '}{r['name']}` in the stop condition)")
+        pol.append(line)
+    for r in _io(unit):
+        if _is_input(r) and not _is_bool(r) and r.get("fail_state") not in (None, ""):
+            pol.append(f"- {r['name']}: reads {r['fail_state']} on wire break → treat as sensor fault")
+    if pol:
+        L.append("I/O wiring polarity (from the signed tag table):")
+        L += pol
+    hard = [r["name"] for r in _io(unit) if str(r.get("safety") or "").lower() == "hardwired" and not _is_input(r)]
+    if unit["safety_functions"] or hard:
+        L.append("Safety responsibility:")
+        for f in unit["safety_functions"]:
+            resp = str(f.get("responsibility") or "").lower()
+            io = ", ".join(str(x) for x in (f.get("io") or []))
+            what = RESP_TEXT.get(resp, "responsibility TBD")
+            tail = ("; this program may add a functional backup only, never replace it"
+                    if resp in ("safety_relay", "safety_plc") else
+                    "; this program MUST read these inputs and stop the outputs" if resp == "plc_backup" else "")
+            L.append(f"- {f.get('name') or '?'}" + (f" ({io})" if io else "") + f": {what}{tail}")
+        if hard:
+            L.append(f"- Outputs driven by the safety circuit, never write them: {', '.join(hard)}")
+    qa = [q for q in unit["open_questions"] if str(q.get("answer") or "").strip()]
+    open_q = [q for q in unit["open_questions"] if not str(q.get("answer") or "").strip()]
+    if qa:
+        L.append("Answered questions:")
+        L += [f"- {q.get('question', '')} → {q['answer']}" for q in qa]
+    if open_q:
+        L.append("Open questions (not answered yet — do not assume an answer; list them in the ASSUMPTIONS header):")
+        L += [f"- {q.get('question', '')}" for q in open_q]
+    return "\n".join(L)
