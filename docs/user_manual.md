@@ -31,7 +31,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 5. [步驟三:產生 ST](#5-步驟三產生-st)
    - [5.1 依廠牌 Profile 的平台規則](#51-依廠牌-profile-的平台規則) · [5.2 token 用量與估算費用](#52-token-用量與估算費用) · [5.3 多 POU 工作區(先逐一產生並驗證 FB,再組裝主程式)](#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式)
 6. [步驟四:靜態檢查與廠牌 Profile](#6-步驟四靜態檢查與廠牌-profile)
-   - [6.1 工控安全檢查(safety:)](#61-工控安全檢查safety) · [6.2 列舉型別(ENUM)](#62-列舉型別enum) · [6.3 功能塊實例陣列(多軸、多泵、多工站)](#63-功能塊實例陣列多軸多泵多工站) · [6.4 控制規格檢查(spec)](#64-控制規格檢查spec)
+   - [6.1 工控安全檢查(safety:)](#61-工控安全檢查safety) · [6.2 列舉型別(ENUM)](#62-列舉型別enum) · [6.3 功能塊實例陣列(多軸、多泵、多工站)](#63-功能塊實例陣列多軸多泵多工站) · [6.4 控制規格檢查(spec)](#64-控制規格檢查spec) · [6.5 AI 規格訪談(從客戶需求開始)](#65-ai-規格訪談從客戶需求開始)
 7. [步驟五:虛擬 PLC 模擬](#7-步驟五虛擬-plc-模擬)
    - [7.1 互動模擬](#71-互動模擬) · [7.2 批次執行與波形](#72-批次執行與波形) · [7.3 長時程模擬(計時器快轉)](#73-長時程模擬計時器快轉) · [7.4 波形訊號篩選與釘選](#74-波形訊號篩選與釘選) · [7.5 機架視圖(S7-1200)](#75-機架視圖s7-1200) · [7.6 類比模組換算(原始值 ⇄ 工程值、斷線與超量程)](#76-類比模組換算原始值--工程值斷線與超量程)
 8. [步驟六:情境測試](#8-步驟六情境測試)
@@ -141,6 +141,7 @@ v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標
 | 現場假設檢核卡(E10) | 產生 / 匯出 → 現場電氣 / 接線假設 | `plc-st assumptions` | [9.4](#94-現場電氣--接線假設檢核卡匯出前確認) |
 | 控制規格:完整度、簽核、程式與規格一致(E13) | (指令列;規格頁籤 E16) | `plc-st spec check`、`plc-st check --spec` | [6.4](#64-控制規格檢查spec) |
 | 規格 → 情境骨架 / 不變式 / prompt / 檔頭安全責任(E14) | (指令列;規格頁籤 E16) | `plc-st spec scenario`、`plc-st generate --spec`、`plc-st test --spec`、`plc-st export --spec` | [6.4](#64-控制規格檢查spec) |
+| AI 規格訪談:需求文字 → 單元拆解 / 機架建議 / 規格草稿 / 待確認問題(E15) | (指令列;規格頁籤 E16) | `plc-st spec draft`、`plc-st spec refine` | [6.5](#65-ai-規格訪談從客戶需求開始) |
 | 硬體型錄、機架組態與位址配置(E11 H1 / H2) | 模擬 → 機架 → 機架組態 | `plc-st hw list`、`plc-st hw show`、`plc-st hw assign`、`plc-st hw sheet`、`plc-st check --rack` | [10.1](#101-選擇-cpu-與模組)、[10.2](#102-位址配置與交叉檢查) |
 | RAG 文件庫、範例廠內 SOP(E9) | 文件 | `plc-st index --sample`、`plc-st search` | [11](#11-rag-文件庫)、[11.1](#111-範例廠內-sop一鍵載入) |
 | 手機、平板、雙頁籤 | 底部導覽(≤ 820 px)、頂列「雙頁籤」(≥ 1600 px) | — | [12](#12-手機平板與寬螢幕) |
@@ -529,7 +530,7 @@ END_FOR;
 
 ### 6.4 控制規格檢查(spec)
 需求、點位與功能邏輯由人提供並簽核;在產生 ST **之前**先把它寫成結構化的「控制規格」(JSON),檢查就不必靠 LLM 猜(E13,目前為指令列;
-Web UI「規格」頁籤與 AI 規格訪談在後續版本加入)。範例:`examples/spec/water_tank.spec.json` 與 `examples/spec/water_tank.st`(題庫 BM-05 改寫)。
+Web UI「規格」頁籤在後續版本加入;從客戶需求文字開始擬規格草稿見 [6.5](#65-ai-規格訪談從客戶需求開始))。範例:`examples/spec/water_tank.spec.json` 與 `examples/spec/water_tank.st`(題庫 BM-05 改寫)。
 
 規格內容(每個單元 `units[]` 對應一個 PROGRAM / FUNCTION_BLOCK):
 | 欄位 | 內容 |
@@ -586,6 +587,43 @@ plc-st export examples/spec/water_tank.st --format scl --spec examples/spec/wate
 規格不一致(例:常數值不同、極性寫反)的 error 與不變式違反一樣回饋 LLM 修正;沒有 `--scenario` 時以情境骨架驗證(沒有 expect 的步驟只檢查不變式);
 輸出的程式檔頭附規格的極性與安全責任。離線驗證(`tests/test_e14.py`):題庫 BM-02、BM-03 與水塔範例寫成規格,**只用規格產生的不變式**
 (情境的 expect 拿掉)→ 參考解 0 違反,6 個故意寫錯的版本(換向互鎖、停止優先、過載、Y-Δ 互鎖、溢流、急停)全部抓到。
+
+### 6.5 AI 規格訪談(從客戶需求開始)
+客戶只有一段需求文字時(例:「冷卻水循環系統,兩台泵一用一備……」),先請 LLM 擬出**控制系統**的規格草稿,再由人逐題回答待確認問題(E15,指令列;
+Web UI「規格」頁籤在後續版本加入)。範例需求:`examples/spec/cooling_loop.req.txt`(自行撰寫的匿名範例)。
+
+```
+plc-st spec draft @examples/spec/cooling_loop.req.txt --provider openai --model gpt-5.4-mini -o loop.spec.json --rack-out loop_rack.json
+plc-st spec refine loop.spec.json --answer "Q8=回差 2" --answer "Q12=NC 常閉接點,TRUE=迴路正常,斷線讀到 FALSE,hardwired"
+plc-st spec refine loop.spec.json --answers answers.txt --provider openai --model gpt-5.4-mini   # 每行「Q3: 回答」或 JSON {"Q3": "…"}
+plc-st spec check loop.spec.json        # 完整度與待補清單(與 6.4 相同)
+plc-st hw check loop_rack.json          # 建議的機架(第 9 章)
+```
+
+`spec draft` 的輸出(規格 JSON,可直接用 6.4 的所有指令):
+- **單元拆解**:每個單元(一個 PROGRAM / FUNCTION_BLOCK)的說明、控制功能清單、點位(`kind`:DI / DQ / AI / AQ)、設定值、逾時、啟停順序、互鎖、安全功能;
+- **控制系統規劃** `plan`:I/O 估算(不同單元同名的點位算同一點)與預留 20 %(`--spare`)→ 建議的 S7-1200 機架
+  (CPU 1214C DC/DC/DC,不足時依序加 SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ4,量程先填 4–20 mA 待確認),
+  以機架檢查驗證插槽數與 5 V 匯流排;BOOL 點位依 `hw assign` 規則配置位址,類比點依序配置到擴充模組通道。超過 8 個插槽時列出提醒;
+- `plan.external_inputs`:**不在本工具範圍**、需由製程 / 專業工程師提供的輸入(製程設計、設備選型與計算、預算、工期、法規許可);
+- **待確認問題**:LLM 提的問題,加上每個 TBD 數值、沒有接點型式的 BOOL 輸入、待確認的互鎖、沒有責任歸屬的安全功能各一題(題號 Q1、Q2…)。
+
+**AI 只找缺口與提問,不替人填數值**,由程式確定性把關(不論 LLM 怎麼回答):
+| LLM 填的內容 | 保留的條件 | 否則 |
+|---|---|---|
+| 設定值 / 回差 / 逾時秒數 | 附 `quote` 一字不差引用需求原文或人的回答,且數值出現在引文中(逾時可由分 / 小時換算) | 改回 TBD |
+| 接點型式 / TRUE 代表什麼 / 斷線值 / 安全等級 | 引文寫到這一點(NO / NC、常開 / 常閉、斷線、hardwired / 備援) | 改回 TBD(輸出點不需要接點型式,直接略過) |
+| 安全責任 | 引文寫到安全繼電器 / 安全 PLC / 備援 | 改回 TBD |
+| 互鎖運算式 | 只引用存在的點位 / 常數,且至少引用一個輸出(只有輸入的條件程式無法保證) | 改回 TBD;保留的也一律**待人確認**(來源 tbd) |
+| 說明、註解、順序步驟中的數字 | 需求原文或回答中有這個數字 | 該數字改成 TBD |
+| I/O 位址 | —(由機架規劃配置) | 移除 |
+
+改回的項目列在輸出摘要與規格的 `draft.reverted`;來源:引文在需求原文 → `doc`,在人的回答 → `user`。
+
+`spec refine` 帶入回答:①對應某個欄位的題目(數值、逾時、點位極性、互鎖、安全責任)以確定性規則直接寫回,來源 `user`
+(例:「20 %,回差 5」→ 設定值 20、回差 5;「1.5 min」→ 90 秒;「NC 常閉接點,TRUE=迴路正常,斷線讀到 FALSE,hardwired」→ 四個極性欄位;
+互鎖回答「確認」或「expr: NOT (pump AND low_level)」);②有 `--provider` 時再請 LLM 依回答更新規格(增減點位、功能、新問題),一樣經過上表把關;
+③保留原本的位址、題目與回答,重新規劃機架;④簽核一律移除(規格已改變)。實測紀錄見 `docs/test_report_E15.md`。
 
 ---
 

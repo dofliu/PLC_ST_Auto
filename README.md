@@ -57,6 +57,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 | 多廠牌匯出 | PLCopen XML(TC6 XSD 驗證)、Siemens SCL、Rockwell L5X、Mitsubishi GX Works3、Omron Sysmac、純 ST;各廠牌標籤表 | `plc-st export` | [9](docs/user_manual.md#9-步驟七匯出到各廠牌) |
 | 現場假設檢核卡(E10) | 程式檔頭的接線假設變成匯出前逐項勾選的清單,匯出檔也帶著假設 | `plc-st assumptions` | [9.4](docs/user_manual.md#94-現場電氣--接線假設檢核卡匯出前確認) |
 | 控制規格(E13) | 產生前先寫結構化規格(設定值、逾時、互鎖、接線極性、安全責任,每個數值有來源);完整度檢查、簽核,程式與規格一致(NC 停止鈕極性寫反 → error) | `plc-st spec check`、`plc-st check --spec` | [6.4](docs/user_manual.md#64-控制規格檢查spec) |
+| AI 規格訪談(E15) | 從客戶需求文字開始:LLM 擬出單元拆解、I/O 估算 → 建議 S7-1200 機架、規格草稿與待確認問題;沒有引用來源的數值 / 極性 / 安全責任一律改回 TBD,回答後 `refine` 寫回 | `plc-st spec draft`、`plc-st spec refine` | [6.5](docs/user_manual.md#65-ai-規格訪談從客戶需求開始) |
 | S7-1200 機型與模組(E11) | 硬體型錄、機架組態與位址配置、機架視圖(燈號跟著模擬)、類比換算與斷線、位址依機架匯出 | `plc-st hw` | [10](docs/user_manual.md#10-選擇機型與模組s7-1200) |
 | 實務題庫與 LLM 評測 | 30 題實務工控題庫、44 題評測(通過率、一次正確率、tokens) | `plc-st bench` / `eval` | [14](docs/user_manual.md#14-實務題庫與-llm-評測) |
 | 大型多軸綜合範例(E12) | 四柱同步升降平台:多 POU、設備回授、長時程、機架回放、SCL 匯出一次串起來 | `plc-st workspace` | [15](docs/user_manual.md#15-綜合演練大型多軸範例四柱同步升降平台) |

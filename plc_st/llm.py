@@ -250,6 +250,12 @@ class Mock(Provider):
         if self.model.endswith("-slow"):  # 例:model=demo-slow,每次呼叫延遲 0.8 秒,用來示範串流時間軸
             import time
             time.sleep(0.8)
+        if "CONTROL SPEC DRAFT" in system or "CONTROL SPEC REFINE" in system:  # E15 AI 規格訪談
+            from .spec_draft import mock_draft_reply
+            if "CONTROL SPEC DRAFT" in system:
+                return "```json\n" + json.dumps(mock_draft_reply(), ensure_ascii=False) + "\n```"
+            m = re.search(r"Current draft:\n```json\n(.*?)```", user, re.S)  # refine:原樣回傳(回答由確定性規則寫回)
+            return "```json\n" + (m.group(1) if m else "{}") + "\n```"
         repair = "Your previous answer:" in user
         pou = re.search(r"Output exactly one complete (FUNCTION_BLOCK|FUNCTION|PROGRAM) (\w+)", system)
         if pou and pou.group(1) != "PROGRAM":  # E8a 多 POU 工作區:單一 FB / FUNCTION

@@ -505,6 +505,27 @@ def build_parser():
     ssh.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
     ssh.add_argument("--st", metavar="FILE", help="要加上檔頭的 ST 程式(已有同一單元的規格檔頭時換成新的)")
     ssh.add_argument("-o", "--output", help="輸出檔(預設 stdout)")
+    sdr = sps.add_parser("draft", help="AI 規格訪談(E15):客戶需求文字 → LLM 擬出單元拆解、控制系統規劃(I/O 估算 → 建議的 S7-1200 機架)"
+                                       "與每個單元的規格草稿;數值與極性一律 TBD 並列出待確認問題(LLM 填了沒有來源的內容會改回 TBD)")
+    sdr.add_argument("requirement", help="客戶需求文字,或 @檔案 讀取")
+    sdr.add_argument("--provider", default="ollama", help="gemini|openai|claude|ollama|mock(離線示範)")
+    sdr.add_argument("--model")
+    sdr.add_argument("--base-url")
+    sdr.add_argument("--max-tokens", type=int, metavar="N")
+    sdr.add_argument("--spare", type=int, default=20, metavar="PCT", help="I/O 預留百分比(預設 20)")
+    sdr.add_argument("--rack-out", metavar="JSON", help="另存建議的機架組態(可給 hw check / tags --rack / 模擬頁使用)")
+    sdr.add_argument("-o", "--output", help="輸出規格 JSON(預設 stdout)")
+    srf = sps.add_parser("refine", help="帶入人的回答再整理(E15):帶 target 的題目以確定性規則寫回欄位(來源 user),"
+                                        "有 --provider 時再請 LLM 依回答更新規格(同樣經來源把關);簽核會移除")
+    srf.add_argument("file")
+    srf.add_argument("--answers", metavar="FILE", help="回答檔:JSON {\"Q1\": \"…\"} 或每行「Q1: 回答」")
+    srf.add_argument("--answer", action="append", default=[], metavar="Qn=TEXT", help="單題回答(可重複)")
+    srf.add_argument("--provider", help="省略時只做確定性寫回,不呼叫 LLM")
+    srf.add_argument("--model")
+    srf.add_argument("--base-url")
+    srf.add_argument("--max-tokens", type=int, metavar="N")
+    srf.add_argument("--rack-out", metavar="JSON", help="另存建議的機架組態")
+    srf.add_argument("-o", "--output", help="輸出檔(預設覆寫原檔)")
     spt = sps.add_parser("tags", help="單元的 io → 點位表 CSV(含 contact / active / fail_state / safety 欄位)")
     spt.add_argument("file")
     spt.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
@@ -666,9 +687,57 @@ def _only_unit(spec, src):
     raise STError(f"spec: 程式中找不到規格單元對應的 POU,請用 --unit 指定(有:{', '.join(u['name'] for u in sp['units'])})")
 
 
+def _spec_interview(a):
+    """E15:spec draft / spec refine。"""
+    from . import spec_draft as sd
+    prov = None
+    if a.provider:
+        prov = get_provider(a.provider, model=a.model, base_url=a.base_url, max_tokens=a.max_tokens)
+    if a.spec_cmd == "draft":
+        req = a.requirement
+        if req.startswith("@"):
+            with open(req[1:], encoding="utf-8-sig") as f:
+                req = f.read()
+        spec, rev = sd.draft(prov, req, a.spare)
+        out = a.output
+    else:
+        answers = {}
+        if a.answers:
+            with open(a.answers, encoding="utf-8-sig") as f:
+                answers.update(sd.parse_answers(f.read()))
+        for x in a.answer:
+            k, sep, v = x.partition("=")
+            if not sep:
+                raise STError(f"--answer 格式應為 Qn=回答,得到 {x!r}")
+            answers[k.strip()] = v.strip()
+        if not answers and prov is None:
+            raise STError("spec refine: 需要 --answers / --answer,或 --provider 讓 LLM 重新整理")
+        with open(a.file, encoding="utf-8-sig") as f:
+            spec, rev, done = sd.refine(json.load(f), answers, prov)
+        out = a.output or a.file
+        for qid, what in done:
+            print(f"寫回 {qid}:{what}", file=sys.stderr)
+    text = json.dumps(spec, ensure_ascii=False, indent=1) + "\n"
+    if a.rack_out:
+        with open(a.rack_out, "w", encoding="utf-8") as f:
+            json.dump(spec["plan"]["rack"], f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    if out:
+        with open(out, "w", encoding="utf-8") as f:
+            f.write(text)
+        print(sd.format_draft(spec, rev), file=sys.stderr)
+        print(f"wrote {out}" + (f", {a.rack_out}" if a.rack_out else ""), file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+        print(sd.format_draft(spec, rev), file=sys.stderr)
+    return 0
+
+
 def spec_cmd(a):
     """E13 / E14 控制規格:check / sign / tags / scenario / prompt / header。"""
     from .spec import format_spec_check, load_spec, sign, spec_check, unit_tags_csv
+    if a.spec_cmd in ("draft", "refine"):
+        return _spec_interview(a)
     spec = load_spec(a.file)
     if a.spec_cmd == "check":
         res = spec_check(spec)
