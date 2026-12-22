@@ -1,0 +1,112 @@
+[
+ {
+  "name": "E16A-01 「規格」是第一個頁籤,Alt+0 切換",
+  "pass": true,
+  "detail": "spec"
+ },
+ {
+  "name": "E16A-02 尚無規格:空白提示、其他卡片隱藏、下載 / 清除停用、流程停在 ① 需求文字",
+  "pass": true,
+  "detail": "req▶ draft ans full sign gen"
+ },
+ {
+  "name": "E16A-03 Alt+1 仍是「產生」(原有快捷鍵不變)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16A-04 載入範例需求 = examples/spec/cooling_loop.req.txt,流程 ① 完成",
+  "pass": true,
+  "detail": "req✔ draft▶ ans full sign gen"
+ },
+ {
+  "name": "E16A-05 AI 擬出規格草稿:1 個單元、待確認 9 題、改回 TBD 3 項",
+  "pass": true,
+  "detail": "✔ 草稿完成:1 個單元、待確認 9 題、改回 TBD 3 項"
+ },
+ {
+  "name": "E16A-06 規劃摘要:單元與功能、I/O 估算、建議 S7-1200 機架、外部輸入、LLM 改回 TBD 清單",
+  "pass": true,
+  "detail": "📋 規劃摘要 | 1 個單元 | 離線示範(mock provider,不是真實 LLM) · AI 草稿第 1 版(mock demo) | TransferPump:示範單元:槽液位控制輸送泵浦,含急停與乾轉保護。 | 液位低於下限啟動、高於上限停止 | 乾轉保護 | 急停 | I/O 估算(含預留 20%):DI 3 → 4、DQ 1 → 2、AI 1 → 2、AQ 0 → 0 | 建議機架(待確認):CPU 1214C DC/DC/DC + 插槽 2:SM 1231 AI4 · 通道 DI 14、DQ 10、AI 6、AQ 0 | 需由製程 / 專業工程師提供(不在本工具範圍): |"
+ },
+ {
+  "name": "E16A-07 待確認問題 9 題(未回答 9 / 9)、完整度 < 100%、規格表格 TBD 標示",
+  "pass": true,
+  "detail": "9 36.1%(13/36)"
+ },
+ {
+  "name": "E16A-08 重新整理後還原:需求文字、規格草稿、尚未送出的回答",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16A-09 帶入回答:確定性寫回(數值 / 回差 / 秒數 / 極性 / 安全責任)、完整度 → 100%",
+  "pass": true,
+  "detail": "✔ 寫回 17 項 · 完整度 36.1% → 100% | 17"
+ },
+ {
+  "name": "E16A-10 回答後:未回答 0 / 9、規格表格沒有 TBD、完整度條滿格、流程到 ⑤ 簽核",
+  "pass": true,
+  "detail": "req✔ draft✔ ans✔ full✔ sign▶ gen"
+ },
+ {
+  "name": "E16A-11 規格表格:設定值 85 % / 回差 5、逾時 30、estop_ok NC 斷線 FALSE hardwired、責任 認證安全繼電器",
+  "pass": true,
+  "detail": "📑 規格內容 | TBD = 待確認 | TransferPump | 點位與接線極性(5) | 名稱\t型別\t方向\t位址\t接點\tTRUE 代表\t斷線讀值\t安全等級\t說明 | start_pb\tBOOL\tIN\t%I0.0\tNO\t按下\t\tnone\t啟動按鈕 | stop_pb\tBOOL\tIN\t%I0.1\tNC\t未按下\tFALSE\tnone\t停止按鈕 | estop_ok\tBOOL\tIN\t%I0.2\t"
+ },
+ {
+  "name": "E16A-12 簽核:姓名、日期、規格雜湊;流程 ⑤ 完成",
+  "pass": true,
+  "detail": "✔ 王工程師 於 2026-12-23 簽核(雜湊 09cb0ef7bcd90be5)"
+ },
+ {
+  "name": "E16A-13 修改規格(JSON 編輯)→ 簽核失效(紅字)、完整度仍重新計算",
+  "pass": true,
+  "detail": "✘ 簽核失效:規格在 王工程師 2026-12-23 簽核後已改變(雜湊 09cb0ef7bcd90be5 → 4e1e896ec95ef1a8)"
+ },
+ {
+  "name": "E16A-14 已簽核的規格再整理:先確認、整理後簽核移除",
+  "pass": true,
+  "detail": "規格已簽核;再整理會改變規格,簽核將失效。繼續?"
+ },
+ {
+  "name": "E16A-15 下載規格 JSON:檔名 = 單元名稱,內容 = 目前規格",
+  "pass": true,
+  "detail": "TransferPump.spec.json"
+ },
+ {
+  "name": "E16A-16 載入範例規格:先確認(取消不變)、水塔供水 9 點 / 互鎖 3 條、完整度 100%、待確認問題已回答(未回答 0 / 1)",
+  "pass": true,
+  "detail": "9 3 100%(47/47) 未回答 0 / 1"
+ },
+ {
+  "name": "E16A-17 匯入結構錯誤的規格:錯誤提示、目前規格不變",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16A-18 清除:回到空白狀態、需求文字保留、記憶清除",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16A-19 需求空白不呼叫 LLM(提示)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16A-20 雙頁籤右欄可選「規格」",
+  "pass": true,
+  "detail": "spec,gen,sim,test,exp,rag,set"
+ },
+ {
+  "name": "E16A-21 手機版:草稿與問題可用、頁面沒有水平捲動(表格在框內捲動)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16A-22 沒有頁面錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]
