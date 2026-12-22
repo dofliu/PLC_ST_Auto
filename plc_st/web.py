@@ -1,7 +1,7 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,hw/rack,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
-GET /api/profiles、/api/version、/api/workspace/example[/<id>]、/api/workspace/examples、/api/rag/status、/api/rag/sample、/api/hw/catalog、/;
+POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,hw/rack,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,spec/draft,spec/refine,spec/check,spec/sign,spec/assets,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
+GET /api/profiles、/api/version、/api/spec/examples、/api/workspace/example[/<id>]、/api/workspace/examples、/api/rag/status、/api/rag/sample、/api/hw/catalog、/;
 GET /hw/<型錄>/<檔名>:模組正視圖模型庫(E11 H0,plc_st/web/hw/,只限 .webp / .json)。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
@@ -24,6 +24,7 @@ from .llm import DEFAULT_MODELS, UsageMeter, get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore, sample_sop
 from .scenario import failures, run_scenario_full
+from .spec import spec_hash as spec_hash_of
 from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
 MAX_CYCLES = 5000
@@ -40,6 +41,8 @@ WS_EXAMPLES = {"tank": WS_EXAMPLE,
                "lift4": os.path.join(os.path.dirname(__file__), "samples", "workspace_lift4.json")}
 # E11 H3:機架卡片「試用:液位槽範例」(由 examples/rack/ 以 tools/build_samples.py 產生)
 RACK_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "rack_s7_1200.json")
+# E16:「規格」頁的範例需求與範例規格(由 examples/spec/ 以 tools/build_samples.py 產生)
+SPEC_EXAMPLES = os.path.join(os.path.dirname(__file__), "samples", "spec_examples.json")
 # E11 H0:模組正視圖模型庫(plc_st/web/hw/<型錄>/:WebP + index.json,由 tools/blender/ 產生;H3 機架視圖使用)
 HW_DIR = os.path.join(os.path.dirname(__file__), "web", "hw")
 _HW_PATH = re.compile(r"^/hw/([a-z0-9_]+)/([a-z0-9][a-z0-9_-]*(?:\.[a-z0-9_-]+)*\.(webp|json))$")
@@ -245,16 +248,37 @@ class Cancelled(Exception):
 
 def _generate(p, state, emit=None):
     """emit(event_dict) 若提供,於開始、每一輪完成時即送出事件(供 /api/generate/stream 串流)。"""
-    req = _need(p, "requirement")
+    spec, unit = _gen_spec(p)  # E16:控制規格(+ 單元)→ prompt 區段、點位表(未給時)、不變式、程式與規格一致、檔頭
+    req = p.get("requirement") if isinstance(p.get("requirement"), str) else ""
+    if spec and not req.strip():
+        req = unit.get("description") or ""
+    if not req.strip():
+        raise STError("missing field: requirement" + ("(規格單元也沒有 description)" if spec else ""))
     pou = _pou_spec(p)
     tags = ""
     if p.get("tags_csv", "").strip():
         validate_tags(p["tags_csv"])  # U2:預覽標示錯誤(重複名稱、非法識別字…)的點位表不送 LLM
         tags = tags_to_var_blocks(p["tags_csv"])
+    elif spec and unit["io"]:
+        from .spec import unit_tags_csv
+        text = unit_tags_csv(unit)
+        validate_tags(text)
+        tags = tags_to_var_blocks(text)
     kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
     prov = get_provider(p.get("provider", "ollama"), **kw)
     ctx = state.store.context(req, int(p.get("top_k", 4))) if p.get("use_rag") and state.store.docs else None
     scenario = p.get("scenario") or None
+    spec_text = extra_chk = None
+    if spec:  # 同 CLI generate --spec(E14)
+        from .spec import check_program
+        from .spec_assets import invariants, merge_invariants, prompt_section, scenario_skeleton
+        spec_text = prompt_section(spec, unit)
+        if scenario is not None:
+            scenario = merge_invariants(scenario, spec, unit)
+        elif invariants(unit) and not pou:  # 沒有情境:以規格情境骨架驗證(工作區 POU 同 generate_workspace,不自動加骨架)
+            scenario = scenario_skeleton(spec, unit)
+        if not pou:  # 工作區的 FB / FUNCTION 不是整個單元:只對單一程式做程式與規格一致檢查
+            extra_chk = lambda code: check_program(spec, code, unit=unit["name"])  # noqa: E731
     max_rounds = int(p.get("max_rounds", 3))
     timeline, t0 = [], [time.monotonic()]
     meter = UsageMeter(prov)  # U3a:每輪與總計 input/output tokens(服務端回報值)
@@ -281,10 +305,15 @@ def _generate(p, state, emit=None):
         if pou:  # E8a 多 POU 工作區:只產生一個 FB / FUNCTION / PROGRAM,已驗證 POU(verified)以介面提供
             from .workspace import generate_pou
             code, issues, rounds, sres = generate_pou(prov, pou[0], pou[1], req, p.get("verified") or "", tags, profile,
-                                                      ctx, max_rounds, scenario, on_round)
+                                                      ctx, max_rounds, scenario, on_round, spec_text)
             extra = {"pou_kind": pou[0], "pou_name": pou[1], "scenario": _scen(sres)}
         else:
-            code, issues, rounds = generate_checked(prov, req, tags, profile, ctx, max_rounds, scenario, on_round)
+            code, issues, rounds = generate_checked(prov, req, tags, profile, ctx, max_rounds, scenario, on_round,
+                                                    spec_text=spec_text, extra_check=extra_chk)
+            if spec:  # 檔頭附規格的點位極性 / 安全責任(假設檢核卡、匯出檔都帶著)
+                from .spec_assets import apply_header
+                code = apply_header(code, spec, unit)
+                extra = {"spec": {"unit": unit["name"], "hash": spec_hash_of(spec)}}
     except Exception as e:  # 失敗(含回應被截斷)前已呼叫的 token 也已計費 → 附在錯誤事件
         e.usage = meter.totals()
         raise
@@ -387,7 +416,8 @@ def _ws_generate(p, state):
            if p.get("use_rag") and state.store.docs else None)
     meter = UsageMeter(prov) if prov else None
     try:
-        res = generate_workspace(prov, pous, tags, p.get("profile", "iec"), ctx, int(p.get("max_rounds", 3)))
+        res = generate_workspace(prov, pous, tags, p.get("profile", "iec"), ctx, int(p.get("max_rounds", 3)),
+                                 spec=_spec_in(p) if p.get("spec") else None)  # E16:單元規格 → POU prompt / 不變式
     except Exception as e:
         if meter:
             e.usage = meter.totals()
@@ -397,6 +427,118 @@ def _ws_generate(p, state):
                       "rounds": r["rounds"], "issues": _issues(r["issues"]), "scenario": _scen(r["scenario"])}
                      for r in res["pous"]],
             "usage": meter.totals() if meter else None}
+
+
+# ---------------------------------------------------------------- E16 控制規格(「規格」頁籤)
+def _spec_in(p):
+    """payload["spec"](dict 或 JSON 文字)→ load_spec 正規化(結構錯誤丟 STError)。"""
+    from .spec import load_spec
+    sp = p.get("spec")
+    if isinstance(sp, str) and sp.strip():
+        sp = load_spec(sp)  # JSON 文字(不讀檔:開頭必須是 { )
+    if not isinstance(sp, dict):
+        raise STError("missing field: spec(控制規格 JSON 物件)")
+    if any(u.get("tags") and not u.get("io") for u in sp.get("units") or [] if isinstance(u, dict)):
+        raise STError("spec: Web UI 不讀取伺服器上的點位表檔案(tags),請把點位寫進單元的 io")
+    return load_spec(sp)
+
+
+def _spec_out(spec, **extra):
+    """規格 + 完整度檢查 + 雜湊 + 待確認問題(依單元) + 每個單元的摘要計數(UI 規格頁一次重畫)。"""
+    from .spec import spec_check, spec_hash
+    res = spec_check(spec)
+    st, msg = res["signoff"]
+    qs = [dict(q, unit=u["name"]) for u in spec["units"] for q in u["open_questions"]]
+    units = [{"name": u["name"], "pou": u.get("pou") or u["name"], "description": u.get("description", ""),
+              "functions": u.get("functions") or [],
+              "counts": {k: len(u[k]) for k in ("io", "setpoints", "timeouts", "sequences", "interlocks",
+                                                 "safety_functions", "open_questions")}} for u in spec["units"]]
+    out = {"spec": spec, "hash": spec_hash(spec), "units": units, "questions": qs,
+           "check": {"percent": res["percent"], "filled": res["filled"], "total": res["total"], "issues": res["issues"],
+                     "errors": sum(i["severity"] == "error" for i in res["issues"]),
+                     "todo": sum(i["severity"] == "todo" for i in res["issues"]),
+                     "signoff": {"state": st, "msg": msg, **(spec.get("signoff") or {})}}}
+    out.update(extra)
+    return out
+
+
+def _spec_provider(p):
+    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
+    return get_provider(p.get("provider", "ollama"), **kw)
+
+
+def _spec_draft(p):
+    """需求文字 → AI 規格草稿(E15 spec_draft.draft:來源把關、自動待確認問題、建議機架)。"""
+    from .spec_draft import DEFAULT_SPARE, draft
+    prov = _spec_provider(p)
+    meter = UsageMeter(prov)
+    try:
+        spec, reverted = draft(prov, _need(p, "requirement"), int(p.get("spare", DEFAULT_SPARE)))
+    except Exception as e:
+        e.usage = meter.totals()
+        raise
+    return _spec_out(spec, reverted=reverted, applied=[], usage=meter.totals(), provider=prov.name, model=prov.model)
+
+
+def _spec_refine(p):
+    """帶入回答再整理:answers = {"Q1": "…"};use_llm 為真時也請 LLM 依回答更新(同樣經來源把關)。"""
+    from .spec_draft import refine
+    answers = p.get("answers") or {}
+    if not isinstance(answers, dict):
+        raise TypeError("answers must be an object {\"Q1\": \"…\"}")
+    answers = {str(k).strip(): str(v).strip() for k, v in answers.items() if str(v).strip()}
+    prov = _spec_provider(p) if p.get("use_llm") else None
+    if not answers and prov is None:
+        raise STError("spec refine: 沒有回答(至少回答一題),或勾選「也請 LLM 依回答更新規格」")
+    meter = UsageMeter(prov) if prov else None
+    try:
+        spec, reverted, done = refine(_spec_in(p), answers, prov)
+    except Exception as e:
+        if meter:
+            e.usage = meter.totals()
+        raise
+    return _spec_out(spec, reverted=reverted, applied=[{"id": i, "msg": m} for i, m in done],
+                     usage=meter.totals() if meter else None)
+
+
+def _spec_sign(p):
+    import datetime as _dt
+    from .spec import sign
+    date = str(p.get("date") or _dt.date.today().isoformat()).strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        raise STError(f"spec sign: 日期格式應為 YYYY-MM-DD(得到 {date!r})")
+    return _spec_out(sign(_spec_in(p), p.get("by"), date))
+
+
+def _spec_assets(p):
+    """一個單元的驗證資產:點位表 CSV、prompt 區段、情境骨架(含互鎖不變式)、檔頭、(code 時)程式與規格一致檢查;
+    以及規格的建議機架(plan.rack,沒有時 None)。"""
+    from .spec import check_program, unit_tags_csv
+    from .spec_assets import header_block, invariants, pick_unit, prompt_section, scenario_skeleton
+    spec = _spec_in(p)
+    unit = pick_unit(spec, p.get("unit") or None)
+    out = {"unit": unit["name"], "pou": unit.get("pou") or unit["name"],
+           "tags_csv": unit_tags_csv(unit) if unit["io"] else "", "prompt": prompt_section(spec, unit),
+           "scenario": scenario_skeleton(spec, unit, int(p.get("scan_ms", 100))), "invariants": invariants(unit),
+           "header": header_block(spec, unit), "rack": (spec.get("plan") or {}).get("rack")}
+    code = p.get("code")
+    if isinstance(code, str) and code.strip():
+        out["program_issues"] = _issues(check_program(spec, code, unit=unit["name"]))
+    return out
+
+
+def _spec_examples():
+    with open(SPEC_EXAMPLES, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _gen_spec(p):
+    """/api/generate 的 spec(+ unit):回傳 (spec, unit) 或 (None, None)。"""
+    if not p.get("spec"):
+        return None, None
+    from .spec_assets import pick_unit
+    spec = _spec_in(p)
+    return spec, pick_unit(spec, p.get("unit") or None)
 
 
 def _usage_delta(meter, last):
@@ -596,6 +738,8 @@ def handle(method, path, payload, state):
             ex = _ws_example(path.rsplit("/", 1)[1])
             return (200, ex) if ex else (404, {"error": f"unknown workspace example {path.rsplit('/', 1)[1]!r}; "
                                                         f"available: {', '.join(WS_EXAMPLES)}"})
+        if method == "GET" and path == "/api/spec/examples":  # E16:「規格」頁範例需求 / 範例規格
+            return 200, _spec_examples()
         if method == "GET" and path == "/api/rag/status":
             return 200, _rag_summary(state)
         if method == "GET" and path == "/api/rag/sample":
@@ -677,6 +821,16 @@ def handle(method, path, payload, state):
             return 200, _ws_verify(payload)
         if path == "/api/workspace/generate":
             return 200, _ws_generate(payload, state)
+        if path == "/api/spec/draft":  # E16(E15 後端):需求文字 → AI 規格草稿
+            return 200, _spec_draft(payload)
+        if path == "/api/spec/refine":
+            return 200, _spec_refine(payload)
+        if path == "/api/spec/check":
+            return 200, _spec_out(_spec_in(payload))
+        if path == "/api/spec/sign":
+            return 200, _spec_sign(payload)
+        if path == "/api/spec/assets":
+            return 200, _spec_assets(payload)
         if path == "/api/rag/add":
             return 200, _rag_add(payload, state)
         if path == "/api/rag/sample":

@@ -15,6 +15,9 @@ workspace_lift4.json(E12b):examples/multiaxis/ 的四柱同步升降平台(大�
 程式碼與情境(lift4_ws.json;沒有 LLM 需求版),另附 S7-1200 原型機架組態 rack.json 與 52 點點位表 lift4.csv:UI 載入時一併
 套用到「模擬」頁機架卡片與「產生」頁點位表,合併後即可在機架上回放。
 
+spec_examples.json(E16):「規格」頁的範例需求(examples/spec/cooling_loop.req.txt)與三份範例控制規格
+(examples/spec/*.spec.json,題庫改寫)。
+
 rack_s7_1200.json(E11 H3):「模擬」頁機架卡片的「載入示範機架」與「試用:液位槽範例」。examples/rack/ 的示範機架組態
 (CPU 1214C + SM 1221 DI16 / SM 1222 DQ16 / SM 1231 AI4 / SM 1232 AQ2)、液位槽點位表與程式(tests/test_e11_h2.py 驗證
 0 個 hw: 警告)。
@@ -123,8 +126,26 @@ def build_rack():
 
 
 # 隨套件安裝的範例:(輸出檔, 產生函式)
+SPEC_OUT = os.path.join(ROOT, "plc_st", "samples", "spec_examples.json")
+SPEC_DIR = os.path.join(ROOT, "examples", "spec")
+# (id, 檔名, 選單名稱)
+SPEC_FILES = [("water_tank", "water_tank.spec.json", "水塔供水(9 點、互鎖 2、安全功能 2)"),
+              ("fwd_rev", "fwd_rev.spec.json", "捲揚馬達正逆轉"),
+              ("star_delta", "star_delta.spec.json", "星-三角降壓啟動")]
+
+
+def build_spec():
+    """E16:「規格」頁「載入範例需求」(examples/spec/cooling_loop.req.txt,E15 AI 規格訪談示範)與「載入範例規格」
+    (examples/spec/ 三份題庫改寫的控制規格)。"""
+    req = _read(os.path.join(SPEC_DIR, "cooling_loop.req.txt"))
+    return {"requirement": {"name": "冷卻水循環系統(自行撰寫的匿名需求)", "file": "examples/spec/cooling_loop.req.txt",
+                            "text": req.strip() + "\n"},
+            "specs": [{"id": i, "name": n, "file": f"examples/spec/{fn}", "spec": json.loads(_read(os.path.join(SPEC_DIR, fn)))}
+                      for i, fn, n in SPEC_FILES]}
+
+
 TARGETS = [(OUT, lambda: build()), (LIFT4_OUT, lambda: build_lift4()), (SOP_OUT, lambda: build_sop()),
-           (RACK_OUT, lambda: build_rack())]
+           (RACK_OUT, lambda: build_rack()), (SPEC_OUT, lambda: build_spec())]
 
 
 def render(obj):

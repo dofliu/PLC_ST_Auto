@@ -94,9 +94,21 @@ def load_spec(path_or_text, base_dir=None):
     return spec
 
 
+def _canon(v):
+    """雜湊用正規化:整數值的浮點數(32.0)與整數(32)視為相同 —— Web UI 的 JSON 來回(JavaScript 沒有 32.0)不改變雜湊。"""
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    if isinstance(v, dict):
+        return {k: _canon(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_canon(x) for x in v]
+    return v
+
+
 def spec_hash(spec):
-    """規格內容雜湊(不含 signoff);鍵排序後的 JSON → sha256 前 16 碼。規格任何內容改變,雜湊就改變、簽核失效。"""
-    body = {k: v for k, v in spec.items() if k != "signoff"}
+    """規格內容雜湊(不含 signoff);鍵排序後的 JSON → sha256 前 16 碼。規格任何內容改變,雜湊就改變、簽核失效。
+    E16:整數值的浮點數先轉整數(見 _canon),同一份規格經過 Web UI 來回雜湊不變。"""
+    body = _canon({k: v for k, v in spec.items() if k != "signoff"})
     return hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 

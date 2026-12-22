@@ -1,0 +1,450 @@
+{
+ "requirement": {
+  "name": "冷卻水循環系統(自行撰寫的匿名需求)",
+  "file": "examples/spec/cooling_loop.req.txt",
+  "text": "(自行撰寫的匿名範例需求,E15 AI 規格訪談示範;不是任何實際專案)\n\n我們要建一套小型示範機組的冷卻水循環系統,請規劃控制系統:\n1. 循環泵浦兩台(一用一備),由操作員在控制盤選擇「自動 / 手動」。自動時由主泵運轉,主泵跳脫時自動切換到備用泵。\n2. 冷卻水塔有一台風扇,冷卻水回水溫度高於 32 °C 時啟動風扇,溫度降回 28 °C 以下才停止。\n3. 冷卻水槽有液位計,液位過低時不得啟動泵浦,並發出低液位警報。\n4. 泵浦出口有壓力開關,泵浦啟動後一段時間仍未建立壓力要停泵並警報。\n5. 控制盤有急停按鈕,按下後所有泵浦與風扇停止。\n6. 控制盤需要運轉、跳脫、警報指示燈與警報復歸按鈕。\n"
+ },
+ "specs": [
+  {
+   "id": "water_tank",
+   "name": "水塔供水(9 點、互鎖 2、安全功能 2)",
+   "file": "examples/spec/water_tank.spec.json",
+   "spec": {
+    "spec_version": 1,
+    "project": "水塔供水示範(題庫 BM-05 改寫;自行撰寫的匿名範例)",
+    "units": [
+     {
+      "name": "WaterTank",
+      "description": "液位傳送器 0–1000(0.1 %)控制供水泵浦,低液位啟動、高液位停止,含高 / 低液位警報、液位計故障、供水逾時與急停。",
+      "io": [
+       {
+        "name": "level",
+        "type": "INT",
+        "direction": "IN",
+        "address": "%IW64",
+        "comment": "液位 0.1 %",
+        "fail_state": "-32768",
+        "safety": "none"
+       },
+       {
+        "name": "auto_on",
+        "type": "BOOL",
+        "direction": "IN",
+        "address": "%I0.0",
+        "comment": "自動運轉選擇開關",
+        "contact": "NO",
+        "active": "自動",
+        "safety": "none"
+       },
+       {
+        "name": "estop_ok",
+        "type": "BOOL",
+        "direction": "IN",
+        "address": "%I0.1",
+        "comment": "急停",
+        "contact": "NC",
+        "active": "急停未按下(迴路正常)",
+        "fail_state": "FALSE",
+        "safety": "hardwired"
+       },
+       {
+        "name": "stop_pb",
+        "type": "BOOL",
+        "direction": "IN",
+        "address": "%I0.2",
+        "comment": "停止按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "safety": "none"
+       },
+       {
+        "name": "overflow_ok",
+        "type": "BOOL",
+        "direction": "IN",
+        "address": "%I0.3",
+        "comment": "溢流浮球開關",
+        "contact": "NC",
+        "active": "未溢流",
+        "fail_state": "FALSE",
+        "safety": "backup",
+        "role": "stop"
+       },
+       {
+        "name": "pump",
+        "type": "BOOL",
+        "direction": "OUT",
+        "address": "%Q0.0",
+        "comment": "供水泵浦接觸器",
+        "safety": "none"
+       },
+       {
+        "name": "alarm_high",
+        "type": "BOOL",
+        "direction": "OUT",
+        "address": "%Q0.1",
+        "comment": "高液位警報"
+       },
+       {
+        "name": "alarm_low",
+        "type": "BOOL",
+        "direction": "OUT",
+        "address": "%Q0.2",
+        "comment": "低液位警報"
+       },
+       {
+        "name": "sensor_fault",
+        "type": "BOOL",
+        "direction": "OUT",
+        "address": "%Q0.3",
+        "comment": "液位計故障"
+       }
+      ],
+      "setpoints": [
+       {
+        "name": "LEVEL_ON",
+        "value": 300,
+        "unit": "0.1 %",
+        "source": "user",
+        "comment": "低於此值啟動泵浦"
+       },
+       {
+        "name": "LEVEL_OFF",
+        "value": 800,
+        "unit": "0.1 %",
+        "source": "user",
+        "comment": "高於此值停止泵浦"
+       },
+       {
+        "name": "ALARM_HIGH_SP",
+        "value": 950,
+        "unit": "0.1 %",
+        "hysteresis": 50,
+        "source": "user"
+       },
+       {
+        "name": "ALARM_LOW_SP",
+        "value": 100,
+        "unit": "0.1 %",
+        "hysteresis": 50,
+        "source": "user"
+       }
+      ],
+      "timeouts": [
+       {
+        "name": "FILL_TIMEOUT",
+        "seconds": 600,
+        "source": "doc",
+        "comment": "泵浦運轉 10 分鐘液位仍在低液位警報 → 供水異常"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "啟動",
+        "steps": [
+         "auto_on = TRUE、無急停 / 溢流 / 故障",
+         "液位 < LEVEL_ON → pump 啟動"
+        ]
+       },
+       {
+        "name": "停止",
+        "steps": [
+         "液位 > LEVEL_OFF、或任一停止條件 → pump 立即停止"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "高液位警報時泵浦停止",
+        "expr": "NOT (pump AND alarm_high)",
+        "source": "user"
+       },
+       {
+        "name": "急停時泵浦停止",
+        "expr": "estop_ok OR NOT pump",
+        "source": "user"
+       },
+       {
+        "name": "溢流時泵浦停止",
+        "expr": "overflow_ok OR NOT pump",
+        "source": "user"
+       }
+      ],
+      "safety_functions": [
+       {
+        "name": "急停",
+        "description": "急停按鈕經安全繼電器切斷泵浦接觸器線圈電源",
+        "responsibility": "safety_relay",
+        "io": [
+         "estop_ok"
+        ]
+       },
+       {
+        "name": "溢流保護",
+        "description": "溢流浮球開關;主控 PLC 程式停泵(功能層)",
+        "responsibility": "plc_backup",
+        "io": [
+         "overflow_ok"
+        ]
+       }
+      ],
+      "open_questions": [
+       {
+        "id": "Q1",
+        "question": "液位計斷線時類比模組回報的值?",
+        "answer": "-32768(S7-1200 斷線診斷啟用時;程式以 < 0 判定故障)"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "fwd_rev",
+   "name": "捲揚馬達正逆轉",
+   "file": "examples/spec/fwd_rev.spec.json",
+   "spec": {
+    "spec_version": 1,
+    "project": "捲揚馬達正逆轉(題庫 BM-02 寫成控制規格;自行撰寫的匿名範例)",
+    "units": [
+     {
+      "name": "FwdRevInterlock",
+      "description": "輸送捲揚馬達正逆轉控制:按鈕啟動後自保持,正逆轉電氣互鎖,停止後等待 2 秒才可再啟動,停止優先。",
+      "io": [
+       {
+        "name": "fwd_btn",
+        "type": "BOOL",
+        "direction": "IN",
+        "comment": "正轉按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "safety": "none"
+       },
+       {
+        "name": "rev_btn",
+        "type": "BOOL",
+        "direction": "IN",
+        "comment": "逆轉按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "safety": "none"
+       },
+       {
+        "name": "stop",
+        "type": "BOOL",
+        "direction": "IN",
+        "comment": "停止按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "safety": "none",
+        "role": "stop"
+       },
+       {
+        "name": "fwd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "comment": "正轉接觸器"
+       },
+       {
+        "name": "rev",
+        "type": "BOOL",
+        "direction": "OUT",
+        "comment": "逆轉接觸器"
+       },
+       {
+        "name": "wait_lamp",
+        "type": "BOOL",
+        "direction": "OUT",
+        "comment": "換向等待指示"
+       }
+      ],
+      "timeouts": [
+       {
+        "name": "COAST_TIME",
+        "seconds": 2,
+        "source": "user",
+        "comment": "停止後慣性減速等待,期間 wait_lamp = TRUE"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "啟動",
+        "steps": [
+         "靜止且等待結束",
+         "只按一個方向按鈕 → 該方向自保持"
+        ]
+       },
+       {
+        "name": "換向",
+        "steps": [
+         "按 stop 停止",
+         "等待 COAST_TIME(wait_lamp)",
+         "再按另一方向"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "正逆轉互鎖",
+        "expr": "NOT (fwd AND rev)",
+        "source": "user"
+       },
+       {
+        "name": "停止優先",
+        "expr": "NOT (stop AND (fwd OR rev))",
+        "source": "user"
+       }
+      ],
+      "safety_functions": [
+       {
+        "name": "正逆轉接觸器硬體互鎖",
+        "description": "接觸器 b 接點互鎖(盤內配線);程式互鎖為功能層",
+        "responsibility": "plc_backup",
+        "io": [
+         "stop"
+        ]
+       }
+      ],
+      "open_questions": [
+       {
+        "id": "Q1",
+        "question": "上電時是否需要等待?",
+        "answer": "不需要(上電即可啟動)"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "star_delta",
+   "name": "星-三角降壓啟動",
+   "file": "examples/spec/star_delta.spec.json",
+   "spec": {
+    "spec_version": 1,
+    "project": "星-三角降壓啟動(題庫 BM-03 寫成控制規格;自行撰寫的匿名範例)",
+    "units": [
+     {
+      "name": "StarDelta",
+      "description": "大型馬達 Y-Δ 降壓啟動:主 + 星形接觸器吸合 5 s → 星形斷開 → 0.3 s 空檔 → 三角形;停止或過載三個接觸器全部斷開。",
+      "io": [
+       {
+        "name": "start",
+        "type": "BOOL",
+        "direction": "IN",
+        "comment": "啟動按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "safety": "none"
+       },
+       {
+        "name": "stop",
+        "type": "BOOL",
+        "direction": "IN",
+        "comment": "停止按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "safety": "none"
+       },
+       {
+        "name": "overload",
+        "type": "BOOL",
+        "direction": "IN",
+        "comment": "過載熱繼電器",
+        "contact": "NO",
+        "active": "跳脫",
+        "safety": "backup",
+        "role": "stop"
+       },
+       {
+        "name": "km_main",
+        "type": "BOOL",
+        "direction": "OUT",
+        "comment": "主接觸器"
+       },
+       {
+        "name": "km_star",
+        "type": "BOOL",
+        "direction": "OUT",
+        "comment": "星形接觸器"
+       },
+       {
+        "name": "km_delta",
+        "type": "BOOL",
+        "direction": "OUT",
+        "comment": "三角形接觸器"
+       },
+       {
+        "name": "running",
+        "type": "BOOL",
+        "direction": "OUT",
+        "comment": "三角形運轉中"
+       }
+      ],
+      "timeouts": [
+       {
+        "name": "STAR_TIME",
+        "seconds": 5,
+        "source": "user",
+        "comment": "星形運轉時間"
+       },
+       {
+        "name": "GAP_TIME",
+        "seconds": 0.3,
+        "source": "user",
+        "comment": "Y → Δ 切換空檔"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "啟動",
+        "steps": [
+         "按 start → km_main + km_star",
+         "STAR_TIME 後 km_star 斷開",
+         "GAP_TIME 後 km_delta 吸合、running"
+        ]
+       },
+       {
+        "name": "停止",
+        "steps": [
+         "stop 或 overload → 三個接觸器全部斷開,下次從星形開始"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "星形三角形互鎖",
+        "expr": "NOT (km_star AND km_delta)",
+        "source": "user"
+       },
+       {
+        "name": "三角形需主接觸器",
+        "expr": "NOT km_delta OR km_main",
+        "source": "user"
+       },
+       {
+        "name": "星形需主接觸器",
+        "expr": "NOT km_star OR km_main",
+        "source": "user"
+       },
+       {
+        "name": "停止 / 過載時全部斷開",
+        "expr": "NOT ((stop OR overload) AND (km_main OR km_star OR km_delta))",
+        "source": "user"
+       }
+      ],
+      "safety_functions": [
+       {
+        "name": "過載保護",
+        "description": "熱繼電器 95-96 接點串在接觸器線圈迴路;程式停機為功能層備援",
+        "responsibility": "plc_backup",
+        "io": [
+         "overload"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}
