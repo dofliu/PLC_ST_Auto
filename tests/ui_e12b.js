@@ -47,11 +47,11 @@ const PINS = ['seq', 'I_RaisePB', 'Q_Ax1_Unlock', 'I_Ax1_Unlocked', 'Q_Ax1_Servo
   // ---- 1. 範例選單 ----
   await pg.click('#genmode_w');
   const opts = await pg.$$eval('#wsexsel option', x => x.map(o => o.value + ':' + o.textContent));
-  ok('E12B-01 多 POU 工作區「載入範例」選單:儲槽轉送站(預設)/ 四柱同步升降平台', opts.length === 2 && opts[0].startsWith('tank:儲槽轉送站') && opts[1].startsWith('lift4:四柱同步升降平台')
+  ok('E12B-01 多 POU 工作區「載入範例」選單:儲槽轉送站(預設)/ 四柱同步升降平台 / 小型地熱輔機(E17)', opts.length === 3 && opts[2].startsWith('geothermal:小型地熱輔機') && opts[0].startsWith('tank:儲槽轉送站') && opts[1].startsWith('lift4:四柱同步升降平台')
     && (await pg.inputValue('#wsexsel')) === 'tank', opts.join(' | '));
   const apiList = await pg.evaluate(async () => (await (await fetch('/api/workspace/examples')).json()).map(e => e.id + ':' + e.pous.length + ':' + e.rack + ':' + e.tags));
-  ok('E12B-02 選單選項與 GET /api/workspace/examples 一致(lift4 附機架組態與點位表)', JSON.stringify(apiList) === JSON.stringify(['tank:3:false:false', 'lift4:3:true:true'])
-    && opts.map(o => o.split(':')[0]).join() === 'tank,lift4', apiList.join(' | '));
+  ok('E12B-02 選單選項與 GET /api/workspace/examples 一致(lift4、geothermal 附機架組態與點位表)', JSON.stringify(apiList) === JSON.stringify(['tank:3:false:false', 'lift4:3:true:true', 'geothermal:5:true:true'])
+    && opts.map(o => o.split(':')[0]).join() === 'tank,lift4,geothermal', apiList.join(' | '));
 
   // ---- 2. 載入四柱同步升降平台:會取代的內容先確認(取消 → 不變),確定 → 工作區 + 點位表 + 機架 ----
   const MYTAGS = 'name,type,direction\nmyStart,BOOL,IN\n';

@@ -368,8 +368,11 @@ def harness(src, name):
 
 def unit_test(src, name, scenario, profile=None, fast=True):
     """以 FB / FUNCTION 的單元測試外殼執行情境(格式同 scenario.py,名稱用 FB 的參數名稱)。"""
+    from .coverage import only
     from .scenario import run_scenario_full
-    return run_scenario_full(harness(src, name), scenario, profile=profile, fast=fast)
+    res = run_scenario_full(harness(src, name), scenario, profile=profile, fast=fast)
+    res["coverage"] = only(res["coverage"], name)
+    return res
 
 
 # ---------------------------------------------------------------- LLM 逐一產生
@@ -616,6 +619,9 @@ def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=N
             return {"ok": False, "failed": name, "pous": results, "code": None, "issues": issues}
         verified = code if not verified.strip() else merge([("verified", verified), (name, code)])
     final = merge([(r["name"], r["code"]) for r in results])
+    if units:                                                       # 同 Web UI 合併:檔頭附每個單元的點位極性與安全責任(E17)
+        from .spec_assets import apply_headers
+        final = apply_headers(final, spec, units.values())
     return {"ok": True, "failed": None, "pous": results, "code": final, "issues": check(final, vendor)}
 
 

@@ -38,10 +38,11 @@ INDEX_HTML = os.path.join(os.path.dirname(__file__), "web", "index.html")
 WS_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "workspace_tank.json")
 # 「產生」頁多 POU 工作區「載入範例」選單(E12b):id → 套件內範例檔(第一個是 GET /api/workspace/example 的預設)
 WS_EXAMPLES = {"tank": WS_EXAMPLE,
-               "lift4": os.path.join(os.path.dirname(__file__), "samples", "workspace_lift4.json")}
+               "lift4": os.path.join(os.path.dirname(__file__), "samples", "workspace_lift4.json"),
+               "geothermal": os.path.join(os.path.dirname(__file__), "samples", "workspace_geothermal.json")}
 # E11 H3:機架卡片「試用:液位槽範例」(由 examples/rack/ 以 tools/build_samples.py 產生)
 RACK_EXAMPLE = os.path.join(os.path.dirname(__file__), "samples", "rack_s7_1200.json")
-# E16:「規格」頁的範例需求與範例規格(由 examples/spec/ 以 tools/build_samples.py 產生)
+# E16:「規格」頁的範例需求與範例規格(由 examples/spec/、examples/geothermal/ 以 tools/build_samples.py 產生)
 SPEC_EXAMPLES = os.path.join(os.path.dirname(__file__), "samples", "spec_examples.json")
 # E11 H0:模組正視圖模型庫(plc_st/web/hw/<型錄>/:WebP + index.json,由 tools/blender/ 產生;H3 機架視圖使用)
 HW_DIR = os.path.join(os.path.dirname(__file__), "web", "hw")
@@ -364,7 +365,7 @@ def _ws_merge(p):
     issues, used = [], []
     if p.get("spec"):
         from .spec import check_program, spec_hash
-        from .spec_assets import apply_header, find_unit
+        from .spec_assets import apply_headers, find_unit
         spec = _spec_in(p)
         given = {str(x.get("name") or "").lower(): str(x["unit"]).lower() for x in items if x.get("unit")}
         pairs = []                                                 # (單元, POU 名稱):工作區分頁指定的 unit 優先,否則依名稱對應
@@ -373,10 +374,8 @@ def _ws_merge(p):
             u = next((x for x in spec["units"] if x["name"].lower() == given[nm]), None) if nm in given else find_unit(spec, nm) if nm else None
             if u:
                 pairs.append((u, c["name"]))
-        for u in reversed(spec["units"]):                          # apply_header 放在最前面 → 反向套用後順序與規格相同
-            if any(x is u for x, _ in pairs):
-                code = apply_header(code, spec, u)
-                used.insert(0, u["name"])
+        code = apply_headers(code, spec, [u for u, _ in pairs])
+        used = [u["name"] for u in spec["units"] if any(x is u for x, _ in pairs)]
         for u, nm in pairs:                                        # 合併後再核對一次(行號以合併後的程式為準)
             issues += [i for i in check_program(spec, code, unit=u["name"], pou=nm) if i.severity == "error" and i.msg not in {x.msg for x in issues}]
     pous = []
@@ -425,13 +424,13 @@ def _ws_example(ex_id="tank"):
 
 
 def _ws_examples():
-    """範例清單(E12b「載入範例」選單):id、名稱、說明、Profile、POU 種類 / 名稱、是否附機架組態與點位表。"""
+    """範例清單(E12b「載入範例」選單):id、名稱、說明、Profile、POU 種類 / 名稱、是否附機架組態、點位表與控制規格(E17)。"""
     out = []
     for ex_id in WS_EXAMPLES:
         ex = _ws_example(ex_id)
         out.append({"id": ex_id, "name": ex["name"], "description": ex.get("description", ""), "profile": ex.get("profile"),
                     "pous": [{"kind": p["kind"], "name": p["name"]} for p in ex["pous"]],
-                    "rack": bool(ex.get("rack")), "tags": bool(ex.get("tags_csv"))})
+                    "rack": bool(ex.get("rack")), "tags": bool(ex.get("tags_csv")), "spec": bool(ex.get("spec"))})
     return out
 
 

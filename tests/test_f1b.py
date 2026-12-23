@@ -12,6 +12,7 @@ import argparse
 import contextlib
 import html
 import io
+import json
 import os
 import re
 import struct
@@ -96,7 +97,10 @@ def cli_ok(cmd):
 
 
 def ui_text():
+    """index.html 的文字 + 由範例檔填入選單的名稱(規格 / 需求 / 工作區範例)。"""
     t = html.unescape(read("plc_st", "web", "index.html"))
+    d = json.loads(read("plc_st", "samples", "spec_examples.json"))
+    t += "\n" + "\n".join(x["name"] for x in d["requirements"] + d["specs"])
     return t, t.replace(" ", "")
 
 
@@ -134,7 +138,7 @@ class ManualToc(unittest.TestCase):
         links = re.findall(r"\]\(#([^)]+)\)", toc)
         self.assertEqual(links, [manual_toc.slug(t) for _, t in heads])       # 每個標題一次、依順序
         for want in ("21-功能索引依功能找章節", "76-類比模組換算原始值--工程值斷線與超量程", "105-位址依機架匯出與實機對照表",
-                     "155-指令列對照", "173-快捷鍵"):
+                     "155-指令列對照", "165-機架模擬與匯出", "183-快捷鍵"):
             self.assertIn(want, links)
         # 10 章以後的子清單縮排 4 格,才會巢狀在該章底下
         self.assertRegex(toc, r"\n10\. \[[^\n]+\n    - \[10\.1 ")
@@ -208,7 +212,7 @@ class InterfaceOverview(unittest.TestCase):
         rows = table_rows(self.idx)
         self.assertGreaterEqual(len(rows), 24)
         feats = " ".join(r[0] for r in rows)
-        for n in range(1, 17):
+        for n in range(1, 18):
             self.assertRegex(feats, rf"\bE{n}\b", f"E{n}")
         for h in ("H0", "H1", "H2", "H3", "H4", "H5"):
             self.assertIn(h, feats)
@@ -328,7 +332,7 @@ class Readme(unittest.TestCase):
         rows = table_rows(tb)
         self.assertGreaterEqual(len(rows), 18)
         feats = " ".join(r[0] for r in rows)
-        for n in range(1, 17):
+        for n in range(1, 18):
             self.assertRegex(feats, rf"\bE{n}\b", f"E{n}")
         heads = manual_toc.anchors(self.md)
         for feat, desc, cli, links in rows:

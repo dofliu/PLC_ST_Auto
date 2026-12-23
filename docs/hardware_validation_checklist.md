@@ -320,6 +320,8 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 步驟:依共同步驟產生區塊(不必下載);打開 `"ConveyorLine_FB"`,看程式本體開頭,以及介面中變數的中文註解(例 `I_StopOk` 的「停止按鈕(常閉…)」)。
   - 預期:本體第一段就是上述 `(* ASSUMPTIONS … *)` 區塊註解,6 項都在、順序與上面 assumptions 指令列出的相同、中文沒有亂碼;介面的中文註解正常顯示。
     檔頭的 `//` 註解(列舉對照表、PROGRAM → FB 的說明)在區塊以外,不保留是預期行為。
+  - 有控制規格的程式(E14、E17)另外看一份:`plc-st export examples/geothermal/geothermal.st --format scl -o hv_s14_spec_assumptions.scl`,打開 `"GeoAux_FB"`。
+    預期本體開頭的假設區塊有 23 項,包含點位極性(例「StopPB(%I0.3):NC 接點,TRUE = 未按下」)、**安全責任清單**(例「安全責任「EmergencyStop」:認證安全繼電器」)與規格簽核雜湊。
   - 不符時記錄:假設區塊被刪掉、被移到別處(例如區塊屬性的「註解」欄)或變成亂碼;中文亂碼時依共同步驟改存「UTF-8(有 BOM)」再匯入,
     記下哪一種編碼可以(用來決定 SCL 匯出是否加 BOM)。
 

@@ -615,7 +615,7 @@ def check_program(spec, src, unit=None, pou=None):
         units = [u for u in units if u["name"].lower() == unit.lower()]
         if not units:
             raise STError(f"spec: 找不到單元 {unit}(有:{', '.join(u['name'] for u in spec['units'])})")
-    issues = []
+    issues, scales = [], analog_scales(spec)
     matched, wired = 0, []  # wired:不是由 PROGRAM 本身實作的單元(在 FB 裡,或這份程式沒有它)
     for u in units:
         found = _find_pou(prog, u, single=len(spec["units"]) == 1 or bool(unit), pou=pou)
@@ -624,7 +624,7 @@ def check_program(spec, src, unit=None, pou=None):
         if not found:
             continue
         matched += 1
-        issues += _check_unit(u, *found)
+        issues += _check_unit(u, *found, scales=scales)
     if not matched:
         names = ", ".join(u["name"] for u in units)
         issues.append(Issue("error", 0, f"spec: 程式中找不到 POU {pou}(規格單元 {names})" if pou else
@@ -708,8 +708,124 @@ def _usage(stmts):
     return written, read
 
 
-def _check_unit(u, pou_name, decls, body, fb=False):
-    """一個單元與它的 POU。fb=True:FUNCTION_BLOCK / FUNCTION —— I/O 走參數,由主程式接到實體位址。"""
+def analog_scales(spec):
+    """建議機架 / 機架組態(plan.rack)中設定了工程值的類比輸入 → {位址: (原始低, 原始高, 工程低, 工程高, 單位)}(E17)。"""
+    plan = spec.get("plan")
+    rack = plan.get("rack") if isinstance(plan, dict) else None
+    if not isinstance(rack, dict):
+        return {}
+    from .rack import build
+    try:
+        chans = build(rack).channels
+    except (STError, KeyError, TypeError, ValueError, AttributeError):
+        return {}
+    out = {}
+    for c in chans:
+        a = c.get("analog") or {}
+        if c["kind"] == "AI" and a.get("scale") and a.get("raw") and list(a["scale"]) != list(a["raw"]):
+            out[str(c["address"]).upper()] = (*a["raw"], *a["scale"], a.get("scale_unit") or "")
+    return out
+
+
+def scale_text(sc):
+    r0, r1, e0, e1, unit = sc
+    return f"原始值 {r0:g}…{r1:g} = {e0:g}…{e1:g} {unit}".rstrip()
+
+
+def scale_expr(name, sc):
+    """原始值 → 工程值的 ST 運算式(提示與修正建議用)。"""
+    r0, r1, e0, e1, _ = sc
+    base = f"INT_TO_REAL({name})" if not r0 else f"(INT_TO_REAL({name}) - {float(r0)!r})"
+    return (f"{float(e0)!r} + " if e0 else "") + f"{base} * {float(e1 - e0)!r} / {float(r1 - r0)!r}"
+
+
+def _unit_key(u):
+    t = str(u or "").strip().lower().replace(" ", "")
+    return {"°c": "c", "℃": "c", "degc": "c", "度c": "c", "度": "c", "攝氏": "c", "攝氏度": "c", "barg": "bar"}.get(t, t)
+
+
+def _is_conv(e):
+    return e[0] == "func" and re.fullmatch(r"(?:\w+_)?TO_\w+", str(e[1]), re.I) and len(e[2]) == 1
+
+
+def _raw_name(e, raw):
+    """運算式就是類比原始值本身(可包 INT_TO_REAL 這類型別轉換,沒有換算)→ 變數名稱(小寫);否則 None。"""
+    while isinstance(e, tuple) and _is_conv(e):
+        e = e[2][0][2]
+    return e[1].lower() if isinstance(e, tuple) and e[0] == "var" and isinstance(e[1], str) and e[1].lower() in raw else None
+
+
+def _consts_in(e, eng, acc):
+    """運算式引用的設定值常數;含乘除或其他函式(可能已換算)→ False。"""
+    if e[0] == "var":
+        if isinstance(e[1], str) and e[1].lower() in eng:
+            acc.append(e[1].lower())
+        return True
+    if e[0] == "bin":
+        return e[1] in ("+", "-") and _consts_in(e[2], eng, acc) and _consts_in(e[3], eng, acc)
+    if e[0] == "neg":
+        return _consts_in(e[1], eng, acc)
+    if _is_conv(e):
+        return _consts_in(e[2][0][2], eng, acc)
+    return e[0] == "num"
+
+
+def _compares(e, out):
+    if isinstance(e, tuple):
+        if e and e[0] == "bin" and e[1] in ("<", ">", "<=", ">=", "=", "<>"):
+            out.append((e[2], e[3]))
+        for x in e[1:]:
+            _compares(x, out)
+    elif isinstance(e, list):
+        for x in e:
+            _compares(x, out)
+
+
+def _raw_vs_eng(tag, stmts, raw, eng):
+    """E17:類比**原始值**直接和工程值設定值比較(例:%IW 的 0…27648 和 32 °C 比)→ error。
+    2026-12-23 真實 LLM 評測第一輪,兩個含類比的 FB 有 22 次失敗、其中 14 次是這個錯誤;語法與型別檢查都不會發現。"""
+    raw = dict(raw)
+    for _ in range(2):                                            # 單純複製(levelRaw := SeparatorLevel)也視為原始值
+        cand = {}
+        for s in stmts:
+            if s[0] == "assign" and s[1][0] == "var" and isinstance(s[1][1], str):
+                cand.setdefault(s[1][1].lower(), []).append(_raw_name(s[2], raw))
+        for k, v in cand.items():
+            if k not in raw and None not in v and len(set(v)) == 1:
+                raw[k] = raw[v[0]]
+    out, seen = [], set()
+    for s in stmts:
+        exprs = []
+        if s[0] == "assign":
+            exprs = [(s[2], s[3])]
+        elif s[0] == "call":
+            exprs = [(a[2], s[3]) for a in s[2] if a[1] != "=>"]
+        elif s[0] == "if":
+            lines = s[3] if len(s) > 3 and isinstance(s[3], list) else []
+            exprs = [(c, lines[k] if k < len(lines) else 0) for k, (c, _) in enumerate(s[1])]
+        elif s[0] in ("while", "repeat"):
+            exprs = [(s[1] if s[0] == "while" else s[2], 0)]
+        for e, ln in exprs:
+            pairs = []
+            _compares(e, pairs)
+            for a, b in pairs:
+                for x, y in ((a, b), (b, a)):
+                    n, acc = _raw_name(x, raw), []
+                    if not n or not _consts_in(y, eng, acc):
+                        continue
+                    nm, sc = raw[n]
+                    for c in acc:
+                        cn, unit = eng[c]
+                        if _unit_key(unit) != _unit_key(sc[4]) or (nm, c) in seen:
+                            continue
+                        seen.add((nm, c))
+                        out.append(Issue("error", ln if isinstance(ln, int) else 0, f"{tag}: {nm} 是類比模組的原始值({scale_text(sc)}),不可直接和工程值設定值 "
+                                                                                 f"{cn}({unit})比較;請先換算,例:{scale_expr(nm, sc)}"))
+    return out
+
+
+def _check_unit(u, pou_name, decls, body, fb=False, scales=None):
+    """一個單元與它的 POU。fb=True:FUNCTION_BLOCK / FUNCTION —— I/O 走參數,由主程式接到實體位址。scales 見 analog_scales。"""
     issues = []
     tag = f"spec[{u['name']}]"
     dmap = {d["name"].lower(): d for d in decls}
@@ -798,6 +914,17 @@ def _check_unit(u, pou_name, decls, body, fb=False):
             trips[nm] = (tv, r)
     if trips:
         issues += _polarity(tag, stmts, trips, dmap)
+
+    # ③b 類比原始值不可直接和工程值設定值比較(E17)
+    raw = {}
+    for r in u["io"]:
+        nm = str(r.get("name") or "").strip()
+        sc = (scales or {}).get(str(r.get("address") or "").strip().upper())
+        if nm and sc and io_role(r) == "in" and nm.lower() in dmap:
+            raw[nm.lower()] = (nm, sc)
+    if raw:
+        eng = {str(s["name"]).strip().lower(): (str(s["name"]).strip(), s.get("unit")) for s in u["setpoints"] if s.get("name") and s.get("unit")}
+        issues += _raw_vs_eng(tag, stmts, raw, eng)
 
     # ④ hardwired 輸出不得由程式寫入;plc_backup 的輸入必須被讀取
     for r in u["io"]:

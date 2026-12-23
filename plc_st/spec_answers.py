@@ -95,6 +95,22 @@ def _is_range(s):
     return re.search(r"\d\s*(?:%|°[CF]|度|[A-Za-z]{0,4}|秒|分鐘?|小時)?\s*(?:~|\u2013|\u2014|到|至|\bto\b|(?<=[\d%])-(?=\s*\d))\s*\d", s, re.I) is not None
 
 
+_REMARK = re.compile(r"\(([^()]*)\)")
+
+
+def _drop_remarks(s, hyst=None):
+    """去掉括號裡的補充說明 —— 只有在說明裡的數字都與答案一致(就是同一個數值,或數值 ± 回差)時才去掉(E17):
+    「60 %,回差 20(降到 40 % 關排水閥)」是同一件事;「85 %(現場改成 90 %)」「0.8 (即 80%)」不一致 → 原樣保留,由後面判為有歧義。"""
+    main = _REMARK.sub(" ", s)
+    vals = {n[0] for n in _numbers(main)}
+    if main == s or len(vals) != 1:
+        return s
+    v = next(iter(vals))
+    ok = [v] + ([v - hyst, v + hyst] if hyst else [])
+    same = all(any(abs(n[0] - o) < 1e-9 for o in ok) for r in _REMARK.findall(s) for n in _numbers(r))
+    return main if same else s
+
+
 def _norm_unit(u):
     t = str(u or "").strip().lower()
     return {"度": "°c", "度c": "°c", "攝氏": "°c", "攝氏度": "°c", "°": "°c", "℃": "°c", "c": "°c", "percent": "%", "l/min": "lpm", "秒": "s", "秒鐘": "s", "sec": "s",
@@ -117,7 +133,7 @@ def parse_setpoint(text, unit="", need_hysteresis=False):
         hyst, s = _num(hm.group(1)), s[:hm.start()] + " " + s[hm.end():]
     elif nm:
         hyst, s = 0, s[:nm.start()] + " " + s[nm.end():]
-    s = _strip_ordinals(_latest(s))
+    s = _drop_remarks(_strip_ordinals(_latest(s)), hyst)
     nums = _numbers(s)
     if _is_range(s):
         notes.append("回答是一個範圍,設定值只能有一個數值;請寫單一數值(例:80 %,回差 5)")
@@ -154,6 +170,12 @@ def parse_seconds(text):
     if _pending(s):
         return {}, _pending(s)
     s = _strip_ordinals(_latest(s))
+    main = _REMARK.sub(" ", s)
+    if main != s and _DUR.search(main):                      # 括號裡是補充說明(「5 秒(運轉中連續 5 秒沒有壓力也算失敗)」)→ 時間相同才去掉
+        got, notes = parse_seconds(main)
+        if got and all(abs(_num(d.group(1)) * _dur_factor(d.group(2)) - got["seconds"]) < 1e-9 for r in _REMARK.findall(s) for d in _DUR.finditer(r)) \
+                and not any(_numbers(_DUR.sub(" ", r)) for r in _REMARK.findall(s)):
+            return got, notes
     if re.search(r"\d\s*(?:次|個)?\s*(?:掃描|週期|周期|scan|cycle)", s, re.I):
         return {}, ["回答是掃描週期數,逾時要用時間(例:30 秒)"]
     m = re.search(r"\b(?:T|TIME|LT|LTIME)#([\d.a-z_]+)", s, re.I)

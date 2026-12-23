@@ -97,7 +97,7 @@ class Sample(unittest.TestCase):
         with open(WS_EXAMPLE, encoding="utf-8") as f:
             tank = json.load(f)
         self.assertEqual((tank["id"], tank["name"]), ("tank", "儲槽轉送站"))
-        self.assertEqual(list(WS_EXAMPLES), ["tank", "lift4"])
+        self.assertEqual(list(WS_EXAMPLES), ["tank", "lift4", "geothermal"])
         self.assertEqual(WS_EXAMPLES["tank"], WS_EXAMPLE)
 
 
@@ -105,8 +105,9 @@ class ExampleApi(unittest.TestCase):
     def test_list(self):
         st, lst = get("/api/workspace/examples")
         self.assertEqual(st, 200)
-        self.assertEqual([(e["id"], e["name"], e["rack"], e["tags"]) for e in lst],
-                         [("tank", "儲槽轉送站", False, False), ("lift4", "四柱同步升降平台", True, True)])
+        self.assertEqual([(e["id"], e["name"], e["rack"], e["tags"], e["spec"]) for e in lst],
+                         [("tank", "儲槽轉送站", False, False, False), ("lift4", "四柱同步升降平台", True, True, False),
+                          ("geothermal", "小型地熱輔機(依控制規格)", True, True, True)])
         self.assertEqual([p["name"] for p in lst[1]["pous"]], ["E_AxisState", "FB_Axis", "Lift4"])
         self.assertTrue(all(e["description"] and e["profile"] == "siemens-s7-1200" for e in lst))
         self.assertNotIn("code", json.dumps(lst))  # 清單只有摘要,不帶程式碼
@@ -247,13 +248,13 @@ class DocsAndTooling(unittest.TestCase):
 
     def test_manual_chapter(self):
         man = _read("docs", "user_manual.md")
-        m = re.search(r"\n## 15\. 綜合演練:大型多軸範例(.*?)\n## 16\. 疑難排解", man, re.S)
-        self.assertTrue(m, "手冊缺少「## 15. 綜合演練:大型多軸範例」(在疑難排解之前)")
+        m = re.search(r"\n## 15\. 綜合演練:大型多軸範例(.*?)\n## 16\. ", man, re.S)
+        self.assertTrue(m, "手冊缺少「## 15. 綜合演練:大型多軸範例」")
         ch = m.group(1)
         # 目錄連結(F1b 起目錄由 tools/manual_toc.py 依完整標題產生)
         self.assertIn("[綜合演練:大型多軸範例(四柱同步升降平台)](#15-綜合演練大型多軸範例四柱同步升降平台)", man)
-        self.assertIn("## 17. 附錄:檔案格式與快捷鍵", man)
-        self.assertIn("[17.2](#172-情境-json)", man)
+        self.assertIn("## 18. 附錄:檔案格式與快捷鍵", man)
+        self.assertIn("[18.2](#182-情境-json)", man)
         for img in re.findall(r"\]\((screenshots/[\w./-]+\.png)\)", ch):
             self.assertTrue(os.path.exists(os.path.join(ROOT, "docs", img)), img)
         self.assertGreaterEqual(len(re.findall(r"\]\((screenshots/e12b/[\w./-]+\.png)\)", ch)), 4)

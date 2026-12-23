@@ -21,22 +21,24 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-18)
+## 目前狀態(2026-12-23)
 **v1.0 發布前驗收中(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
-2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔,E13–E17 完成後做 F2 全專案回歸,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
-- 測試:單元測試 1668 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、36 套 UI E2E(Playwright)、
+2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17,2026-12-23 完成);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔,接著做 F2 全專案回歸,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
+- 測試:單元測試 1695 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、37 套 UI E2E(Playwright)、
   打包(wheel 安裝 + Docker),以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`:84 支程式,75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。實務工控題庫 30 題(`plc-st bench`):參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥ 3 種廠牌匯出。
 - LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測),2026-12-19 使用者實測(階段 E 新 prompt,每題 1 次):claude-sonnet-5-5 **35/44**(題庫 26/30、安全不變式違反 0)、
   claude-haiku-5-5 24/44、gpt-5.4-mini 17/44、gemini-2.5-flash 15/44;平台規則注入後 rockwell 方言警告每支 9.5 → 0.63 項、現場假設格式遵循率 100%、
   範例 SOP 加 RAG 後 claude-sonnet-5-5 由 19 處不符變成一次通過(`docs/eval_report_20261219_user.md`;舊 prompt 見 `docs/eval_report_20261206_openai.md`)。
+- 有 / 無控制規格的真實 LLM 對照(2026-12-23,`gpt-5.4-mini`、`gemini-2.5-flash`):同樣的資訊寫成規格**不會**讓一次寫對的比例變高(11/42 對 12/42);靜態檢查通過的程式有 73 % 行為不對,
+  把有預期輸出的情境放進修正迴圈才明顯改善(20/42)。規格的價值在先把數值、極性、互鎖定下來,並由程式確定性地抓錯(`docs/eval_report_20261223_spec.md`)。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 58 項待驗證項目(每項有匯入步驟、預期結果、範例檔;S7-1200 建議順序見清單第 0 節,
   含多軸綜合範例 HV-S13 的 PLCSIM 冒煙測試;CASE 覆蓋率、設備回授、快轉等虛擬 PLC 專屬功能不需實機,見清單 1.1 節),
   `python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案(附虛擬 PLC 情境結果);歡迎有實機的使用者協助勾選回報。
-- 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。開發歷程:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E12、F1(見 `roadmap.md`)。
+- 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。開發歷程:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E17、F1(見 `roadmap.md`)。
 
 ## 功能一覽
-每個功能在 Web UI 的位置見手冊 [2.1 功能索引](docs/user_manual.md#21-功能索引依功能找章節);標 E1–E16 的是 v1.0 衝刺階段 E 依使用者實測回饋新增的功能。
+每個功能在 Web UI 的位置見手冊 [2.1 功能索引](docs/user_manual.md#21-功能索引依功能找章節);標 E1–E17 的是 v1.0 衝刺階段 E 依使用者實測回饋新增的功能。
 
 | 功能 | 說明 | 指令列 | 手冊 |
 |---|---|---|---|
@@ -59,6 +61,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 | 控制規格(E13、E14) | 產生前先寫結構化規格(設定值、逾時、互鎖、接線極性、安全責任,每個數值有來源);完整度檢查、簽核,程式與規格一致(NC 停止鈕極性寫反 → error);互鎖轉成逐週期不變式、規格帶進 prompt 與程式檔頭 | `plc-st spec check`、`plc-st check --spec`、`plc-st generate --spec` | [6.4](docs/user_manual.md#64-控制規格檢查spec) |
 | AI 規格訪談(E15) | 從客戶需求文字開始:LLM 擬出單元拆解、I/O 估算 → 建議 S7-1200 機架、規格草稿與待確認問題;沒有引用來源的數值 / 極性 / 安全責任一律改回 TBD,回答後 `refine` 寫回 | `plc-st spec draft`、`plc-st spec refine` | [6.5](docs/user_manual.md#65-ai-規格訪談從客戶需求開始) |
 | 「規格」頁籤:表格編輯、簽核、用規格產生(E16) | 逐題回答或直接在表格補完 TBD、改名連動、單元合併、完整度與簽核(內容改變即失效);一鍵產生單一程式,或依單元建立多 POU 工作區(主程式自動接線) | `plc-st spec workspace` / `merge-units` / `rename-unit` / `replan` | [6.5](docs/user_manual.md#65-ai-規格訪談從客戶需求開始) |
+| 從客戶需求到 PLC 的完整範例(E17) | 小型地熱輔機:需求文字 → 真實 LLM 草稿 → 37 題回答 → 人工整理與簽核 → 四個 FB + 自動接線主程式 → 機架模擬 → SCL;附有 / 無規格的真實 LLM 對照(`docs/eval_report_20261223_spec.md`) | `plc-st workspace examples/geothermal/geothermal_ws.json` | [16](docs/user_manual.md#16-綜合演練從客戶需求到-plc小型地熱輔機) |
 | S7-1200 機型與模組(E11) | 硬體型錄、機架組態與位址配置、機架視圖(燈號跟著模擬)、類比換算與斷線、位址依機架匯出 | `plc-st hw` | [10](docs/user_manual.md#10-選擇機型與模組s7-1200) |
 | 實務題庫與 LLM 評測 | 30 題實務工控題庫、44 題評測(通過率、一次正確率、tokens) | `plc-st bench` / `eval` | [14](docs/user_manual.md#14-實務題庫與-llm-評測) |
 | 大型多軸綜合範例(E12) | 四柱同步升降平台:多 POU、設備回授、長時程、機架回放、SCL 匯出一次串起來 | `plc-st workspace` | [15](docs/user_manual.md#15-綜合演練大型多軸範例四柱同步升降平台) |

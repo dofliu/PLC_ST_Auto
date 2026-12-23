@@ -13,6 +13,7 @@ import copy
 import re
 
 from .lexer import STError
+from .parser import parse
 from .spec import (_expr_names, base_type, driven_elsewhere, io_role, is_hard_output, is_trip_input, load_spec, name_error, pou_names,
                    unit_tags_csv)
 from .spec_assets import inlined_invariants, normal_inputs, pick_unit, scenario_skeleton
@@ -283,7 +284,7 @@ def _collect(spec):
 
 
 def _order(units, pts):
-    """呼叫順序:產生單元間訊號的單元先呼叫;循環時依規格順序,回傳有一個掃描週期延遲的訊號說明。"""
+    """呼叫順序:產生單元間訊號的單元先呼叫;循環時依規格順序。回傳 (單元順序, 晚一個掃描週期的訊號 [(名稱, 來源單元, 接收單元)])。"""
     need = {u["name"]: set() for u in units}
     for p in pts.values():
         src = next((u["name"] for u, r, role in p["rows"] if role == "out" and not is_hard_output(r)), None)
@@ -301,9 +302,56 @@ def _order(units, pts):
         src = next((u["name"] for u, r, role in p["rows"] if role == "out" and not is_hard_output(r)), None)
         for u, _, role in p["rows"]:
             if src and role == "in" and pos[u["name"]] < pos[src]:
-                late.append(f"{p['name']}({src} → {u['name']})")
+                late.append((p["name"], src, u["name"]))
     by = {u["name"]: u for u in units}
     return [by[n] for n in out], late
+
+
+def _late_text(late):
+    return "、".join(f"{n}({a} → {b})" for n, a, b in late)
+
+
+def plant_interlocks(spec, prefix=True):
+    """合併後的整廠程式可以在每個掃描週期檢查的互鎖 → (不變式清單(常數換成數值), 略過的說明)。
+    引用「晚一個掃描週期的單元間訊號」的互鎖(例:警報燈 OR NOT 泵警報,而泵在控制盤之後才呼叫)在掃描結束時
+    本來就會差一拍,整廠層級逐週期檢查會誤報 → 只在該單元的情境檢查(E17 範例發現)。"""
+    pts, _ = _collect(spec)
+    late = _order(spec["units"], pts)[1]
+    inv, skipped = [], []
+    for u in spec["units"]:
+        x, s = inlined_invariants(u, prefix=u["name"] + ":" if prefix else "")
+        skipped += [f"[{u['name']}] {t}" for t in s]
+        mine = {n.lower(): n for n, _, b in late if b == u["name"]}
+        for i in x:
+            hit = sorted(mine[n] for n in _expr_names(i["expr"]) & set(mine))
+            if hit:
+                skipped.append(f"[{u['name']}] 互鎖「{i['name'].split(':', 1)[-1] if prefix else i['name']}」引用晚一個掃描週期的單元間訊號"
+                               f"({'、'.join(hit)}),整合情境不逐週期檢查(單元情境仍會檢查)")
+            else:
+                inv.append({"name": i["name"], "expr": i["expr"]})
+    return inv, skipped
+
+
+def merge_plant_invariants(scenario, spec, src):
+    """合併檔(主程式 + 各單元 FB)的情境加上「程式裡有的單元」的互鎖(E17:`plc-st test --spec` 沒有指定 --unit 時)→ (情境 dict, 略過的說明)。
+    主程式沒有同名變數的互鎖無法在整廠層級檢查,列入略過。"""
+    from .spec_assets import add_invariants, find_unit
+    prog = parse(src)
+    have = {m.lower() for m in re.findall(r"\bFUNCTION_BLOCK\s+(\w+)", src, re.I)} | {str(prog.get("name") or "").lower()}
+    units = [u["name"] for u in spec["units"] if any((find_unit(spec, n) or {}).get("name") == u["name"] for n in have)]
+    names = {str(d["name"]).lower() for d in prog["decls"]}
+    inv, skipped = plant_interlocks(spec)
+    keep = []
+    for x in inv:
+        unit, nm = x["name"].split(":", 1)
+        miss = sorted(_expr_names(x["expr"]) - names)
+        if unit not in units:
+            continue
+        if miss:
+            skipped.append(f"[{unit}] 互鎖「{nm}」用到的 {'、'.join(miss)} 不是主程式的變數,整合情境不檢查")
+        else:
+            keep.append({"name": "規格:" + x["name"], "expr": x["expr"]})
+    return add_invariants(scenario, keep), [t for t in skipped if any(t.startswith(f"[{n}]") for n in units)]
 
 
 def _comment(t):
@@ -346,7 +394,7 @@ def main_program(spec, pts, program):
     L = [f"(* {program}:由控制規格「{_comment(spec.get('project')) or '未命名'}」自動產生的接線程式(不經 LLM)。",
          "   每個單元一個 FUNCTION_BLOCK,以同名參數接線;實體位址只在這裡宣告。控制邏輯請寫在各 FB,不要寫在主程式。"]
     if late:
-        L.append(f"   以下單元間訊號互相依賴,接收端會晚一個掃描週期:{'、'.join(late)}")
+        L.append(f"   以下單元間訊號互相依賴,接收端會晚一個掃描週期:{_late_text(late)}")
     hard = sorted({p["name"] for p in pts.values() if any(is_hard_output(r) for _, r, _ in p["rows"])})
     if hard:
         L.append(f"   由安全迴路(硬線)驅動,程式不寫入:{'、'.join(hard)}")
@@ -378,12 +426,10 @@ def main_program(spec, pts, program):
 
 def main_scenario(spec, pts, scan_ms=100):
     """主程式整合情境骨架:全部單元的正常輸入 + 每個停止 / 跳脫輸入觸發與復歸;不變式 = 全部單元的互鎖(名稱加單元、常數換成數值)。"""
-    skipped, inv, base, steps, seen = [], [], {}, [], set()
+    base, steps, seen = {}, [], set()
+    inv, skipped = plant_interlocks(spec)
     inputs = {k for k, p in pts.items() if {role for _, r, role in p["rows"] if not is_hard_output(r)} == {"in"}}
     for u in spec["units"]:
-        x, s = inlined_invariants(u, prefix=u["name"] + ":")
-        inv += [{"name": i["name"], "expr": i["expr"]} for i in x]
-        skipped += [f"[{u['name']}] {t}" for t in s]
         nm = normal_inputs(u)
         base.update({pts[k.lower()]["name"]: v for k, v in nm.items() if k.lower() in inputs and pts[k.lower()]["name"] not in base})
         for r in u["io"]:
@@ -442,6 +488,7 @@ def workspace_from_spec(spec, program="Main"):
             s["set"] = {k: v for k, v in s["set"].items() if k not in hard}
         warnings += [f"[{u['name']}] {t}" for t in inlined_invariants(u)[1]]
         pous.append({"kind": "fb", "name": fb_name(u), "unit": u["name"], "requirement": requirement_text(u, fb=True), "scenario": sc})
-    scen, _ = main_scenario(spec, pts)
+    scen, skipped = main_scenario(spec, pts)
+    warnings += [t for t in skipped if t not in warnings]
     pous.append({"kind": "program", "name": program, "code": code, "scenario": scen})
     return {"program": program, "pous": pous, "tags_csv": csv_text, "rack": (spec.get("plan") or {}).get("rack"), "warnings": warnings}

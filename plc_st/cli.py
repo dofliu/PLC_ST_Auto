@@ -209,8 +209,18 @@ def test_cmd(a):
         raise STError("--unit 要與 --spec 一起使用")
     if a.spec:  # E14:加上規格互鎖產生的逐週期不變式
         from .spec import load_spec
-        from .spec_assets import merge_invariants
-        scen = merge_invariants(scen, load_spec(a.spec), a.unit or _only_unit(a.spec, src))
+        from .spec_assets import find_unit, merge_invariants
+        sp = load_spec(a.spec)
+        fbs = {u["name"] for u in (find_unit(sp, n) for n in re.findall(r"\bFUNCTION_BLOCK\s+(\w+)", src, re.I)) if u}
+        if len(fbs) > 1 and not a.unit and not a.pou:           # E17:多單元合併檔 → 全部單元的互鎖
+            from .spec_edit import merge_plant_invariants
+            scen, notes = merge_plant_invariants(scen, sp, src)
+            for t in notes:
+                print("說明:" + t, file=sys.stderr)
+        elif a.pou and not a.unit and find_unit(sp, a.pou):     # 單元測試:FB 內部常數換成數值
+            scen = merge_invariants(scen, sp, find_unit(sp, a.pou), inline=True)
+        else:
+            scen = merge_invariants(scen, sp, a.unit or _only_unit(a.spec, src), inline=bool(a.pou))
     t0 = time.monotonic()
     res = run_scenario_full(src, scen, profile=a.profile, fast=not a.no_fast, analog=analog)
     secs = time.monotonic() - t0

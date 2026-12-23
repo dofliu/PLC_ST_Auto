@@ -87,8 +87,18 @@ def check_server(c, base):
     except (OSError, ValueError) as e:
         st, st2, ids, ex, body = None, None, [], {}, str(e).encode()
     c.ok("GET /api/workspace/examples + /api/workspace/example/lift4 套件內的大型多軸工作區範例(附機架與點位表)",
-         st == 200 and ids == ["tank", "lift4"] and st2 == 200 and [p.get("name") for p in ex.get("pous", [])] == ["E_AxisState", "FB_Axis", "Lift4"]
+         st == 200 and ids == ["tank", "lift4", "geothermal"] and st2 == 200 and [p.get("name") for p in ex.get("pous", [])] == ["E_AxisState", "FB_Axis", "Lift4"]
          and ex.get("rack", {}).get("cpu") and "AI_Load" in ex.get("tags_csv", ""), body[:200])
+    try:  # E16 / E17:「規格」頁的範例需求與範例規格、依規格產生的工作區範例(附控制規格)要隨套件安裝
+        st, body = _get(base + "/api/spec/examples")
+        sp = json.loads(body)
+        st2, body2 = _get(base + "/api/workspace/example/geothermal")
+        geo = json.loads(body2)
+    except (OSError, ValueError) as e:
+        st, st2, sp, geo, body = None, None, {}, {}, str(e).encode()
+    c.ok("GET /api/spec/examples + /api/workspace/example/geothermal 套件內的範例需求、範例規格與地熱輔機工作區",
+         st == 200 and st2 == 200 and "geothermal" in [s.get("id") for s in sp.get("specs", [])] and len(sp.get("requirements", [])) == 2
+         and len(geo.get("pous", [])) == 5 and geo.get("spec", {}).get("signoff"), body[:200])
     try:  # E9 U3b:「文件」頁「載入範例廠內 SOP」用的範例文件要隨套件安裝(plc_st/samples/sop_docs.json)
         st, body = _get(base + "/api/rag/sample")
         docs = [d.get("chars", 0) for d in json.loads(body).get("docs", [])]
