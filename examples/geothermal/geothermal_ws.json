@@ -1,0 +1,42 @@
+{
+ "description": "E17 從客戶需求到 PLC:小型地熱發電示範機組輔機控制(自行撰寫的匿名範例)。四個 FB 依 03_final.spec.json 撰寫、主程式由規格自動產生;python -m plc_st workspace examples/geothermal/geothermal_ws.json -o geothermal.st",
+ "profile": "siemens-s7-1200",
+ "spec": "03_final.spec.json",
+ "tags": "geothermal.csv",
+ "pous": [
+  {
+   "kind": "fb",
+   "name": "FB_Separator",
+   "unit": "Separator",
+   "file": "fb_separator.st",
+   "scenario": "fb_separator.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_PlantMaster",
+   "unit": "PlantMaster",
+   "file": "fb_plant_master.st",
+   "scenario": "fb_plant_master.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_CoolingWaterPumpSet",
+   "unit": "CoolingWaterPumpSet",
+   "file": "fb_pump_set.st",
+   "scenario": "fb_pump_set.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_CoolingTower",
+   "unit": "CoolingTower",
+   "file": "fb_cooling_tower.st",
+   "scenario": "fb_cooling_tower.unit.json"
+  },
+  {
+   "kind": "program",
+   "name": "GeoAux",
+   "file": "main.st",
+   "scenario": "geothermal.scenario.json"
+  }
+ ]
+}

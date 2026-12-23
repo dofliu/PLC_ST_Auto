@@ -1,0 +1,33 @@
+{
+ "_comment": "E17 FB_CoolingWaterPumpSet 單元情境:一用一備、建壓逾時、熱繼電器、過低水位、復歸;設備回授規則模擬出口壓力開關(運轉 2 s 後建壓),停用規則 = 沒有建壓。",
+ "scan_ms": 100,
+ "feedback": [
+  {"name": "泵1建壓", "when": "Pump1RunCmd", "target": "Pump1PressureOK", "delay": "2s", "off_delay": "500ms"},
+  {"name": "泵2建壓", "when": "Pump2RunCmd", "target": "Pump2PressureOK", "delay": "2s", "off_delay": "500ms"}
+ ],
+ "steps": [
+  {"name": "待機:兩台都停", "set": {"CoolingWaterPumpSetRunEnable": false, "Pump1OverloadOK": true, "Pump2OverloadOK": true, "TankPumpLevelOK": true, "AlarmResetPB": false}, "ms": 300, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": false, "PumpsPressurized": false, "CoolingWaterPumpAlarm": false, "PlantShutdownRequest": false}},
+  {"name": "運轉要求 → 1 號泵啟動", "set": {"CoolingWaterPumpSetRunEnable": true}, "ms": 100, "expect": {"Pump1RunCmd": true, "Pump2RunCmd": false}},
+  {"name": "2 秒後建壓", "ms": 2500, "expect": {"PumpsPressurized": true, "CoolingWaterPumpAlarm": false}},
+  {"name": "1 號熱繼電器跳脫 → 換 2 號並警報", "set": {"Pump1OverloadOK": false}, "ms": 100, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": true, "CoolingWaterPumpAlarm": true, "PlantShutdownRequest": false}},
+  {"name": "2 號建壓;1 號熱繼電器復原也不會換回來", "set": {"Pump1OverloadOK": true}, "ms": 3000, "expect": {"Pump2RunCmd": true, "PumpsPressurized": true, "CoolingWaterPumpAlarm": true}},
+  {"name": "運轉中按復歸 → 繼續用 2 號,警報保留", "set": {"AlarmResetPB": true}, "ms": 300, "expect": {"Pump2RunCmd": true, "CoolingWaterPumpAlarm": true}},
+  {"name": "停機", "set": {"AlarmResetPB": false, "CoolingWaterPumpSetRunEnable": false}, "ms": 1000, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": false}},
+  {"name": "沒有復歸就再啟動 → 仍用 2 號", "set": {"CoolingWaterPumpSetRunEnable": true}, "ms": 200, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": true}},
+  {"name": "停機並復歸 → 警報解除", "set": {"CoolingWaterPumpSetRunEnable": false}, "ms": 1000},
+  {"name": "按復歸", "set": {"AlarmResetPB": true}, "ms": 200, "expect": {"CoolingWaterPumpAlarm": false}},
+  {"name": "再啟動 → 回到 1 號", "set": {"AlarmResetPB": false, "CoolingWaterPumpSetRunEnable": true}, "ms": 2500, "expect": {"Pump1RunCmd": true, "PumpsPressurized": true}},
+  {"name": "1 號運轉中掉壓 4.8 秒 → 還不換", "set": {"Pump1PressureOK": false}, "ms": 4800, "feedback": {"泵1建壓": false}, "expect": {"Pump1RunCmd": true, "PumpsPressurized": false}},
+  {"name": "連續滿 5 秒沒有壓力 → 換 2 號", "ms": 500, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": true, "CoolingWaterPumpAlarm": true}},
+  {"name": "2 號也沒有建壓 → 停泵、鎖定要求停機", "set": {"Pump2PressureOK": false}, "ms": 5300, "feedback": {"泵2建壓": false}, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": false, "PlantShutdownRequest": true, "CoolingWaterPumpAlarm": true}},
+  {"name": "取消運轉要求 → 仍鎖定", "set": {"CoolingWaterPumpSetRunEnable": false}, "ms": 500, "expect": {"PlantShutdownRequest": true}},
+  {"name": "按復歸 → 解除", "set": {"AlarmResetPB": true}, "ms": 200, "feedback": {"泵1建壓": true, "泵2建壓": true}, "expect": {"PlantShutdownRequest": false, "CoolingWaterPumpAlarm": false}},
+  {"name": "水位過低時要求運轉 → 不啟動,要求停機", "set": {"AlarmResetPB": false, "TankPumpLevelOK": false, "CoolingWaterPumpSetRunEnable": true}, "ms": 200, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": false, "PlantShutdownRequest": true, "CoolingWaterPumpAlarm": true}},
+  {"name": "水位沒恢復按復歸 → 不解除", "set": {"AlarmResetPB": true, "CoolingWaterPumpSetRunEnable": false}, "ms": 200, "expect": {"PlantShutdownRequest": true}},
+  {"name": "水位恢復 → 復歸解除", "set": {"TankPumpLevelOK": true}, "ms": 200, "expect": {"PlantShutdownRequest": false, "CoolingWaterPumpAlarm": false}},
+  {"name": "運轉中水位過低 → 同一個週期停泵", "set": {"AlarmResetPB": false, "CoolingWaterPumpSetRunEnable": true}, "ms": 2500, "expect": {"Pump1RunCmd": true}},
+  {"name": "水位過低", "set": {"TankPumpLevelOK": false}, "ms": 100, "expect": {"Pump1RunCmd": false, "PlantShutdownRequest": true}},
+  {"name": "恢復並復歸;兩台熱繼電器都跳脫時要求運轉 → 直接鎖定", "set": {"TankPumpLevelOK": true, "CoolingWaterPumpSetRunEnable": false, "AlarmResetPB": true}, "ms": 200, "expect": {"PlantShutdownRequest": false}},
+  {"name": "兩台都跳脫", "set": {"AlarmResetPB": false, "Pump1OverloadOK": false, "Pump2OverloadOK": false, "CoolingWaterPumpSetRunEnable": true}, "ms": 200, "expect": {"Pump1RunCmd": false, "Pump2RunCmd": false, "PlantShutdownRequest": true}}
+ ]
+}

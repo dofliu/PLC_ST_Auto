@@ -1,0 +1,27 @@
+{
+ "_comment": "E17 FB_Separator 單元情境:工程值(%、bar)寫入類比輸入;設定值邊界、回差、鎖定與復歸、斷線。互鎖不變式由規格帶入(plc-st workspace / test --spec)。",
+ "scan_ms": 100,
+ "analog": {"SeparatorLevel": {"range": "4-20mA", "scale": [0, 100], "unit": "%"}, "SeparatorPressure": {"range": "4-20mA", "scale": [0, 10], "unit": "bar"}},
+ "steps": [
+  {"name": "停機:沒有水、沒有壓力 → 不警報(主汽閥未開)", "set": {"SeparatorLevel": {"eng": 5}, "SeparatorPressure": {"eng": 1}, "SteamValveOpened": false, "AlarmResetPB": false}, "ms": 300, "expect": {"DrainValveCmd": false, "SeparatorTrip": false, "SeparatorAlarm": false}},
+  {"name": "主汽閥開到位、液位仍低 → 低液位警報,不跳脫", "set": {"SteamValveOpened": true}, "ms": 100, "expect": {"SeparatorAlarm": true, "SeparatorTrip": false}},
+  {"name": "回升到 24 % 還在回差內 → 警報保持", "set": {"SeparatorLevel": {"eng": 24}}, "ms": 100, "expect": {"SeparatorAlarm": true}},
+  {"name": "回升到 26 % → 警報解除", "set": {"SeparatorLevel": {"eng": 26}}, "ms": 100, "expect": {"SeparatorAlarm": false}},
+  {"name": "59 % → 排水閥還不開", "set": {"SeparatorLevel": {"eng": 59}}, "ms": 100, "expect": {"DrainValveCmd": false}},
+  {"name": "60.1 % → 開排水閥", "set": {"SeparatorLevel": {"eng": 60.1}}, "ms": 100, "expect": {"DrainValveCmd": true}},
+  {"name": "降到 45 % 仍在回差內 → 繼續排水", "set": {"SeparatorLevel": {"eng": 45}}, "ms": 100, "expect": {"DrainValveCmd": true}},
+  {"name": "降到 39.9 % → 關排水閥", "set": {"SeparatorLevel": {"eng": 39.9}}, "ms": 100, "expect": {"DrainValveCmd": false}},
+  {"name": "液位 86 % → 同一個週期跳脫", "set": {"SeparatorLevel": {"eng": 86}}, "ms": 100, "expect": {"SeparatorTrip": true, "SeparatorAlarm": true, "DrainValveCmd": true}},
+  {"name": "降到 82 % 按復歸:還在回差內 → 不解除", "set": {"SeparatorLevel": {"eng": 82}, "AlarmResetPB": true}, "ms": 200, "expect": {"SeparatorTrip": true}},
+  {"name": "降到 50 % 沒按復歸 → 維持鎖定", "set": {"SeparatorLevel": {"eng": 50}, "AlarmResetPB": false}, "ms": 500, "expect": {"SeparatorTrip": true}},
+  {"name": "按復歸 → 解除", "set": {"AlarmResetPB": true}, "ms": 100, "expect": {"SeparatorTrip": false, "SeparatorAlarm": false}},
+  {"name": "壓力 7.9 bar → 不跳脫", "set": {"AlarmResetPB": false, "SeparatorPressure": {"eng": 7.9}}, "ms": 100, "expect": {"SeparatorTrip": false}},
+  {"name": "壓力 8.1 bar → 跳脫", "set": {"SeparatorPressure": {"eng": 8.1}}, "ms": 100, "expect": {"SeparatorTrip": true}},
+  {"name": "7.6 bar 按復歸 → 還在回差內,不解除", "set": {"SeparatorPressure": {"eng": 7.6}, "AlarmResetPB": true}, "ms": 200, "expect": {"SeparatorTrip": true}},
+  {"name": "7.4 bar 按復歸 → 解除", "set": {"SeparatorPressure": {"eng": 7.4}}, "ms": 100, "expect": {"SeparatorTrip": false}},
+  {"name": "液位計斷線 → 跳脫、排水閥打開", "set": {"AlarmResetPB": false, "SeparatorLevel": "wire_break"}, "ms": 100, "expect": {"SeparatorTrip": true, "DrainValveCmd": true, "SeparatorAlarm": true}},
+  {"name": "斷線時按復歸 → 不解除", "set": {"AlarmResetPB": true}, "ms": 200, "expect": {"SeparatorTrip": true}},
+  {"name": "恢復 30 %、按復歸 → 解除、關排水閥", "set": {"SeparatorLevel": {"eng": 30}}, "ms": 100, "expect": {"SeparatorTrip": false, "DrainValveCmd": false}},
+  {"name": "壓力計斷線 → 跳脫", "set": {"AlarmResetPB": false, "SeparatorPressure": "wire_break"}, "ms": 100, "expect": {"SeparatorTrip": true}}
+ ]
+}

@@ -35,14 +35,14 @@ class Examples(unittest.TestCase):
     def test_examples_endpoint(self):
         code, j = handle("GET", "/api/spec/examples", {}, State())
         self.assertEqual(code, 200)
-        self.assertEqual([s["id"] for s in j["specs"]], ["water_tank", "fwd_rev", "star_delta"])
+        self.assertEqual([s["id"] for s in j["specs"]], ["water_tank", "fwd_rev", "star_delta", "geothermal_draft", "geothermal"])
         with open(os.path.join(ROOT, "examples", "spec", "cooling_loop.req.txt"), encoding="utf-8") as f:
             self.assertEqual(j["requirement"]["text"], f.read().strip() + "\n")
         self.assertEqual(j["specs"][0]["spec"], wt())
-        for s in j["specs"]:  # 每份範例規格都能通過結構檢查、沒有 error
+        for s in j["specs"]:  # 每份範例規格都能通過結構檢查;AI 草稿是 LLM 的原樣輸出(E17),3 個 REAL 類比點放不進 %IW 正是要人整理的地方
             c, r = post("/api/spec/check", {"spec": s["spec"]})
             self.assertEqual(c, 200, r)
-            self.assertEqual(r["check"]["errors"], 0, s["id"])
+            self.assertEqual(r["check"]["errors"], 3 if s["id"] == "geothermal_draft" else 0, s["id"])
 
     def test_sample_in_sync(self):
         import subprocess

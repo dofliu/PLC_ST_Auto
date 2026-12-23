@@ -703,7 +703,7 @@ END_PROGRAM</textarea></div></div>
   <label for="spreq">客戶需求文字(或上傳 .txt / .md)</label>
   <textarea id="spreq" placeholder="例:冷卻水塔有一台風扇,回水溫度高於 32 °C 時啟動,降回 28 °C 以下才停止;控制盤有急停按鈕,按下後所有泵浦與風扇停止……"></textarea>
   <div class="spbar"><button id="spdraftbtn" onclick="spDraft()"><svg class="ico"><use href="#i-gen"/></svg>AI 擬出規格草稿</button>
-   <button type="button" class="s" onclick="spReqExample()">載入範例需求</button><input type="file" id="spreqfile" accept=".txt,.md" aria-label="上傳需求檔">
+   <span class="inline"><label for="spreqsel" class="sr">範例需求</label><select id="spreqsel" title="自行撰寫的匿名需求"></select></span><button type="button" class="s" onclick="spReqExample()">載入範例需求</button><input type="file" id="spreqfile" accept=".txt,.md" aria-label="上傳需求檔">
    <span id="spst" class="hint" aria-live="polite"></span></div>
   <p class="hint">使用「設定」頁的 LLM(Provider 選 <b>mock</b> 可離線示範)。AI 只拆解單元、列出點位與待確認問題:<b>數值、接點極性與安全責任沒有引用需求原文就一律改回 TBD</b>,由人逐題回答。</p>
   <div class="spbar"><label for="spexsel" class="inline">或載入既有規格</label><select id="spexsel" aria-label="範例規格"></select><button type="button" class="s" onclick="spLoadExample()">載入範例規格</button>
@@ -766,7 +766,7 @@ END_PROGRAM</textarea></div></div>
     <div id="wsres" class="wsres" aria-live="polite"></div>
     <div id="wsiss"></div>
    </fieldset>
-   <div class="wsfoot"><button type="button" class="s" id="wsmergebtn" onclick="wsMerge()" title="把所有 POU 合併成一份原始碼(TYPE → FB / FUNCTION → PROGRAM)放進編輯器"><svg class="ico"><use href="#i-code"/></svg>合併 → 編輯器</button><span class="wsex"><label for="wsexsel" class="sr">要載入的範例</label><select id="wsexsel" title="儲槽轉送站:3 個 POU(電動閥 FB + 主程式),附 LLM 需求文字。四柱同步升降平台:大型多軸綜合範例(FB_Axis × 4、21 條設備回授、5 h 長時程),一併套用 S7-1200 機架與 52 點點位表"><option value="tank">儲槽轉送站</option><option value="lift4">四柱同步升降平台(多軸 · 機架)</option></select><button type="button" class="ghost" id="wsexbtn" onclick="wsExample()">載入範例</button></span><button type="button" class="ghost" id="wsclrbtn" onclick="wsClear()"><svg class="ico"><use href="#i-trash"/></svg>清空工作區</button></div>
+   <div class="wsfoot"><button type="button" class="s" id="wsmergebtn" onclick="wsMerge()" title="把所有 POU 合併成一份原始碼(TYPE → FB / FUNCTION → PROGRAM)放進編輯器"><svg class="ico"><use href="#i-code"/></svg>合併 → 編輯器</button><span class="wsex"><label for="wsexsel" class="sr">要載入的範例</label><select id="wsexsel" title="儲槽轉送站:3 個 POU(電動閥 FB + 主程式),附 LLM 需求文字。四柱同步升降平台:大型多軸綜合範例(FB_Axis × 4、21 條設備回授、5 h 長時程),一併套用 S7-1200 機架與 52 點點位表。小型地熱輔機:從客戶需求到 PLC(4 個 FB + 自動接線主程式),一併套用控制規格、機架與 24 點點位表"><option value="tank">儲槽轉送站</option><option value="lift4">四柱同步升降平台(多軸 · 機架)</option><option value="geothermal">小型地熱輔機(控制規格 · 機架)</option></select><button type="button" class="ghost" id="wsexbtn" onclick="wsExample()">載入範例</button></span><button type="button" class="ghost" id="wsclrbtn" onclick="wsClear()"><svg class="ico"><use href="#i-trash"/></svg>清空工作區</button></div>
    <div id="wsmerge" hidden aria-live="polite"></div>
   </div>
   <label for="tags">點位表 CSV(可貼上或上傳,可選)<span id="wstaghint" hidden> — 工作區:只提供給 PROGRAM</span></label><textarea id="tags" style="min-height:70px" placeholder="name,type,direction,init,comment,address(address 選用,例 %IX0.0;direction 可用 IN/OUT/INOUT/VAR/CONST/RETAIN)"></textarea>
@@ -1764,8 +1764,10 @@ async function wsExample(){if(genCtl)return;const id=($('wsexsel')&&$('wsexsel')
   const dirty=[];if(ws.pous.some(p=>p.code.trim()||p.req.trim()||p.scn.trim()))dirty.push('工作區(所有 POU 的需求、程式碼與情境)');
   const tg=$('tags');if(ex.tags_csv&&tg.value.trim()&&tg.value!=tg.defaultValue&&tg.value.trim()!=ex.tags_csv.trim())dirty.push('「產生」頁點位表');
   if(ex.rack&&rk.cfg&&JSON.stringify(rk.cfg)!=JSON.stringify(ex.rack))dirty.push('「模擬」頁機架組態');
+  if(ex.spec&&sp.res&&JSON.stringify(sp.res.spec)!=JSON.stringify(ex.spec))dirty.push('「規格」頁的控制規格與尚未送出的回答');
   if(dirty.length&&!confirm(`載入範例「${ex.name}」會取代目前的${dirty.join('、')},確定?`))return;
-  ws.pous=ex.pous.map(p=>wsNew(p.kind,p.name,{src:p.code?'code':'llm',req:p.requirement||'',code:p.code||'',scn:p.scenario||''}));ws.cur=0;ws.merged=null;spOff('載入的工作區範例');
+  ws.pous=ex.pous.map(p=>wsNew(p.kind,p.name,{src:p.code?'code':'llm',req:p.requirement||'',code:p.code||'',scn:p.scenario||'',unit:p.unit||''}));ws.cur=0;ws.merged=null;
+  if(ex.spec){spReset();await spCheck(ex.spec,true);sp.use=true;spSave();spUseUi()}else spOff('載入的工作區範例');  // E17:範例附控制規格 → 帶到「規格」頁並使用
   let pf='';if(ex.profile&&$('profile').value!=ex.profile&&[...$('profile').options].some(o=>o.value==ex.profile)){$('profile').value=ex.profile;$('profile').dispatchEvent(new Event('change',{bubbles:true}));pf=`,Profile 改為 ${ex.profile}`}
   wsRender();wsSave();const extra=[];
   if(ex.tags_csv){tg.value=ex.tags_csv;tagPreview();extra.push(`點位表 ${ex.tags_csv.trim().split('\n').length-1} 點`)}
@@ -2249,7 +2251,7 @@ $('rkjson').addEventListener('input',()=>{clearTimeout(rk.jt);rk.jt=setTimeout((
 const sp={res:null,ex:null,ans:{},init:null,mode:'view',rev:0,chk:0,t:0,hist:[],last:'',use:false,unit:'',gen:null,out:null,hold:false,op:null};
 const SPSRC={user:'使用者',doc:'文件',tbd:'TBD'},SPRESP={safety_relay:'認證安全繼電器',safety_plc:'認證安全 PLC',plc_backup:'PLC 功能層備援(非安全等級)'};
 const SPMEM=['spec','specreq','specans','specuse','specgen'];
-function spInit(){if(!sp.init)sp.init=api('/api/spec/examples').then(x=>{sp.ex=x;$('spexsel').innerHTML=x.specs.map(s=>`<option value="${escA(s.id)}">${esc(s.name)}</option>`).join('')}).catch(e=>{sp.init=null;toast('讀取範例規格失敗:'+e.message,'er')});return sp.init}
+function spInit(){if(!sp.init)sp.init=api('/api/spec/examples').then(x=>{sp.ex=x;$('spreqsel').innerHTML=x.requirements.map(r=>`<option value="${escA(r.id)}">${esc(r.name.replace(/\(.*$/,''))}</option>`).join('');$('spexsel').innerHTML=x.specs.map(s=>`<option value="${escA(s.id)}">${esc(s.name)}</option>`).join('')}).catch(e=>{sp.init=null;toast('讀取範例規格失敗:'+e.message,'er')});return sp.init}
 function spLLM(extra){return Object.assign({provider:$('prov').value,model:$('model').value,api_key:$('key').value,base_url:$('base').value,max_tokens:+$('maxtok').value||undefined},extra)}
 // 需求文字、規格、回答與程式碼草稿同等敏感:取消「記住程式碼草稿」時不保存並立即清掉(E16a 漏了這一項)。
 // sp.hold:重新整理後還原失敗(伺服器沒回應)時保留瀏覽器裡的規格,不可被空白內容覆寫
@@ -2267,8 +2269,9 @@ async function spDraft(){const req=$('spreq').value.trim();if(!req){toast('先�
  catch(e){st.className='hint er';st.textContent='✘ '+e.message}finally{done()}}
 function spReset(){sp.ans={};sp.hist=[];sp.last='';sp.mode='view';sp.unit='';sp.gen=null;sp.out=null;$('spapplied').innerHTML='';$('sprefst').textContent=''}
 async function spCheck(spec,quiet,settle){try{const r=await api('/api/spec/check',{spec,settle:settle||undefined});spShow(r);return r}catch(e){if(!quiet)toast('規格無法載入:'+e.message,'er',6000);throw e}}
-async function spReqExample(){await spInit();if(!sp.ex)return;if($('spreq').value.trim()&&$('spreq').value.trim()!=sp.ex.requirement.text.trim()&&!confirm('載入範例需求會取代目前的需求文字。繼續?'))return;
- $('spreq').value=sp.ex.requirement.text;spSave();spFlow();toast('已載入範例需求:'+sp.ex.requirement.name,'info')}
+async function spReqExample(){await spInit();if(!sp.ex)return;const r=sp.ex.requirements.find(x=>x.id==$('spreqsel').value)||sp.ex.requirements[0],cur=$('spreq').value.trim();
+ if(cur&&!sp.ex.requirements.some(x=>x.text.trim()==cur)&&!confirm('載入範例需求會取代目前的需求文字。繼續?'))return;
+ $('spreq').value=r.text;spSave();spFlow();toast('已載入範例需求:'+r.name,'info')}
 async function spLoad(spec,msg){const old={ans:sp.ans,hist:sp.hist,mode:sp.mode,unit:sp.unit,gen:sp.gen};spReset();  // 載入失敗 → 目前的規格與回答不變
  try{await spCheck(spec);toast(msg,'info')}catch(e){Object.assign(sp,old)}}
 async function spLoadExample(){await spInit();const x=sp.ex&&sp.ex.specs.find(s=>s.id==$('spexsel').value);if(!x)return;

@@ -199,21 +199,25 @@ def scenario_skeleton(spec, unit, scan_ms=100, inline=False):
             "steps": steps}
 
 
-def merge_invariants(scenario, spec, unit=None, inline=False):
-    """既有情境(JSON 文字或 dict)加上規格的不變式(同名或同運算式者不重複)→ 新 dict。inline 見 scenario_skeleton。"""
+def add_invariants(scenario, items):
+    """情境(JSON 文字或 dict)加上不變式清單(同名或同運算式者不重複)→ 新 dict。"""
     sc = json.loads(scenario) if isinstance(scenario, str) else copy.deepcopy(scenario)
     if not isinstance(sc, dict):
         raise STError("scenario must be an object with a 'steps' list")
-    u = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
     have = sc.get("invariants") or []
     if not isinstance(have, list):
         raise STError("scenario: invariants must be a list")
     keys = {(x.get("name") if isinstance(x, dict) else x) for x in have} | \
            {re.sub(r"\s+", "", (x.get("expr") if isinstance(x, dict) else x) or "").lower() for x in have}
-    add = [{"name": f"規格:{x['name']}", "expr": x["expr"]} for x in (inlined_invariants(u)[0] if inline else invariants(u))
-           if x["name"] not in keys and re.sub(r"\s+", "", x["expr"]).lower() not in keys]
-    sc["invariants"] = list(have) + add
+    sc["invariants"] = list(have) + [x for x in items if x["name"] not in keys and re.sub(r"^規格:", "", x["name"]) not in keys
+                                     and re.sub(r"\s+", "", x["expr"]).lower() not in keys]
     return sc
+
+
+def merge_invariants(scenario, spec, unit=None, inline=False):
+    """既有情境加上規格一個單元的不變式(名稱以「規格:」開頭)→ 新 dict。inline 見 scenario_skeleton。"""
+    u = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
+    return add_invariants(scenario, [{"name": f"規格:{x['name']}", "expr": x["expr"]} for x in (inlined_invariants(u)[0] if inline else invariants(u))])
 
 
 # ---------------------------------------------------------------- 假設檢核卡 / 匯出檔頭
@@ -283,6 +287,15 @@ def apply_header(src, spec, unit):
 
 
 # ---------------------------------------------------------------- prompt
+def apply_headers(src, spec, units):
+    """多個單元的合併檔:檔頭依規格順序放每個單元的假設區塊(apply_header 放在最前面 → 反向套用)。"""
+    names = {u["name"] for u in units}
+    for u in reversed(spec["units"]):
+        if u["name"] in names:
+            src = apply_header(src, spec, u)
+    return src
+
+
 def _tlit(s):
     ms = int(round(s * 1000))
     return f"T#{ms // 1000}s" if ms % 1000 == 0 else f"T#{ms}ms"
@@ -351,6 +364,12 @@ def prompt_section(spec, unit):
     if pol:
         L.append("I/O wiring polarity (from the signed tag table):")
         L += pol
+    from .spec import analog_scales, scale_expr
+    scales = analog_scales(spec)
+    ana = [(r["name"], scales[a]) for r in _io(unit) for a in [str(r.get("address") or "").strip().upper()] if _is_input(r) and a in scales]
+    if ana:                                                        # E17:真實 LLM 常把原始值直接和工程值設定值比較
+        L.append("Analog inputs are RAW module values — convert to engineering units BEFORE comparing with any setpoint:")
+        L += [f"- {nm}: raw {sc[0]:g}..{sc[1]:g} = {sc[2]:g}..{sc[3]:g} {sc[4]} → {scale_expr(nm, sc)}" for nm, sc in ana]
     hard = [r["name"] for r in _io(unit) if str(r.get("safety") or "").lower() == "hardwired" and not _is_input(r)]
     if unit["safety_functions"] or hard:
         L.append("Safety responsibility:")

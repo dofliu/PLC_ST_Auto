@@ -119,6 +119,15 @@ def report(ast, cov):
             "percent": round(covered * 100.0 / total, 1) if total else None, "cases": cases}
 
 
+def only(rep, pou):
+    """只留下一個 POU 的覆蓋率(E17):單元情境只負責受測的 FB,一起載入的其他已驗證 FB 不列入
+    (原本工作區第 3 個 FB 會把前面 FB 的 CASE 也算進分母,全走過仍顯示 40%)。"""
+    cases = [c for c in rep["cases"] if str(c["pou"]).lower() == str(pou).lower()]
+    total = sum(len(c["items"]) for c in cases)
+    covered = sum(it["covered"] for c in cases for it in c["items"])
+    return {**rep, "total": total, "covered": covered, "percent": round(covered * 100.0 / total, 1) if total else None, "cases": cases}
+
+
 def summary_lines(rep):
     """CLI / 文字報告用:覆蓋率一行 + 每個有未涵蓋標籤的 CASE 一行。"""
     if not rep["total"]:

@@ -1,0 +1,46 @@
+{
+ "name": "小型地熱發電示範機組輔機控制(匿名示範)",
+ "catalog": "s7_1200",
+ "cpu": "CPU 1214C DC/DC/DC",
+ "slots": {
+  "2": {
+   "model": "SM 1221 DI16"
+  },
+  "3": {
+   "model": "SM 1231 AI4",
+   "analog": {
+    "AI.0": {
+     "range": "4-20mA",
+     "scale": [
+      0,
+      100
+     ],
+     "unit": "%",
+     "note": "分離器液位計 4-20 mA"
+    },
+    "AI.1": {
+     "range": "4-20mA",
+     "scale": [
+      0,
+      10
+     ],
+     "unit": "bar",
+     "note": "分離器壓力計 4-20 mA"
+    },
+    "AI.2": {
+     "range": "4-20mA",
+     "scale": [
+      0,
+      100
+     ],
+     "unit": "°C",
+     "note": "回水溫度計 4-20 mA"
+    },
+    "AI.3": {
+     "range": "4-20mA",
+     "note": "備用"
+    }
+   }
+  }
+ }
+}

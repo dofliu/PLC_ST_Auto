@@ -1,0 +1,23 @@
+{
+ "_comment": "E17 FB_CoolingTower 單元情境:32 / 28 °C 回差、沒有運轉允許時停風扇、溫度計斷線、補水 10 分鐘逾時(計時器快轉)。",
+ "scan_ms": 100,
+ "analog": {"ReturnWaterTemperature": {"range": "4-20mA", "scale": [0, 100], "unit": "°C"}},
+ "steps": [
+  {"name": "停機、35 °C → 沒有運轉允許,風扇不轉", "set": {"CoolingTowerRunEnable": false, "ReturnWaterTemperature": {"eng": 35}, "TankRefillLevelOK": true, "AlarmResetPB": false}, "ms": 300, "expect": {"CoolingTowerFanCmd": false, "MakeupValveCmd": false, "CoolingTowerAlarm": false}},
+  {"name": "運轉允許 → 風扇啟動", "set": {"CoolingTowerRunEnable": true}, "ms": 100, "expect": {"CoolingTowerFanCmd": true}},
+  {"name": "30 °C(28–32 之間)→ 維持運轉", "set": {"ReturnWaterTemperature": {"eng": 30}}, "ms": 100, "expect": {"CoolingTowerFanCmd": true}},
+  {"name": "27.9 °C → 停止", "set": {"ReturnWaterTemperature": {"eng": 27.9}}, "ms": 100, "expect": {"CoolingTowerFanCmd": false}},
+  {"name": "30 °C → 維持停止", "set": {"ReturnWaterTemperature": {"eng": 30}}, "ms": 100, "expect": {"CoolingTowerFanCmd": false}},
+  {"name": "32.1 °C → 啟動", "set": {"ReturnWaterTemperature": {"eng": 32.1}}, "ms": 100, "expect": {"CoolingTowerFanCmd": true}},
+  {"name": "降到 25 °C 停止後溫度計斷線 → 保持風扇運轉並警報", "set": {"ReturnWaterTemperature": {"eng": 25}}, "ms": 100, "expect": {"CoolingTowerFanCmd": false}},
+  {"name": "溫度計斷線", "set": {"ReturnWaterTemperature": "wire_break"}, "ms": 100, "expect": {"CoolingTowerFanCmd": true, "CoolingTowerAlarm": true}},
+  {"name": "溫度計恢復 25 °C → 警報解除、風扇停", "set": {"ReturnWaterTemperature": {"eng": 25}}, "ms": 100, "expect": {"CoolingTowerFanCmd": false, "CoolingTowerAlarm": false}},
+  {"name": "低水位 → 開補水閥(停機時也補)", "set": {"CoolingTowerRunEnable": false, "TankRefillLevelOK": false}, "ms": 100, "expect": {"MakeupValveCmd": true}},
+  {"name": "水位恢復 → 關補水閥", "set": {"TankRefillLevelOK": true}, "ms": 100, "expect": {"MakeupValveCmd": false}},
+  {"name": "低水位 9 分 50 秒 → 還在補水", "set": {"TankRefillLevelOK": false}, "ms": 590000, "expect": {"MakeupValveCmd": true, "CoolingTowerAlarm": false}},
+  {"name": "滿 10 分鐘仍未恢復 → 關閥、警報", "ms": 10200, "expect": {"MakeupValveCmd": false, "CoolingTowerAlarm": true}},
+  {"name": "沒按復歸 → 不會自己重新補水", "ms": 60000, "expect": {"MakeupValveCmd": false, "CoolingTowerAlarm": true}},
+  {"name": "按復歸 → 重新補水", "set": {"AlarmResetPB": true}, "ms": 200, "expect": {"MakeupValveCmd": true, "CoolingTowerAlarm": false}},
+  {"name": "水位恢復", "set": {"AlarmResetPB": false, "TankRefillLevelOK": true}, "ms": 100, "expect": {"MakeupValveCmd": false}}
+ ]
+}

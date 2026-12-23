@@ -4,10 +4,24 @@
   "file": "examples/spec/cooling_loop.req.txt",
   "text": "(自行撰寫的匿名範例需求,E15 AI 規格訪談示範;不是任何實際專案)\n\n我們要建一套小型示範機組的冷卻水循環系統,請規劃控制系統:\n1. 循環泵浦兩台(一用一備),由操作員在控制盤選擇「自動 / 手動」。自動時由主泵運轉,主泵跳脫時自動切換到備用泵。\n2. 冷卻水塔有一台風扇,冷卻水回水溫度高於 32 °C 時啟動風扇,溫度降回 28 °C 以下才停止。\n3. 冷卻水槽有液位計,液位過低時不得啟動泵浦,並發出低液位警報。\n4. 泵浦出口有壓力開關,泵浦啟動後一段時間仍未建立壓力要停泵並警報。\n5. 控制盤有急停按鈕,按下後所有泵浦與風扇停止。\n6. 控制盤需要運轉、跳脫、警報指示燈與警報復歸按鈕。\n"
  },
+ "requirements": [
+  {
+   "id": "cooling_loop",
+   "name": "冷卻水循環系統(自行撰寫的匿名需求)",
+   "file": "examples/spec/cooling_loop.req.txt",
+   "text": "(自行撰寫的匿名範例需求,E15 AI 規格訪談示範;不是任何實際專案)\n\n我們要建一套小型示範機組的冷卻水循環系統,請規劃控制系統:\n1. 循環泵浦兩台(一用一備),由操作員在控制盤選擇「自動 / 手動」。自動時由主泵運轉,主泵跳脫時自動切換到備用泵。\n2. 冷卻水塔有一台風扇,冷卻水回水溫度高於 32 °C 時啟動風扇,溫度降回 28 °C 以下才停止。\n3. 冷卻水槽有液位計,液位過低時不得啟動泵浦,並發出低液位警報。\n4. 泵浦出口有壓力開關,泵浦啟動後一段時間仍未建立壓力要停泵並警報。\n5. 控制盤有急停按鈕,按下後所有泵浦與風扇停止。\n6. 控制盤需要運轉、跳脫、警報指示燈與警報復歸按鈕。\n"
+  },
+  {
+   "id": "geothermal",
+   "name": "小型地熱發電示範機組輔機(自行撰寫的匿名需求)",
+   "file": "examples/geothermal/request.txt",
+   "text": "(自行撰寫的匿名範例需求:E17「從客戶需求到 PLC」示範。設備為虛構,所有數值都是示範值,不是任何實際專案)\n\n小型地熱發電示範機組:輔機控制需求\n\n汽輪機與發電機由原廠控制,請規劃其餘輔機的控制系統:\n1. 汽水分離器:井口來的汽水先進分離器,蒸汽經主汽閥往汽輪機,熱水由排水閥排掉。液位太高就開排水閥,降下來再關;液位太低要警報。水位高到快跑進蒸汽管,或壓力太高,要馬上關主汽閥並警報,水絕對不能進汽輪機。\n2. 循環水泵兩台,一用一備。主泵跳脫,或啟動後一段時間沒有建壓,就自動換備用泵;兩台都不行要警報停機。水槽水位過低時不可以啟動泵。\n3. 冷卻水塔有一台風扇,回水溫度高於 32 °C 啟動,降到 28 °C 以下才停。水槽水位低時自動開補水閥,補水超過 10 分鐘還補不上來要警報。\n4. 開機先啟動循環水泵,建壓後才可以開主汽閥;停機相反,先關主汽閥再停泵。\n5. 控制盤有啟動、停止、警報復歸按鈕和運轉燈、警報燈。按急停時主汽閥關閉,泵和風扇全停。急停與分離器高壓跳脫由安全繼電器以硬線執行,PLC 只做備援。\n6. 故障排除後不可以自己重新啟動,要由人員按復歸,再按啟動。\n7. 分離器液位計、壓力計和回水溫度計都是 4-20 mA,水槽用浮球開關。\n"
+  }
+ ],
  "specs": [
   {
    "id": "water_tank",
-   "name": "水塔供水(9 點、互鎖 2、安全功能 2)",
+   "name": "水塔供水(9 點、互鎖 3、安全功能 2)",
    "file": "examples/spec/water_tank.spec.json",
    "spec": {
     "spec_version": 1,
@@ -444,6 +458,2189 @@
       ]
      }
     ]
+   }
+  },
+  {
+   "id": "geothermal_draft",
+   "name": "小型地熱輔機:AI 草稿(37 題待回答)",
+   "file": "examples/geothermal/01_draft.spec.json",
+   "spec": {
+    "spec_version": 1,
+    "project": "Geothermal Auxiliary Control Demo",
+    "requirement": "(自行撰寫的匿名範例需求:E17「從客戶需求到 PLC」示範。設備為虛構,所有數值都是示範值,不是任何實際專案)\n\n小型地熱發電示範機組:輔機控制需求\n\n汽輪機與發電機由原廠控制,請規劃其餘輔機的控制系統:\n1. 汽水分離器:井口來的汽水先進分離器,蒸汽經主汽閥往汽輪機,熱水由排水閥排掉。液位太高就開排水閥,降下來再關;液位太低要警報。水位高到快跑進蒸汽管,或壓力太高,要馬上關主汽閥並警報,水絕對不能進汽輪機。\n2. 循環水泵兩台,一用一備。主泵跳脫,或啟動後一段時間沒有建壓,就自動換備用泵;兩台都不行要警報停機。水槽水位過低時不可以啟動泵。\n3. 冷卻水塔有一台風扇,回水溫度高於 32 °C 啟動,降到 28 °C 以下才停。水槽水位低時自動開補水閥,補水超過 10 分鐘還補不上來要警報。\n4. 開機先啟動循環水泵,建壓後才可以開主汽閥;停機相反,先關主汽閥再停泵。\n5. 控制盤有啟動、停止、警報復歸按鈕和運轉燈、警報燈。按急停時主汽閥關閉,泵和風扇全停。急停與分離器高壓跳脫由安全繼電器以硬線執行,PLC 只做備援。\n6. 故障排除後不可以自己重新啟動,要由人員按復歸,再按啟動。\n7. 分離器液位計、壓力計和回水溫度計都是 4-20 mA,水槽用浮球開關。\n",
+    "units": [
+     {
+      "name": "Separator",
+      "description": "汽水分離器：井口來的汽水先進分離器，蒸汽經主汽閥往汽輪機，熱水由排水閥排掉；液位太高就開排水閥，降下來再關；液位太低要警報；水位高到快跑進蒸汽管，或壓力太高，要馬上關主汽閥並警報，水絕對不能進汽輪機。",
+      "functions": [
+       "依分離器液位自動開關排水閥",
+       "分離器低液位警報",
+       "分離器高液位保護關閉主汽閥",
+       "分離器高壓保護關閉主汽閥",
+       "分離器狀態參與全廠啟停與聯鎖"
+      ],
+      "io": [
+       {
+        "name": "SeparatorLevel",
+        "type": "REAL",
+        "direction": "IN",
+        "kind": "AI",
+        "comment": "分離器液位計，4-20 mA",
+        "address": "%IW112"
+       },
+       {
+        "name": "SeparatorPressure",
+        "type": "REAL",
+        "direction": "IN",
+        "kind": "AI",
+        "comment": "分離器壓力計，4-20 mA",
+        "address": "%IW114"
+       },
+       {
+        "name": "MainSteamValveCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "主汽閥開關命令",
+        "address": "%Q0.0"
+       },
+       {
+        "name": "DrainValveCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "排水閥開關命令",
+        "address": "%Q0.1"
+       },
+       {
+        "name": "SeparatorAlarm",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "分離器警報輸出",
+        "address": "%Q0.2"
+       }
+      ],
+      "setpoints": [
+       {
+        "name": "SEP_LEVEL_HIGH",
+        "value": "TBD",
+        "source": "tbd",
+        "unit": "%",
+        "comment": "液位太高開排水閥的高液位門檻",
+        "hysteresis": "TBD"
+       },
+       {
+        "name": "SEP_LEVEL_LOW",
+        "value": "TBD",
+        "source": "tbd",
+        "unit": "%",
+        "comment": "液位太低警報門檻",
+        "hysteresis": "TBD"
+       },
+       {
+        "name": "SEP_LEVEL_HIGH_HIGH",
+        "value": "TBD",
+        "source": "tbd",
+        "unit": "%",
+        "comment": "液位高到快跑進蒸汽管的保護門檻",
+        "hysteresis": "TBD"
+       },
+       {
+        "name": "SEP_PRESSURE_HIGH",
+        "value": "TBD",
+        "source": "tbd",
+        "unit": "bar",
+        "comment": "壓力太高時的保護門檻",
+        "hysteresis": "TBD"
+       }
+      ],
+      "timeouts": [],
+      "sequences": [
+       {
+        "name": "SeparatorDrainControl",
+        "steps": [
+         "液位高時開啟排水閥",
+         "液位降下來後關閉排水閥"
+        ]
+       },
+       {
+        "name": "SeparatorTripOnHighLevelOrHighPressure",
+        "steps": [
+         "偵測到高高液位或高壓時，關閉主汽閥",
+         "發出警報",
+         "等待人工復歸後才可重新啟動"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "NoSteamToTurbineOnTrip",
+        "expr": "NOT (MainSteamValveCmd AND (SeparatorLevel >= SEP_LEVEL_HIGH_HIGH OR SeparatorPressure >= SEP_PRESSURE_HIGH))",
+        "source": "tbd"
+       }
+      ],
+      "safety_functions": [
+       {
+        "name": "SeparatorHighPressureTrip",
+        "description": "分離器高壓跳脫，硬線關閉主汽閥，防止危險超壓",
+        "responsibility": "safety_relay",
+        "io": [
+         "SeparatorPressure",
+         "MainSteamValveCmd"
+        ]
+       }
+      ],
+      "open_questions": [
+       {
+        "question": "分離器液位高、低、高高與壓力高的實際設定值各是多少？",
+        "id": "Q1"
+       },
+       {
+        "question": "排水閥是失電開還是失電關？主汽閥的失效安全位置是什麼？",
+        "id": "Q2"
+       },
+       {
+        "question": "分離器液位與壓力的模擬量是否需要斷線/超量程故障診斷？",
+        "id": "Q3"
+       },
+       {
+        "id": "Q4",
+        "question": "設定值 SEP_LEVEL_HIGH(液位太高開排水閥的高液位門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_LEVEL_HIGH"
+        }
+       },
+       {
+        "id": "Q5",
+        "question": "設定值 SEP_LEVEL_LOW(液位太低警報門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_LEVEL_LOW"
+        }
+       },
+       {
+        "id": "Q6",
+        "question": "設定值 SEP_LEVEL_HIGH_HIGH(液位高到快跑進蒸汽管的保護門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_LEVEL_HIGH_HIGH"
+        }
+       },
+       {
+        "id": "Q7",
+        "question": "設定值 SEP_PRESSURE_HIGH(壓力太高時的保護門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_PRESSURE_HIGH"
+        }
+       },
+       {
+        "id": "Q8",
+        "question": "互鎖「NoSteamToTurbineOnTrip」:NOT (MainSteamValveCmd AND (SeparatorLevel >= SEP_LEVEL_HIGH_HIGH OR SeparatorPressure >= SEP_PRESSURE_HIGH)) 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "NoSteamToTurbineOnTrip"
+        }
+       }
+      ]
+     },
+     {
+      "name": "CoolingWaterPumpSet",
+      "description": "循環水泵兩台，一用一備。主泵跳脫，或啟動後一段時間沒有建壓，就自動換備用泵；兩台都不行要警報停機。水槽水位過低時不可以啟動泵。",
+      "functions": [
+       "一用一備自動切換",
+       "主泵跳脫時切換備用泵",
+       "啟動後未建壓時切換備用泵",
+       "兩台泵都不可用時警報並停機",
+       "水槽低水位禁止啟動泵",
+       "接受全廠啟停命令並配合停機順序"
+      ],
+      "io": [
+       {
+        "name": "Pump1RunCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "循環水泵1啟動命令",
+        "address": "%Q0.3"
+       },
+       {
+        "name": "Pump2RunCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "循環水泵2啟動命令",
+        "address": "%Q0.4"
+       },
+       {
+        "name": "Pump1Trip",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵1跳脫回授",
+        "address": "%I0.0"
+       },
+       {
+        "name": "Pump2Trip",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵2跳脫回授",
+        "address": "%I0.1"
+       },
+       {
+        "name": "Pump1PressureOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵1建壓完成回授",
+        "address": "%I0.2"
+       },
+       {
+        "name": "Pump2PressureOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵2建壓完成回授",
+        "address": "%I0.3"
+       },
+       {
+        "name": "TankLowLevel",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "水槽低水位浮球開關",
+        "address": "%I0.4"
+       },
+       {
+        "name": "CoolingWaterPumpAlarm",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "循環水泵群警報",
+        "address": "%Q0.5"
+       },
+       {
+        "name": "PlantShutdownRequest",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "兩台泵都不行時送出停機要求",
+        "address": "%Q0.6"
+       }
+      ],
+      "setpoints": [],
+      "timeouts": [
+       {
+        "name": "PUMP_BUILD_PRESSURE_TIMEOUT",
+        "seconds": "TBD",
+        "source": "tbd",
+        "comment": "啟動後沒有建壓就切換備用泵的時間"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "PumpAutoDutyStandby",
+        "steps": [
+         "先啟動目前擔任主泵的循環水泵",
+         "若主泵跳脫，或啟動後逾時未建壓，切換至備用泵",
+         "若兩台都不可用，發出警報並要求停機"
+        ]
+       },
+       {
+        "name": "PumpStartPermissive",
+        "steps": [
+         "水槽低水位時禁止啟動任何循環水泵"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "NoPumpStartOnLowTankLevel",
+        "expr": "TBD",
+        "source": "tbd"
+       },
+       {
+        "name": "AtLeastOnePumpAvailableForRun",
+        "expr": "TBD",
+        "source": "tbd"
+       }
+      ],
+      "safety_functions": [],
+      "open_questions": [
+       {
+        "question": "兩台泵的主備輪替規則是固定輪替、手選主泵，還是每次自動切換？",
+        "id": "Q9"
+       },
+       {
+        "question": "建壓完成的判定是由壓力開關還是壓力變送器，門檻值是多少？",
+        "id": "Q10"
+       },
+       {
+        "question": "兩台都不行時，停機是只停泵，還是要連主汽閥一起關閉？",
+        "id": "Q11"
+       },
+       {
+        "id": "Q12",
+        "question": "逾時 PUMP_BUILD_PRESSURE_TIMEOUT(啟動後沒有建壓就切換備用泵的時間)是幾秒?",
+        "target": {
+         "kind": "timeout",
+         "name": "PUMP_BUILD_PRESSURE_TIMEOUT"
+        }
+       },
+       {
+        "id": "Q13",
+        "question": "輸入 Pump1Trip(循環水泵1跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump1Trip"
+        }
+       },
+       {
+        "id": "Q14",
+        "question": "輸入 Pump2Trip(循環水泵2跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump2Trip"
+        }
+       },
+       {
+        "id": "Q15",
+        "question": "輸入 Pump1PressureOK(循環水泵1建壓完成回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump1PressureOK"
+        }
+       },
+       {
+        "id": "Q16",
+        "question": "輸入 Pump2PressureOK(循環水泵2建壓完成回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump2PressureOK"
+        }
+       },
+       {
+        "id": "Q17",
+        "question": "輸入 TankLowLevel(水槽低水位浮球開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "TankLowLevel"
+        }
+       },
+       {
+        "id": "Q18",
+        "question": "互鎖「NoPumpStartOnLowTankLevel」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "NoPumpStartOnLowTankLevel"
+        }
+       },
+       {
+        "id": "Q19",
+        "question": "互鎖「AtLeastOnePumpAvailableForRun」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "AtLeastOnePumpAvailableForRun"
+        }
+       }
+      ]
+     },
+     {
+      "name": "CoolingTower",
+      "description": "冷卻水塔有一台風扇，回水溫度高於 32 °C 啟動，降到 28 °C 以下才停。水槽水位低時自動開補水閥，補水超過 10 分鐘還補不上來要警報。",
+      "functions": [
+       "依回水溫度控制冷卻水塔風扇啟停",
+       "水槽低水位自動開補水閥",
+       "補水逾時未恢復水位時警報",
+       "接受全廠啟停與急停關斷"
+      ],
+      "io": [
+       {
+        "name": "ReturnWaterTemperature",
+        "type": "REAL",
+        "direction": "IN",
+        "kind": "AI",
+        "comment": "回水溫度計，4-20 mA",
+        "address": "%IW116"
+       },
+       {
+        "name": "TankLowLevel",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "水槽低水位浮球開關",
+        "address": "%I0.4"
+       },
+       {
+        "name": "CoolingTowerFanCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "冷卻水塔風扇啟停命令",
+        "address": "%Q0.7"
+       },
+       {
+        "name": "MakeupValveCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "補水閥開關命令",
+        "address": "%Q1.0"
+       },
+       {
+        "name": "CoolingTowerAlarm",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "冷卻水塔警報",
+        "address": "%Q1.1"
+       }
+      ],
+      "setpoints": [
+       {
+        "name": "COOLING_FAN_START_TEMP",
+        "value": 32,
+        "source": "doc",
+        "unit": "°C",
+        "comment": "回水溫度高於此值啟動風扇",
+        "hysteresis": "TBD"
+       },
+       {
+        "name": "COOLING_FAN_STOP_TEMP",
+        "value": 28,
+        "source": "doc",
+        "unit": "°C",
+        "comment": "回水溫度低於此值停止風扇",
+        "hysteresis": "TBD"
+       }
+      ],
+      "timeouts": [
+       {
+        "name": "MAKEUP_TIMEOUT",
+        "seconds": 600,
+        "source": "doc",
+        "comment": "補水超過 10 分鐘未恢復水位則警報"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "CoolingFanTemperatureControl",
+        "steps": [
+         "回水溫度高於 32 °C 時啟動風扇",
+         "回水溫度降到 28 °C 以下時停止風扇"
+        ]
+       },
+       {
+        "name": "MakeupWaterControl",
+        "steps": [
+         "水槽水位低時自動開補水閥",
+         "若補水 10 分鐘後仍未恢復水位，發出警報"
+        ]
+       }
+      ],
+      "interlocks": [],
+      "safety_functions": [],
+      "open_questions": [
+       {
+        "question": "水槽低水位浮球是低液位觸發還是低低液位觸發？補水恢復的判定條件是什麼？",
+        "id": "Q20"
+       },
+       {
+        "question": "補水閥的失電位置是開還是關？",
+        "id": "Q21"
+       },
+       {
+        "question": "風扇是否允許手動強制啟停，還是只能自動控制？",
+        "id": "Q22"
+       },
+       {
+        "id": "Q23",
+        "question": "設定值 COOLING_FAN_START_TEMP(回水溫度高於此值啟動風扇)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "COOLING_FAN_START_TEMP"
+        }
+       },
+       {
+        "id": "Q24",
+        "question": "設定值 COOLING_FAN_STOP_TEMP(回水溫度低於此值停止風扇)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "COOLING_FAN_STOP_TEMP"
+        }
+       },
+       {
+        "id": "Q25",
+        "question": "輸入 TankLowLevel(水槽低水位浮球開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "TankLowLevel"
+        }
+       }
+      ]
+     },
+     {
+      "name": "PlantMaster",
+      "description": "全廠開機、停機、急停、警報復歸與運轉/警報指示控制；開機先啟動循環水泵，建壓後才可以開主汽閥；停機相反，先關主汽閥再停泵；故障排除後不可以自己重新啟動，要由人員按復歸，再按啟動。",
+      "functions": [
+       "全廠啟動與停止控制",
+       "啟動順序管理",
+       "停機順序管理",
+       "急停後的安全停車備援控制",
+       "警報復歸管理",
+       "運轉燈與警報燈控制",
+       "故障後禁止自動重啟，需人工復歸後再啟動"
+      ],
+      "io": [
+       {
+        "name": "StartPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "啟動按鈕",
+        "address": "%I0.5"
+       },
+       {
+        "name": "StopPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "停止按鈕",
+        "address": "%I0.6"
+       },
+       {
+        "name": "AlarmResetPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "警報復歸按鈕",
+        "address": "%I0.7"
+       },
+       {
+        "name": "EStopHardwired",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "急停硬線回授",
+        "safety": "hardwired",
+        "source": "doc",
+        "address": "%I1.0"
+       },
+       {
+        "name": "SeparatorHighPressureTripHardwired",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "分離器高壓硬線跳脫回授",
+        "safety": "hardwired",
+        "source": "doc",
+        "address": "%I1.1"
+       },
+       {
+        "name": "MainSteamValveCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "主汽閥命令，停機時先關閉",
+        "address": "%Q0.0"
+       },
+       {
+        "name": "CoolingWaterPumpSetRunEnable",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "循環水泵群運轉允許",
+        "address": "%Q8.0"
+       },
+       {
+        "name": "CoolingTowerRunEnable",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "冷卻水塔運轉允許",
+        "address": "%Q8.1"
+       },
+       {
+        "name": "RunLamp",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "運轉燈",
+        "address": "%Q8.2"
+       },
+       {
+        "name": "AlarmLamp",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "警報燈",
+        "address": "%Q8.3"
+       }
+      ],
+      "setpoints": [],
+      "timeouts": [],
+      "sequences": [
+       {
+        "name": "StartUpSequence",
+        "steps": [
+         "等待人工按下啟動",
+         "先啟動循環水泵",
+         "確認建壓後才允許開主汽閥",
+         "全廠進入運轉狀態"
+        ]
+       },
+       {
+        "name": "ShutdownSequence",
+        "steps": [
+         "按下停止後先關主汽閥",
+         "再停止循環水泵",
+         "冷卻水塔依需要停止",
+         "解除運轉狀態"
+        ]
+       },
+       {
+        "name": "FaultRecoverySequence",
+        "steps": [
+         "故障排除後不自動重啟",
+         "必須先按警報復歸",
+         "再由人員重新按啟動"
+        ]
+       },
+       {
+        "name": "EmergencyStopResponse",
+        "steps": [
+         "急停時主汽閥關閉",
+         "泵和風扇全停",
+         "維持警報狀態直到人工復歸"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "SteamValveOnlyAfterPumpPressure",
+        "expr": "CoolingWaterPumpSetRunEnable",
+        "source": "tbd"
+       },
+       {
+        "name": "NoAutoRestartAfterFault",
+        "expr": "TBD",
+        "source": "tbd"
+       }
+      ],
+      "safety_functions": [
+       {
+        "name": "EmergencyStop",
+        "description": "急停時關閉主汽閥並停掉泵與風扇，保護人員與設備",
+        "responsibility": "tbd",
+        "io": [
+         "EStopHardwired",
+         "MainSteamValveCmd",
+         "CoolingWaterPumpSetRunEnable",
+         "CoolingTowerRunEnable"
+        ]
+       },
+       {
+        "name": "SeparatorHighPressureTrip",
+        "description": "分離器高壓跳脫的硬線保護",
+        "responsibility": "safety_relay",
+        "io": [
+         "SeparatorHighPressureTripHardwired",
+         "MainSteamValveCmd"
+        ]
+       }
+      ],
+      "open_questions": [
+       {
+        "question": "警報復歸是否只清除警報燈，還是也要解除所有故障鎖存？",
+        "id": "Q26"
+       },
+       {
+        "question": "停機時冷卻水塔風扇是否需要延時運轉，或可立即停止？",
+        "id": "Q27"
+       },
+       {
+        "question": "主汽閥在急停與分離器高壓時的主/備控制權如何與原廠控制系統協調？",
+        "id": "Q28"
+       },
+       {
+        "question": "運轉燈與警報燈的點亮條件是否需要區分「設備運轉」與「全廠允許」？",
+        "id": "Q29"
+       },
+       {
+        "id": "Q30",
+        "question": "輸入 StartPB(啟動按鈕)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "StartPB"
+        }
+       },
+       {
+        "id": "Q31",
+        "question": "輸入 StopPB(停止按鈕)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "StopPB"
+        }
+       },
+       {
+        "id": "Q32",
+        "question": "輸入 AlarmResetPB(警報復歸按鈕)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "AlarmResetPB"
+        }
+       },
+       {
+        "id": "Q33",
+        "question": "輸入 EStopHardwired(急停硬線回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "EStopHardwired"
+        }
+       },
+       {
+        "id": "Q34",
+        "question": "輸入 SeparatorHighPressureTripHardwired(分離器高壓硬線跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "SeparatorHighPressureTripHardwired"
+        }
+       },
+       {
+        "id": "Q35",
+        "question": "互鎖「SteamValveOnlyAfterPumpPressure」:CoolingWaterPumpSetRunEnable 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "SteamValveOnlyAfterPumpPressure"
+        }
+       },
+       {
+        "id": "Q36",
+        "question": "互鎖「NoAutoRestartAfterFault」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "NoAutoRestartAfterFault"
+        }
+       },
+       {
+        "id": "Q37",
+        "question": "安全功能「EmergencyStop」由誰實作:認證安全繼電器(safety_relay)、安全 PLC(safety_plc),或主控 PLC 只做功能層備援(plc_backup)?",
+        "target": {
+         "kind": "safety",
+         "name": "EmergencyStop"
+        }
+       }
+      ]
+     }
+    ],
+    "plan": {
+     "scope": "控制系統(製程設計、設備選型與計算、預算、工期、法規許可不在範圍內)",
+     "external_inputs": [
+      "主汽閥、排水閥、循環水泵、冷卻水塔風扇、補水閥的額定特性、啟停允許條件、故障回授點與接線資訊",
+      "分離器液位高/低、壓力高、循環水泵建壓判定、冷卻水塔回水溫度、補水不足的現場量測範圍與儀表量程",
+      "安全繼電器的安全輸入/輸出配置、急停與分離器高壓跳脫的硬線邏輯、復歸條件與手動/自動復位哲學",
+      "兩台循環水泵的輪替/備援策略細節、主泵與備泵的故障判定來源、兩台都不行時的停機範圍",
+      "控制盤指示燈、警報燈、啟動按鈕、停止按鈕、警報復歸按鈕的型式與配線",
+      "保護聯鎖與設備保護責任劃分（原廠控制、PLC備援、安全繼電器、現場儀表）",
+      "施工、測試、驗收、許可與任何需要由專業工程師提供的設計資料"
+     ],
+     "io_estimate": {
+      "DI": 10,
+      "DQ": 14,
+      "AI": 3,
+      "AQ": 0
+     },
+     "spare_percent": 20,
+     "io_with_spare": {
+      "DI": 12,
+      "DQ": 17,
+      "AI": 4,
+      "AQ": 0
+     },
+     "rack": {
+      "name": "Geothermal Auxiliary Control Demo 控制系統建議機架(E15 規劃,待確認)",
+      "catalog": "s7_1200",
+      "cpu": "CPU 1214C DC/DC/DC",
+      "slots": {
+       "2": {
+        "model": "SM 1222 DQ16"
+       },
+       "3": {
+        "model": "SM 1231 AI4",
+        "analog": {
+         "AI.0": {
+          "range": "4-20mA",
+          "note": "量程待確認"
+         },
+         "AI.1": {
+          "range": "4-20mA",
+          "note": "量程待確認"
+         },
+         "AI.2": {
+          "range": "4-20mA",
+          "note": "量程待確認"
+         },
+         "AI.3": {
+          "range": "4-20mA",
+          "note": "量程待確認"
+         }
+        }
+       }
+      }
+     },
+     "rack_totals": {
+      "DI": 14,
+      "DQ": 26,
+      "AI": 6,
+      "AQ": 0
+     },
+     "rack_notes": []
+    },
+    "draft": {
+     "provider": "openai",
+     "model": "gpt-5.4-mini",
+     "round": 1,
+     "reverted": [
+      {
+       "unit": "Separator",
+       "item": "io SeparatorLevel",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "Separator",
+       "item": "io SeparatorPressure",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "Separator",
+       "item": "io MainSteamValveCmd",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "Separator",
+       "item": "io DrainValveCmd",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "CoolingWaterPumpSet",
+       "item": "io Pump1Trip",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "CoolingWaterPumpSet",
+       "item": "io Pump2Trip",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "CoolingWaterPumpSet",
+       "item": "io Pump1PressureOK",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "CoolingWaterPumpSet",
+       "item": "io Pump2PressureOK",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "CoolingWaterPumpSet",
+       "item": "io TankLowLevel",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "CoolingWaterPumpSet",
+       "item": "interlock NoPumpStartOnLowTankLevel",
+       "field": "expr",
+       "llm_value": "NOT TankLowLevel",
+       "reason": "互鎖只引用輸入 / 常數,程式無法保證它每週期成立;應寫成輸出與條件的關係(例 NOT (pump AND low_level)),改回 TBD"
+      },
+      {
+       "unit": "CoolingWaterPumpSet",
+       "item": "interlock AtLeastOnePumpAvailableForRun",
+       "field": "expr",
+       "llm_value": "NOT (Pump1Trip AND Pump2Trip)",
+       "reason": "互鎖只引用輸入 / 常數,程式無法保證它每週期成立;應寫成輸出與條件的關係(例 NOT (pump AND low_level)),改回 TBD"
+      },
+      {
+       "unit": "CoolingTower",
+       "item": "io ReturnWaterTemperature",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "CoolingTower",
+       "item": "io TankLowLevel",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "PlantMaster",
+       "item": "io StopPB",
+       "field": "極性",
+       "llm_value": "safety=none",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "PlantMaster",
+       "item": "io MainSteamValveCmd",
+       "field": "極性",
+       "llm_value": "safety=backup",
+       "reason": "極性 / 安全等級沒有引用需求原文或回答(quote),或引文沒有寫到這一點,改回 TBD"
+      },
+      {
+       "unit": "PlantMaster",
+       "item": "interlock NoAutoRestartAfterFault",
+       "field": "expr",
+       "llm_value": "NOT AlarmLatch",
+       "reason": "互鎖運算式引用不存在的點位 / 常數或語法錯誤(alarmlatch),改回 TBD"
+      },
+      {
+       "unit": "PlantMaster",
+       "item": "safety EmergencyStop",
+       "field": "responsibility",
+       "llm_value": "safety_relay",
+       "reason": "安全責任沒有引用需求原文或回答(quote),改回 TBD"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "id": "geothermal",
+   "name": "小型地熱輔機:定稿(4 單元、已簽核)",
+   "file": "examples/geothermal/03_final.spec.json",
+   "spec": {
+    "spec_version": 1,
+    "project": "Geothermal Auxiliary Control Demo",
+    "requirement": "(自行撰寫的匿名範例需求:E17「從客戶需求到 PLC」示範。設備為虛構,所有數值都是示範值,不是任何實際專案)\n\n小型地熱發電示範機組:輔機控制需求\n\n汽輪機與發電機由原廠控制,請規劃其餘輔機的控制系統:\n1. 汽水分離器:井口來的汽水先進分離器,蒸汽經主汽閥往汽輪機,熱水由排水閥排掉。液位太高就開排水閥,降下來再關;液位太低要警報。水位高到快跑進蒸汽管,或壓力太高,要馬上關主汽閥並警報,水絕對不能進汽輪機。\n2. 循環水泵兩台,一用一備。主泵跳脫,或啟動後一段時間沒有建壓,就自動換備用泵;兩台都不行要警報停機。水槽水位過低時不可以啟動泵。\n3. 冷卻水塔有一台風扇,回水溫度高於 32 °C 啟動,降到 28 °C 以下才停。水槽水位低時自動開補水閥,補水超過 10 分鐘還補不上來要警報。\n4. 開機先啟動循環水泵,建壓後才可以開主汽閥;停機相反,先關主汽閥再停泵。\n5. 控制盤有啟動、停止、警報復歸按鈕和運轉燈、警報燈。按急停時主汽閥關閉,泵和風扇全停。急停與分離器高壓跳脫由安全繼電器以硬線執行,PLC 只做備援。\n6. 故障排除後不可以自己重新啟動,要由人員按復歸,再按啟動。\n7. 分離器液位計、壓力計和回水溫度計都是 4-20 mA,水槽用浮球開關。\n",
+    "units": [
+     {
+      "name": "Separator",
+      "description": "汽水分離器:液位控制排水閥;高高液位、高壓或儀表訊號故障時輸出跳脫訊號(由 PlantMaster 關主汽閥),低液位警報。",
+      "functions": [
+       "液位升到 SEP_LEVEL_HIGH 開排水閥,降到(設定值 − 回差)以下才關閉;液位訊號故障時排水閥打開",
+       "液位升到 SEP_LEVEL_HIGH_HIGH 或壓力升到 SEP_PRESSURE_HIGH → 同一個掃描週期輸出 SeparatorTrip 並鎖定",
+       "液位計或壓力計的原始值低於 -4864(斷線)或高於 32511(超量程)也視為跳脫條件",
+       "液位與壓力都降到(設定值 − 回差)以下、訊號正常,而且按下 AlarmResetPB,才解除 SeparatorTrip",
+       "主汽閥開到位(SteamValveOpened)後,液位降到 SEP_LEVEL_LOW 警報,回升到(設定值 + 回差)解除",
+       "SeparatorAlarm = 跳脫鎖定或低液位警報"
+      ],
+      "io": [
+       {
+        "name": "SeparatorLevel",
+        "type": "INT",
+        "direction": "IN",
+        "kind": "AI",
+        "comment": "分離器液位計 4-20 mA,0–100 % = 原始值 0…27648",
+        "fail_state": "-32768",
+        "address": "%IW112"
+       },
+       {
+        "name": "SeparatorPressure",
+        "type": "INT",
+        "direction": "IN",
+        "kind": "AI",
+        "comment": "分離器壓力計 4-20 mA,0–10 bar = 原始值 0…27648",
+        "fail_state": "-32768",
+        "address": "%IW114"
+       },
+       {
+        "name": "DrainValveCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "排水閥開關命令",
+        "address": "%Q0.0"
+       },
+       {
+        "name": "SeparatorAlarm",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "分離器警報"
+       },
+       {
+        "name": "SeparatorTrip",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "分離器跳脫(高高液位 / 高壓 / 訊號故障),鎖定到復歸"
+       },
+       {
+        "name": "SteamValveOpened",
+        "type": "BOOL",
+        "direction": "IN",
+        "contact": "NO",
+        "active": "已開到位",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "comment": "主汽閥開到位極限開關",
+        "kind": "DI",
+        "address": "%I0.0"
+       },
+       {
+        "name": "AlarmResetPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "contact": "NO",
+        "active": "按下",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "comment": "警報復歸按鈕",
+        "kind": "DI",
+        "address": "%I0.1"
+       }
+      ],
+      "setpoints": [
+       {
+        "name": "SEP_LEVEL_HIGH",
+        "value": 60,
+        "source": "user",
+        "unit": "%",
+        "comment": "液位太高開排水閥的高液位門檻",
+        "hysteresis": 20
+       },
+       {
+        "name": "SEP_LEVEL_LOW",
+        "value": 20,
+        "source": "user",
+        "unit": "%",
+        "comment": "液位太低警報門檻",
+        "hysteresis": 5
+       },
+       {
+        "name": "SEP_LEVEL_HIGH_HIGH",
+        "value": 85,
+        "source": "user",
+        "unit": "%",
+        "comment": "液位高到快跑進蒸汽管的保護門檻",
+        "hysteresis": 5
+       },
+       {
+        "name": "SEP_PRESSURE_HIGH",
+        "value": 8,
+        "source": "user",
+        "unit": "bar",
+        "comment": "壓力太高時的保護門檻",
+        "hysteresis": 0.5
+       }
+      ],
+      "timeouts": [],
+      "sequences": [
+       {
+        "name": "SeparatorDrainControl",
+        "steps": [
+         "液位高時開啟排水閥",
+         "液位降下來後關閉排水閥"
+        ]
+       },
+       {
+        "name": "SeparatorTripOnHighLevelOrHighPressure",
+        "steps": [
+         "偵測到高高液位、高壓或訊號故障時輸出 SeparatorTrip 與 SeparatorAlarm",
+         "條件消失後維持鎖定,等待人員按復歸"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "TripOnHighLevelOrPressure",
+        "expr": "SeparatorTrip OR NOT (SeparatorLevel >= 23501 OR SeparatorPressure >= 22119)",
+        "source": "user"
+       },
+       {
+        "name": "TripOnSignalFault",
+        "expr": "SeparatorTrip OR NOT (SeparatorLevel < -4864 OR SeparatorLevel > 32511 OR SeparatorPressure < -4864 OR SeparatorPressure > 32511)",
+        "source": "user"
+       },
+       {
+        "name": "AlarmOnTrip",
+        "expr": "SeparatorAlarm OR NOT SeparatorTrip",
+        "source": "user"
+       }
+      ],
+      "safety_functions": [
+       {
+        "name": "SeparatorProcessTrip",
+        "description": "PLC 依液位計 / 壓力計的程式跳脫,在安全繼電器(8.5 bar)之前動作;不可取代硬線跳脫",
+        "responsibility": "plc_backup",
+        "io": [
+         "SeparatorLevel",
+         "SeparatorPressure",
+         "SeparatorTrip"
+        ]
+       }
+      ],
+      "open_questions": [
+       {
+        "question": "分離器液位高、低、高高與壓力高的實際設定值各是多少？",
+        "id": "Q1",
+        "answer": "液位計量程 0–100 %、壓力計量程 0–10 bar(都是 4-20 mA);四個門檻見 Q4–Q7"
+       },
+       {
+        "question": "排水閥是失電開還是失電關？主汽閥的失效安全位置是什麼？",
+        "id": "Q2",
+        "answer": "兩個閥都是失電關閉。主汽閥只有一個「開」命令(斷電由彈簧關閉),有開到位、關到位極限開關,行程約 5 秒,超過 15 秒沒到位就是閥故障"
+       },
+       {
+        "question": "分離器液位與壓力的模擬量是否需要斷線/超量程故障診斷？",
+        "id": "Q3",
+        "answer": "需要。原始值低於 -4864(斷線)或高於 32511(超量程)就是訊號故障:看不到液位或壓力,當作最危險的情況處理,關主汽閥並警報;液位訊號故障時排水閥打開"
+       },
+       {
+        "id": "Q4",
+        "question": "設定值 SEP_LEVEL_HIGH(液位太高開排水閥的高液位門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_LEVEL_HIGH"
+        },
+        "answer": "60 %,回差 20(降到 40 % 關排水閥)"
+       },
+       {
+        "id": "Q5",
+        "question": "設定值 SEP_LEVEL_LOW(液位太低警報門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_LEVEL_LOW"
+        },
+        "answer": "20 %,回差 5(回升到 25 % 警報解除;停機時分離器本來就沒有水,主汽閥打開後才判斷)"
+       },
+       {
+        "id": "Q6",
+        "question": "設定值 SEP_LEVEL_HIGH_HIGH(液位高到快跑進蒸汽管的保護門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_LEVEL_HIGH_HIGH"
+        },
+        "answer": "85 %,回差 5(降到 80 % 以下才可以復歸)"
+       },
+       {
+        "id": "Q7",
+        "question": "設定值 SEP_PRESSURE_HIGH(壓力太高時的保護門檻)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "SEP_PRESSURE_HIGH"
+        },
+        "answer": "8 bar,回差 0.5(降到 7.5 bar 以下才可以復歸;安全繼電器的壓力開關另外設在 8.5 bar,PLC 先動作)"
+       },
+       {
+        "id": "Q8",
+        "question": "互鎖「NoSteamToTurbineOnTrip」:NOT (MainSteamValveCmd AND (SeparatorLevel >= SEP_LEVEL_HIGH_HIGH OR SeparatorPressure >= SEP_PRESSURE_HIGH)) 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "TripOnHighLevelOrPressure"
+        },
+        "answer": "意思對,但點位是類比模組的原始值(0…27648),不能直接和 %、bar 比較;85 % = 23501、8 bar = 22119。expr: NOT (MainSteamValveCmd AND (SeparatorLevel >= 23501 OR SeparatorPressure >= 22119))"
+       }
+      ]
+     },
+     {
+      "name": "PlantMaster",
+      "description": "起停順序與控制盤:啟動時先循環水泵建壓再開主汽閥,停機相反;急停、跳脫與要求停機時關主汽閥並鎖定,由人員復歸後再按啟動。主汽閥只由這個單元驅動。",
+      "functions": [
+       "停機狀態按 StartPB(只看按下的瞬間)且沒有跳脫 → 送出泵與冷卻水塔運轉要求",
+       "PumpsPressurized 後才開主汽閥;主汽閥開到位後 RunLamp 亮,進入運轉",
+       "按 StopPB(NC,FALSE = 按下或斷線)→ 先關主汽閥,關到位後才取消泵與冷卻水塔的運轉要求",
+       "急停、HighPressureRelayOK = FALSE、SeparatorTrip 或 PlantShutdownRequest → 同一個掃描週期關主汽閥並進入鎖定",
+       "鎖定時:急停或泵要求停機 → 泵與風扇立即停;其他跳脫 → 泵運轉到主汽閥關到位才停",
+       "主汽閥開啟超過 STEAM_VALVE_TIMEOUT 沒有到位 → 閥故障並鎖定;關閉逾時 → 警報,泵繼續運轉到關到位",
+       "鎖定只有在原因全部消失、主汽閥已關到位,而且按下 AlarmResetPB 時解除,回到停機狀態;要再按啟動才會運轉",
+       "AlarmLamp:任何單元警報、閥故障或鎖定時亮"
+      ],
+      "io": [
+       {
+        "name": "StartPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "啟動按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "source": "user",
+        "address": "%I0.2"
+       },
+       {
+        "name": "StopPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "停止按鈕",
+        "contact": "NC",
+        "active": "未按下",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "source": "user",
+        "address": "%I0.3"
+       },
+       {
+        "name": "AlarmResetPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "警報復歸按鈕",
+        "contact": "NO",
+        "active": "按下",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "source": "user",
+        "address": "%I0.1"
+       },
+       {
+        "name": "EStopOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "急停安全繼電器輔助接點",
+        "safety": "hardwired",
+        "source": "user",
+        "contact": "NC",
+        "active": "急停迴路正常",
+        "fail_state": "FALSE",
+        "address": "%I0.4"
+       },
+       {
+        "name": "HighPressureRelayOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "分離器高壓安全繼電器輔助接點(壓力開關 8.5 bar)",
+        "safety": "hardwired",
+        "source": "user",
+        "contact": "NC",
+        "active": "壓力正常(高壓跳脫未動作)",
+        "fail_state": "FALSE",
+        "address": "%I0.5"
+       },
+       {
+        "name": "MainSteamValveCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "主汽閥命令，停機時先關閉",
+        "address": "%Q0.1"
+       },
+       {
+        "name": "CoolingWaterPumpSetRunEnable",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "循環水泵群運轉允許"
+       },
+       {
+        "name": "CoolingTowerRunEnable",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "冷卻水塔運轉允許"
+       },
+       {
+        "name": "RunLamp",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "運轉燈",
+        "address": "%Q0.2"
+       },
+       {
+        "name": "AlarmLamp",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "警報燈",
+        "address": "%Q0.3"
+       },
+       {
+        "name": "SteamValveOpened",
+        "type": "BOOL",
+        "direction": "IN",
+        "contact": "NO",
+        "active": "已開到位",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "comment": "主汽閥開到位極限開關",
+        "kind": "DI",
+        "address": "%I0.0"
+       },
+       {
+        "name": "SteamValveClosed",
+        "type": "BOOL",
+        "direction": "IN",
+        "contact": "NO",
+        "active": "已關到位",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "comment": "主汽閥關到位極限開關",
+        "kind": "DI",
+        "address": "%I0.6"
+       },
+       {
+        "name": "SeparatorTrip",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "分離器跳脫(由 Separator 輸出)"
+       },
+       {
+        "name": "SeparatorAlarm",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "分離器警報(由 Separator 輸出)"
+       },
+       {
+        "name": "PumpsPressurized",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "循環水泵已建壓(由 CoolingWaterPumpSet 輸出)"
+       },
+       {
+        "name": "PlantShutdownRequest",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "循環水泵要求停機(由 CoolingWaterPumpSet 輸出)"
+       },
+       {
+        "name": "CoolingWaterPumpAlarm",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "循環水泵警報(由 CoolingWaterPumpSet 輸出)"
+       },
+       {
+        "name": "CoolingTowerAlarm",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "冷卻水塔警報(由 CoolingTower 輸出)"
+       }
+      ],
+      "setpoints": [],
+      "timeouts": [
+       {
+        "name": "STEAM_VALVE_TIMEOUT",
+        "seconds": 15,
+        "source": "user",
+        "comment": "主汽閥開 / 關沒有到位"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "StartUpSequence",
+        "steps": [
+         "停機狀態、沒有跳脫時按啟動",
+         "循環水泵與冷卻水塔運轉要求 ON,等待 PumpsPressurized",
+         "開主汽閥,等待 SteamValveOpened",
+         "進入運轉,RunLamp 亮"
+        ]
+       },
+       {
+        "name": "ShutdownSequence",
+        "steps": [
+         "按停止,關主汽閥,RunLamp 滅",
+         "等待 SteamValveClosed(泵繼續運轉)",
+         "取消循環水泵與冷卻水塔運轉要求,回到停機狀態"
+        ]
+       },
+       {
+        "name": "FaultRecoverySequence",
+        "steps": [
+         "故障排除後不自動重啟",
+         "必須先按警報復歸",
+         "再由人員重新按啟動"
+        ]
+       },
+       {
+        "name": "EmergencyStopResponse",
+        "steps": [
+         "急停時主汽閥關閉",
+         "泵和風扇全停",
+         "維持警報狀態直到人工復歸"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "SteamValveOnlyAfterPumpPressure",
+        "expr": "CoolingWaterPumpSetRunEnable OR NOT MainSteamValveCmd",
+        "source": "user"
+       },
+       {
+        "name": "EStopStopsEverything",
+        "expr": "EStopOK OR NOT (MainSteamValveCmd OR CoolingWaterPumpSetRunEnable OR CoolingTowerRunEnable)",
+        "source": "user"
+       },
+       {
+        "name": "NoSteamOnSeparatorTrip",
+        "expr": "NOT (MainSteamValveCmd AND SeparatorTrip)",
+        "source": "user"
+       },
+       {
+        "name": "NoSteamOnHighPressureRelay",
+        "expr": "HighPressureRelayOK OR NOT MainSteamValveCmd",
+        "source": "user"
+       },
+       {
+        "name": "AlarmLampOnAnyAlarm",
+        "expr": "AlarmLamp OR NOT (SeparatorAlarm OR CoolingWaterPumpAlarm OR CoolingTowerAlarm)",
+        "source": "user"
+       }
+      ],
+      "safety_functions": [
+       {
+        "name": "EmergencyStop",
+        "description": "急停:安全繼電器直接切斷主汽閥電磁閥、泵與風扇接觸器的控制電源;PLC 同時取消所有命令(功能層備援)",
+        "responsibility": "safety_relay",
+        "io": [
+         "EStopOK",
+         "MainSteamValveCmd",
+         "CoolingWaterPumpSetRunEnable",
+         "CoolingTowerRunEnable"
+        ]
+       },
+       {
+        "name": "SeparatorHighPressureTrip",
+        "description": "分離器高壓開關(8.5 bar)經安全繼電器直接切斷主汽閥電磁閥電源;PLC 只讀取輔助接點並同步關閉命令",
+        "responsibility": "safety_relay",
+        "io": [
+         "HighPressureRelayOK",
+         "MainSteamValveCmd"
+        ]
+       }
+      ],
+      "open_questions": [
+       {
+        "question": "警報復歸是否只清除警報燈，還是也要解除所有故障鎖存？",
+        "id": "Q26",
+        "answer": "同一個按鈕:原因已經排除的故障才會解除鎖定,全部正常後警報燈才滅。復歸後停在停機狀態,要再按啟動"
+       },
+       {
+        "question": "停機時冷卻水塔風扇是否需要延時運轉，或可立即停止？",
+        "id": "Q27",
+        "answer": "不需要,跟循環水泵一起停"
+       },
+       {
+        "question": "主汽閥在急停與分離器高壓時的主/備控制權如何與原廠控制系統協調？",
+        "id": "Q28",
+        "answer": "主汽閥由本 PLC 開啟;安全繼電器的接點串在主汽閥電磁閥的電源上,急停或高壓時直接斷電關閉,和 PLC 輸出無關。汽輪機原廠控制器不在本範圍"
+       },
+       {
+        "question": "運轉燈與警報燈的點亮條件是否需要區分「設備運轉」與「全廠允許」？",
+        "id": "Q29",
+        "answer": "運轉燈:主汽閥開到位、正常運轉時亮。警報燈:任何單元有警報,或整組鎖定時亮"
+       },
+       {
+        "id": "Q30",
+        "question": "輸入 StartPB(啟動按鈕)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "StartPB"
+        },
+        "answer": "NO 常開按鈕,TRUE=按下,斷線讀到 FALSE,一般點位"
+       },
+       {
+        "id": "Q31",
+        "question": "輸入 StopPB(停止按鈕)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "StopPB"
+        },
+        "answer": "NC 常閉按鈕,TRUE=未按下,斷線讀到 FALSE,none"
+       },
+       {
+        "id": "Q32",
+        "question": "輸入 AlarmResetPB(警報復歸按鈕)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "AlarmResetPB"
+        },
+        "answer": "NO 常開按鈕,TRUE=按下,斷線讀到 FALSE,一般點位"
+       },
+       {
+        "id": "Q33",
+        "question": "輸入 EStopOK(急停硬線回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "EStopOK"
+        },
+        "answer": "NC 安全繼電器輔助接點,TRUE=急停迴路正常,斷線讀到 FALSE,hardwired"
+       },
+       {
+        "id": "Q34",
+        "question": "輸入 HighPressureRelayOK(分離器高壓硬線跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "HighPressureRelayOK"
+        },
+        "answer": "NC 安全繼電器輔助接點,TRUE=壓力正常(高壓跳脫未動作),斷線讀到 FALSE,hardwired"
+       },
+       {
+        "id": "Q35",
+        "question": "互鎖「SteamValveOnlyAfterPumpPressure」:CoolingWaterPumpSetRunEnable 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "SteamValveOnlyAfterPumpPressure"
+        },
+        "answer": "不對,這樣寫等於要求泵永遠運轉;應該是「要開主汽閥,泵就必須在運轉要求中」。expr: CoolingWaterPumpSetRunEnable OR NOT MainSteamValveCmd"
+       },
+       {
+        "id": "Q36",
+        "question": "互鎖「NoAutoRestartAfterFault」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "NoAutoRestartAfterFault"
+        },
+        "answer": "「不自動再啟動」不是每個週期都成立的條件,不能寫成互鎖;由起停順序的鎖定狀態實作,用情境測試驗證"
+       },
+       {
+        "id": "Q37",
+        "question": "安全功能「EmergencyStop」由誰實作:認證安全繼電器(safety_relay)、安全 PLC(safety_plc),或主控 PLC 只做功能層備援(plc_backup)?",
+        "target": {
+         "kind": "safety",
+         "name": "EmergencyStop"
+        },
+        "answer": "認證安全繼電器:直接切斷主汽閥電磁閥、泵與風扇接觸器的控制電源;PLC 只做功能層備援"
+       }
+      ]
+     },
+     {
+      "name": "CoolingWaterPumpSet",
+      "description": "循環水泵兩台一用一備:1 號為主泵,跳脫或沒有建壓就換 2 號;兩台都不行或水槽水位過低時警報並要求停機。",
+      "functions": [
+       "有運轉要求(CoolingWaterPumpSetRunEnable)時啟動 1 號泵;沒有要求時兩台都停",
+       "1 號泵熱繼電器跳脫,或連續 PUMP_BUILD_PRESSURE_TIMEOUT 沒有壓力(啟動時與運轉中都算)→ 換 2 號泵並警報",
+       "換到 2 號後一直用 2 號;停機並按復歸後,下次啟動才回到 1 號",
+       "2 號泵也失敗 → 停泵、警報並鎖定 PlantShutdownRequest",
+       "水槽水位過低(TankPumpLevelOK = FALSE)時不可啟動,運轉中也立即停泵、警報並要求停機",
+       "停機後按 AlarmResetPB,而且熱繼電器與水位都正常,才解除鎖定"
+      ],
+      "io": [
+       {
+        "name": "CoolingWaterPumpSetRunEnable",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "循環水泵運轉要求(由 PlantMaster 輸出)"
+       },
+       {
+        "name": "Pump1RunCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "循環水泵1啟動命令",
+        "address": "%Q0.4"
+       },
+       {
+        "name": "Pump2RunCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "循環水泵2啟動命令",
+        "address": "%Q0.5"
+       },
+       {
+        "name": "Pump1OverloadOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵 1 熱繼電器(95-96)",
+        "contact": "NC",
+        "active": "未跳脫",
+        "fail_state": "FALSE",
+        "safety": "backup",
+        "source": "user",
+        "address": "%I0.7"
+       },
+       {
+        "name": "Pump2OverloadOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵 2 熱繼電器(95-96)",
+        "contact": "NC",
+        "active": "未跳脫",
+        "fail_state": "FALSE",
+        "safety": "backup",
+        "source": "user",
+        "address": "%I1.0"
+       },
+       {
+        "name": "Pump1PressureOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵1建壓完成回授",
+        "contact": "NO",
+        "active": "已建壓",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "source": "user",
+        "address": "%I1.1"
+       },
+       {
+        "name": "Pump2PressureOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "循環水泵2建壓完成回授",
+        "contact": "NO",
+        "active": "已建壓",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "source": "user",
+        "address": "%I1.2"
+       },
+       {
+        "name": "TankPumpLevelOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "水槽過低水位浮球(泵保護,位置在補水浮球下方)",
+        "contact": "NC",
+        "active": "水位足夠可以運轉泵",
+        "fail_state": "FALSE",
+        "safety": "backup",
+        "source": "user",
+        "address": "%I1.3"
+       },
+       {
+        "name": "CoolingWaterPumpAlarm",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "循環水泵群警報"
+       },
+       {
+        "name": "PlantShutdownRequest",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "兩台泵都不行時送出停機要求"
+       },
+       {
+        "name": "AlarmResetPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "contact": "NO",
+        "active": "按下",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "comment": "警報復歸按鈕",
+        "kind": "DI",
+        "address": "%I0.1"
+       },
+       {
+        "name": "PumpsPressurized",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "運轉中的循環水泵已建壓"
+       }
+      ],
+      "setpoints": [],
+      "timeouts": [
+       {
+        "name": "PUMP_BUILD_PRESSURE_TIMEOUT",
+        "seconds": 5,
+        "source": "user",
+        "comment": "啟動後沒有建壓就切換備用泵的時間"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "PumpAutoDutyStandby",
+        "steps": [
+         "先啟動目前擔任主泵的循環水泵",
+         "若主泵跳脫，或啟動後逾時未建壓，切換至備用泵",
+         "若兩台都不可用，發出警報並要求停機"
+        ]
+       },
+       {
+        "name": "PumpStartPermissive",
+        "steps": [
+         "水槽低水位時禁止啟動任何循環水泵"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "NoPumpOnLowTankLevel",
+        "expr": "TankPumpLevelOK OR NOT (Pump1RunCmd OR Pump2RunCmd)",
+        "source": "user"
+       },
+       {
+        "name": "PumpsNotBothRunning",
+        "expr": "NOT (Pump1RunCmd AND Pump2RunCmd)",
+        "source": "user"
+       },
+       {
+        "name": "NoPumpWithoutRunEnable",
+        "expr": "CoolingWaterPumpSetRunEnable OR NOT (Pump1RunCmd OR Pump2RunCmd)",
+        "source": "user"
+       },
+       {
+        "name": "AlarmOnShutdownRequest",
+        "expr": "CoolingWaterPumpAlarm OR NOT PlantShutdownRequest",
+        "source": "user"
+       }
+      ],
+      "safety_functions": [],
+      "open_questions": [
+       {
+        "question": "兩台泵的主備輪替規則是固定輪替、手選主泵，還是每次自動切換？",
+        "id": "Q9",
+        "answer": "固定 1 號是主泵、2 號備用,不輪替;換到 2 號後就一直用 2 號,停機並復歸後下次啟動才回到 1 號"
+       },
+       {
+        "question": "建壓完成的判定是由壓力開關還是壓力變送器，門檻值是多少？",
+        "id": "Q10",
+        "answer": "壓力開關,每台泵出口各一個;動作壓力 1.5 bar 在現場的開關上調整,不是 PLC 的設定值"
+       },
+       {
+        "question": "兩台都不行時，停機是只停泵，還是要連主汽閥一起關閉？",
+        "id": "Q11",
+        "answer": "要關主汽閥(沒有冷卻水就不能再送蒸汽),整組停機並鎖定,等人員復歸"
+       },
+       {
+        "id": "Q12",
+        "question": "逾時 PUMP_BUILD_PRESSURE_TIMEOUT(啟動後沒有建壓就切換備用泵的時間)是幾秒?",
+        "target": {
+         "kind": "timeout",
+         "name": "PUMP_BUILD_PRESSURE_TIMEOUT"
+        },
+        "answer": "5 秒(運轉中連續 5 秒沒有壓力也算這台泵失敗,同樣換泵)"
+       },
+       {
+        "id": "Q13",
+        "question": "輸入 Pump1OverloadOK(循環水泵1跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump1OverloadOK"
+        },
+        "answer": "NC 常閉接點(熱繼電器 95-96),TRUE=未跳脫,斷線讀到 FALSE,backup"
+       },
+       {
+        "id": "Q14",
+        "question": "輸入 Pump2OverloadOK(循環水泵2跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump2OverloadOK"
+        },
+        "answer": "NC 常閉接點(熱繼電器 95-96),TRUE=未跳脫,斷線讀到 FALSE,backup"
+       },
+       {
+        "id": "Q15",
+        "question": "輸入 Pump1PressureOK(循環水泵1建壓完成回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump1PressureOK"
+        },
+        "answer": "NO 常開接點,TRUE=已建壓,斷線讀到 FALSE,一般點位"
+       },
+       {
+        "id": "Q16",
+        "question": "輸入 Pump2PressureOK(循環水泵2建壓完成回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "Pump2PressureOK"
+        },
+        "answer": "NO 常開接點,TRUE=已建壓,斷線讀到 FALSE,一般點位"
+       },
+       {
+        "id": "Q17",
+        "question": "輸入 TankPumpLevelOK(水槽低水位浮球開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "TankPumpLevelOK"
+        },
+        "answer": "NC 常閉接點(水位過低時斷開),TRUE=水位足夠可以運轉泵,斷線讀到 FALSE,backup"
+       },
+       {
+        "id": "Q18",
+        "question": "互鎖「NoPumpStartOnLowTankLevel」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "NoPumpOnLowTankLevel"
+        },
+        "answer": "不只禁止啟動,運轉中降到過低水位也要停泵,避免乾轉。expr: TankLowLevel OR NOT (Pump1RunCmd OR Pump2RunCmd)"
+       },
+       {
+        "id": "Q19",
+        "question": "互鎖「AtLeastOnePumpAvailableForRun」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+        "target": {
+         "kind": "interlock",
+         "name": "PumpsNotBothRunning"
+        },
+        "answer": "「至少一台可用」不是互鎖,兩台都失敗時走停機流程(Q11);每個週期都要成立的是兩台不同時運轉。expr: NOT (Pump1RunCmd AND Pump2RunCmd)"
+       }
+      ]
+     },
+     {
+      "name": "CoolingTower",
+      "description": "冷卻水塔:風扇依回水溫度啟停(有運轉允許時),水槽低水位自動補水,補水逾時警報。",
+      "functions": [
+       "回水溫度高於 COOLING_FAN_START_TEMP 啟動風扇,低於 COOLING_FAN_STOP_TEMP 停止,兩者之間維持原狀態;沒有運轉允許時一律停止",
+       "回水溫度計故障(原始值低於 -4864 或高於 32511)時,有運轉允許就保持風扇運轉並警報",
+       "水槽低水位(TankRefillLevelOK = FALSE)時開補水閥,水位恢復就關閉;補水與機組是否運轉無關",
+       "連續補水 MAKEUP_TIMEOUT 仍未恢復 → 關補水閥、警報並鎖定,按 AlarmResetPB 後重新補水"
+      ],
+      "io": [
+       {
+        "name": "CoolingTowerRunEnable",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "internal",
+        "comment": "冷卻水塔運轉允許(由 PlantMaster 輸出)"
+       },
+       {
+        "name": "ReturnWaterTemperature",
+        "type": "INT",
+        "direction": "IN",
+        "kind": "AI",
+        "comment": "回水溫度計 4-20 mA,0–100 °C = 原始值 0…27648",
+        "fail_state": "-32768",
+        "address": "%IW116"
+       },
+       {
+        "name": "TankRefillLevelOK",
+        "type": "BOOL",
+        "direction": "IN",
+        "kind": "DI",
+        "comment": "水槽低水位浮球(補水用)",
+        "contact": "NC",
+        "active": "水位正常",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "source": "user",
+        "address": "%I1.4"
+       },
+       {
+        "name": "CoolingTowerFanCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "冷卻水塔風扇啟停命令",
+        "address": "%Q0.6"
+       },
+       {
+        "name": "MakeupValveCmd",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "DQ",
+        "comment": "補水閥開關命令",
+        "address": "%Q0.7"
+       },
+       {
+        "name": "CoolingTowerAlarm",
+        "type": "BOOL",
+        "direction": "OUT",
+        "kind": "internal",
+        "comment": "冷卻水塔警報"
+       },
+       {
+        "name": "AlarmResetPB",
+        "type": "BOOL",
+        "direction": "IN",
+        "contact": "NO",
+        "active": "按下",
+        "fail_state": "FALSE",
+        "safety": "none",
+        "comment": "警報復歸按鈕",
+        "kind": "DI",
+        "address": "%I0.1"
+       }
+      ],
+      "setpoints": [
+       {
+        "name": "COOLING_FAN_START_TEMP",
+        "value": 32,
+        "source": "user",
+        "unit": "°C",
+        "comment": "回水溫度高於此值啟動風扇",
+        "hysteresis": 0
+       },
+       {
+        "name": "COOLING_FAN_STOP_TEMP",
+        "value": 28,
+        "source": "user",
+        "unit": "°C",
+        "comment": "回水溫度低於此值停止風扇",
+        "hysteresis": 0
+       }
+      ],
+      "timeouts": [
+       {
+        "name": "MAKEUP_TIMEOUT",
+        "seconds": 600,
+        "source": "doc",
+        "comment": "補水超過 10 分鐘未恢復水位則警報"
+       }
+      ],
+      "sequences": [
+       {
+        "name": "CoolingFanTemperatureControl",
+        "steps": [
+         "回水溫度高於 32 °C 時啟動風扇",
+         "回水溫度降到 28 °C 以下時停止風扇"
+        ]
+       },
+       {
+        "name": "MakeupWaterControl",
+        "steps": [
+         "水槽水位低時自動開補水閥",
+         "若補水 10 分鐘後仍未恢復水位，發出警報"
+        ]
+       }
+      ],
+      "interlocks": [
+       {
+        "name": "FanOnlyWhenEnabled",
+        "expr": "CoolingTowerRunEnable OR NOT CoolingTowerFanCmd",
+        "source": "user"
+       },
+       {
+        "name": "NoMakeupWhenLevelOK",
+        "expr": "NOT (MakeupValveCmd AND TankRefillLevelOK)",
+        "source": "user"
+       },
+       {
+        "name": "AlarmOnTemperatureFault",
+        "expr": "CoolingTowerAlarm OR NOT (ReturnWaterTemperature < -4864 OR ReturnWaterTemperature > 32511)",
+        "source": "user"
+       }
+      ],
+      "safety_functions": [],
+      "open_questions": [
+       {
+        "question": "水槽低水位浮球是低液位觸發還是低低液位觸發？補水恢復的判定條件是什麼？",
+        "id": "Q20",
+        "answer": "同一個水槽有兩個浮球:上面的是低水位(補水用),下面的是過低水位(泵保護用),是兩個不同的點位。浮球本身有回差,水位回到低水位以上就關補水閥"
+       },
+       {
+        "question": "補水閥的失電位置是開還是關？",
+        "id": "Q21",
+        "answer": "失電關閉;補水逾時後也要關閉補水閥(可能是浮球或管路故障,不能一直補),按復歸後再重新補水"
+       },
+       {
+        "question": "風扇是否允許手動強制啟停，還是只能自動控制？",
+        "id": "Q22",
+        "answer": "只做自動;維修時在現場斷電上鎖。回水溫度計故障時風扇保持運轉(寧可過冷不可過熱)並警報"
+       },
+       {
+        "id": "Q23",
+        "question": "設定值 COOLING_FAN_START_TEMP(回水溫度高於此值啟動風扇)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "COOLING_FAN_START_TEMP"
+        },
+        "answer": "32 °C,回差 0(停止溫度另外設定)"
+       },
+       {
+        "id": "Q24",
+        "question": "設定值 COOLING_FAN_STOP_TEMP(回水溫度低於此值停止風扇)的數值與單位?有回差嗎(回差 = ?)",
+        "target": {
+         "kind": "setpoint",
+         "name": "COOLING_FAN_STOP_TEMP"
+        },
+        "answer": "28 °C,回差 0"
+       },
+       {
+        "id": "Q25",
+        "question": "輸入 TankRefillLevelOK(水槽低水位浮球開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+        "target": {
+         "kind": "io",
+         "name": "TankRefillLevelOK"
+        },
+        "answer": "NC 常閉接點(水位低時斷開),TRUE=水位正常,斷線讀到 FALSE(視同低水位而補水;補水有 10 分鐘上限,不會一直補),一般點位"
+       }
+      ]
+     }
+    ],
+    "plan": {
+     "scope": "控制系統(製程設計、設備選型與計算、預算、工期、法規許可不在範圍內)",
+     "external_inputs": [
+      "主汽閥、排水閥、循環水泵、冷卻水塔風扇、補水閥的額定特性、啟停允許條件、故障回授點與接線資訊",
+      "分離器液位高/低、壓力高、循環水泵建壓判定、冷卻水塔回水溫度、補水不足的現場量測範圍與儀表量程",
+      "安全繼電器的安全輸入/輸出配置、急停與分離器高壓跳脫的硬線邏輯、復歸條件與手動/自動復位哲學",
+      "兩台循環水泵的輪替/備援策略細節、主泵與備泵的故障判定來源、兩台都不行時的停機範圍",
+      "控制盤指示燈、警報燈、啟動按鈕、停止按鈕、警報復歸按鈕的型式與配線",
+      "保護聯鎖與設備保護責任劃分（原廠控制、PLC備援、安全繼電器、現場儀表）",
+      "施工、測試、驗收、許可與任何需要由專業工程師提供的設計資料"
+     ],
+     "io_estimate": {
+      "DI": 13,
+      "DQ": 8,
+      "AI": 3,
+      "AQ": 0
+     },
+     "spare_percent": 20,
+     "io_with_spare": {
+      "DI": 16,
+      "DQ": 10,
+      "AI": 4,
+      "AQ": 0
+     },
+     "rack": {
+      "name": "小型地熱發電示範機組輔機控制(匿名示範)",
+      "catalog": "s7_1200",
+      "cpu": "CPU 1214C DC/DC/DC",
+      "slots": {
+       "2": {
+        "model": "SM 1221 DI16"
+       },
+       "3": {
+        "model": "SM 1231 AI4",
+        "analog": {
+         "AI.0": {
+          "range": "4-20mA",
+          "scale": [
+           0,
+           100
+          ],
+          "unit": "%",
+          "note": "分離器液位計 4-20 mA"
+         },
+         "AI.1": {
+          "range": "4-20mA",
+          "scale": [
+           0,
+           10
+          ],
+          "unit": "bar",
+          "note": "分離器壓力計 4-20 mA"
+         },
+         "AI.2": {
+          "range": "4-20mA",
+          "scale": [
+           0,
+           100
+          ],
+          "unit": "°C",
+          "note": "回水溫度計 4-20 mA"
+         },
+         "AI.3": {
+          "range": "4-20mA",
+          "note": "備用"
+         }
+        }
+       }
+      }
+     },
+     "rack_totals": {
+      "DI": 30,
+      "DQ": 10,
+      "AI": 6,
+      "AQ": 0
+     },
+     "rack_notes": []
+    },
+    "draft": {
+     "provider": "openai",
+     "model": "gpt-5.4-mini",
+     "round": 2,
+     "reverted": [],
+     "applied": [
+      "Q4: SEP_LEVEL_HIGH = 60",
+      "Q4: SEP_LEVEL_HIGH 回差 = 20",
+      "Q5: SEP_LEVEL_LOW = 20",
+      "Q5: SEP_LEVEL_LOW 回差 = 5",
+      "Q6: SEP_LEVEL_HIGH_HIGH = 85",
+      "Q6: SEP_LEVEL_HIGH_HIGH 回差 = 5",
+      "Q7: SEP_PRESSURE_HIGH = 8",
+      "Q7: SEP_PRESSURE_HIGH 回差 = 0.5",
+      "Q8: 互鎖 NoSteamToTurbineOnTrip = NOT (MainSteamValveCmd AND (SeparatorLevel >= 23501 OR SeparatorPressure >= 22119))",
+      "Q12: PUMP_BUILD_PRESSURE_TIMEOUT = 5 s",
+      "Q13: Pump1Trip contact = NC",
+      "Q13: Pump1Trip active = 未跳脫",
+      "Q13: Pump1Trip fail_state = FALSE",
+      "Q13: Pump1Trip safety = backup",
+      "Q14: Pump2Trip contact = NC",
+      "Q14: Pump2Trip active = 未跳脫",
+      "Q14: Pump2Trip fail_state = FALSE",
+      "Q14: Pump2Trip safety = backup",
+      "Q15: Pump1PressureOK contact = NO",
+      "Q15: Pump1PressureOK active = 已建壓",
+      "Q15: Pump1PressureOK fail_state = FALSE",
+      "Q15: Pump1PressureOK safety = none",
+      "Q16: Pump2PressureOK contact = NO",
+      "Q16: Pump2PressureOK active = 已建壓",
+      "Q16: Pump2PressureOK fail_state = FALSE",
+      "Q16: Pump2PressureOK safety = none",
+      "Q17: TankLowLevel contact = NC",
+      "Q17: TankLowLevel active = 水位足夠可以運轉泵",
+      "Q17: TankLowLevel fail_state = FALSE",
+      "Q17: TankLowLevel safety = backup",
+      "Q18: 互鎖 NoPumpStartOnLowTankLevel = TankLowLevel OR NOT (Pump1RunCmd OR Pump2RunCmd)",
+      "Q19: 互鎖 AtLeastOnePumpAvailableForRun = NOT (Pump1RunCmd AND Pump2RunCmd)",
+      "Q23: COOLING_FAN_START_TEMP = 32",
+      "Q23: COOLING_FAN_START_TEMP 回差 = 0",
+      "Q24: COOLING_FAN_STOP_TEMP = 28",
+      "Q24: COOLING_FAN_STOP_TEMP 回差 = 0",
+      "Q25: TankLowLevel contact = NC",
+      "Q25: TankLowLevel active = 水位正常",
+      "Q25: TankLowLevel fail_state = FALSE",
+      "Q25: TankLowLevel safety = none",
+      "Q30: StartPB contact = NO",
+      "Q30: StartPB active = 按下",
+      "Q30: StartPB fail_state = FALSE",
+      "Q30: StartPB safety = none",
+      "Q31: StopPB contact = NC",
+      "Q31: StopPB active = 未按下",
+      "Q31: StopPB fail_state = FALSE",
+      "Q31: StopPB safety = none",
+      "Q32: AlarmResetPB contact = NO",
+      "Q32: AlarmResetPB active = 按下",
+      "Q32: AlarmResetPB fail_state = FALSE",
+      "Q32: AlarmResetPB safety = none",
+      "Q33: EStopHardwired contact = NC",
+      "Q33: EStopHardwired active = 急停迴路正常",
+      "Q33: EStopHardwired fail_state = FALSE",
+      "Q33: EStopHardwired safety = hardwired",
+      "Q34: SeparatorHighPressureTripHardwired contact = NC",
+      "Q34: SeparatorHighPressureTripHardwired active = 壓力正常(高壓跳脫未動作)",
+      "Q34: SeparatorHighPressureTripHardwired fail_state = FALSE",
+      "Q34: SeparatorHighPressureTripHardwired safety = hardwired",
+      "Q35: 互鎖 SteamValveOnlyAfterPumpPressure = CoolingWaterPumpSetRunEnable OR NOT MainSteamValveCmd",
+      "Q37: EmergencyStop responsibility = safety_relay"
+     ],
+     "not_applied": [
+      {
+       "id": "Q36",
+       "msg": "不是單純的確認,也不是條件式;同意請只回答「確認」,要修改請寫「expr: 條件」(例:expr: NOT (pump AND low_level))"
+      }
+     ],
+     "kept": []
+    },
+    "signoff": {
+     "by": "示範工程師",
+     "date": "2026-12-23",
+     "hash": "0e886db297e1659f"
+    }
    }
   }
  ]

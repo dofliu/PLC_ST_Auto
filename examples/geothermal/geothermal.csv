@@ -1,0 +1,25 @@
+name,type,direction,init,comment,address,contact,active,fail_state,safety
+SeparatorLevel,INT,IN,,"分離器液位計 4-20 mA,0–100 % = 原始值 0…27648",%IW112,,,-32768,
+SeparatorPressure,INT,IN,,"分離器壓力計 4-20 mA,0–10 bar = 原始值 0…27648",%IW114,,,-32768,
+DrainValveCmd,BOOL,OUT,,排水閥開關命令,%Q0.0,,,,
+SteamValveOpened,BOOL,IN,,主汽閥開到位極限開關,%I0.0,NO,已開到位,FALSE,none
+AlarmResetPB,BOOL,IN,,警報復歸按鈕,%I0.1,NO,按下,FALSE,none
+StartPB,BOOL,IN,,啟動按鈕,%I0.2,NO,按下,FALSE,none
+StopPB,BOOL,IN,,停止按鈕,%I0.3,NC,未按下,FALSE,none
+EStopOK,BOOL,IN,,急停安全繼電器輔助接點,%I0.4,NC,急停迴路正常,FALSE,hardwired
+HighPressureRelayOK,BOOL,IN,,分離器高壓安全繼電器輔助接點(壓力開關 8.5 bar),%I0.5,NC,壓力正常(高壓跳脫未動作),FALSE,hardwired
+MainSteamValveCmd,BOOL,OUT,,主汽閥命令，停機時先關閉,%Q0.1,,,,
+RunLamp,BOOL,OUT,,運轉燈,%Q0.2,,,,
+AlarmLamp,BOOL,OUT,,警報燈,%Q0.3,,,,
+SteamValveClosed,BOOL,IN,,主汽閥關到位極限開關,%I0.6,NO,已關到位,FALSE,none
+Pump1RunCmd,BOOL,OUT,,循環水泵1啟動命令,%Q0.4,,,,
+Pump2RunCmd,BOOL,OUT,,循環水泵2啟動命令,%Q0.5,,,,
+Pump1OverloadOK,BOOL,IN,,循環水泵 1 熱繼電器(95-96),%I0.7,NC,未跳脫,FALSE,backup
+Pump2OverloadOK,BOOL,IN,,循環水泵 2 熱繼電器(95-96),%I1.0,NC,未跳脫,FALSE,backup
+Pump1PressureOK,BOOL,IN,,循環水泵1建壓完成回授,%I1.1,NO,已建壓,FALSE,none
+Pump2PressureOK,BOOL,IN,,循環水泵2建壓完成回授,%I1.2,NO,已建壓,FALSE,none
+TankPumpLevelOK,BOOL,IN,,"水槽過低水位浮球(泵保護,位置在補水浮球下方)",%I1.3,NC,水位足夠可以運轉泵,FALSE,backup
+ReturnWaterTemperature,INT,IN,,"回水溫度計 4-20 mA,0–100 °C = 原始值 0…27648",%IW116,,,-32768,
+TankRefillLevelOK,BOOL,IN,,水槽低水位浮球(補水用),%I1.4,NC,水位正常,FALSE,none
+CoolingTowerFanCmd,BOOL,OUT,,冷卻水塔風扇啟停命令,%Q0.6,,,,
+MakeupValveCmd,BOOL,OUT,,補水閥開關命令,%Q0.7,,,,

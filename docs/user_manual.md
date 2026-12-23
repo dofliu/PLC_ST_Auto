@@ -48,9 +48,11 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
     - [14.1 實務題庫](#141-實務題庫) · [14.2 LLM 評測](#142-llm-評測) · [14.3 真實模型產生範例(BM-02 · gpt-5-mini)](#143-真實模型產生範例bm-02--gpt-5-mini)
 15. [綜合演練:大型多軸範例(四柱同步升降平台)](#15-綜合演練大型多軸範例四柱同步升降平台)
     - [15.1 載入範例、逐一驗證三個 POU](#151-載入範例逐一驗證三個-pou) · [15.2 情境測試:21 條設備回授、8 條不變式、5 h 長時程](#152-情境測試21-條設備回授8-條不變式5-h-長時程) · [15.3 模擬:機架回放與釘選波形](#153-模擬機架回放與釘選波形) · [15.4 匯出 S7-1200:SCL 與現場假設](#154-匯出-s7-1200scl-與現場假設) · [15.5 指令列對照](#155-指令列對照)
-16. [疑難排解](#16-疑難排解)
-17. [附錄:檔案格式與快捷鍵](#17-附錄檔案格式與快捷鍵)
-    - [17.1 點位表 CSV](#171-點位表-csv) · [17.2 情境 JSON](#172-情境-json) · [17.3 快捷鍵](#173-快捷鍵)
+16. [綜合演練:從客戶需求到 PLC(小型地熱輔機)](#16-綜合演練從客戶需求到-plc小型地熱輔機)
+    - [16.1 客戶需求 → AI 草稿 → 逐題回答](#161-客戶需求--ai-草稿--逐題回答) · [16.2 人工整理與簽核](#162-人工整理與簽核) · [16.3 依單元建立工作區、逐一驗證](#163-依單元建立工作區逐一驗證) · [16.4 規格能抓到哪些錯誤](#164-規格能抓到哪些錯誤) · [16.5 機架模擬與匯出](#165-機架模擬與匯出)
+17. [疑難排解](#17-疑難排解)
+18. [附錄:檔案格式與快捷鍵](#18-附錄檔案格式與快捷鍵)
+    - [18.1 點位表 CSV](#181-點位表-csv) · [18.2 情境 JSON](#182-情境-json) · [18.3 快捷鍵](#183-快捷鍵)
 
 ---
 
@@ -148,6 +150,7 @@ v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標
 | RAG 文件庫、範例廠內 SOP(E9) | 文件 | `plc-st index --sample`、`plc-st search` | [11](#11-rag-文件庫)、[11.1](#111-範例廠內-sop一鍵載入) |
 | 手機、平板、雙頁籤 | 底部導覽(≤ 820 px)、頂列「雙頁籤」(≥ 1600 px) | — | [12](#12-手機平板與寬螢幕) |
 | 實務題庫、LLM 評測 | — | `plc-st bench`、`plc-st eval --suite` | [14](#14-實務題庫與-llm-評測) |
+| 從客戶需求到 PLC 的完整範例(E17) | 規格 → 範例需求 / 範例規格;產生 → 多 POU 工作區 → 範例選單 | `plc-st workspace examples/geothermal/geothermal_ws.json` | [16](#16-綜合演練從客戶需求到-plc小型地熱輔機) |
 | 大型多軸綜合範例(E12) | 產生 → 多 POU 工作區 → 範例選單 | `plc-st workspace examples/multiaxis/lift4_ws.json` | [15](#15-綜合演練大型多軸範例四柱同步升降平台) |
 
 ---
@@ -387,7 +390,7 @@ plc-st workspace examples/workspace/tank_ws.json -o tank.st
 **Web API**(UI 使用,也可自行呼叫):`/api/generate`(含 `/stream`)加 `pou_kind` / `pou_name` / `verified`(只產生一個 POU,
 已驗證 POU 只以介面放進 prompt)、`/api/workspace/verify`(既有程式碼的單一 POU:check + 單元 / 整合情境,回傳 FB 介面)、
 `/api/workspace/merge`(合併 + check + 每個 POU 的起始行)、`/api/workspace/generate`(整個工作區,非串流)、
-`GET /api/workspace/examples`(範例清單)與 `GET /api/workspace/example/<id>`(`tank` 儲槽轉送站、`lift4` 四柱同步升降平台;
+`GET /api/workspace/examples`(範例清單)與 `GET /api/workspace/example/<id>`(`tank` 儲槽轉送站、`lift4` 四柱同步升降平台、`geothermal` 小型地熱輔機;
 不帶 id 為 `tank`;UI「載入範例」,範例隨套件安裝)、`/api/test` 加 `pou`(FB 單元情境)。`/api/workspace/verify` 的情境摘要含
 模擬時間 `t_ms`、快轉統計 `fast_forward` 與設備回授 `feedback`(`{rules, fires}`)。
 
@@ -568,6 +571,8 @@ plc-st check examples/spec/water_tank.st --spec examples/spec/water_tank.spec.js
 - **停止類輸入的極性**(error):NC 接點按下 / 斷線時為 FALSE,所以停止條件要寫 `NOT estop_ok`、自保持要寫 `AND estop_ok`;
   NO 接點相反。只檢查兩種明確的結構:自保持指派 `out := (start OR out) AND …` 的 AND 項,以及 IF 中把輸出設回 FALSE(或狀態機回到初始狀態)
   那個分支條件的 OR 項 —— 警示燈 `lamp := NOT estop_ok` 這類寫法不會報;
+- **類比原始值直接和工程值設定值比較** → error(E17;規格的建議機架設定了量程與工程值時檢查):例 `ReturnWaterTemperature > COOLING_FAN_START_TEMP`,
+  前者是模組的 0…27648,後者是 32 °C;訊息附換算式;
 - 標成 `hardwired` 的輸出(由安全繼電器驅動)被程式寫入 → error;責任為 `plc_backup` 的安全功能,其輸入在程式中沒有被讀取 → warning。
 
 題庫 30 題參考解依點位表推定接點型式後 0 誤報;把接點型式反過來,11 個停止類輸入抓到 10 個(另 1 個是「循環停止」請求)。
@@ -648,8 +653,8 @@ plc-st workspace loop_ws.json --provider openai --model gpt-5.4-mini -o loop.st
 **Web UI「規格」頁籤**(第一個頁籤,<kbd>Alt</kbd>+<kbd>0</kbd>;E16):上方流程列 ① 需求文字 → ② AI 草稿 → ③ 回答待確認問題 → ④ 完整度 100% → ⑤ 簽核 → ⑥ 用規格產生,
 目前所在步驟以藍色標示。
 
-1. **客戶需求 → 控制規格**:貼上或上傳需求文字(「載入範例需求」= `examples/spec/cooling_loop.req.txt`),按 **AI 擬出規格草稿**
-   (使用「設定」頁的 LLM;mock 可離線示範)。也可以「載入範例規格」(`examples/spec/` 三份)或「匯入 JSON」既有規格;**下載規格 JSON** 可交給指令列 `spec check` / `generate --spec`。
+1. **客戶需求 → 控制規格**:貼上或上傳需求文字(「載入範例需求」= `examples/spec/cooling_loop.req.txt` 或 `examples/geothermal/request.txt`),按 **AI 擬出規格草稿**
+   (使用「設定」頁的 LLM;mock 可離線示範)。也可以「載入範例規格」(`examples/spec/` 三份、第 16 節的草稿與定稿)或「匯入 JSON」既有規格;**下載規格 JSON** 可交給指令列 `spec check` / `generate --spec`。
 2. **規劃摘要**:單元與功能、I/O 估算(含預留)、建議 S7-1200 機架、需由製程工程師提供的項目,以及「LLM 填了沒有來源的內容 → 已改回 TBD」清單。
 3. **待確認問題**:每題一個輸入框(<kbd>Enter</kbd> 跳下一題),回答格式同 `spec refine`;按 **帶入回答再整理** 後列出確定性寫回的項目、未採用的回答與原因,以及完整度變化。
    已在規格表格填好的欄位,對應的題目自動結案並標示「✔ 已由表格填寫」。
@@ -897,7 +902,7 @@ S7-1200 類比模組把訊號換成 16 位元**原始值**:電流 0 / 4–20 mA 
 
 > 注意:修正 prompt 會包含情境的步驟名稱與期望值,LLM 可能「針對測試」修改。產生後請再讀一次程式,並用你沒給 LLM 看過的情境再測一次。
 
-情境 JSON 欄位見 [17.2](#172-情境-json)。
+情境 JSON 欄位見 [18.2](#182-情境-json)。
 
 ### 8.4 CASE 狀態覆蓋率
 情境全部 PASS 不代表每個狀態都測過。實測中一支狀態機 10/10 PASS,但情境都從初始狀態出發,
@@ -1757,7 +1762,123 @@ plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/
 
 ---
 
-## 16. 疑難排解
+## 16. 綜合演練:從客戶需求到 PLC(小型地熱輔機)
+
+第 15 節從「已經知道要寫什麼」開始;這一章從**客戶的一段文字**開始,走完 AI 擬稿 → 逐題回答 → 人工整理 → 簽核 → 產生 → 驗證 → 匯出 S7-1200。
+範例是本專案**自行撰寫的匿名設備**(`examples/geothermal/`):汽水分離器、循環水泵一用一備、冷卻水塔、起停順序與控制盤。所有數值都是示範值,不可直接用於實機。
+只有第 1 步的草稿來自真實 LLM(已存成檔案),**整章不需要金鑰**。
+
+| 步驟 | 用到的功能 | 詳細說明 |
+|---|---|---|
+| 16.1 需求 → AI 草稿 → 回答 | 「規格」頁籤、來源把關、待確認問題 | [6.5](#65-ai-規格訪談從客戶需求開始) |
+| 16.2 人工整理與簽核 | 規格表格編輯、完整度、簽核 | [6.4](#64-控制規格檢查spec)、[6.5](#65-ai-規格訪談從客戶需求開始) |
+| 16.3 依單元建立工作區、逐一驗證 | 多 POU 工作區、單元 / 整合情境、規格互鎖 | [5.3](#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式)、[8](#8-步驟六情境測試) |
+| 16.4 規格能抓到哪些錯誤 | 規格一致檢查、不變式 | [6.4](#64-控制規格檢查spec) |
+| 16.5 機架模擬與匯出 | 機架視圖、類比換算、SCL、現場假設 | [7.5](#75-機架視圖s7-1200)、[9](#9-步驟七匯出到各廠牌)、[10](#10-選擇機型與模組s7-1200) |
+
+### 16.1 客戶需求 → AI 草稿 → 逐題回答
+1. 「**規格**」頁 → 範例需求選「**小型地熱發電示範機組輔機**」→「載入範例需求」。需求像真的客戶會寫的:有幾個明確數字(32 / 28 °C、補水 10 分鐘),
+   也有不少留白(「液位太高」「一段時間沒有建壓」)。
+2. 有金鑰時按「AI 擬出規格草稿」;沒有金鑰就在「或載入既有規格」選「**小型地熱輔機:AI 草稿(37 題待回答)**」—— 這是 `gpt-5.4-mini` 的實際輸出,沒有修改。
+   草稿拆成 4 個單元,提出 37 題;**17 項沒有來源的內容(接點極性、互鎖、安全責任)被改回 TBD**,完整度 50 %。
+
+![AI 草稿:4 個單元、I/O 估算與建議機架、17 項改回 TBD](screenshots/e17/01_draft.png)
+
+3. 逐題回答後按「帶入回答再整理」。`examples/geothermal/02_answers.txt` 是示範工程師的 37 個回答(指令列可直接 `--answers` 帶入),寫回 62 個欄位,完整度 99.4 %。
+   - 答案後面可以加說明:「60 %,回差 20(降到 40 % 關排水閥)」—— 括號裡的數字與答案一致就會忽略;不一致(「80 %(或 85 %)」)則視為有歧義,不寫入。
+   - Q36「不會自己重新啟動」**未採用**:它不是每個掃描週期都成立的條件,不能寫成互鎖,要由順序的鎖定狀態實作,再用情境測試驗證。
+
+![回答帶入後:完整度與待補清單 —— 雙線圈、REAL 放不進類比通道](screenshots/e17/03_after_answers.png)
+
+### 16.2 人工整理與簽核
+回答完還不能直接產生。完整度清單列出 AI 拆分單元時留下的問題,最重要的一個:**主汽閥同時由 `Separator` 與 `PlantMaster` 兩個單元驅動**(雙線圈,後執行的會蓋掉前面的)。
+`examples/geothermal/03_edits.json` 記下 61 項人工整理與原因,都是「規格內容 → 編輯」表格做得到的操作:
+
+| 整理 | 為什麼 |
+|---|---|
+| 主汽閥只由 `PlantMaster` 驅動,`Separator` 改為輸出跳脫訊號 `SeparatorTrip` | 一個實體輸出只能有一個驅動者 |
+| 6 個點位改名(`Pump1Trip` → `Pump1OverloadOK`……) | TRUE 代表「未跳脫」,名稱卻叫 Trip,停止條件很容易寫反 |
+| 類比點 REAL → INT,補上量程 | 模組給的是 0…27648 原始值,REAL 放不進 `%IW` |
+| 單元間的 8 個訊號改為內部訊號 | 6 個被草稿配成實體輸出 `%Q` |
+| 補主汽閥極限開關、15 秒閥逾時、11 條互鎖 | 回答裡的決定要變成可檢查的條件 |
+| `PlantMaster` 移到泵與冷卻水塔之前 | 急停時泵與風扇在同一個掃描週期停止 |
+
+選「**小型地熱輔機:定稿(4 單元、已簽核)**」可直接看整理後的結果:完整度 100 %、0 錯誤、15 條互鎖。單元間訊號在位址欄顯示來源(例 `← Separator`),不要求接點極性。
+
+![定稿規格:單元間訊號顯示來源單元,全部欄位都有內容](screenshots/e17/04_final_spec.png)
+
+### 16.3 依單元建立工作區、逐一驗證
+1. 按「**依單元建立多 POU 工作區**」:四個 FUNCTION_BLOCK 由 LLM 依規格產生,主程式 `Main` 由規格**自動接線**(不經 LLM)。單元間有循環依賴時,檔頭會列出哪些訊號晚一個掃描週期。
+2. 想直接看完成的程式:「產生」頁的範例選單選「**小型地熱輔機(控制規格 · 機架)**」→「載入範例」。規格、S7-1200 機架與 24 點點位表會一起套用。
+3. 按「**逐一產生 / 驗證**」,約 1 秒完成:
+
+   | POU | 結果 |
+   |---|---|
+   | `FB_Separator` | 單元情境 PASS 20/20 |
+   | `FB_PlantMaster` | 單元情境 PASS 44/44 · CASE 6/6 |
+   | `FB_CoolingWaterPumpSet` | 單元情境 PASS 23/23 · CASE 4/4 |
+   | `FB_CoolingTower` | 單元情境 PASS 16/16 |
+   | `GeoAux` | 整合情境 PASS 64/64 · CASE 10/10 · 模擬 8 h 17 min 44 s |
+
+   每個 FB 的單元情境都自動加上該單元的規格互鎖;合併後的程式檔頭附四個單元的接線極性、安全責任與簽核雜湊,內容與 `examples/geothermal/geothermal.st` 逐字相同。
+
+![逐一驗證完成:五個 POU 都通過,整合情境 64 步、模擬 8 小時](screenshots/e17/05_workspace_verified.png)
+
+4. 到「**測試**」頁執行整合情境:啟動順序、換備用泵、停機順序、高高液位、高壓、急停、兩台泵都失敗、過低水位、閥卡住、訊號斷線、補水逾時……每一種故障之後都確認「復歸前按啟動沒有用、復歸後不會自己啟動」。
+
+![整合情境 64 步全部通過](screenshots/e17/06_test_pass.png)
+
+### 16.4 規格能抓到哪些錯誤
+把參考程式故意改錯 16 種,看四種方法各抓到哪些(`tests/test_e17.py` 每次實測,完整表格在 `examples/geothermal/README.md`):
+
+| 方法 | 抓到 | 說明 |
+|---|---|---|
+| 程式與規格一致(`check --spec`) | 2 / 16 | 設定值、逾時寫錯 |
+| 規格互鎖,逐週期 | 7 / 16 | 不需要任何預期輸出;漏接急停、高高液位不跳脫、兩台泵同時運轉…… |
+| 單元情境 | 16 / 16 | |
+| 整合情境 | 15 / 16 | 「跳脫沒有鎖定」看不出來:整廠層級還有 `PlantMaster` 的鎖定擋著 |
+
+規格互鎖是**寫好規格就免費得到**的防線,但它只能證明「不該發生的沒有發生」;機組能不能正常啟動,一定要靠情境的預期輸出。
+真實 LLM 的對照結果(`docs/eval_report_20261223_spec.md`)也支持這一點:靜態檢查通過的程式有 73 % 行為不對;有預期輸出的情境進入修正迴圈後,較單純的題目通過率由 9/24 升到 18/24。
+
+> 這次評測還發現一個編譯器不會警告的錯誤:把類比**原始值**直接和工程值比較(`ReturnWaterTemperature > 32`,原始值其實是 0…27648)。
+> 機架組態設定了量程與工程值時,`check --spec` 會列為 error 並附上換算式。
+
+### 16.5 機架模擬與匯出
+切到「**模擬**」頁:機架卡片已套用 CPU 1214C DC/DC/DC + SM 1221 DI16 + SM 1231 AI4,24 個點位全部綁定。批次執行可用下列事件(掃描週期 `100` ms、`120` 個週期),設備回授規則共用「測試」頁的 5 條:
+```
+0:StopPB=true
+0:EStopOK=true
+0:HighPressureRelayOK=true
+0:Pump1OverloadOK=true
+0:Pump2OverloadOK=true
+0:TankPumpLevelOK=true
+0:SeparatorLevel=9677
+0:SeparatorPressure=16589
+0:ReturnWaterTemperature=9677
+5:StartPB=true
+8:StartPB=false
+```
+(9677 = 35 %、35 °C;16589 = 6 bar。)最後一個週期:1 號泵、主汽閥、運轉燈與風扇的輸出燈都亮。
+
+![機架模擬:啟動後 1 號泵、主汽閥、運轉燈、風扇輸出亮](screenshots/e17/07_rack_sim.png)
+
+「**匯出**」頁可匯出 PLCopen XML、Siemens SCL 與純 ST;檢核卡列出 23 項現場接線與安全責任,匯入實機前逐項確認。
+
+指令列對照:
+```
+plc-st spec refine examples/geothermal/01_draft.spec.json --answers examples/geothermal/02_answers.txt -o refined.spec.json
+plc-st spec check examples/geothermal/03_final.spec.json
+plc-st workspace examples/geothermal/geothermal_ws.json -o geothermal.st
+plc-st test geothermal.st examples/geothermal/geothermal.scenario.json --spec examples/geothermal/03_final.spec.json --require-coverage
+plc-st export geothermal.st --format scl -o geothermal.scl
+plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geothermal/rack.json -o geothermal_tags.xlsx
+```
+合併檔加 `--spec` 而沒有指定 `--unit` 時,會套用程式中全部單元的互鎖;引用「晚一個掃描週期的單元間訊號」的互鎖只在單元情境檢查,並列出說明。
+
+---
+
+## 17. 疑難排解
 
 | 狀況 | 原因與處理 |
 |---|---|
@@ -1778,9 +1899,9 @@ plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/
 
 ---
 
-## 17. 附錄:檔案格式與快捷鍵
+## 18. 附錄:檔案格式與快捷鍵
 
-### 17.1 點位表 CSV
+### 18.1 點位表 CSV
 | 欄位 | 必填 | 說明 |
 |---|---|---|
 | `name` | 是 | 變數名稱 |
@@ -1790,7 +1911,7 @@ plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/
 | `comment` | 否 | 說明(含逗號要加雙引號) |
 | `address` | 否 | IEC 直接位址 `%IX0.0`、`%QW2`、`%MD10`… |
 
-### 17.2 情境 JSON
+### 18.2 情境 JSON
 以下為各欄位的寫法示意(變數取自不同題目,不是同一支程式的情境;完整範例見 `plc_st/benchmark_tasks/*/scenario.json`):
 ```json
 {"scan_ms": 100,
@@ -1815,7 +1936,7 @@ plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/
 | `feedback` | 設備回授規則清單 `[{"name", "when", "target", "delay", "off_delay"}]`(見 [8.5](#85-設備回授模型)) |
 | `steps[].feedback` | `{"規則名稱": false}` 停用 / `true` 啟用回授規則(模擬設備故障 / 修復) |
 
-### 17.3 快捷鍵
+### 18.3 快捷鍵
 | 按鍵 | 功能 |
 |---|---|
 | `Ctrl`+`Enter` | 執行模擬 |
