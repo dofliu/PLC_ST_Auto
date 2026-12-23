@@ -1,6 +1,6 @@
 """python -m plc_st serve [--port 8765] [--host 127.0.0.1]:stdlib http.server Web UI + JSON API(預設僅綁 127.0.0.1;Docker 用 --host 0.0.0.0)。
 
-POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,hw/rack,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,spec/draft,spec/refine,spec/check,spec/sign,spec/assets,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
+POST /api/{check,run,test,export,export/status,assumptions,tags,tags/export,tags/preview,hw/rack,generate,generate/stream,workspace/merge,workspace/verify,workspace/generate,spec/draft,spec/refine,spec/check,spec/edit,spec/sign,spec/assets,spec/workspace,rag/add,rag/sample,rag/search,rag/clear,sim/start,sim/step,sim/stop};
 GET /api/profiles、/api/version、/api/spec/examples、/api/workspace/example[/<id>]、/api/workspace/examples、/api/rag/status、/api/rag/sample、/api/hw/catalog、/;
 GET /hw/<型錄>/<檔名>:模組正視圖模型庫(E11 H0,plc_st/web/hw/,只限 .webp / .json)。
 handle() 與 HTTP 分離,方便單元測試。"""
@@ -250,7 +250,7 @@ def _generate(p, state, emit=None):
     """emit(event_dict) 若提供,於開始、每一輪完成時即送出事件(供 /api/generate/stream 串流)。"""
     spec, unit = _gen_spec(p)  # E16:控制規格(+ 單元)→ prompt 區段、點位表(未給時)、不變式、程式與規格一致、檔頭
     req = p.get("requirement") if isinstance(p.get("requirement"), str) else ""
-    if spec and not req.strip():
+    if unit and not req.strip():
         req = unit.get("description") or ""
     if not req.strip():
         raise STError("missing field: requirement" + ("(規格單元也沒有 description)" if spec else ""))
@@ -259,7 +259,7 @@ def _generate(p, state, emit=None):
     if p.get("tags_csv", "").strip():
         validate_tags(p["tags_csv"])  # U2:預覽標示錯誤(重複名稱、非法識別字…)的點位表不送 LLM
         tags = tags_to_var_blocks(p["tags_csv"])
-    elif spec and unit["io"]:
+    elif unit and unit["io"] and not pou:
         from .spec import unit_tags_csv
         text = unit_tags_csv(unit)
         validate_tags(text)
@@ -272,12 +272,16 @@ def _generate(p, state, emit=None):
     if spec:  # 同 CLI generate --spec(E14)
         from .spec import check_program
         from .spec_assets import invariants, merge_invariants, prompt_section, scenario_skeleton
-        spec_text = prompt_section(spec, unit)
-        if scenario is not None:
-            scenario = merge_invariants(scenario, spec, unit)
-        elif invariants(unit) and not pou:  # 沒有情境:以規格情境骨架驗證(工作區 POU 同 generate_workspace,不自動加骨架)
-            scenario = scenario_skeleton(spec, unit)
-        if not pou:  # 工作區的 FB / FUNCTION 不是整個單元:只對單一程式做程式與規格一致檢查
+        if unit:
+            spec_text = prompt_section(spec, unit)
+            if scenario is not None:
+                scenario = merge_invariants(scenario, spec, unit, inline=bool(pou) and pou[0] != "program")
+            elif invariants(unit) and not pou:  # 沒有情境:以規格情境骨架驗證(工作區 POU 同 generate_workspace,不自動加骨架)
+                scenario = scenario_skeleton(spec, unit)
+        if pou:    # E16b:工作區 POU 也做規格一致檢查(FB 的 I/O 走參數,不要求 AT 位址;主程式檢查接線)
+            from .spec_assets import pou_check
+            extra_chk = pou_check(spec, pou[1], unit and unit["name"])
+        else:
             extra_chk = lambda code: check_program(spec, code, unit=unit["name"])  # noqa: E731
     max_rounds = int(p.get("max_rounds", 3))
     timeline, t0 = [], [time.monotonic()]
@@ -305,7 +309,7 @@ def _generate(p, state, emit=None):
         if pou:  # E8a 多 POU 工作區:只產生一個 FB / FUNCTION / PROGRAM,已驗證 POU(verified)以介面提供
             from .workspace import generate_pou
             code, issues, rounds, sres = generate_pou(prov, pou[0], pou[1], req, p.get("verified") or "", tags, profile,
-                                                      ctx, max_rounds, scenario, on_round, spec_text)
+                                                      ctx, max_rounds, scenario, on_round, spec_text, extra_chk)
             extra = {"pou_kind": pou[0], "pou_name": pou[1], "scenario": _scen(sres)}
         else:
             code, issues, rounds = generate_checked(prov, req, tags, profile, ctx, max_rounds, scenario, on_round,
@@ -350,28 +354,58 @@ def _pou_spec(p):
 
 
 def _ws_merge(p):
-    """多 POU 合併:pous = [{name?, code}] → 合併後原始碼、check 結果、每個 POU 的種類 / 名稱 / 行號 / 介面。"""
+    """多 POU 合併:pous = [{name?, code}] → 合併後原始碼、check 結果、每個 POU 的種類 / 名稱 / 行號 / 介面。
+    spec(E16b,選用):每個有對應 POU 的單元在檔頭附上規格的點位極性與安全責任(假設檢核卡、匯出檔都帶著)。"""
     from .workspace import interface, merge, split
     items = p.get("pous")
-    if not isinstance(items, list) or not items:
+    if not isinstance(items, list) or not items or not all(isinstance(x, dict) for x in items):
         raise STError("pous must be a non-empty list of {name, code}")
     code = merge([(str(x.get("name") or f"POU {n}"), _need(x, "code")) for n, x in enumerate(items, 1)])
+    issues, used = [], []
+    if p.get("spec"):
+        from .spec import check_program, spec_hash
+        from .spec_assets import apply_header, find_unit
+        spec = _spec_in(p)
+        given = {str(x.get("name") or "").lower(): str(x["unit"]).lower() for x in items if x.get("unit")}
+        pairs = []                                                 # (單元, POU 名稱):工作區分頁指定的 unit 優先,否則依名稱對應
+        for c in split(code):
+            nm = str(c["name"] or "").lower()
+            u = next((x for x in spec["units"] if x["name"].lower() == given[nm]), None) if nm in given else find_unit(spec, nm) if nm else None
+            if u:
+                pairs.append((u, c["name"]))
+        for u in reversed(spec["units"]):                          # apply_header 放在最前面 → 反向套用後順序與規格相同
+            if any(x is u for x, _ in pairs):
+                code = apply_header(code, spec, u)
+                used.insert(0, u["name"])
+        for u, nm in pairs:                                        # 合併後再核對一次(行號以合併後的程式為準)
+            issues += [i for i in check_program(spec, code, unit=u["name"], pou=nm) if i.severity == "error" and i.msg not in {x.msg for x in issues}]
     pous = []
     for c in split(code):
         item = {"kind": c["kind"], "name": c["name"], "names": c["names"], "line": c["line"]}
         if c["kind"] in ("fb", "function"):
             item["interface"] = interface(code, c["name"])
         pous.append(item)
-    return {"code": code, "issues": _issues(check(code, p.get("profile", "iec"))), "pous": pous}
+    out = {"code": code, "issues": _issues(check(code, p.get("profile", "iec")) + issues), "pous": pous}
+    if used:
+        out["spec"] = {"units": used, "hash": spec_hash(spec)}
+    return out
 
 
 def _ws_verify(p):
     """單一 POU 只驗證、不呼叫 LLM(E8b UI 的「使用既有程式碼」POU):kind / name / code / verified / scenario / profile
-    → code(只含本 POU 與新的輔助定義)、issues、scenario 摘要、FB / FUNCTION 的介面。"""
+    → code(只含本 POU 與新的輔助定義)、issues、scenario 摘要、FB / FUNCTION 的介面。
+    spec(+ unit,E16b):情境加上規格互鎖不變式,並檢查與規格一致(點位、設定值常數、停止輸入極性;主程式檢查接線)。"""
     from .workspace import interface, verify_pou
     kind, name = _pou_spec({"pou_kind": p.get("kind") or "fb", "pou_name": p.get("name")})
-    code, issues, res = verify_pou(_need(p, "code"), kind, name, p.get("verified") or "", p.get("profile", "iec"),
-                                   p.get("scenario") or None)
+    scen, extra = p.get("scenario") or None, None
+    if p.get("spec") and kind != "type":
+        from .spec_assets import find_unit, merge_invariants, pick_unit, pou_check
+        spec = _spec_in(p)
+        unit = pick_unit(spec, p["unit"]) if p.get("unit") else find_unit(spec, name)
+        extra = pou_check(spec, name, unit and unit["name"])
+        if unit and scen is not None:
+            scen = merge_invariants(scen, spec, unit, inline=kind != "program")
+    code, issues, res = verify_pou(_need(p, "code"), kind, name, p.get("verified") or "", p.get("profile", "iec"), scen, extra)
     out = {"kind": kind, "name": name, "code": code, "issues": _issues(issues), "scenario": _scen(res)}
     if kind in ("fb", "function"):
         try:
@@ -431,21 +465,28 @@ def _ws_generate(p, state):
 
 # ---------------------------------------------------------------- E16 控制規格(「規格」頁籤)
 def _spec_in(p):
-    """payload["spec"](dict 或 JSON 文字)→ load_spec 正規化(結構錯誤丟 STError)。"""
+    """payload["spec"](dict 或 JSON 文字)→ load_spec 正規化(結構錯誤丟 STError)。
+    只接受內容,**絕不讀伺服器上的檔案**:JSON 文字先在這裡解析成物件、單元的 tags(點位表路徑)一律拒絕後才交給 load_spec
+    (原本 JSON 文字直接交給 load_spec,`tags` 可讀出伺服器任意檔案的內容,`spec` 填路徑也能探測檔案)。"""
     from .spec import load_spec
     sp = p.get("spec")
     if isinstance(sp, str) and sp.strip():
-        sp = load_spec(sp)  # JSON 文字(不讀檔:開頭必須是 { )
+        try:
+            sp = json.loads(sp)
+        except (ValueError, RecursionError) as e:
+            raise STError(f"spec: JSON 格式錯誤:{e}") from None
     if not isinstance(sp, dict):
         raise STError("missing field: spec(控制規格 JSON 物件)")
-    if any(u.get("tags") and not u.get("io") for u in sp.get("units") or [] if isinstance(u, dict)):
+    if any(u.get("tags") for u in sp.get("units") or [] if isinstance(u, dict)):
         raise STError("spec: Web UI 不讀取伺服器上的點位表檔案(tags),請把點位寫進單元的 io")
     return load_spec(sp)
 
 
 def _spec_out(spec, **extra):
-    """規格 + 完整度檢查 + 雜湊 + 待確認問題(依單元) + 每個單元的摘要計數(UI 規格頁一次重畫)。"""
+    """規格 + 完整度檢查 + 雜湊 + 待確認問題(依單元) + 每個單元的摘要計數(UI 規格頁一次重畫)。
+    plan_stale(E16b):表格改過點位後,I/O 估算 / 建議機架已過時。"""
     from .spec import spec_check, spec_hash
+    from .spec_edit import plan_stale
     res = spec_check(spec)
     st, msg = res["signoff"]
     qs = [dict(q, unit=u["name"]) for u in spec["units"] for q in u["open_questions"]]
@@ -453,13 +494,47 @@ def _spec_out(spec, **extra):
               "functions": u.get("functions") or [],
               "counts": {k: len(u[k]) for k in ("io", "setpoints", "timeouts", "sequences", "interlocks",
                                                  "safety_functions", "open_questions")}} for u in spec["units"]]
-    out = {"spec": spec, "hash": spec_hash(spec), "units": units, "questions": qs,
+    out = {"spec": spec, "hash": spec_hash(spec), "units": units, "questions": qs, "plan_stale": plan_stale(spec),
            "check": {"percent": res["percent"], "filled": res["filled"], "total": res["total"], "issues": res["issues"],
                      "errors": sum(i["severity"] == "error" for i in res["issues"]),
                      "todo": sum(i["severity"] == "todo" for i in res["issues"]),
                      "signoff": {"state": st, "msg": msg, **(spec.get("signoff") or {})}}}
     out.update(extra)
     return out
+
+
+def _spec_check(p):
+    """完整度 / 簽核狀態;settle(E16b):表格已補好的欄位,對應的待確認問題自動結案。"""
+    spec, notes = _spec_in(p), []
+    if p.get("settle"):
+        from .spec_edit import settle_questions
+        spec, notes = settle_questions(spec)
+    return _spec_out(spec, notes=notes)
+
+
+def _spec_edit(p):
+    """單元改名 / 合併 / 刪除 / 新增、重新規劃機架(E16b)。衝突與不合法名稱 → 400 + 完整說明,規格不變。"""
+    from . import spec_edit as se
+    spec, op, unit = _spec_in(p), p.get("op"), p.get("unit")
+    if op == "rename_unit":
+        spec, notes = se.rename_unit(spec, unit, p.get("name"))
+    elif op == "merge_units":
+        spec, notes = se.merge_units(spec, unit, _need(p, "into"))
+    elif op == "delete_unit":
+        spec, notes = se.delete_unit(spec, _need(p, "unit"))
+    elif op == "add_unit":
+        spec, notes = se.add_unit(spec, p.get("name"))
+    elif op == "replan":
+        spec, notes = se.replan(spec, p.get("spare"))
+    else:
+        raise STError(f"spec edit: 未知的 op {op!r}(rename_unit / merge_units / delete_unit / add_unit / replan)")
+    spec, more = se.settle_questions(spec)
+    return _spec_out(spec, notes=notes + more)
+
+
+def _spec_workspace(p):
+    from .spec_edit import workspace_from_spec
+    return workspace_from_spec(_spec_in(p))
 
 
 def _spec_provider(p):
@@ -497,8 +572,9 @@ def _spec_refine(p):
         if meter:
             e.usage = meter.totals()
         raise
-    return _spec_out(spec, reverted=reverted, applied=[{"id": i, "msg": m} for i, m in done],
-                     usage=meter.totals() if meter else None)
+    d = spec.get("draft") or {}
+    return _spec_out(spec, reverted=reverted, applied=[{"id": i, "msg": m} for i, m in done], not_applied=d.get("not_applied") or [],
+                     kept=d.get("kept") or [], usage=meter.totals() if meter else None)
 
 
 def _spec_sign(p):
@@ -515,9 +591,10 @@ def _spec_assets(p):
     以及規格的建議機架(plan.rack,沒有時 None)。"""
     from .spec import check_program, unit_tags_csv
     from .spec_assets import header_block, invariants, pick_unit, prompt_section, scenario_skeleton
+    from .spec_edit import requirement_text
     spec = _spec_in(p)
     unit = pick_unit(spec, p.get("unit") or None)
-    out = {"unit": unit["name"], "pou": unit.get("pou") or unit["name"],
+    out = {"unit": unit["name"], "pou": unit.get("pou") or unit["name"], "requirement": requirement_text(unit),
            "tags_csv": unit_tags_csv(unit) if unit["io"] else "", "prompt": prompt_section(spec, unit),
            "scenario": scenario_skeleton(spec, unit, int(p.get("scan_ms", 100))), "invariants": invariants(unit),
            "header": header_block(spec, unit), "rack": (spec.get("plan") or {}).get("rack")}
@@ -536,8 +613,10 @@ def _gen_spec(p):
     """/api/generate 的 spec(+ unit):回傳 (spec, unit) 或 (None, None)。"""
     if not p.get("spec"):
         return None, None
-    from .spec_assets import pick_unit
+    from .spec_assets import find_unit, pick_unit
     spec = _spec_in(p)
+    if p.get("pou_kind") and not p.get("unit"):              # 工作區 POU 沒有指定單元:依名稱對應;主程式 / 輔助 FB 沒有對應單元
+        return spec, find_unit(spec, p.get("pou_name") or "")
     return spec, pick_unit(spec, p.get("unit") or None)
 
 
@@ -826,7 +905,11 @@ def handle(method, path, payload, state):
         if path == "/api/spec/refine":
             return 200, _spec_refine(payload)
         if path == "/api/spec/check":
-            return 200, _spec_out(_spec_in(payload))
+            return 200, _spec_check(payload)
+        if path == "/api/spec/edit":
+            return 200, _spec_edit(payload)
+        if path == "/api/spec/workspace":
+            return 200, _spec_workspace(payload)
         if path == "/api/spec/sign":
             return 200, _spec_sign(payload)
         if path == "/api/spec/assets":

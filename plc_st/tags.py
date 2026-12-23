@@ -210,6 +210,7 @@ def _preview(text):
             if row["name"]:
                 seen.setdefault(row["name"].lower(), i)
             row["warn"] = None if row["error"] else _safety_warn(row)
+            row["note"] = polarity_note(row)  # E16b:預覽的「說明」欄一併顯示接線極性(與產生的 VAR 註解同一寫法)
             rows.append(row)
     except csv.Error as e:
         return {"rows": rows, "errors": len([r for r in rows if r["error"]]) + 1, "fatal": f"CSV 格式錯誤:{e}",

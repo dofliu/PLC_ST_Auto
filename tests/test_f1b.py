@@ -183,14 +183,14 @@ class InterfaceOverview(unittest.TestCase):
         regions = [r[0] for r in table_rows(self.sec.split("**各頁籤的卡片**")[0])]
         self.assertEqual(regions, ["①", "②", "③", "④", "⑤", "⑥"])
         self.assertIn("點「檢查」打開下方的問題清單", self.sec)         # 檢查膠囊開問題抽屜,不是切頁籤
-        self.assertIn("`Alt`+`1`~`6`", self.sec)
+        self.assertIn("`Alt`+`0`~`6`", self.sec)
         self.assertNotIn("點一下跳到對應頁籤", self.sec)
 
     def test_tab_cards_table(self):
         part = self.sec.split("**各頁籤的卡片**")[1].split("### 2.1")[0]
         tabs = [r[0] for r in table_rows(part)]
-        self.assertEqual(tabs, ["**產生**", "**模擬**", "**測試**", "**匯出**", "**文件**", "**設定**"])
-        for card in ("需求輸入", "LLM 產生", "產生流程", "虛擬 PLC", "機架(S7-1200)", "波形", "情境測試", "CASE 狀態覆蓋率",
+        self.assertEqual(tabs, ["**規格**", "**產生**", "**模擬**", "**測試**", "**匯出**", "**文件**", "**設定**"])   # E16:規格是第一個頁籤
+        for card in ("客戶需求 → 控制規格", "規劃摘要", "待確認問題", "完整度", "規格內容", "簽核", "用規格產生", "需求輸入", "LLM 產生", "產生流程", "虛擬 PLC", "機架(S7-1200)", "波形", "情境測試", "CASE 狀態覆蓋率",
                      "RAG 文件庫", "檢索測試", "試用:依範例 SOP 產生程式", "LLM 設定", "介面記憶", "關於"):
             with self.subTest(card):
                 self.assertIn(card, part)
@@ -208,7 +208,7 @@ class InterfaceOverview(unittest.TestCase):
         rows = table_rows(self.idx)
         self.assertGreaterEqual(len(rows), 24)
         feats = " ".join(r[0] for r in rows)
-        for n in range(1, 13):
+        for n in range(1, 17):
             self.assertRegex(feats, rf"\bE{n}\b", f"E{n}")
         for h in ("H0", "H1", "H2", "H3", "H4", "H5"):
             self.assertIn(h, feats)
@@ -328,7 +328,7 @@ class Readme(unittest.TestCase):
         rows = table_rows(tb)
         self.assertGreaterEqual(len(rows), 18)
         feats = " ".join(r[0] for r in rows)
-        for n in range(1, 13):
+        for n in range(1, 17):
             self.assertRegex(feats, rf"\bE{n}\b", f"E{n}")
         heads = manual_toc.anchors(self.md)
         for feat, desc, cli, links in rows:

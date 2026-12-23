@@ -242,8 +242,8 @@ class Mock(Provider):
             t = line.strip()
             if re.fullmatch(r"VAR(_INPUT|_OUTPUT|_IN_OUT)?", t):
                 sec = t
-            elif sec and (d := re.match(r"(\w+)\s*:\s*([^;:=]+?)\s*(?::=|;)", t)):
-                out.append((sec, d.group(1), d.group(2).strip().upper()))
+            elif sec and (d := re.match(r"(\w+(?:\s+AT\s+%\w+(?:\.\d+)?)?)\s*:\s*([^;:=]+?)\s*(?::=|;)", t, re.I)):
+                out.append((sec, d.group(1), d.group(2).strip().upper()))      # 有位址的點位名稱帶著「AT %I0.0」,宣告時原樣保留
         return out or None
 
     def complete(self, system, user):
@@ -258,33 +258,41 @@ class Mock(Provider):
             return "```json\n" + (m.group(1) if m else "{}") + "\n```"
         repair = "Your previous answer:" in user
         pou = re.search(r"Output exactly one complete (FUNCTION_BLOCK|FUNCTION|PROGRAM) (\w+)", system)
+        spec = self._spec(user)
         if pou and pou.group(1) != "PROGRAM":  # E8a 多 POU 工作區:單一 FB / FUNCTION
-            return self._pou(pou.group(1), pou.group(2))
+            return self._pou(pou.group(1), pou.group(2), spec, user)
         prog = pou.group(2) if pou else "Main"
         ver = re.search(r"Verified POUs.*?```st\n(.*?)```", user, re.S)
         lib = re.findall(r"^FUNCTION_BLOCK (\w+)", ver.group(1), re.M) if ver else []  # 已驗證 FB → 宣告實例並呼叫
         decls = self._decls(user.split("\n\nYour previous answer:")[0]) or self.DEFAULT_DECL
-        bins = [n for s, n, t in decls if s == "VAR_INPUT" and t == "BOOL"]
-        bouts = [n for s, n, t in decls if s == "VAR_OUTPUT" and t == "BOOL"]
+        bins = [n.split()[0] for s, n, t in decls if t == "BOOL" and (s == "VAR_INPUT" or " %I" in n.upper())]
+        bouts = [n.split()[0] for s, n, t in decls if t == "BOOL" and (s == "VAR_OUTPUT" or " %Q" in n.upper())]
         out_name = bouts[0] if bouts else "motor"
         extra = [] if bouts else [("VAR_OUTPUT", out_name, "BOOL")]
         if repair:
             extra.append(("VAR_OUTPUT", "alarm_lamp", "BOOL"))
         extra += [("VAR", f"{f.lower()}_1", f) for f in lib]
+        starts = [n for n in bins if n not in spec["healthy"]] if spec else []
         # E10(U7):依 system prompt 在檔頭列出現場假設(與下方自保持邏輯一致:停止鈕為常開、TRUE = 按下)
         asm = ([f"{bins[0]} is a normally open (NO) push button: TRUE while pressed.",
                 f"{bins[1]} is a normally open (NO) stop push button: TRUE while pressed; stop has priority over start."]
                if len(bins) >= 2 else [f"{bins[0]} is a normally open (NO) contact: TRUE = ON."] if bins else [])
+        if spec and (starts or spec["healthy"]):       # E16b:接點極性以控制規格為準(檔頭另附規格的極性說明),不可寫出互相矛盾的假設
+            asm = ["input polarity and stop / trip conditions follow the CONTROL SPECIFICATION."]
         asm.append(f"{out_name} drives the contactor / relay coil directly; no feedback contact is wired.")
         lines = ["(* mock provider: offline demo, not a real LLM *)", "(* ASSUMPTIONS:", *[f"   - {a}" for a in asm], "*)",
                  f"PROGRAM {prog}"]
+        if spec:
+            lines += spec["consts"]
         for sec in ("VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR"):
             sel = [(n, t) for s, n, t in decls + extra if s == sec]
             if sel:
                 lines.append(sec)
                 lines += [f"  {n} : {t};" for n, t in sel]
                 lines.append("END_VAR")
-        if len(bins) >= 2:
+        if spec and (starts or spec["healthy"]):       # E16b:有控制規格 → 停止條件依規格的接點極性
+            lines.append(f"{out_name} := {self._run(out_name, starts, spec)};")
+        elif len(bins) >= 2:
             lines.append(f"{out_name} := ({bins[0]} OR {out_name}) AND NOT {bins[1]};")
         elif bins:
             lines.append(f"{out_name} := {bins[0]};")
@@ -294,10 +302,50 @@ class Mock(Provider):
         return "```st\n" + "\n".join(lines) + "\n```"
 
     @staticmethod
-    def _pou(word, name):
-        """E8a:多 POU 工作區的單一 FUNCTION_BLOCK(自保持)/ FUNCTION(布林直通)示範。"""
+    def _spec(user):
+        """prompt 的 CONTROL SPECIFICATION 區段 → 常數宣告與停止輸入的正常值(讓離線示範符合規格);沒有規格 → None。"""
+        m = re.search(r"^CONTROL SPECIFICATION.*?(?=\n\n|\Z)", user, re.S | re.M)
+        if not m:
+            return None
+        t, consts = m.group(0), []
+        for nm, v in re.findall(r"^- (\w+) = (-?[\d.]+|TBD)\b", t, re.M):
+            v = "0" if v == "TBD" else v
+            consts.append(f"  {nm} : {'REAL' if '.' in v else 'INT' if abs(int(v)) < 32768 else 'DINT'} := {v};")
+        consts += [f"  {nm} : TIME := {v};" for nm, v in re.findall(r"^- (\w+) : TIME := (T#\w+)", t, re.M)]
+        consts += [f"  {nm} : TIME := T#0s; (* TBD: not confirmed *)" for nm in re.findall(r"^- (\w+) = TBD", t[t.find("Timeouts"):] if "Timeouts" in t else "", re.M)]
+        seen, keep = set(), []
+        for c in reversed(consts):                    # 逾時的 TBD 也會被設定值規則抓到 → 後面的 TIME 宣告優先
+            nm = c.split(":")[0].strip().lower()
+            if nm not in seen:
+                seen.add(nm)
+                keep.append(c)
+        trips = re.findall(r"^- (\w+): (?:NO|NC) contact.*?stop / trip when \w+ = (TRUE|FALSE)", t, re.M)
+        return {"consts": ["VAR CONSTANT", *reversed(keep), "END_VAR"] if keep else [],
+                "healthy": {n: (f"NOT {n}" if v == "TRUE" else n) for n, v in trips}}
+
+    @staticmethod
+    def _run(out, starts, spec):
+        cond = " AND ".join(spec["healthy"].values())
+        run = f"({starts[0]} OR {out})" if starts else out
+        return f"{run} AND {cond}" if cond else run
+
+    @classmethod
+    def _pou(cls, word, name, spec=None, user=""):
+        """E8a:多 POU 工作區的單一 FUNCTION_BLOCK(自保持)/ FUNCTION(布林直通)示範。
+        E16b:需求附有介面(依單元建立的工作區)→ 照介面宣告,第一個 BOOL 輸出做自保持,其他輸出維持 FALSE / 0。"""
+        rows = {k: re.findall(r"^\s*(\w+) : ([^;]+);", b, re.M) for k, b in
+                re.findall(r"^(VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT)\n(.*?)^END_VAR", user.split("\n\nYour previous answer:")[0], re.S | re.M)}
         if word == "FUNCTION":
             body = [f"FUNCTION {name} : BOOL", "VAR_INPUT", "  a : BOOL;", "END_VAR", f"{name} := a;", "END_FUNCTION"]
+        elif spec and rows.get("VAR_OUTPUT"):
+            body = [f"FUNCTION_BLOCK {name}", *spec["consts"]]
+            for k in ("VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT"):
+                if rows.get(k):
+                    body += [k, *[f"  {n} : {t};" for n, t in rows[k]], "END_VAR"]
+            starts = [n for n, t in rows.get("VAR_INPUT", []) if t.strip().upper() == "BOOL" and n not in spec["healthy"]]
+            outs = [n for n, t in rows["VAR_OUTPUT"] if t.strip().upper() == "BOOL"]
+            body += [f"{outs[0]} := {cls._run(outs[0], starts, spec)};"] if outs else []
+            body += [f"{n} := FALSE;" for n in outs[1:]] + ["END_FUNCTION_BLOCK"]
         else:
             body = [f"FUNCTION_BLOCK {name}", "VAR_INPUT", "  start : BOOL;", "  stop : BOOL;", "END_VAR",
                     "VAR_OUTPUT", "  q : BOOL;", "END_VAR", "q := (start OR q) AND NOT stop;", "END_FUNCTION_BLOCK"]

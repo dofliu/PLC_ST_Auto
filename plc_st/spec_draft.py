@@ -26,7 +26,11 @@ import re
 
 from .lexer import STError
 from .llm import LLMError
-from .spec import RESPONSIBILITIES, SAFETY_LEVELS, _expr_names, is_trip_input, load_spec
+from .parser import parse_addr
+from .spec import (CONTACTS, RESPONSIBILITIES, SAFETY_LEVELS, _expr_names, base_type, driven_elsewhere, io_role, is_hard_output,
+                   is_trip_input, load_spec, polarity_needs)
+from .spec_answers import _DUR, _UNIT, _dur_factor, normalize
+from .spec_answers import _numbers as _find_numbers
 
 DRAFT_MARK = "CONTROL SPEC DRAFT"
 REFINE_MARK = "CONTROL SPEC REFINE"
@@ -36,7 +40,6 @@ MODULES = {"DI": ("SM 1221 DI16", 16), "DQ": ("SM 1222 DQ16", 16), "AI": ("SM 12
 CPU_IO = {"DI": 14, "DQ": 10}  # CPU 1214C 內建 AI 0–10 V 只有 2 點,現場類比多為 4–20 mA → 類比一律放擴充模組
 _POLARITY = ("contact", "active", "fail_state", "safety")
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_NUM = re.compile(r"(?<![A-Za-z0-9_.%#])\d+(?:\.\d+)?(?![A-Za-z0-9_])")
 
 SCHEMA = """{
   "project": "<short project name>",
@@ -136,8 +139,23 @@ def _norm(s):
     return re.sub(r"\s+", "", str(s or "")).lower()
 
 
+# 條列編號(「4. 泵浦出口有壓力開關」的 4)不是數值來源
+_LIST_NO = re.compile(r"^\s*[(]?\d{1,2}\s*[.、)](?!\d)", re.M)
+
+
 def _numbers(text):
-    return {float(x) for x in _NUM.findall(str(text or ""))}
+    """文字中的數值(全形、千分位、中文數字、`10s` 這種緊接單位的都算;條列編號與識別字內的數字不算)。"""
+    return {float(n[0]) for n in _find_numbers(_LIST_NO.sub(" ", normalize(text)))}
+
+
+def _quote_seconds(quote):
+    """引文中的時間 → 可接受的秒數:有寫單位的依單位換算(「10 分鐘」→ 600,填 10 不算有來源);沒有單位的數字當秒。"""
+    s = _LIST_NO.sub(" ", normalize(quote))
+    ds = list(_DUR.finditer(s))
+    out = {round(float(d.group(1)) * _dur_factor(d.group(2)), 6) for d in ds}
+    if len(ds) > 1:                                   # 「1 分 30 秒」
+        out.add(round(sum(float(d.group(1)) * _dur_factor(d.group(2)) for d in ds), 6))
+    return out | {float(n[0]) for n in _find_numbers(_DUR.sub(" ", s))}
 
 
 def _is_num(v):
@@ -177,16 +195,23 @@ class _Guard:
         self.reverted.append({"unit": unit, "item": item, "field": field, "llm_value": value, "reason": reason})
 
     def scrub(self, unit, item, field, text):
-        """自由文字中來源找不到的數字 → TBD。"""
+        """自由文字中來源找不到的數字 → TBD(含緊接單位的 `5s`、中文數字「五秒」)。"""
         if not isinstance(text, str):
             return text
 
         def rep(m):
-            if float(m.group(0)) in self.nums:
+            n, unit_ = m.group("n"), m.groupdict().get("u") or ""
+            vals = _numbers(n + (unit_ or "秒"))
+            if vals and vals <= self.nums:
                 return m.group(0)
-            self.revert(unit, item, field, m.group(0), "文字中的數字在需求原文與回答中都找不到")
-            return "TBD"
-        return _NUM.sub(rep, text)
+            self.revert(unit, item, field, n, "文字中的數字在需求原文與回答中都找不到")
+            return "TBD" + (" " + unit_ if unit_ and unit_[0] not in " %°" and unit_[0].isascii() else unit_)
+        return _TXT_CN.sub(rep, _TXT_NUM.sub(rep, text.translate(_FULL)))
+
+
+_FULL = {ord("0") + i: str(i) for i in range(10)}
+_TXT_NUM = re.compile(r"(?<![A-Za-z0-9_.%#])(?P<n>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?P<u>\s*(?:" + _UNIT + r"))?(?![A-Za-z0-9_])")
+_TXT_CN = re.compile(r"(?<![第零〇一二兩三四五六七八九十百千])(?P<n>[一二兩三四五六七八九十百千]+)(?=\s*(?:毫秒|秒|分鐘|小時|度|%|rpm|bar|公[尺分釐升斤噸]))")
 
 
 def _states(field, value, quote):
@@ -204,9 +229,8 @@ def _states(field, value, quote):
     return True
 
 
-def _value_ok(value, quote, factors=(1,)):
-    nums = _numbers(quote)
-    return any(abs(value - n * f) < 1e-9 for n in nums for f in factors)
+def _value_ok(value, quote, seconds=False):
+    return any(abs(value - n) < 1e-6 for n in (_quote_seconds(quote) if seconds else _numbers(quote)))
 
 
 def sanitize(data, requirement, answers=(), prev=None):
@@ -280,7 +304,7 @@ def _sanitize_unit(u, name, g):
     U["io"] = io_rows
     # ---- 設定值 / 逾時
     consts = set()
-    for kind, key, factors in (("setpoints", "value", (1,)), ("timeouts", "seconds", (1, 60, 3600))):
+    for kind, key in (("setpoints", "value"), ("timeouts", "seconds")):
         rows = []
         for s in u.get(kind) or []:
             if not isinstance(s, dict):
@@ -299,7 +323,7 @@ def _sanitize_unit(u, name, g):
             src = g.source_of(s.get("quote"))
             v = _to_num(s.get(key))
             if v is not None:
-                if src and _value_ok(v, s.get("quote"), factors):
+                if src and _value_ok(v, s.get("quote"), kind == "timeouts"):
                     row[key], row["source"] = v, src
                 else:
                     g.revert(name, item, key, v, "數值沒有引用需求原文或回答(quote),或引文中沒有這個數值,改回 TBD")
@@ -399,10 +423,15 @@ def auto_questions(spec):
         for t in u["timeouts"]:
             if t.get("seconds") == "TBD":
                 ask("timeout", t["name"], f"逾時 {t['name']}({t.get('comment') or ''})是幾秒?")
+        other = driven_elsewhere(spec, u)
         for r in u["io"]:
-            if r["direction"] == "IN" and r["type"] == "BOOL" and not r.get("contact"):
-                ask("io", r["name"], f"輸入 {r['name']}({r.get('comment') or ''})的接點型式 NO / NC?TRUE 代表什麼?"
+            nm = str(r.get("name") or "").strip()
+            want = polarity_needs(r, driven=nm.lower() in other) if nm else ()
+            if "contact" in want and not r.get("contact"):
+                ask("io", nm, f"輸入 {nm}({r.get('comment') or ''})的接點型式 NO / NC?TRUE 代表什麼?"
                     "NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?")
+            elif want == ("active",) and not r.get("active"):
+                ask("io", nm, f"內部訊號 {nm}({r.get('comment') or 'HMI / 通訊'})的 TRUE 代表什麼?(例:TRUE=按下)")
         for it in u["interlocks"]:
             if it.get("source") == "tbd" and it.get("name"):
                 ask("interlock", it["name"], f"互鎖「{it['name']}」:{it.get('expr')} 每週期都必須成立,是否正確?"
@@ -414,124 +443,143 @@ def auto_questions(spec):
     return spec
 
 
-_CONTACT = (("NC", r"\bNC\b|常閉|b\s*接點"), ("NO", r"\bNO\b|常開|a\s*接點"))
+# 來源把關(引文有沒有寫到這一點)。中文與英文相連時 \b 不成立(「為NC接點」)→ 用「前後不是英數字」判斷
+_CONTACT = (("NC", r"(?<![A-Za-z0-9])N\.?C\.?(?![A-Za-z0-9])|常[閉闭]|normally[- ]closed|(?<![A-Za-z])b\s*接點"),
+            ("NO", r"(?<![A-Za-z0-9])N\.?O\.?(?![A-Za-z0-9])|常[開开]|normally[- ]open|(?<![A-Za-z])a\s*接點"))
 _RESP = (("safety_relay", r"safety_relay|安全繼電器|safety relay"), ("safety_plc", r"safety_plc|安全\s*PLC|safety plc"),
          ("plc_backup", r"plc_backup|備援|backup"))
 _LEVEL = (("hardwired", r"hardwired|硬線|硬體迴路"), ("backup", r"\bbackup\b|備援"), ("none", r"\bnone\b|非安全|一般"))
 
 
-def _first_num(text, units=None):
-    m = re.search(r"-?\d+(?:\.\d+)?", text)
-    if not m:
-        return None
-    v = float(m.group(0))
-    if units:
-        rest = text[m.end():m.end() + 6].strip().lower()
-        if rest.startswith(("min", "分")):
-            v *= 60
-        elif rest.startswith(("h", "小時", "hr")):
-            v *= 3600
-        elif rest.startswith("ms"):
-            v /= 1000
-    return int(v) if float(v).is_integer() else v
+def target_row(unit, target):
+    """題目的 target → 規格中的那一列;已不存在 → None。"""
+    key = {"setpoint": "setpoints", "timeout": "timeouts", "io": "io", "interlock": "interlocks", "safety": "safety_functions"}.get((target or {}).get("kind"))
+    nm = str((target or {}).get("name") or "").strip().lower()
+    return next((x for x in unit[key] if str(x.get("name") or "").strip().lower() == nm), None) if key and nm else None
 
 
-def apply_answers(spec, answers):
-    """回答寫回 open_questions[].answer;帶 target 的題目以確定性規則把回答寫進對應欄位(來源 user)。
-    回傳 [(題號, 欄位說明)] 已寫入的欄位;回答看不懂的保留 TBD(由 LLM refine 或人手動補)。"""
-    done = []
+def target_done(unit, target, driven=()):
+    """題目指到的欄位是否已完整(與 spec_check 的待補判斷一致)。driven = 由其他單元驅動的名稱(driven_elsewhere;單元間訊號不需要極性)。"""
+    r = target_row(unit, target)
+    if r is None:
+        return False
+    kind, src = target["kind"], str(r.get("source") or "").strip().lower()
+    if kind == "setpoint":
+        return _is_num(r.get("value")) and src in ("user", "doc") and ("hysteresis" not in r or _is_num(r.get("hysteresis")))
+    if kind == "timeout":
+        return _is_num(r.get("seconds")) and src in ("user", "doc")
+    if kind == "io":
+        want = polarity_needs(r, driven=str(r.get("name") or "").strip().lower() in driven)
+        return (("contact" not in want or str(r.get("contact") or "").strip().upper() in CONTACTS)
+                and ("active" not in want or bool(str(r.get("active") or "").strip()))
+                and ("fail_state" not in want or str(r.get("fail_state") or "").strip().upper() in ("TRUE", "FALSE"))
+                and (not want or not is_trip_input(r) or bool(str(r.get("safety") or "").strip())))
+    if kind == "interlock":
+        ex = str(r.get("expr") or "").strip()
+        return bool(ex) and ex.upper() != "TBD" and src in ("user", "doc")
+    return str(r.get("responsibility") or "").strip().lower() in RESPONSIBILITIES
+
+
+def apply_answers(spec, answers, problems=None):
+    """回答寫回 open_questions[].answer;帶 target 的題目以確定性規則(spec_answers:看得懂、只有一種解讀才寫)寫進對應欄位,來源 user。
+    回傳 [(題號, 欄位說明)] 已寫入的欄位;沒有採用的內容以 (題號, 原因) 加進 problems(欄位維持 TBD,由人改寫回答或在表格填寫)。"""
+    from .spec_answers import parse_interlock, parse_io, parse_responsibility, parse_seconds, parse_setpoint
+    done, problems = [], problems if problems is not None else []
     for u in spec["units"]:
         for q in u["open_questions"]:
             a = answers.get(q.get("id"))
             if a is None or not str(a).strip():
                 continue
-            a = str(a).strip()
-            q["answer"] = a
+            q["answer"] = a = str(a).strip()
+            q.pop("settled", None)                      # 人親自回答 → 不再是「表格填寫」自動結案
             t = q.get("target")
-            if not t:
+            r = target_row(u, t) if t else None
+            if r is None:
+                if t:
+                    problems.append((q["id"], f"{t.get('name')} 已不在規格中,回答只保存在題目上"))
                 continue
-            nm = t["name"].lower()
-            if t["kind"] == "setpoint":
-                s = next((x for x in u["setpoints"] if x["name"].lower() == nm), None)
-                if s:
-                    hm = re.search(r"回差\s*[:=:]?\s*(-?\d+(?:\.\d+)?)|hysteresis\s*[:=]?\s*(-?\d+(?:\.\d+)?)", a, re.I)
-                    main = a[:hm.start()] if hm else a
-                    v = _first_num(main)
-                    if v is not None:
-                        s["value"], s["source"] = v, "user"
-                        done.append((q["id"], f"{s['name']} = {v}"))
-                    if hm:
-                        h = float(hm.group(1) or hm.group(2))
-                        s["hysteresis"] = int(h) if h.is_integer() else h
-                        done.append((q["id"], f"{s['name']} 回差 = {s['hysteresis']}"))
-                    um = re.search(r"-?\d+(?:\.\d+)?\s*([^\s,,;;。0-9]+)", main)
-                    if um and not s.get("unit"):
-                        s["unit"] = um.group(1)
-            elif t["kind"] == "timeout":
-                s = next((x for x in u["timeouts"] if x["name"].lower() == nm), None)
-                v = _first_num(a, units=True)
-                if s and v is not None:
-                    s["seconds"], s["source"] = v, "user"
-                    done.append((q["id"], f"{s['name']} = {v} s"))
-            elif t["kind"] == "io":
-                r = next((x for x in u["io"] if x["name"].lower() == nm), None)
-                if not r:
-                    continue
-                for val, pat in _CONTACT:
-                    if re.search(pat, a, re.I):
-                        r["contact"] = val
-                        done.append((q["id"], f"{r['name']} contact = {val}"))
-                        break
-                m = re.search(r"TRUE\s*(?:=|代表|表示|:|:)\s*([^,,;;。]+)", a, re.I)
-                if m:
-                    r["active"] = m.group(1).strip()
-                    done.append((q["id"], f"{r['name']} active = {r['active']}"))
-                m = re.search(r"斷線[^,,;;。]*?(TRUE|FALSE)|wire[- ]?break[^,;.]*?(TRUE|FALSE)", a, re.I)
-                if m:
-                    r["fail_state"] = (m.group(1) or m.group(2)).upper()
-                    done.append((q["id"], f"{r['name']} fail_state = {r['fail_state']}"))
-                for val, pat in _LEVEL:
-                    if re.search(pat, a, re.I):
-                        r["safety"] = val
-                        done.append((q["id"], f"{r['name']} safety = {val}"))
-                        break
-                r["source"] = "user"
-            elif t["kind"] == "interlock":
-                it = next((x for x in u["interlocks"] if x["name"].lower() == nm), None)
-                if not it:
-                    continue
-                m = re.search(r"expr\s*[:=:]\s*(.+)$", a, re.I)
-                if m:
-                    ex = m.group(1).strip()
-                    try:
-                        bad = sorted(_expr_names(ex) - ({r["name"].lower() for r in u["io"]}
-                                                        | {x["name"].lower() for x in u["setpoints"] + u["timeouts"]}))
-                    except STError:
-                        bad = ["?"]
-                    if not bad:
-                        it["expr"], it["source"] = ex, "user"
-                        done.append((q["id"], f"互鎖 {it['name']} = {ex}"))
-                elif re.match(r"\s*(確認|同意|正確|是|對|ok|yes|confirm)", a, re.I) and it["expr"] != "TBD":
-                    it["source"] = "user"
-                    done.append((q["id"], f"互鎖 {it['name']} 已確認"))
-            elif t["kind"] == "safety":
-                f = next((x for x in u["safety_functions"] if x["name"].lower() == nm), None)
-                for val, pat in _RESP:
-                    if f and re.search(pat, a, re.I):
-                        f["responsibility"] = val
-                        done.append((q["id"], f"{f['name']} responsibility = {val}"))
-                        break
+            kind, notes, wrote = t["kind"], [], len(done)
+            if kind == "setpoint":
+                got, notes = parse_setpoint(a, r.get("unit"), "hysteresis" in r and not _is_num(r.get("hysteresis")))
+                if "value" in got:
+                    r["value"], r["source"] = got["value"], "user"
+                    done.append((q["id"], f"{r['name']} = {got['value']}"))
+                if "unit" in got:
+                    r["unit"] = got["unit"]
+                    done.append((q["id"], f"{r['name']} 單位 = {got['unit']}"))
+                if "hysteresis" in got:
+                    r["hysteresis"] = got["hysteresis"]
+                    done.append((q["id"], f"{r['name']} 回差 = {got['hysteresis']}"))
+            elif kind == "timeout":
+                got, notes = parse_seconds(a)
+                if got:
+                    r["seconds"], r["source"] = got["seconds"], "user"
+                    done.append((q["id"], f"{r['name']} = {got['seconds']} s"))
+            elif kind == "io":
+                got, notes = parse_io(a)
+                for f in _POLARITY:
+                    if f in got:
+                        r[f] = got[f]
+                        done.append((q["id"], f"{r['name']} {f} = {got[f]}"))
+                if got:
+                    r["source"] = "user"
+            elif kind == "interlock":
+                known = {str(x.get("name") or "").lower() for x in u["io"] + u["setpoints"] + u["timeouts"]}
+                outs = {str(x.get("name") or "").lower() for x in u["io"] if io_role(x) in ("out", "inout")}
+                got, notes = parse_interlock(a, known, outs, _expr_names)
+                if "expr" in got:
+                    r["expr"], r["source"] = got["expr"], "user"
+                    done.append((q["id"], f"互鎖 {r['name']} = {got['expr']}"))
+                elif got.get("confirm") and str(r.get("expr") or "TBD").upper() != "TBD":
+                    r["source"] = "user"
+                    done.append((q["id"], f"互鎖 {r['name']} 已確認"))
+                elif got.get("confirm"):
+                    notes = ["互鎖條件還是 TBD,沒有內容可以確認;請寫「expr: 條件」"]
+            elif kind == "safety":
+                got, notes = parse_responsibility(a)
+                if got:
+                    r["responsibility"] = got["responsibility"]
+                    done.append((q["id"], f"{r['name']} responsibility = {got['responsibility']}"))
+            if len(done) == wrote and not notes:
+                notes = ["回答沒有可寫回的內容"]
+            problems += [(q["id"], n) for n in notes]
     return done
 
 
 # ---------------------------------------------------------------- I/O 估算 → 機架建議
+_KINDS = ("DI", "DQ", "AI", "AQ")
+
+
+def infer_kind(r, driven=False):
+    """點位的通道類別:DI / DQ / AI / AQ,不佔實體通道 → ""。表格新增的列、匯入的規格沒有 kind(或改過方向 / 型別後不符)時推定:
+    有位址看位址,沒有位址看方向與型別(BOOL → 數位,INT / WORD… → 類比原始值;REAL / TIME 不是模組的通道型別 → 內部)。
+    明確標 internal、VAR / CONST / RETAIN、由安全迴路驅動的輸出(hardwired)、別的單元驅動的輸入(driven)都不佔通道。"""
+    role, k = io_role(r), str(r.get("kind") or "").strip()
+    if k.lower() == "internal" or role not in ("in", "out"):
+        return ""
+    a = parse_addr(str(r.get("address") or "").strip())
+    if (driven and role == "in") or (is_hard_output(r) and not a):
+        return ""
+    digital = a["bits"] == 1 if a else base_type(r.get("type")) == "BOOL"
+    if not a and not digital and base_type(r.get("type")) not in ("INT", "UINT", "WORD"):
+        return k.upper() if k.upper() in _KINDS and (k[-1].upper() == "I") == (role == "in") else ""
+    return ("DI" if digital else "AI") if role == "in" else ("DQ" if digital else "AQ")
+
+
+def _outputs(spec):
+    """由某個單元驅動的名稱(小寫);別的單元以同名輸入讀取它 = 單元間訊號,不是另一個實體輸入。"""
+    return {str(r["name"]).strip().lower() for u in spec["units"] for r in u["io"] if r.get("name") and io_role(r) == "out"}
+
+
 def _physical(spec):
-    """實體點位:不同單元同名的點位視為同一點(共用位址),依第一次出現排序。回傳 {名稱小寫: [(單元, io 列)…]}。"""
-    out = {}
+    """實體點位:不同單元同名的點位視為同一點(共用位址),依第一次出現排序。回傳 {名稱小寫: [(單元, io 列)…]}。
+    A 單元的輸出 = B 單元的輸入時只算輸出那一點(原本先出現的是輸入時會算成 DI,還把 %Q 位址複製給輸入列)。"""
+    out, driven = {}, _outputs(spec)
     for u in spec["units"]:
         for r in u["io"]:
-            if r.get("kind") in ("DI", "DQ", "AI", "AQ"):
-                out.setdefault(r["name"].lower(), []).append((u, r))
+            nm = str(r.get("name") or "").strip().lower()
+            if nm and r.get("kind") in _KINDS and not (nm in driven and io_role(r) == "in"):
+                out.setdefault(nm, []).append((u, r))
     return out
 
 
@@ -566,7 +614,11 @@ def plan_rack(spec, spare=DEFAULT_SPARE):
     rack = build(config)
     notes += [i["msg"] for i in rack.issues]
     # BOOL 點位:沿用 hw assign(CPU 內建 → 插槽 2、3…);同名點位共用一個位址,名稱以 p<序號> 送進 assign
-    phys = _physical(spec)
+    phys, driven = _physical(spec), _outputs(spec)
+    for u in spec["units"]:     # 單元間訊號的輸入端不佔通道:清掉舊版複製過來的 %Q 位址
+        for r in u["io"]:
+            if io_role(r) == "in" and str(r.get("name") or "").strip().lower() in driven and str(r.get("address") or "").upper().startswith("%Q"):
+                r.pop("address")
     for rows in phys.values():  # 已有位址(refine 保留)的點位,同名的其他單元跟著用
         addr = next((r.get("address") for _, r in rows if r.get("address")), "")
         for _, r in rows:
@@ -642,29 +694,58 @@ def parse_answers(text):
     return out
 
 
+def ensure_ids(spec):
+    """題目沒有題號或題號重複(手寫 / 匯入的規格)→ 補上唯一題號;已有的不變。直接修改 spec。"""
+    used, blank = set(), []
+    for u in spec["units"]:
+        for q in u["open_questions"]:
+            k = str(q.get("id") or "").strip()
+            if not k or k in used:
+                blank.append(q)
+            else:
+                used.add(k)
+                q["id"] = k
+    n = 0
+    for q in blank:
+        n += 1
+        while f"Q{n}" in used:
+            n += 1
+        q["id"] = f"Q{n}"
+        used.add(q["id"])
+
+
 def refine(spec, answers, provider=None, spare=None):
-    """帶入人的回答再整理:①確定性寫回(帶 target 的題目)②有 provider 時請 LLM 依回答更新規格,同樣經來源把關
-    ③保留舊規格的位址、題目與回答 ④重新規劃機架。回傳 (新規格, reverted, 確定性寫入清單)。簽核一律移除(規格已改變)。"""
+    """帶入人的回答再整理:①有 provider 時先請 LLM 依回答補充規格(經來源把關;只能補空白 / TBD 與新增,見 _merge_llm)
+    ②確定性寫回 —— 只寫「這次新增或文字有改變」的回答,以及先前回答過但欄位仍不完整的;表格 / JSON 之後改過的值不會被舊回答蓋回去
+    ③補上新的待確認問題、重新規劃機架(保留位址)。回傳 (新規格, reverted, 確定性寫入清單);簽核一律移除(規格已改變)。
+    沒有採用的回答在 draft.not_applied(題號 + 原因),LLM 想改但未採用的在 draft.kept。"""
     spec = load_spec(spec)
-    ids = {q["id"] for u in spec["units"] for q in u["open_questions"]}
-    unknown = sorted(set(answers) - ids)
+    ensure_ids(spec)
+    answers = {str(k).strip(): str(v).strip() for k, v in answers.items() if str(v or "").strip()}
+    stored = {q["id"]: str(q.get("answer") or "").strip() for u in spec["units"] for q in u["open_questions"]}
+    unknown = sorted(set(answers) - set(stored))
     if unknown:
-        raise STError(f"spec refine: 找不到題號 {', '.join(unknown)}(有:{', '.join(sorted(ids, key=_qkey))})")
-    req = spec.get("requirement") or ""
-    reverted = []
-    all_answers = dict({q["id"]: q["answer"] for u in spec["units"] for q in u["open_questions"] if q.get("answer")}, **answers)
+        raise STError(f"spec refine: 找不到題號 {', '.join(unknown)}(有:{', '.join(sorted(stored, key=_qkey)) or '沒有待確認問題'})")
+    fresh = {k: v for k, v in answers.items() if v != stored[k]}
+    for u in spec["units"]:
+        for q in u["open_questions"]:
+            if q["id"] not in fresh and stored[q["id"]] and q.get("target") and not q.get("settled") and not target_done(u, q["target"], driven_elsewhere(spec, u)):
+                fresh[q["id"]] = stored[q["id"]]
+    reverted, kept, problems = [], [], []
     if provider is not None:
-        data = _call(provider, *refine_prompt(spec, all_answers))
-        new, reverted = sanitize(dict(data, project=spec.get("project")), req, list(all_answers.values()), prev=spec)
-        _carry(spec, new)
+        every = dict({k: v for k, v in stored.items() if v}, **answers)
+        data = _call(provider, *refine_prompt(spec, every))
+        llm, reverted = sanitize(dict(data, project=spec.get("project")), spec.get("requirement") or "", list(every.values()), prev=spec)
+        new, kept = _merge_llm(spec, llm)
     else:
         new = copy.deepcopy(spec)
     new.pop("signoff", None)
-    done = apply_answers(new, all_answers)
+    done = apply_answers(new, fresh, problems)
     auto_questions(new)
-    plan_rack(new, spare if spare is not None else spec.get("plan", {}).get("spare_percent", DEFAULT_SPARE))
+    plan_rack(new, spare if spare is not None else (spec.get("plan") or {}).get("spare_percent", DEFAULT_SPARE))
     d = dict(spec.get("draft") or {})
-    d.update({"round": int(d.get("round", 1)) + 1, "reverted": reverted, "applied": [f"{i}: {s}" for i, s in done]})
+    d.update({"round": int(d.get("round") or 1) + 1, "reverted": reverted, "applied": [f"{i}: {s}" for i, s in done],
+              "not_applied": [{"id": i, "msg": m} for i, m in problems], "kept": kept})
     if provider is not None:
         d.update(provider=getattr(provider, "name", ""), model=getattr(provider, "model", ""))
     new["draft"] = d
@@ -677,43 +758,64 @@ def _qkey(qid):
     return (0, int(m.group(1))) if m else (1, qid)
 
 
-def _carry(old, new):
-    """refine:保留舊規格的位址、已有數值(LLM 回答把有來源的值改回 TBD 時以舊值為準)、題目(含 target / 回答)。"""
-    for nu in new["units"]:
-        ou = next((x for x in old["units"] if x["name"].lower() == nu["name"].lower()), None)
-        if not ou:
+def _blank(v):
+    return v is None or v == "" or v == [] or str(v).strip().upper() == "TBD"
+
+
+def _merge_llm(old, llm):
+    """LLM 重新整理的草稿併回目前規格:**目前規格為準**,LLM 只能補空白 / TBD、改寫尚未確認(來源 tbd)的互鎖,以及新增項目。
+    LLM 漏掉的單元 / 點位 / 互鎖一律保留(不需要的由人在規格表格刪除),想改而未採用的列在 kept 告知。回傳 (新規格, kept)。"""
+    new, kept = copy.deepcopy(old), []
+    llm_units = {u["name"].lower(): u for u in llm["units"]}
+    for u in new["units"]:
+        nu = llm_units.pop(str(u["name"]).lower(), None)
+        if nu is None:
+            kept.append(f"[{u['name']}] LLM 的回覆沒有這個單元,已保留原內容")
             continue
-        oio = {r["name"].lower(): r for r in ou["io"]}
-        for r in nu["io"]:
-            o = oio.get(r["name"].lower())
-            if o:
-                if o.get("address"):
-                    r["address"] = o["address"]
-                if not r.get("contact") and o.get("contact"):
-                    for f in _POLARITY + ("source",):
-                        if o.get(f):
-                            r[f] = o[f]
-        for kind, key in (("setpoints", "value"), ("timeouts", "seconds")):
-            omap = {s["name"].lower(): s for s in ou[kind]}
-            for s in nu[kind]:
-                o = omap.get(s["name"].lower())
-                if o and s.get(key) == "TBD" and _is_num(o.get(key)):
-                    s[key], s["source"] = o[key], o.get("source", "user")
-                if o and s.get("hysteresis") == "TBD" and _is_num(o.get("hysteresis")):
-                    s["hysteresis"] = o["hysteresis"]
-        ofs = {f["name"].lower(): f for f in ou["safety_functions"]}
-        for f in nu["safety_functions"]:
-            o = ofs.get(f["name"].lower())
-            if o and f["responsibility"] == "tbd" and o.get("responsibility") in RESPONSIBILITIES:
-                f["responsibility"] = o["responsibility"]
-        oq = {q["id"]: q for q in ou["open_questions"]}
-        keep = []
+        for f in ("description", "functions"):
+            if _blank(u.get(f)) and not _blank(nu.get(f)):
+                u[f] = nu[f]
+        for key in ("io", "setpoints", "timeouts", "interlocks", "safety_functions", "sequences"):
+            theirs = {str(x.get("name") or "").strip().lower(): x for x in nu[key]}
+            for x in u[key]:
+                y = theirs.pop(str(x.get("name") or "").strip().lower(), None)
+                label = f"[{u['name']}] {x.get('name') or key}"
+                if y is None:
+                    if nu[key] or key != "sequences":
+                        kept.append(f"{label}:LLM 的回覆沒有這一項,已保留(不需要請在規格表格刪除)")
+                    continue
+                if key == "interlocks" and str(x.get("source") or "tbd").lower() == "tbd" and not _blank(y.get("expr")):
+                    x.update({k: v for k, v in y.items() if k != "name"})      # 尚未確認的條件:LLM 可以改寫,仍待人確認
+                    continue
+                num = "value" if key == "setpoints" else "seconds" if key == "timeouts" else None
+                if num and _blank(x.get(num)) and not _blank(y.get(num)):
+                    x[num], x["source"] = y[num], y.get("source", "tbd")
+                for f, v in y.items():
+                    if f in ("name", "source", "quote", num) or _blank(v):
+                        continue
+                    if _blank(x.get(f)):
+                        x[f] = v
+                        if f in _POLARITY and y.get("source"):
+                            x.setdefault("source", y["source"])
+                    elif str(x[f]).strip().lower() != str(v).strip().lower() and f not in ("comment", "description", "steps", "kind", "io"):
+                        kept.append(f"{label}:LLM 想把 {f} 由 {x[f]} 改成 {v},未採用(以目前規格為準)")
+                if num and not _blank(x.get(num)) and not _blank(y.get(num)) and x[num] != y[num]:
+                    kept.append(f"{label}:LLM 想把數值由 {x[num]} 改成 {y[num]},未採用(以目前規格為準)")
+            u[key] += list(theirs.values())
+        have = {re.sub(r"\s+", "", str(q.get("question") or "")) for q in u["open_questions"]}
+        ids = {q["id"] for q in u["open_questions"]}
         for q in nu["open_questions"]:
-            if q.get("id") in oq:
-                continue  # 舊題目以舊的為準(含 target、回答)
+            if q.get("id") in ids or re.sub(r"\s+", "", q["question"]) in have:
+                continue                               # 舊題目以舊的為準(含 target、回答)
+            u["open_questions"].append({"question": q["question"]})
+    for u in llm_units.values():                       # LLM 新增的單元
+        for q in u["open_questions"]:
             q.pop("id", None)
-            keep.append(q)
-        nu["open_questions"] = list(oq.values()) + keep
+        new["units"].append(u)
+    ext = (llm.get("plan") or {}).get("external_inputs")
+    if ext:
+        new.setdefault("plan", {})["external_inputs"] = ext
+    return new, kept
 
 
 def format_draft(spec, reverted=None):

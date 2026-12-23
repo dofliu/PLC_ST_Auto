@@ -18,7 +18,9 @@ import json
 import re
 
 from .lexer import STError
-from .spec import (_expr_names, _num, is_trip_input, signoff_state, spec_hash, trip_value)
+from .lexer import scan
+from .spec import (_expr_names, _num, check_program, check_wiring, const_value, is_trip_input, pou_names, signoff_state, spec_hash,
+                   trip_value)
 
 RESP_TEXT = {
     "safety_relay": "implemented by a certified safety relay (hardwired)",
@@ -43,11 +45,21 @@ def pick_unit(spec, unit=None):
 
 
 def find_unit(spec, pou_name):
-    """多 POU 工作區:POU 名稱 → 對應的單元(unit.pou 或 unit.name);沒有回傳 None。"""
+    """多 POU 工作區:POU 名稱 → 對應的單元(unit.pou;沒有時單元名稱或 FB_<單元>);沒有回傳 None。"""
+    want = str(pou_name).lower()
     for u in spec["units"]:
-        if str(u.get("pou") or u["name"]).lower() == str(pou_name).lower():
+        if want in [n.lower() for n in pou_names(u)]:
             return u
     return None
+
+
+def pou_check(spec, name, unit=None):
+    """工作區 POU 的規格檢查函式 fn(原始碼) → list[Issue](E16b):有對應單元 → 點位宣告 / 型別 / 方向、設定值常數、停止輸入極性;
+    沒有對應單元(只負責接線的主程式、輔助 FB)→ 接線檢查(hardwired 輸出、雙線圈)。error 進入修正迴圈。"""
+    u = pick_unit(spec, unit) if unit else find_unit(spec, name)
+    if u is None:
+        return lambda src: check_wiring(spec, src)
+    return lambda src: check_program(spec, src, unit=u["name"], pou=name)
 
 
 def _io(unit):
@@ -93,6 +105,42 @@ def invariants(unit):
     return out
 
 
+def inline_constants(unit, expr):
+    """運算式中的設定值 / 逾時名稱 → 規格的數值(TIME 寫成 T#…);有 TBD 的 → None。
+    FB 的單元測試外殼與工作區主程式看不到 FB 內部的 VAR CONSTANT,不變式直接寫名稱會是 unknown variable。
+    以詞法單元替換(成員存取 `x.NAME`、字串內的文字不會誤換)。"""
+    vals = {}
+    for key, f in (("setpoints", "value"), ("timeouts", "seconds")):
+        for s in unit[key]:
+            nm = str(s.get("name") or "").strip().lower()
+            if nm:
+                v = const_value(s, f)
+                vals[nm] = None if v is None else _tlit(v) if key == "timeouts" else (f"({v})" if v < 0 else str(v))
+    out, pos, prev = [], 0, ""
+    toks = scan(expr)
+    for k, (kind, text, a, b) in enumerate(toks):
+        member = prev == "." or (k + 1 < len(toks) and toks[k + 1][1] == ".")      # `x.NAME`、`NAME.ET`:不是常數
+        if kind == "id" and not member and text.lower() in vals:
+            if vals[text.lower()] is None:
+                return None
+            out += [expr[pos:a], vals[text.lower()]]
+            pos = b
+        prev = text
+    return "".join(out) + expr[pos:]
+
+
+def inlined_invariants(unit, prefix=""):
+    """互鎖不變式(常數換成數值,給 FB 單元測試與主程式整合情境)→ (不變式清單, 略過的說明)。"""
+    out, skipped = [], []
+    for x in invariants(unit):
+        ex = inline_constants(unit, x["expr"])
+        if ex is None:
+            skipped.append(f"互鎖「{x['name']}」引用的設定值 / 逾時還是 TBD,暫不檢查(補上數值後會自動加入)")
+        else:
+            out.append(dict(x, name=prefix + x["name"], expr=ex))
+    return out, skipped
+
+
 def normal_inputs(unit):
     """BOOL 輸入的正常值:停止 / 跳脫類 = 跳脫值的相反(NC 急停 → TRUE),其他 = FALSE(未按下)。"""
     out = {}
@@ -104,8 +152,9 @@ def normal_inputs(unit):
     return out
 
 
-def scenario_skeleton(spec, unit, scan_ms=100):
-    """規格 → 情境骨架 dict(見模組說明)。每一步都可執行;沒有 expect 的步驟只檢查不變式。"""
+def scenario_skeleton(spec, unit, scan_ms=100, inline=False):
+    """規格 → 情境骨架 dict(見模組說明)。每一步都可執行;沒有 expect 的步驟只檢查不變式。
+    inline:不變式中的常數換成數值(FUNCTION_BLOCK 單元測試用,見 inline_constants)。"""
     unit = pick_unit(spec, unit) if not isinstance(unit, dict) else unit
     if not isinstance(scan_ms, int) or isinstance(scan_ms, bool) or scan_ms <= 0:
         raise STError("scan_ms must be a positive integer")
@@ -117,8 +166,8 @@ def scenario_skeleton(spec, unit, scan_ms=100):
             steps.append({"name": f"{sq.get('name') or '順序'} {k}:{text}", "set": {}, "ms": 10 * scan_ms,
                           "todo": "依此步驟填 set(操作 / 感測器)與 expect(預期輸出)"})
     for t in unit["timeouts"]:
-        s = t.get("seconds")
-        if not _num(s):
+        s = const_value(t, "seconds")
+        if s is None or not 0 <= s <= 86400 * 30:       # 負數 / 離譜的秒數由 spec check 指出,不放進情境
             continue
         steps.append({"name": f"逾時 {t['name']}({_secs(s)} s)", "set": {}, "ms": int(round(s * 1000)) + 2 * scan_ms,
                       "todo": f"先在前一步讓逾時條件成立({t.get('comment') or '見規格'}),"
@@ -146,12 +195,12 @@ def scenario_skeleton(spec, unit, scan_ms=100):
                            f"({'已簽核' if st[0] == 'valid' else '未簽核' if st[0] == 'unsigned' else '簽核失效'})。"
                            "不變式來自規格的互鎖條件(每個掃描週期檢查);依每步的 todo 補 set / expect 後刪除 todo。",
             "scan_ms": scan_ms, "spec": {"unit": unit["name"], "hash": spec_hash(spec)},
-            "invariants": [{"name": x["name"], "expr": x["expr"]} for x in invariants(unit)],
+            "invariants": [{"name": x["name"], "expr": x["expr"]} for x in (inlined_invariants(unit)[0] if inline else invariants(unit))],
             "steps": steps}
 
 
-def merge_invariants(scenario, spec, unit=None):
-    """既有情境(JSON 文字或 dict)加上規格的不變式(同名或同運算式者不重複)→ 新 dict。"""
+def merge_invariants(scenario, spec, unit=None, inline=False):
+    """既有情境(JSON 文字或 dict)加上規格的不變式(同名或同運算式者不重複)→ 新 dict。inline 見 scenario_skeleton。"""
     sc = json.loads(scenario) if isinstance(scenario, str) else copy.deepcopy(scenario)
     if not isinstance(sc, dict):
         raise STError("scenario must be an object with a 'steps' list")
@@ -161,7 +210,7 @@ def merge_invariants(scenario, spec, unit=None):
         raise STError("scenario: invariants must be a list")
     keys = {(x.get("name") if isinstance(x, dict) else x) for x in have} | \
            {re.sub(r"\s+", "", (x.get("expr") if isinstance(x, dict) else x) or "").lower() for x in have}
-    add = [{"name": f"規格:{x['name']}", "expr": x["expr"]} for x in invariants(u)
+    add = [{"name": f"規格:{x['name']}", "expr": x["expr"]} for x in (inlined_invariants(u)[0] if inline else invariants(u))
            if x["name"] not in keys and re.sub(r"\s+", "", x["expr"]).lower() not in keys]
     sc["invariants"] = list(have) + add
     return sc
@@ -250,8 +299,8 @@ def prompt_section(spec, unit):
     if unit["setpoints"]:
         L.append("Setpoints — declare each in VAR CONSTANT with exactly this name and value:")
         for s in unit["setpoints"]:
-            v = s.get("value")
-            if _num(v) and str(s.get("source") or "").lower() != "tbd":
+            v = const_value(s, "value")
+            if v is not None:
                 extra = f", hysteresis {s['hysteresis']}" if _num(s.get("hysteresis")) else ""
                 L.append(f"- {s['name']} = {v}" + (f" [{s['unit']}]" if s.get("unit") else "") + extra
                          + (f" — {s['comment']}" if s.get("comment") else ""))
@@ -262,8 +311,8 @@ def prompt_section(spec, unit):
     if unit["timeouts"]:
         L.append("Timeouts — declare each in VAR CONSTANT as a TIME with exactly this name and value:")
         for t in unit["timeouts"]:
-            s = t.get("seconds")
-            if _num(s) and str(t.get("source") or "").lower() != "tbd":
+            s = const_value(t, "seconds")
+            if s is not None:
                 L.append(f"- {t['name']} : TIME := {_tlit(s)}" + (f" — {t['comment']}" if t.get("comment") else ""))
             else:
                 tbd.append(t["name"])

@@ -6,7 +6,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const S = path.resolve(process.argv[2] || 'docs/screenshots/e13') + '/';
 fs.mkdirSync(S, { recursive: true });
-const URL0 = 'http://127.0.0.1:8765/';
+const URL0 = process.env.PLC_URL || 'http://127.0.0.1:8765/';
 const TAGS = execFileSync('python', ['-m', 'plc_st', 'spec', 'tags', 'examples/spec/water_tank.spec.json']).toString();
 
 (async () => {

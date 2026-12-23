@@ -217,8 +217,26 @@ class GenerateWithSpec(unittest.TestCase):
         self.assertEqual(c, 200, g)
         self.assertEqual(g["spec"], {"unit": "WaterTank", "hash": spec_hash(load_spec(WT))})
         self.assertIn("(control spec WaterTank", g["code"])
-        # 規格的 io 成為點位表:mock 程式沒有宣告規格點位 → 程式與規格一致檢查回報 error(spec:)
-        self.assertTrue(any(i["msg"].startswith("spec") for i in g["issues"]), g["issues"])
+        # 規格的 io 成為點位表(E16b 起 mock 依規格宣告點位與常數)→ 程式與規格一致
+        self.assertFalse([i for i in g["issues"] if i["msg"].startswith("spec") and i["severity"] == "error"], g["issues"])
+        self.assertIn("estop_ok AT %I0.1 : BOOL;", g["code"])
+
+    def test_generate_reports_program_not_matching_spec(self):
+        import plc_st.web as web
+        real = web.get_provider
+
+        class Bad:
+            name, model = "bad", "b"
+
+            def complete(self, system, user):
+                return "```st\nPROGRAM WaterTank\nVAR_INPUT level : INT; END_VAR\nEND_PROGRAM\n```"
+        web.get_provider = lambda *a, **k: Bad()
+        try:
+            c, g = post("/api/generate", {"spec": wt(), "provider": "x", "max_rounds": 0})
+        finally:
+            web.get_provider = real
+        self.assertEqual(c, 200, g)
+        self.assertTrue(any(i["severity"] == "error" and "沒有在 WaterTank 中宣告" in i["msg"] for i in g["issues"]), g["issues"])
 
     def test_generate_without_spec_unchanged(self):
         c, g = post("/api/generate", {"requirement": "start/stop motor", "provider": "mock", "max_rounds": 0})

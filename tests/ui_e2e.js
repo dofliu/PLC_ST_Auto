@@ -486,7 +486,7 @@ const wv_x = (bx, idx, n) => 132 + (idx + 0.5) * (bx.width - 142) / n;
   await pg.setViewportSize({ width: 390, height: 844 }); await pg.reload(); await pg.waitForFunction("document.querySelectorAll('#profile option').length>3"); await pg.waitForTimeout(200);
   const mob = await pg.evaluate(() => { const n = document.getElementById('nav').getBoundingClientRect(), bs = [...document.querySelectorAll('#nav button')].filter(b => b.offsetParent);
     return { bottom: Math.round(innerHeight - n.bottom), h: Math.min(...bs.map(b => b.getBoundingClientRect().height)), nb: bs.length, code: !!document.getElementById('codepane').offsetParent, pane: !!document.getElementById('tabpane').offsetParent, sx: document.documentElement.scrollWidth - innerWidth, sy: document.documentElement.scrollHeight - innerHeight, split: !!document.getElementById('split').offsetParent }; });
-  ok('80 手機 390px:底部導覽列 7 鍵(≥44px)、預設顯示頁籤內容、無分欄把手、無整頁捲動', mob.bottom === 0 && mob.nb === 7 && mob.h >= 44 && !mob.code && mob.pane && !mob.split && mob.sx <= 0 && mob.sy <= 0, JSON.stringify(mob));
+  ok('80 手機 390px:底部導覽列 8 鍵(程式碼 + 7 個頁籤,≥44px)、預設顯示頁籤內容、無分欄把手、無整頁捲動', mob.bottom === 0 && mob.nb === 8 && mob.h >= 44 && !mob.code && mob.pane && !mob.split && mob.sx <= 0 && mob.sy <= 0, JSON.stringify(mob));
   await pg.screenshot({ path: SS7 + 'mobile_390_gen.png' });
   await pg.click('#nav button[data-t=code]');
   const mc = await pg.evaluate(() => ({ code: !!document.getElementById('codepane').offsetParent, pane: !!document.getElementById('tabpane').offsetParent, on: document.querySelector('#nav .mcode').classList.contains('on'), others: document.querySelectorAll('#nav button.on').length }));
