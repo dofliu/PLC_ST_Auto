@@ -1,0 +1,212 @@
+[
+ {
+  "name": "E16B-01 規格內容預設為檢視;TBD 儲存格是可按的按鈕",
+  "pass": true,
+  "detail": "12"
+ },
+ {
+  "name": "E16B-02 按下 TBD → 切到編輯模式並聚焦該欄位(LEVEL_HIGH 數值)",
+  "pass": true,
+  "detail": "LEVEL_HIGH 數值"
+ },
+ {
+  "name": "E16B-03 輸入 85:檢查結果更新時焦點與游標不動,來源自動設為「使用者」",
+  "pass": true,
+  "detail": "{\"lbl\":\"LEVEL_HIGH 數值\",\"val\":\"85\",\"caret\":2,\"row\":{\"name\":\"LEVEL_HIGH\",\"value\":85,\"source\":\"user\",\"unit\":\"%\",\"comment\":\"停止液位\"},\"src\":\"user\"}"
+ },
+ {
+  "name": "E16B-04 對應的待確認問題自動結案(未回答 8 / 9,Q2 標示「已由表格填寫」),完整度上升",
+  "pass": true,
+  "detail": "41.7%(15/36)"
+ },
+ {
+  "name": "E16B-05 不是數字(85%)→ 紅框與說明,不寫入規格(仍是 85)",
+  "pass": true,
+  "detail": "{\"cls\":true,\"aria\":\"true\",\"msg\":\"✘ 「85%」不是數字:數值只填數字,單位填在右邊欄位(例 85、-12.5);還沒決定請清空(= TBD)\",\"v\":85}"
+ },
+ {
+  "name": "E16B-06 清空數值 → 回到 TBD,題目重新打開(未回答 9 / 9)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-07 點「完整度」待補項目 → 聚焦對應欄位(安全等級 / 回差 / 題目)",
+  "pass": true,
+  "detail": "stop_pb 安全等級 / LEVEL_LOW 回差 / spq_Q1"
+ },
+ {
+  "name": "E16B-08 跳到欄位時標題列不會被捲走(只有頁籤內容捲動)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-09 全部在表格填寫:8 題自動結案,只剩沒有對應欄位的一般問題",
+  "pass": true,
+  "detail": "97.2%(35/36) 未回答 1 / 9"
+ },
+ {
+  "name": "E16B-10 一般問題回答後完整度 100%;表格值不變;流程到 ⑤ 簽核",
+  "pass": true,
+  "detail": "✔ 寫回 0 項 · 完整度 97.2% → 100%"
+ },
+ {
+  "name": "E16B-11 表格改過的值(25)不會被先前的回答(30)蓋回去;新的回答(45 秒)有寫入",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-12 有歧義的回答不寫入(仍是 45),列出未採用的原因",
+  "pass": true,
+  "detail": "未採用Q4回答是一個範圍,逾時只能有一個數值(例:10 秒)"
+ },
+ {
+  "name": "E16B-13 點位改名:互鎖條件、安全功能、題目一起改名,畫面同步,沒有新的錯誤",
+  "pass": true,
+  "detail": "{\"ex\":\"estop_healthy OR NOT pump_run\",\"io\":[\"estop_healthy\"],\"q\":1,\"err\":0,\"dom\":\"estop_healthy OR NOT pump_run\"}"
+ },
+ {
+  "name": "E16B-14 名稱與點位重複 → 紅框說明,不寫入",
+  "pass": true,
+  "detail": "{\"n\":\"LEVEL_HIGH\",\"m\":\"✘ 名稱 level 與同單元的其他點位 / 設定值 / 逾時重複\"}"
+ },
+ {
+  "name": "E16B-15 新增點位:聚焦新列名稱;I/O 估算與建議機架標示「點位已改變」",
+  "pass": true,
+  "detail": "第 6 點 名稱"
+ },
+ {
+  "name": "E16B-16 重新規劃機架:新點位配到 %Q 位址、既有位址不變",
+  "pass": true,
+  "detail": "%Q0.1"
+ },
+ {
+  "name": "E16B-17 刪除被引用的點位先確認(取消不刪);一般列直接刪,按「復原」還原(數值 25、回差 5)",
+  "pass": true,
+  "detail": "estop_healthy 被互鎖 / 安全功能引用 2 處,刪除後這些引用會變成錯誤。仍要刪除?"
+ },
+ {
+  "name": "E16B-18 簽核後編輯:立即顯示簽核失效,提示只出現一次",
+  "pass": true,
+  "detail": "✘ 簽核失效:規格內容在簽核後改變,請確認後重新簽核 toasts=1"
+ },
+ {
+  "name": "E16B-19 復原到簽核時的內容 → 簽核恢復有效",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-20 有回答還沒「帶入回答再整理」就簽核 → 先提醒題號",
+  "pass": true,
+  "detail": "有 1 題回答(Q1)還沒按「帶入回答再整理」,簽核的規格不含這些回答。仍要簽核?"
+ },
+ {
+  "name": "E16B-21 「產生此單元」:先列出會取代的內容(自己改過的情境;預設需求不算),再帶入並開始產生",
+  "pass": true,
+  "detail": "用規格產生「TransferPump」: ・會取代目前的「測試」頁情境  繼續?"
+ },
+ {
+  "name": "E16B-22 產生的程式:檔頭附規格極性 / 安全責任 / 簽核,常數 = 規格數值,時間軸完成",
+  "pass": true,
+  "detail": "完成(修正 1 輪,RAG 片段 0) / mock · demo 2 輪 · 共 3 ms siemens-s7-1200 平台規則 8 條 ✔ 經 1 輪修正後通過 初稿 ✘ 1 錯 · 1 警告 1 ms · 22 行 套用 line 21: undeclared variable alarm_lamp 第 1 輪修正 ✔ 通過 · 1 警告 2 ms ·"
+ },
+ {
+  "name": "E16B-23 「產生」頁顯示使用中的規格(單元、完整度、簽核、雜湊),Profile 依建議機架改為 siemens-s7-1200",
+  "pass": true,
+  "detail": "TransferPump · 完整度 100% · ✔ 已簽核 · 雜湊 8a3944a1616c8a99"
+ },
+ {
+  "name": "E16B-24 點位預覽的說明欄顯示接線極性",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-25 流程 ⑥ 完成",
+  "pass": true,
+  "detail": "req✔ draft✔ ans✔ full✔ sign✔ gen✔"
+ },
+ {
+  "name": "E16B-26 「測試」頁顯示每一步的待補備註,按「已補好」即移除(JSON 同步)",
+  "pass": true,
+  "detail": "8"
+ },
+ {
+  "name": "E16B-27 檢查編輯器程式:一致 → ✔;常數改成 99 → 指出不一致,點問題跳到該行",
+  "pass": true,
+  "detail": "LEVEL_HIGH : INT := 99;"
+ },
+ {
+  "name": "E16B-28 建議機架 → 模擬頁:套用 CPU 1214C + SM 1231 AI4",
+  "pass": true,
+  "detail": "已綁定 6 / 30"
+ },
+ {
+  "name": "E16B-29 新增單元並改名(聚焦單元名稱);合併時同名點位型別衝突 → 不合併,列出衝突內容",
+  "pass": true,
+  "detail": "✘ AlarmLamp 與 TransferPump 有 1 處衝突,請先在表格改名或改成一致再合併: - pump_run 的型別:AlarmLamp 為 INT,TransferPump 為 BOOL"
+ },
+ {
+  "name": "E16B-30 依單元建立工作區:每個單元一個 FB(由 LLM 產生)、主程式為自動接線程式;未簽核與會取代的內容先確認",
+  "pass": true,
+  "detail": "[[\"FB_TransferPump\",\"TransferPump\",\"llm\",\"fb\"],[\"FB_AlarmLamp\",\"AlarmLamp\",\"llm\",\"fb\"],[\"Main\",\"\",\"code\",\"program\"]]依單元建立多 POU 工作區: ・簽核已失效(規格內容在簽核後改變) ・會取代目前的「產生」頁點位表  繼續?"
+ },
+ {
+  "name": "E16B-31 主程式:每個 FB 一個實例、同名接線(pump_run 由 TransferPump 傳給 AlarmLamp)",
+  "pass": true,
+  "detail": "  u_TransferPump : FB_TransferPump;   u_AlarmLamp : FB_AlarmLamp; u_TransferPump(   pump_run => pump_run,   fault_lamp => fault_lamp); u_AlarmLamp(pump_run := pump_run, horn => horn);"
+ },
+ {
+  "name": "E16B-32 逐一產生 / 驗證:FB 帶單元規格(互鎖不變式、常數核對)全部通過 → 合併,流程 ⑥ 完成",
+  "pass": true,
+  "detail": " ✔ 工作區完成:3 個 POU 已驗證(本次處理 3 個,0.0 s),合併 71 行 → 編輯器[[],[],[]]"
+ },
+ {
+  "name": "E16B-33 合併後的程式:檔頭附規格極性與簽核狀態,兩個 FB 與主程式都在",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-34 POU 分頁顯示對應的規格單元",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-35 規格改變(85 → 90)→ 工作區 POU 需重新驗證、流程 ⑥ 取消",
+  "pass": true,
+  "detail": "req✔ draft✔ ans✔ full✔ sign▶ gen"
+ },
+ {
+  "name": "E16B-36 互鎖引用不存在的點位:儲存格紅框、產生按鈕停用;「產生」頁也會擋下(未呼叫 LLM)",
+  "pass": true,
+  "detail": "互鎖引用不存在的點位 / 常數:no_such_point"
+ },
+ {
+  "name": "E16B-36b 載入工作區範例 → 自動取消「使用控制規格」(不把不相干的規格送給 LLM)",
+  "pass": true,
+  "detail": "未使用:產生時不帶設定值、接線極性與互鎖,也不核對程式與規格是否一致"
+ },
+ {
+  "name": "E16B-37 重新整理後還原:規格(含表格修改)、使用控制規格、工作區的單元對應",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-38 取消「記住程式碼草稿」:規格 / 需求 / 回答立即清掉且不再寫入,重新整理後空白",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "E16B-39 匯入含 HTML 的規格:檢視與編輯都當文字顯示,不執行",
+  "pass": true,
+  "detail": "{\"img\":0,\"v\":\"\\\"><img src=x onerror=\\\"window.__xss=1\\\">'\"}"
+ },
+ {
+  "name": "E16B-40 手機版:編輯表格在框內捲動,頁面沒有水平捲動",
+  "pass": true,
+  "detail": "{\"w\":390,\"c\":390,\"t\":0}"
+ },
+ {
+  "name": "E16B-41 沒有頁面錯誤",
+  "pass": true,
+  "detail": ""
+ }
+]

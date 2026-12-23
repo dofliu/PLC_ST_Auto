@@ -26,6 +26,14 @@
   停止 / 跳脫類輸入的極性(NC 停止鈕寫成 `NOT stop` 才停機 → 馬達永遠無法啟動)、標成 hardwired 的輸出不得由程式寫入、
   責任為 plc_backup 的安全功能其輸入必須在程式中讀取)。訊息以 `spec:` 開頭,與 `check()` 的 Issue 相同格式。
 
+E16b(表格可自由輸入 + 依單元建立多 POU 工作區):
+- `spec_check` 另外攔下「產生時一定會失敗」的內容(error):名稱不是 ST 識別字 / 保留字、常數與點位同名、位址格式錯誤、
+  方向與位址不一致、型別放不進位址(例 REAL 放在 %IW96)、兩個輸出用同一個 %Q 位址;同一輸出由兩個單元驅動 → warning
+  (單元各自產生單一程式時仍可用,依單元建立工作區時會拒絕)。
+- `check_program` 認得單元對應的 FUNCTION_BLOCK(`pou` 欄位、與單元同名或 `FB_<單元>`):FB 的 I/O 走參數,**不要求 AT 位址**,
+  但點位必須是 VAR_INPUT / VAR_OUTPUT;hardwired 輸出不必宣告、不得出現在 FB 的輸出參數;規格仍是 TBD 的常數不得填數值;
+  合併後的 PROGRAM 只負責接線時另做接線檢查(hardwired 輸出被寫入、同一輸出由兩個 FB 驅動)。
+
 極性分析刻意保守(寧可漏報不誤報),只看兩種結構:
 ① 自保持指派 `out := (start OR out) AND <x>`:x 是頂層 AND 條件 → 運轉需要 x 為「正常值」;
 ② 同一個 IF 內對同一輸出有 `:= FALSE` 與 `:= TRUE` 的閂鎖:`:= FALSE` 分支條件的頂層 OR 項 `<x>` → x 為「跳脫值」時停止。
@@ -39,9 +47,10 @@ import json
 import os
 import re
 
-from .checker import Issue
-from .lexer import STError
-from .parser import Parser, parse
+from .checker import _BITS, Issue
+from .interpreter import INT_RANGES, SCALAR_TYPES
+from .lexer import KEYWORDS, STError
+from .parser import Parser, parse, parse_addr
 from .safety_lint import _words
 
 SPEC_VERSION = 1
@@ -78,6 +87,8 @@ def load_spec(path_or_text, base_dir=None):
     for k, u in enumerate(units):
         if not isinstance(u, dict) or not u.get("name"):
             raise STError(f"spec: units[{k}] 需要 name")
+        if not isinstance(u["name"], str):
+            raise STError(f"spec: units[{k}] 的 name 必須是文字(得到 {u['name']!r})")
         for key in ("io", "setpoints", "timeouts", "sequences", "interlocks", "safety_functions", "open_questions"):
             v = u.setdefault(key, [])
             if not isinstance(v, list):
@@ -133,13 +144,17 @@ def signoff_state(spec):
 
 # ---------------------------------------------------------------- 點位表
 def unit_tags_csv(unit):
-    """單元的 io → 點位表 CSV 文字(含選用的極性欄位),可直接給 `tags` / 產生流程使用。"""
+    """單元的 io → 點位表 CSV 文字(含選用的極性欄位),可直接給 `tags` / 產生流程使用。
+    E16b:方向 IN 卻帶 %Q 位址 = 讀取其他單元輸出的單元間訊號(舊版機架規劃會把位址複製過來)→ 位址留空,
+    在這個單元裡它只是一個輸入變數;保留 %Q 會讓整張點位表被判定錯誤而無法產生。"""
     cols = [c for c in IO_FIELDS if c in ("name", "type", "direction", "init", "comment", "address")
             or any(str(r.get(c) or "").strip() for r in unit["io"])]
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow(cols)
     for r in unit["io"]:
+        if str(r.get("direction") or "").strip().upper() == "IN" and str(r.get("address") or "").strip().upper().startswith("%Q"):
+            r = dict(r, address="")
         w.writerow([str(r.get(c) if r.get(c) is not None else "") for c in cols])
     return buf.getvalue()
 
@@ -160,9 +175,123 @@ def trip_value(r):
     return {"NC": False, "NO": True}.get(c)
 
 
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+
+
+def name_error(name):
+    """名稱不能當 ST 識別字 → 說明文字;可以 → None(E16b:表格可自由輸入名稱)。"""
+    nm = str(name or "").strip()
+    if not nm:
+        return "名稱不可空白"
+    if not _IDENT.match(nm):
+        return f"名稱 {nm!r} 不是合法的 ST 識別字(英文字母或底線開頭,只含英數字與底線)"
+    if nm.upper() in KEYWORDS:
+        return f"名稱 {nm} 是 ST 保留字"
+    return None
+
+
+def io_role(r):
+    """點位在程式中的角色:in / out / inout / var / const / retain;判斷不出來 → None。
+    direction 為 IN / OUT / INOUT 時以它為準,否則看直接位址(%I → in、%Q → out),再看 VAR / CONST / RETAIN。"""
+    d = str(r.get("direction") or "").strip().upper()
+    if d in ("IN", "OUT", "INOUT"):
+        return d.lower()
+    a = str(r.get("address") or "").strip().upper()
+    if a[:2] in ("%I", "%Q"):
+        return "in" if a[1] == "I" else "out"
+    return {"VAR": "var", "CONST": "const", "CONSTANT": "const", "RETAIN": "retain"}.get(d)
+
+
+def is_hard_output(r):
+    """由安全繼電器 / 安全 PLC 驅動的輸出(safety = hardwired):主控 PLC 程式不得寫入。"""
+    return io_role(r) == "out" and str(r.get("safety") or "").strip().lower() == "hardwired"
+
+
+def driven_elsewhere(spec, unit):
+    """由「其他單元」的輸出驅動的名稱(小寫)= 單元間訊號:在這個單元是輸入,但沒有現場接線。"""
+    return {str(r.get("name") or "").strip().lower() for u in spec["units"] if u is not unit
+            for r in u["io"] if io_role(r) == "out" and not is_hard_output(r) and str(r.get("name") or "").strip()}
+
+
+def polarity_needs(r, driven=False):
+    """BOOL 輸入需要寫清楚的極性欄位(E16b)。現場接線 → contact / active(NC 時加 fail_state);
+    標為 internal 且沒有位址(HMI / 通訊,沒有接線)→ 只需要 active(TRUE 代表什麼);單元間訊號、非 BOOL、非輸入 → 不需要。"""
+    is_in = str(r.get("direction") or "").upper() == "IN" or str(r.get("address") or "").upper().startswith("%I")
+    if not is_in or str(r.get("type") or "").strip().upper() != "BOOL":
+        return ()
+    if not str(r.get("address") or "").strip().upper().startswith("%I"):
+        if driven:
+            return ()
+        if str(r.get("kind") or "").strip().lower() == "internal":
+            return ("active",)
+    return ("contact", "active", "fail_state") if str(r.get("contact") or "").strip().upper() == "NC" else ("contact", "active")
+
+
+def base_type(t):
+    """型別名稱去掉長度(`STRING(20)` → `STRING`),大寫。"""
+    return re.sub(r"\s*[\[(].*$", "", str(t or "").strip().upper(), flags=re.S)
+
+
+def known_type(t):
+    b = base_type(t)
+    return b in INT_RANGES or b in SCALAR_TYPES or b in ("TIME_OF_DAY", "DATE_AND_TIME")
+
+
+def io_problem(r, driven=False):
+    """一列點位的方向 / 位址 / 型別矛盾 → 說明文字;沒有 → None。這些內容產生程式時一定會失敗,在規格檢查就說清楚。
+    driven:這個輸入由其他單元的同名輸出驅動(單元間訊號)→ 允許帶著該輸出的 %Q 位址。"""
+    a = str(r.get("address") or "").strip().upper()
+    if not a:
+        return None
+    d, t = str(r.get("direction") or "").strip().upper(), base_type(r.get("type"))
+    p = parse_addr(a)
+    if p is None:
+        return f"位址 {a} 不是合法的 IEC 直接位址(例 %I0.0、%Q0.1、%IW96)"
+    want = {"IN": "I", "OUT": "Q"}.get(d)
+    if want and p["area"] != want:
+        if d == "IN" and p["area"] == "Q" and driven:
+            return None
+        return f"direction {d} 與位址 {a} 不一致(IN 用 %I、OUT 用 %Q);改方向、改位址,或清空位址後「重新規劃機架」"
+    if d in ("INOUT", "CONST", "RETAIN"):
+        return f"direction {d} 不可指定位址 {a}"
+    bits = _BITS.get(t)
+    if bits and bits != p["bits"]:
+        tip = ";類比通道是 16 位元原始值,請把型別改成 INT(工程值在程式內換算)" if p["size"] == "W" and bits > 16 else ""
+        return f"型別 {t}({bits} 位元)放不進位址 {a}({p['bits']} 位元){tip}"
+    return None
+
+
+def address_users(spec):
+    """直接位址 → 使用它的點位:{(區域, 大小, 編號, 位元): {名稱小寫: [(單元, 列)…]}}(格式不合法的位址略過)。
+    同一位址有兩個以上名稱 = 兩個點位接到同一個通道(%IX0.0 與 %I0.0 視為相同)。"""
+    out = {}
+    for u in spec["units"]:
+        for r in u["io"]:
+            nm = str(r.get("name") or "").strip()
+            p = parse_addr(str(r.get("address") or "").strip())
+            if nm and p:
+                out.setdefault((p["area"], p["size"], p["index"], p["bit"]), {}).setdefault(nm.lower(), []).append((u, r))
+    return out
+
+
+def pou_names(unit):
+    """單元對應的 POU 名稱(依優先順序):有 `pou` 欄位時只認它;否則單元名稱,再來是工作區慣例 `FB_<單元>`(E16b)。"""
+    if str(unit.get("pou") or "").strip():
+        return [str(unit["pou"]).strip()]
+    nm = unit["name"]
+    return [nm] if nm.lower().startswith("fb_") else [nm, "FB_" + nm]
+
+
 # ---------------------------------------------------------------- 完整度檢查
 def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def const_value(row, key):
+    """設定值 / 逾時的**可採用**數值;TBD、不是數字,或來源仍標 tbd → None(prompt 要求宣告為 0 並註明 TBD)。
+    prompt 區段、程式一致性、情境、不變式代入都用同一個判斷(原本 prompt 說 TBD、一致性檢查卻拿數值比對,修正迴圈無解)。"""
+    v = row.get(key)
+    return v if _num(v) and str(row.get("source") or "").strip().lower() != "tbd" else None
 
 
 def _expr_names(expr_text):
@@ -218,8 +347,19 @@ def spec_check(spec):
         else:
             need(True, unit, item, "")
 
+    driven = {}  # 輸出名稱 → 驅動它的單元(E16b:單元間訊號、雙線圈)
+    for u in spec["units"]:
+        for r in u["io"]:
+            nm = str(r.get("name") or "").strip().lower()
+            if nm and io_role(r) == "out" and not is_hard_output(r) and u["name"] not in driven.get(nm, []):
+                driven.setdefault(nm, []).append(u["name"])
+
     for u in spec["units"]:
         un = u["name"]
+        if not str(u.get("pou") or "").strip() and name_error(un):
+            add("warning", un, "unit", f"單元{name_error(un)},不能當 PROGRAM / FUNCTION_BLOCK 名稱:請改名,或在 pou 指定 POU 名稱")
+        elif str(u.get("pou") or "").strip() and name_error(u["pou"]):
+            add("error", un, "unit", f"pou {name_error(u['pou'])}")
         io_names = {}
         for k, r in enumerate(u["io"]):
             nm = str(r.get("name") or "").strip()
@@ -230,10 +370,20 @@ def spec_check(spec):
             if nm.lower() in io_names:
                 add("error", un, item, "點位名稱重複")
             io_names[nm.lower()] = r
+            if name_error(nm):
+                add("error", un, item, name_error(nm))
             need(bool(str(r.get("type") or "").strip()), un, item, "缺少型別 type")
+            if r.get("type") and not known_type(r["type"]):
+                add("warning", un, item, f"型別 {r['type']} 不是標準 IEC 型別(BOOL、INT、REAL、TIME…);自訂型別要先在程式 / 工作區定義 TYPE")
+            others = [x for x in driven.get(nm.lower(), []) if x != un]
+            bad = io_problem(r, driven=bool(others))
+            if bad:
+                add("error", un, item, bad)
+            if others and io_role(r) == "out" and not is_hard_output(r) and un == driven[nm.lower()][0]:
+                add("warning", un, item, f"同一輸出由 {'、'.join(driven[nm.lower()])} 共 {len(others) + 1} 個單元驅動(雙線圈:後執行的會蓋掉前面的);"
+                                         "請把其中一個改名,或合併單元 —— 依單元建立工作區時會拒絕")
             d = str(r.get("direction") or "").upper()
             need(d in ("IN", "OUT", "INOUT", "VAR", "CONST", "RETAIN"), un, item, "缺少或不合法的 direction(IN / OUT …)")
-            is_in = d == "IN" or str(r.get("address") or "").upper().startswith("%I")
             is_bool = str(r.get("type") or "").upper() == "BOOL"
             c = str(r.get("contact") or "").upper()
             if c and c not in CONTACTS:
@@ -244,10 +394,12 @@ def spec_check(spec):
             sf = str(r.get("safety") or "").lower()
             if sf and sf not in SAFETY_LEVELS:
                 add("error", un, item, f"safety {r.get('safety')!r} 應為 none / backup / hardwired")
-            if is_in and is_bool:
-                need(c in CONTACTS, un, item, "BOOL 輸入沒有接點型式 contact(NO / NC)")
+            want = polarity_needs(r, driven=bool(others))
+            if want:
+                if "contact" in want:
+                    need(c in CONTACTS, un, item, "BOOL 輸入沒有接點型式 contact(NO / NC)")
                 need(bool(str(r.get("active") or "").strip()), un, item, "沒有寫 TRUE 代表什麼(active)")
-                if c == "NC":
+                if "fail_state" in want:
                     need(fs in ("TRUE", "FALSE"), un, item, "NC 輸入沒有寫斷線時讀到的值(fail_state,通常為 FALSE)")
                     if fs == "TRUE":
                         add("info", un, item, "NC 接點斷線時一般讀到 FALSE;fail_state 寫 TRUE 請再確認接線")
@@ -261,6 +413,10 @@ def spec_check(spec):
                 if not nm:
                     add("error", un, item, "缺少 name(程式中的常數名稱)")
                     continue
+                if name_error(nm):
+                    add("error", un, item, name_error(nm))
+                if nm.lower() in consts or nm.lower() in io_names:
+                    add("error", un, item, f"常數名稱與同單元的{'點位' if nm.lower() in io_names else '其他設定值 / 逾時'}重複,程式無法同時宣告")
                 consts[nm.lower()] = s
                 v = s.get(key)
                 if v is not None and not _num(v) and str(v).upper() != "TBD":
@@ -306,6 +462,16 @@ def spec_check(spec):
             item = f"question {q.get('id') or '#' + str(k + 1)}"
             ans = q.get("answer")
             need(ans is not None and str(ans).strip() != "", un, item, f"待確認:{q.get('question', '')}")
+    for key, by in address_users(spec).items():  # E16b:位址欄可自由輸入 → 不同名稱用到同一個通道
+        if len(by) < 2 or key[0] == "M":
+            continue
+        rows = [x[0] for x in by.values()]
+        who = "、".join(f"{r['name']}({u['name']})" for u, r in rows)
+        u, r = rows[-1]
+        a = str(r["address"]).strip().upper()
+        add("error" if key[0] == "Q" else "warning", u["name"], f"io {str(r['name']).strip()}",
+            f"位址 {a} 同時給了 {who}:" + ("兩個輸出會互相覆蓋,請各用一個位址" if key[0] == "Q" else
+                                            "兩個名稱讀同一個輸入,請確認是不是同一個點位(是的話用同一個名稱)"))
     st = signoff_state(spec)
     if st[0] != "valid":
         add("info" if st[0] == "unsigned" else "warning", "", "signoff", st[1])
@@ -410,21 +576,36 @@ def _bool_assign(stmts):
     return out
 
 
-def _pou(prog, unit, single):
-    want = str(unit.get("pou") or unit["name"]).lower()
-    if prog.get("name") and prog["name"].lower() == want:
-        return prog["name"], prog["decls"], prog["body"]
-    for fb in prog.get("fbs", {}).values():
-        if fb["name"].lower() == want:
-            gl = [d for d in prog["decls"] if d.get("glob")]
-            return fb["name"], fb["decls"] + gl, fb["body"]
-    if single and prog.get("name"):
-        return prog["name"], prog["decls"], prog["body"]
-    return None
+def _find_pou(prog, unit, single, pou=None):
+    """單元對應的 POU → (名稱, 宣告, 本體, 是否 FB / FUNCTION);找不到 → None。
+    pou:指定 POU 名稱(工作區的 POU 可以改名,只認這一個);否則依 pou_names(單元) 找。
+    single:規格只有一個單元、或已指定單元時,名稱對不上也以唯一的 POU 為對象。"""
+    gl = [d for d in prog["decls"] if d.get("glob")]
+    has_prog = _has_program(prog)
+    subs = {**prog.get("functions", {}), **prog.get("fbs", {})}
+    for nm in [pou] if pou else pou_names(unit):
+        key = str(nm).lower()
+        if has_prog and prog["name"].lower() == key:
+            return prog["name"], prog["decls"], prog["body"], False
+        if key in subs:
+            return subs[key]["name"], subs[key]["decls"] + gl, subs[key]["body"], True
+    if pou or not single:
+        return None
+    if not has_prog and len(prog.get("fbs", {})) == 1:  # 只有一個 FB 的檔案:原本對到空的 PROGRAM,每個點位都報「沒有宣告」
+        fb = next(iter(prog["fbs"].values()))
+        return fb["name"], fb["decls"] + gl, fb["body"], True
+    return (prog["name"], prog["decls"], prog["body"], False) if prog.get("name") else None
 
 
-def check_program(spec, src, unit=None):
-    """程式與規格一致性 → list[Issue](訊息以 `spec:` 開頭)。unit:單元名稱(規格有多個單元時依 POU 名稱自動對應)。"""
+def _has_program(prog):
+    """原始碼有沒有 PROGRAM 的內容(parse 對只有 FB 的檔案也會給預設名稱 Main)。"""
+    return bool(prog["body"]) or any(not d.get("glob") for d in prog["decls"])
+
+
+def check_program(spec, src, unit=None, pou=None):
+    """程式與規格一致性 → list[Issue](訊息以 `spec:` 開頭)。unit:單元名稱(規格有多個單元時依 POU 名稱自動對應);
+    pou:POU 名稱(E16b 工作區:POU 改名後仍用 unit 指定的單元檢查)。
+    單元在 FUNCTION_BLOCK、PROGRAM 只負責接線時,另檢查接線(check_wiring)。"""
     try:
         prog = parse(src)
     except STError as e:
@@ -435,30 +616,70 @@ def check_program(spec, src, unit=None):
         if not units:
             raise STError(f"spec: 找不到單元 {unit}(有:{', '.join(u['name'] for u in spec['units'])})")
     issues = []
-    matched = 0
+    matched, wired = 0, []  # wired:不是由 PROGRAM 本身實作的單元(在 FB 裡,或這份程式沒有它)
     for u in units:
-        found = _pou(prog, u, single=len(spec["units"]) == 1 or bool(unit))
+        found = _find_pou(prog, u, single=len(spec["units"]) == 1 or bool(unit), pou=pou)
+        if not found or found[3]:
+            wired.append(u)
         if not found:
             continue
         matched += 1
         issues += _check_unit(u, *found)
     if not matched:
         names = ", ".join(u["name"] for u in units)
-        issues.append(Issue("error", 0, f"spec: 程式中找不到規格單元 {names} 對應的 PROGRAM / FUNCTION_BLOCK"
-                                        f"(單元的 pou 欄位可指定 POU 名稱)"))
+        issues.append(Issue("error", 0, f"spec: 程式中找不到 POU {pou}(規格單元 {names})" if pou else
+                            f"spec: 程式中找不到規格單元 {names} 對應的 PROGRAM / FUNCTION_BLOCK"
+                            f"(單元的 pou 欄位可指定 POU 名稱)"))
+    elif wired and _has_program(prog):
+        issues += _wiring(wired, prog)
     st = signoff_state(spec)
     if st[0] == "stale":
         issues.append(Issue("warning", 0, f"spec: {st[1]}"))
     return issues
 
 
-def _check_unit(u, pou_name, decls, body):
-    issues = []
-    tag = f"spec[{u['name']}]"
-    dmap = {d["name"].lower(): d for d in decls}
-    stmts = list(_walk(body))
+def check_wiring(spec, src):
+    """只負責接線的 PROGRAM(工作區主程式)與規格:hardwired 輸出不得寫入、同一輸出不得由兩個 FB 實例驅動 → list[Issue]。
+    主程式的程式碼可以手動修改,也可以改由 LLM 產生 —— 每次驗證都重新檢查。語法錯誤交給 check(),這裡不重複。"""
+    try:
+        prog = parse(src)
+    except STError:
+        return []
+    return _wiring(spec["units"], prog)
 
-    # 被寫入的變數(指派目標、FB 呼叫的 => 輸出、VAR_IN_OUT 不追)與被讀取的變數
+
+def _wiring(units, prog):
+    out, written = [], _usage(list(_walk(prog["body"])))[0]
+    seen = set()
+    for u in units:
+        for r in u["io"]:
+            nm = str(r.get("name") or "").strip()
+            if not nm or (nm.lower(), "hard") in seen or not is_hard_output(r) or nm.lower() not in written:
+                continue
+            seen.add((nm.lower(), "hard"))
+            out.append(Issue("error", written[nm.lower()], f"spec[{u['name']}]: 主程式 {prog['name']} 寫入 {nm},但它標為 hardwired"
+                                                           "(由安全繼電器 / 安全 PLC 驅動),主控 PLC 程式不得寫入"))
+    names = {str(r.get("name") or "").strip().lower(): str(r["name"]).strip()
+             for u in units for r in u["io"] if r.get("name") and io_role(r) in ("out", "inout") and not is_hard_output(r)}
+    calls = {}
+    for s in prog["body"]:  # 只看最上層(每週期都會執行)的呼叫;IF / CASE 互斥分支中的寫法不判斷
+        if s[0] != "call":
+            continue
+        inst = _base_name(s[1])
+        for a in s[2]:
+            b = _base_name(a[2]) if a[1] == "=>" else None
+            if b in names and inst:
+                calls.setdefault(b, {}).setdefault(inst, s[3])
+    for b, by in calls.items():
+        if len(by) > 1:
+            who = "、".join(f"{i}(第 {ln} 行)" for i, ln in by.items())
+            out.append(Issue("error", max(by.values()), f"spec: 輸出 {names[b]} 同時由 {who} 寫入(雙線圈:後面的呼叫會蓋掉前面的);"
+                                                        "一個輸出只能由一個 FB 驅動"))
+    return out
+
+
+def _usage(stmts):
+    """敘述清單(_walk 展開後)→ (被寫入的變數 {名稱: 行}, 被讀取的變數 set)。寫入 = 指派目標、FB 呼叫的 => 輸出;VAR_IN_OUT 不追。"""
     written, read = {}, set()
     for s in stmts:
         if s[0] == "assign":
@@ -484,6 +705,16 @@ def _check_unit(u, pou_name, decls, body):
         elif s[0] == "for":
             for x in s[2:5]:
                 _collect_reads(x, read)
+    return written, read
+
+
+def _check_unit(u, pou_name, decls, body, fb=False):
+    """一個單元與它的 POU。fb=True:FUNCTION_BLOCK / FUNCTION —— I/O 走參數,由主程式接到實體位址。"""
+    issues = []
+    tag = f"spec[{u['name']}]"
+    dmap = {d["name"].lower(): d for d in decls}
+    stmts = list(_walk(body))
+    written, read = _usage(stmts)
 
     # ① I/O 宣告、型別、方向、位址
     for r in u["io"]:
@@ -491,13 +722,30 @@ def _check_unit(u, pou_name, decls, body):
         if not nm:
             continue
         d = dmap.get(nm.lower())
+        hard = is_hard_output(r)
+        role = {"in": "input", "out": "output", "inout": "inout"}.get(io_role(r))
         if not d:
-            issues.append(Issue("error", 0, f"{tag}: 規格的點位 {nm} 沒有在 {pou_name} 中宣告"))
+            if hard:  # E16b:安全迴路驅動的輸出不必宣告(要求宣告又禁止寫入,FB 介面會無解)
+                continue
+            how = {"input": ",請宣告在 VAR_INPUT", "output": ",請宣告在 VAR_OUTPUT", "inout": ",請宣告在 VAR_IN_OUT"}.get(role, "") if fb else ""
+            issues.append(Issue("error", 0, f"{tag}: 規格的點位 {nm} 沒有在 {pou_name} 中宣告{how}"))
             continue
         ln = d.get("line") or 0
-        t = str(r.get("type") or "").upper()
+        t = base_type(r.get("type"))
         if t and d["type"] and str(d["type"]).upper() != t:
             issues.append(Issue("error", ln, f"{tag}: {nm} 型別為 {d['type']},規格為 {t}"))
+        if fb:  # 主程式依規格的名稱與方向接線:介面不同就接不起來(或變成 FB 直接碰實體 I/O)
+            sec = {"input": "VAR_INPUT", "output": "VAR_OUTPUT", "inout": "VAR_IN_OUT"}
+            if hard and d["section"] in ("output", "inout"):
+                issues.append(Issue("error", ln, f"{tag}: {nm} 標為 hardwired(由安全繼電器 / 安全 PLC 驅動),不得放在 {pou_name} 的"
+                                                 f" {sec[d['section']]}(主程式接線後就會寫入它);請從介面移除"))
+            elif d.get("addr"):
+                issues.append(Issue("error", ln, f"{tag}: {nm} 在 {pou_name} 中用了 AT 位址 {d['addr']};FB 的 I/O 一律走參數"
+                                                 f"({sec.get(role, 'VAR_INPUT / VAR_OUTPUT')}),位址由主程式宣告"))
+            elif role and not hard and d["section"] != role:
+                issues.append(Issue("error", ln, f"{tag}: {nm} 宣告在 {sec.get(d['section'], 'VAR(內部變數)')},規格方向為 "
+                                                 f"{str(r.get('direction') or role).upper()},必須是 {sec[role]}(主程式依規格接線)"))
+            continue
         dirn = str(r.get("direction") or "").upper()
         want = {"IN": "input", "OUT": "output", "INOUT": "inout"}.get(dirn)
         addr = str(r.get("address") or "").upper()
@@ -512,11 +760,19 @@ def _check_unit(u, pou_name, decls, body):
     for kind, key, scale in (("setpoints", "value", 1), ("timeouts", "seconds", 1000)):
         for s in u[kind]:
             nm = str(s.get("name") or "").strip()
-            v = s.get(key)
-            if not nm or not _num(v):
+            v = const_value(s, key)
+            if not nm:
                 continue
             d = dmap.get(nm.lower())
             what = "設定值" if kind == "setpoints" else "逾時"
+            if v is None:  # E16b:規格仍是 TBD,程式卻有數值 = 有人(或 LLM)自行假設
+                got = _lit_value(d.get("init")) if d else None
+                if _num(got) and got != 0:
+                    shown = f"{got / 1000:g} s" if scale > 1 else f"{got}"
+                    issues.append(Issue("error", d.get("line") or 0, f"{tag}: {what} {nm} 在規格仍是 TBD,程式卻填了 {shown}:"
+                                                                    "數值不可自行假設,請先在規格填入數值與來源,或宣告為 "
+                                                                    f"{'T#0s' if scale > 1 else '0'} 並註明 TBD"))
+                continue
             if not d:
                 issues.append(Issue("warning", 0, f"{tag}: {what} {nm} = {v}{' s' if scale > 1 else ''} 沒有在程式中宣告為常數;"
                                                    f"數值可能直接寫死在程式中,建議宣告 VAR CONSTANT {nm}"))
@@ -546,8 +802,7 @@ def _check_unit(u, pou_name, decls, body):
     # ④ hardwired 輸出不得由程式寫入;plc_backup 的輸入必須被讀取
     for r in u["io"]:
         nm = str(r.get("name") or "").strip()
-        is_out = str(r.get("direction") or "").upper() == "OUT" or str(r.get("address") or "").upper().startswith("%Q")
-        if is_out and str(r.get("safety") or "").lower() == "hardwired" and nm.lower() in written:
+        if is_hard_output(r) and nm.lower() in written:
             issues.append(Issue("error", written[nm.lower()],
                                 f"{tag}: {nm} 標為 hardwired(由安全繼電器 / 安全 PLC 驅動),主控 PLC 程式不得寫入"))
     for f in u["safety_functions"]:

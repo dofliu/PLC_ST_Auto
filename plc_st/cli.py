@@ -530,6 +530,24 @@ def build_parser():
     spt.add_argument("file")
     spt.add_argument("--unit", help="單元名稱(規格只有一個單元時可省略)")
     spt.add_argument("-o", "--output", help="輸出 CSV 檔(預設 stdout)")
+    srn = sps.add_parser("rename-unit", help="單元改名(E16b)")
+    smg = sps.add_parser("merge-units", help="把單元併入另一個單元(E16b);同名項目內容不一致時列出衝突、規格不變")
+    srp = sps.add_parser("replan", help="點位改變後重新估算 I/O 與建議機架,沒有位址的點位配置到空通道(E16b;既有位址保留)")
+    sws = sps.add_parser("workspace", help="依單元建立多 POU 工作區(E16b):每個單元一個 FUNCTION_BLOCK(需求與單元情境由規格產生),"
+                                           "主程式為自動產生的接線程式;輸出可直接給 plc-st workspace")
+    for x in (srn, smg, srp, sws):
+        x.add_argument("file")
+    srn.add_argument("--unit", required=True, help="要改名的單元")
+    srn.add_argument("--name", required=True, help="新名稱")
+    smg.add_argument("--unit", required=True, help="要併入的單元(合併後移除)")
+    smg.add_argument("--into", required=True, help="目標單元")
+    srp.add_argument("--spare", type=int, metavar="PCT", help="I/O 預留百分比(預設沿用規格,沒有時 20)")
+    srp.add_argument("--rack-out", metavar="JSON", help="另存建議的機架組態")
+    for x in (srn, smg, srp):
+        x.add_argument("-o", "--output", help="輸出檔(預設覆寫原檔)")
+    sws.add_argument("--program", default="Main", help="主程式名稱(預設 Main)")
+    sws.add_argument("--profile", default="siemens-s7-1200", help="工作區的廠牌 profile(預設 siemens-s7-1200)")
+    sws.add_argument("-o", "--output", help="輸出工作區 JSON(預設 stdout)")
     t = sub.add_parser("tags", help="CSV 點位表 → VAR 宣告,或以 --format 匯出各廠牌標籤表")
     t.add_argument("file")
     t.add_argument("--format", help="tia(xlsx)|logix(CSV)|gxworks|sysmac|codesys(GVL);省略則輸出 VAR 宣告")
@@ -717,6 +735,10 @@ def _spec_interview(a):
         out = a.output or a.file
         for qid, what in done:
             print(f"寫回 {qid}:{what}", file=sys.stderr)
+        for x in spec["draft"].get("not_applied") or []:
+            print(f"未採用 {x['id']}:{x['msg']}", file=sys.stderr)
+        for x in spec["draft"].get("kept") or []:
+            print(f"保留:{x}", file=sys.stderr)
     text = json.dumps(spec, ensure_ascii=False, indent=1) + "\n"
     if a.rack_out:
         with open(a.rack_out, "w", encoding="utf-8") as f:
@@ -733,11 +755,54 @@ def _spec_interview(a):
     return 0
 
 
+def _spec_edit_cmd(a):
+    """E16b:單元改名 / 合併、重新規劃機架、依單元建立多 POU 工作區(與「規格」頁相同的函式)。"""
+    from . import spec_edit as se
+    from .spec import load_spec
+    spec = load_spec(a.file)
+    if a.spec_cmd == "workspace":
+        ws = se.workspace_from_spec(spec, a.program)
+        get_profile(a.profile)
+        out = {"description": f"由控制規格「{spec.get('project') or '未命名'}」依單元建立;主程式為自動產生的接線程式,FB 由 LLM 依規格產生"
+                              "(或把 requirement 換成 file 使用既有程式)。",
+               "profile": a.profile, "tags_csv": ws["tags_csv"], "spec": spec, "pous": ws["pous"]}
+        text = json.dumps(out, ensure_ascii=False, indent=1) + "\n"
+        for w in ws["warnings"]:
+            print(f"warning: {w}", file=sys.stderr)
+        if a.output:
+            with open(a.output, "w", encoding="utf-8") as f:
+                f.write(text)
+            print(f"wrote {a.output}({len(ws['pous'])} 個 POU:{'、'.join(p['name'] for p in ws['pous'])})", file=sys.stderr)
+        else:
+            sys.stdout.write(text)
+        return 0
+    if a.spec_cmd == "rename-unit":
+        spec, notes = se.rename_unit(spec, a.unit, a.name)
+    elif a.spec_cmd == "merge-units":
+        spec, notes = se.merge_units(spec, a.unit, a.into)
+    else:
+        spec, notes = se.replan(spec, a.spare)
+        notes += (spec["plan"].get("rack_notes") or [])
+        if a.rack_out:
+            with open(a.rack_out, "w", encoding="utf-8") as f:
+                json.dump(spec["plan"]["rack"], f, ensure_ascii=False, indent=2)
+                f.write("\n")
+    with open(a.output or a.file, "w", encoding="utf-8") as f:
+        json.dump(spec, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    for n in notes:
+        print(n, file=sys.stderr)
+    print(f"wrote {a.output or a.file}" + (";簽核已失效,請重新簽核" if spec.get("signoff") else ""), file=sys.stderr)
+    return 0
+
+
 def spec_cmd(a):
-    """E13 / E14 控制規格:check / sign / tags / scenario / prompt / header。"""
+    """E13 / E14 控制規格:check / sign / tags / scenario / prompt / header;E16b:rename-unit / merge-units / replan / workspace。"""
     from .spec import format_spec_check, load_spec, sign, spec_check, unit_tags_csv
     if a.spec_cmd in ("draft", "refine"):
         return _spec_interview(a)
+    if a.spec_cmd in ("rename-unit", "merge-units", "replan", "workspace"):
+        return _spec_edit_cmd(a)
     spec = load_spec(a.file)
     if a.spec_cmd == "check":
         res = spec_check(spec)

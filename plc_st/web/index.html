@@ -72,7 +72,7 @@ pre{background:var(--surface-2);border:1px solid var(--bd);border-radius:var(--r
 .er{color:var(--er)}.wn{color:var(--wn)}.ok{color:var(--ok)}
 pre.er{background:var(--er-bg);border-color:color-mix(in srgb,var(--er) 35%,transparent)}
 pre.ok{background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 35%,transparent)}
-.hint{color:var(--fg-muted);font-size:var(--fs-sm)}
+.hint{color:var(--fg-muted);font-size:var(--fs-sm)}.hint.er{color:var(--er)}.hint.wn{color:var(--wn)}.hint.ok{color:var(--ok)}  /* 狀態文字:原本 .hint 蓋掉 .er,錯誤訊息顯示成灰色 */
 .inline{font-size:var(--fs-sm);margin-left:var(--sp-1)}
 .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:var(--fg-muted);font-size:var(--fs-sm);border:1px dashed var(--bd-strong);border-radius:var(--r-md);padding:var(--sp-4);margin-top:var(--sp-2);text-align:center}
 .empty .ico{width:22px;height:22px}
@@ -141,6 +141,7 @@ kbd{font:var(--fs-xs) var(--font-code);border:1px solid var(--bd-strong);border-
 .codebar{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;flex:none}
 .codebar input[type=file]{width:auto;max-width:230px;margin-top:var(--sp-2)}
 #tabpane{overflow:auto;padding:var(--sp-3);min-width:0;min-height:0}
+#tabpane,.tab{position:relative}  /* .sr 等絕對定位元素以頁籤為準:否則會撐高整頁,跳到欄位時連標題列一起捲走 */
 .tab{display:none}.tab.on{display:block;animation:fade var(--dur) ease-out}
 /* UI8 寬螢幕(≥1600px)雙頁籤:右側同時顯示兩個頁籤,各自捲動 */
 #dualbtn,#dualbar{display:none}
@@ -261,7 +262,7 @@ details.batch summary{cursor:pointer;font-size:var(--fs-sm);color:var(--fg-muted
 label.scnms{display:flex;align-items:center;gap:6px;margin:0;color:var(--fg-muted)}
 label.scnms input{width:72px;padding:4px 6px;text-align:right;font-family:var(--font-code)}
 #tstbtn{margin-left:auto}
-.scnwrap{overflow:auto;max-height:44vh;margin-top:var(--sp-2);border:1px solid var(--bd);border-radius:var(--r-md)}
+.scnwrap{position:relative;overflow:auto;max-height:44vh;margin-top:var(--sp-2);border:1px solid var(--bd);border-radius:var(--r-md)}
 table.scn{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:var(--fs-sm)}
 table.scn th{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--fg-muted);font-weight:600;text-align:left;padding:5px 6px;border:0;border-bottom:1px solid var(--bd);white-space:nowrap}
 table.scn th .hint{font-weight:400;margin-left:6px;font-size:var(--fs-xs)}
@@ -576,9 +577,44 @@ table.scn.rkch .iss{display:inline;margin:0;padding:0 2px;border:0;background:tr
 .sptbl code{font-size:var(--fs-xs)}
 .spunit h3{margin:var(--sp-2) 0 4px;font-size:var(--fs-md)}
 .spunit h4{margin:var(--sp-2) 0 2px;font-size:var(--fs-sm);color:var(--fg-muted)}
-.spwrap{overflow-x:auto}
+.spwrap{position:relative;overflow-x:auto}
 .spsign .row{align-items:flex-end}.spsign .st{margin-top:var(--sp-2)}
 #spjson{min-height:180px;font:var(--fs-xs) var(--font-code)}
+/* E16b:規格表格編輯、用規格產生 */
+.spiss li[data-item]{cursor:pointer}.spiss li[data-item]:hover{background:color-mix(in srgb,var(--fg) 5%,transparent)}
+.spiss button.it{margin:0 4px 0 0;padding:0 5px;background:transparent;color:inherit;border:1px solid var(--bd);border-radius:4px;font:var(--fs-xs) var(--font-code);text-align:left}
+.spiss button.it:hover{border-color:var(--ac);color:var(--ac)}
+.spq.bad label b{color:var(--er)}.spq .badge{margin-left:6px}
+.tbdb{margin:0;padding:0 7px;font:600 var(--fs-sm) var(--font-ui);background:var(--wn-bg);color:var(--wn);border:1px dashed color-mix(in srgb,var(--wn) 60%,transparent);border-radius:4px}
+.tbdb:hover{border-style:solid;background:var(--wn-bg)}
+.spstale{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-1);font-size:var(--fs-sm)}.spstale button{margin:0;padding:2px 9px;font-size:var(--fs-sm)}
+.sptool{position:sticky;top:calc(-1*var(--sp-3));z-index:4;display:flex;flex-wrap:wrap;gap:4px var(--sp-2);align-items:center;background:var(--surface);border-bottom:1px solid var(--bd);padding:4px 0 6px}
+body.dual .sptool{top:0}
+.sptool button{margin:0;padding:3px 10px}.sptool #spedst{flex:1 1 16em;min-width:0;white-space:pre-line;overflow-wrap:anywhere;max-height:9em;overflow:auto}
+.sped{border:1px solid var(--bd);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3) var(--sp-3);margin-top:var(--sp-3)}
+.sped label{margin-top:var(--sp-1)}
+.spuh{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-2);align-items:flex-end}.spuh>div{flex:1 1 9em;min-width:0}.spuh>.gr{flex:3 1 14em}.spuh>.ops{flex:0 1 auto;display:flex;gap:4px;align-items:center}.spuh>.ops:empty{display:none}
+.spuh .ops select{width:auto;padding:4px 6px;font-size:var(--fs-sm)}.spuh .ops button{margin:0;padding:4px 8px;white-space:nowrap}
+.sped .spfn{min-height:44px;font-family:var(--font-ui)}
+.sped .sptbl{table-layout:fixed}.sped .spio{min-width:71em}.sped .spsp{min-width:42em}.sped .spto,.sped .spsf{min-width:36em}.sped .spil{min-width:42em}
+.sped .sptbl td{padding:2px 3px;vertical-align:middle}.sped .sptbl td.c{text-align:center}
+.sped .sptbl input:not([type=checkbox]),.sped .sptbl select,.spseq input{padding:3px 6px;font-size:var(--fs-sm)}
+.sped .sptbl input[data-f=name],.sped .sptbl input[data-f=address],.sped input.cd{font-family:var(--font-code)}
+.sped .sptbl input[type=checkbox]{width:16px;height:16px;accent-color:var(--ac)}
+.sped .sptbl td button{margin:0;padding:3px 6px}
+.sped th.w0{width:2.9em}.sped th.wp{width:3.5em}.sped th.w1{width:5.7em}.sped th.w2{width:6.4em}.sped th.ws{width:8em}.sped th.w3{width:10.5em}.sped .spto .w3{width:14em}.sped .sptbl th,.sped .sptbl td{overflow:hidden}.sped .sptbl td{overflow:visible}
+.sped .bad,.sped .sv-er{border-color:var(--er);box-shadow:0 0 0 2px var(--er-bg)}.sped .sv-td{border-color:var(--wn);background:var(--wn-bg)}.sped .sv-wn{border-color:var(--wn)}
+.sped .ping{animation:spping 1s ease-out}@keyframes spping{0%{box-shadow:0 0 0 6px var(--ac-bg)}100%{box-shadow:none}}
+.spadd{padding:2px 10px!important;margin:2px 0 0!important;font-size:var(--fs-sm)}
+.spseq{display:grid;grid-template-columns:minmax(8em,1fr) minmax(0,3fr) auto;gap:var(--sp-2);align-items:start;margin-bottom:4px}.spseq textarea{min-height:44px;padding:4px 7px;font:var(--fs-sm)/1.5 var(--font-ui)}.spseq button{margin:0;padding:4px 7px}
+.spgu{display:flex;flex-wrap:wrap;gap:4px var(--sp-3);align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--bd)}.spgu .nm{display:flex;flex-wrap:wrap;gap:0 var(--sp-2);align-items:baseline;overflow-wrap:anywhere}.spgu .acts{display:flex;flex-wrap:wrap;gap:4px}.spgu .acts button{margin:0;padding:4px 10px}
+#spgenout{margin-top:var(--sp-2)}#spgenout .spblk{white-space:pre-line;overflow-wrap:anywhere;max-height:260px;overflow:auto}
+#spgenout button.iss{display:block;width:100%;text-align:left;background:transparent;border:0;margin:0;padding:1px 6px;font:var(--fs-sm)/1.5 var(--font-code);cursor:pointer;overflow-wrap:anywhere}#spgenout button.iss.er{color:var(--er)}#spgenout button.iss.wn{color:var(--wn)}#spgenout button.iss:hover{background:color-mix(in srgb,var(--fg) 8%,transparent)}
+.spuse{display:flex;flex-wrap:wrap;gap:2px var(--sp-2);align-items:center;border:1px solid var(--bd);border-radius:var(--r-md);background:var(--surface-2);padding:4px 10px;margin:var(--sp-2) 0}
+.spuse label.chk{margin:0}.spuse select{width:auto;padding:3px 6px;font-size:var(--fs-sm)}.spuse #usespecst{flex:1 1 14em;min-width:0;overflow-wrap:anywhere}.spuse button{margin:0;padding:2px 9px;font-size:var(--fs-sm)}
+.sctodo{display:flex;flex-wrap:wrap;gap:4px var(--sp-2);align-items:center;font-size:var(--fs-sm);color:var(--wn)}.sctodo button{margin:0;padding:1px 8px;font-size:var(--fs-xs)}
+table.scn tr.trow td{background:color-mix(in srgb,var(--wn-bg) 60%,transparent);padding-top:2px;padding-bottom:4px}
+@media (max-width:640px){.spseq{grid-template-columns:minmax(0,1fr) auto}.spseq textarea{grid-column:1/-1;grid-row:2}.spgu .acts button{flex:1 1 100%;justify-content:center}}
 </style></head><body>
 <a class="skip" href="#code" onclick="mview('code')">跳到程式碼編輯器</a>
 <!-- 內嵌 SVG 圖示(離線,無外部 CDN) -->
@@ -678,7 +714,7 @@ END_PROGRAM</textarea></div></div>
  <div class="card" id="spempty"><div class="empty"><svg class="ico"><use href="#i-spec"/></svg>還沒有控制規格 — 輸入客戶需求後按「AI 擬出規格草稿」,或載入範例 / 匯入既有規格 JSON</div></div>
  <div class="card" id="spsum" hidden></div>
  <div class="card" id="spqcard" hidden><h2>❓ 待確認問題<span class="badge" id="spqn"></span></h2>
-  <p class="hint">逐題回答(例:<code>85 %</code>、<code>30 秒</code>、<code>NC,TRUE=急停未按下,斷線 FALSE,hardwired</code>、<code>safety_relay</code>、互鎖題回答「確認」或 <code>expr: …</code>)。數值 / 極性 / 安全責任的回答會確定性寫回規格(不經 LLM)。</p>
+  <p class="hint">逐題回答(例:<code>85 %</code>、<code>30 秒</code>、<code>NC,TRUE=急停未按下,斷線 FALSE,hardwired</code>、<code>safety_relay</code>、互鎖題回答「確認」或 <code>expr: …</code>),或直接在下方「規格內容」表格填寫(對應的題目會自動結案)。數值 / 極性 / 安全責任的回答會確定性寫回規格(不經 LLM);看不懂或有歧義的回答不會寫入,並說明原因。</p>
   <div id="spqs"></div>
   <div class="spbar"><button id="sprefbtn" onclick="spRefine()"><svg class="ico"><use href="#i-check"/></svg>帶入回答再整理</button>
    <label class="chk" title="除了確定性寫回,也請 LLM 依回答更新規格(同樣經來源把關;會花 token)"><input type="checkbox" id="spusellm"> 也請 LLM 依回答更新規格</label>
@@ -693,6 +729,14 @@ END_PROGRAM</textarea></div></div>
    <div style="flex:0 0 auto"><button id="spsignbtn" onclick="spSign()">簽核規格</button></div></div>
   <div id="spsignst" class="st" aria-live="polite"></div>
  </div>
+ <div class="card" id="spgen" hidden><h2><svg class="ico"><use href="#i-gen"/></svg>用規格產生</h2>
+  <p class="hint">規格會帶進 LLM 的提示(設定值、接線極性、互鎖、安全責任),產生後再自動核對:點位與常數和規格一致、互鎖在每個掃描週期都成立。沒有寫進規格的數值不會由 LLM 決定。</p>
+  <div id="spgenst" class="st" aria-live="polite"></div>
+  <div id="spgenu"></div>
+  <div class="spbar"><button type="button" id="spwsbtn" onclick="spWorkspace()" title="每個單元一個 FUNCTION_BLOCK(由 LLM 依規格產生,各自有單元情境),主程式是依規格自動產生的接線程式"><svg class="ico"><use href="#i-flow"/></svg>依單元建立多 POU 工作區</button>
+   <button type="button" class="s" id="sprackbtn" onclick="spToRack()"><svg class="ico"><use href="#i-rack"/></svg>建議機架 → 模擬頁</button></div>
+  <div id="spgenout" aria-live="polite"></div>
+ </div>
 </div>
 <div class="tab on" id="tab_gen">
  <div class="card"><h2><svg class="ico"><use href="#i-rag"/></svg>需求輸入<span class="seg" role="group" aria-label="產生方式"><button type="button" id="genmode_s" class="on" aria-pressed="true" onclick="wsMode(false)" title="一次產生一支 PROGRAM">單一程式</button><button type="button" id="genmode_w" aria-pressed="false" onclick="wsMode(true)" title="把程式拆成多個 POU(FUNCTION_BLOCK / FUNCTION / TYPE / PROGRAM):先逐一產生並驗證 FB,再由主程式組裝">多 POU 工作區</button></span></h2>
@@ -706,6 +750,7 @@ END_PROGRAM</textarea></div></div>
    <fieldset id="wsform" role="tabpanel">
     <div class="wshead"><div><label for="wskind">種類</label><select id="wskind"><option value="fb">FUNCTION_BLOCK</option><option value="function">FUNCTION</option><option value="type">TYPE</option><option value="program">PROGRAM</option></select></div>
      <div><label for="wsname">名稱</label><input id="wsname" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="wsnameerr"></div>
+     <div id="wsunitw" hidden><label for="wsunit">規格單元</label><select id="wsunit" title="驗證與產生這個 POU 時帶入的規格單元:設定值、極性、互鎖不變式;「依名稱對應」會找名稱相同或 FB_<單元> 的單元"></select></div>
      <div class="wsmv"><button type="button" class="ghost" id="wsup" onclick="wsMove(-1)" title="上移(依序產生:被呼叫的 POU 要在前面;PROGRAM 固定最後)" aria-label="上移">↑</button><button type="button" class="ghost" id="wsdown" onclick="wsMove(1)" title="下移" aria-label="下移">↓</button><button type="button" class="ghost" id="wsdel" onclick="wsDel()" title="刪除這個 POU" aria-label="刪除這個 POU"><svg class="ico"><use href="#i-trash"/></svg></button></div></div>
     <div id="wsnameerr" class="hint er" aria-live="polite"></div>
     <div class="seg" id="wssrc" role="group" aria-label="POU 來源"><button type="button" data-src="llm" aria-pressed="true">由 LLM 依需求產生</button><button type="button" data-src="code" aria-pressed="false">使用既有程式碼(只驗證)</button></div>
@@ -740,6 +785,7 @@ END_PROGRAM</textarea></div></div>
   <div id="tagpv" aria-live="polite"></div>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-gen"/></svg>LLM 產生</h2>
+  <div class="spuse" id="spuse" hidden><label class="chk" title="E16b:把「規格」頁的控制規格帶進提示與驗證:設定值常數、接線極性、互鎖不變式、程式與規格一致檢查"><input type="checkbox" id="usespec"> 使用控制規格</label><span id="usespecw"><label for="usespecu" class="sr">規格單元</label><select id="usespecu"></select></span><span id="usespecst" class="hint" aria-live="polite"></span><button type="button" class="ghost" onclick="tab('spec')">檢視規格</button></div>
   <label class="chk"><input type="checkbox" id="userag"> 使用 RAG 文件檢索</label>
   <label class="chk" id="usescnw" title="靜態檢查通過後,再用「測試」頁的情境在虛擬 PLC 執行,不符時回饋 LLM 修正"><input type="checkbox" id="usescn" checked> 以「測試」頁情境驗證並修正</label>
   <button id="genbtn" onclick="gen()"><svg class="ico"><use href="#i-gen"/></svg><span id="genbtnt">產生 ST</span></button><button type="button" id="genstop" class="ghost" onclick="genStop()" hidden title="停止產生(已完成的輪次保留在時間軸)">■ 停止</button><span id="genst" class="inline" aria-live="polite"></span>
@@ -893,7 +939,7 @@ END_PROGRAM</textarea></div></div>
   <p class="hint" id="pricehint">產生時間軸會顯示每輪與總計的輸入 / 輸出 tokens(服務端回報值);填入單價後另外估算費用。單價請依 provider 官方價目表自行填寫,本工具不內建價格。</p>
  </div>
  <div class="card"><h2><svg class="ico"><use href="#i-set"/></svg>介面記憶</h2>
-  <p class="hint">會記住 provider/model/base URL、修正輪數、輸出上限、token 單價、廠牌 profile、模擬參數、最後的頁籤、分欄寬度、程式碼草稿與多 POU 工作區(只存在這台瀏覽器;取消「記住程式碼草稿」時工作區內容也不記住)。<b>API Key 一律不儲存。</b></p>
+  <p class="hint">會記住 provider/model/base URL、修正輪數、輸出上限、token 單價、廠牌 profile、模擬參數、最後的頁籤、分欄寬度、程式碼草稿、多 POU 工作區與控制規格(需求文字、規格內容、尚未送出的回答)(只存在這台瀏覽器;取消「記住程式碼草稿」時工作區與控制規格也不記住,並立即清掉)。<b>API Key 一律不儲存。</b></p>
   <div class="row"><label style="display:flex;align-items:center;gap:6px;margin:0"><input type="checkbox" id="keepcode" checked style="width:auto">記住程式碼草稿</label>
   <button class="s" type="button" onclick="clearMem()" style="flex:0 0 auto"><svg class="ico"><use href="#i-trash"/></svg>清除記憶</button></div>
  </div>
@@ -935,14 +981,14 @@ function mview(v){document.body.classList.toggle('mv-code',v=='code');document.q
 matchMedia('(max-width:820px)').addEventListener('change',e=>{if(!e.matches)mview('tab')});
 // ---- UI7:設定記憶(localStorage,前綴 plcst.;API Key 永不儲存) ----
 const MEM_IDS=['prov','model','base','rounds','maxtok','pricein','priceout','userag','usescn','embsel','scan','cycles','dur','longmode','keepcode','tagfmt','tagaddr','tagslots'],MEM_NEVER=['key','embkey'];
-const mem={get(k,d){try{const v=localStorage.getItem('plcst.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('plcst.'+k,JSON.stringify(v))}catch(e){}}};
+const mem={get(k,d){try{const v=localStorage.getItem('plcst.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('plcst.'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('plcst.'+k)}catch(e){}}};
 function memSave(){const o={};for(const id of MEM_IDS){const e=$(id);if(e)o[id]=e.type=='checkbox'?e.checked:e.value}o.profile=$('profile').value||mem.get('settings',{}).profile;mem.set('settings',o)}
 function memLoad(){const o=mem.get('settings',{});for(const id of MEM_IDS){const e=$(id);if(!e||!(id in o)||MEM_NEVER.includes(id))continue;
  if(e.type=='checkbox')e.checked=!!o[id];else if(e.tagName=='SELECT'){if([...e.options].some(x=>x.value==o[id]))e.value=o[id]}else e.value=o[id]}}
 function memCode(){if($('keepcode').checked)mem.set('code',$('code').value);else try{localStorage.removeItem('plcst.code')}catch(e){}}
 function clearMem(){try{Object.keys(localStorage).filter(k=>k.startsWith('plcst.')&&k!='plcst.theme').forEach(k=>localStorage.removeItem(k))}catch(e){}setSplit(50,false);
  Object.assign(wsig,{view:'all',hide:[],pins:[]});wsigApply(false);asm.ok.clear();asmRender();rk.zoom='fit';rackClear();toast('已清除介面記憶(主題偏好保留)','ok')}
-document.addEventListener('change',e=>{if(MEM_IDS.includes(e.target.id)||e.target.id=='profile')memSave();if(e.target.id=='keepcode'){memCode();if(typeof wsPersist=='function')wsPersist()}});
+document.addEventListener('change',e=>{if(MEM_IDS.includes(e.target.id)||e.target.id=='profile')memSave();if(e.target.id=='keepcode'){memCode();if(typeof wsPersist=='function')wsPersist();if(typeof spSave=='function')spSave()}});
 document.addEventListener('input',e=>{if(MEM_IDS.includes(e.target.id))memSave()});
 // ---- UI7:可拖曳分欄(滑鼠/觸控/鍵盤),25%–75%,雙擊或 Enter 還原 ----
 // UI8:雙頁籤時分欄比例另外記憶(預設程式碼 34%,讓右側兩欄夠寬)
@@ -980,9 +1026,9 @@ function busy(){const ev=window.event,b=ev&&ev.target&&ev.target.closest&&ev.tar
  return()=>{if(b){b.classList.remove('busy');b.disabled=false}}}
 
 async function api(p,b,sig){const r=await fetch(p,{method:b?'POST':'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined,signal:sig});
- const j=await r.json();if(!r.ok){const er=new Error(j.error||r.status);if(j.usage)er.usage=j.usage;throw er}return j}
+ const j=await r.json();if(!r.ok){const er=new Error(j.error||r.status);er.status=r.status;if(j.usage)er.usage=j.usage;throw er}return j}
 function show(id,html,cls){const e=$(id);e.hidden=false;e.className=cls||'';e.innerHTML=html}
-const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));  // 引號也跳脫:同一個函式用在內文與屬性值
 function fileTo(id,target){$(id).onchange=async e=>{const f=e.target.files[0];if(f){$(target).value=await f.text();if(target!='code')$(target).dispatchEvent(new Event('input'));toast('已載入 '+f.name,'info')}}}
 fileTo('reqfile','req');fileTo('tagsfile','tags');fileTo('codefile','code');
 api('/api/version').then(v=>{$('ver').textContent='v'+v.version;$('pyver').textContent=v.python;DEFM=v.default_models||{};llmPill()}).catch(()=>{});
@@ -1066,11 +1112,11 @@ async function chk(silent){clearTimeout(ed.timer);const seq=++ed.seq,done=silent
 function dl(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([$('code').value]));a.download='program.st';a.click()}
 // M40:串流產生 —— /api/generate/stream 回傳 NDJSON,每一輪完成即更新時間軸與編輯器;可中途停止
 let genCtl=null;
-function genBody(){return{requirement:$('req').value,tags_csv:$('tags').value,provider:$('prov').value,model:$('model').value,api_key:$('key').value,base_url:$('base').value,profile:$('profile').value,max_rounds:+$('rounds').value,max_tokens:+$('maxtok').value||undefined,use_rag:$('userag').checked,scenario:$('usescn').checked?$('scn').value:''}}
+function genBody(){return{requirement:$('req').value,tags_csv:$('tags').value,provider:$('prov').value,model:$('model').value,api_key:$('key').value,base_url:$('base').value,profile:$('profile').value,max_rounds:+$('rounds').value,max_tokens:+$('maxtok').value||undefined,use_rag:$('userag').checked,scenario:$('usescn').checked?$('scn').value:'',...spBody()}}
 function genLive(info,tl,pend){const k=tl.length;renderTL({...info,timeline:tl},pend?(k?`第 ${k} 輪修正中…`:'初稿產生中…'):'');
  $('genst').textContent=pend?` ${info.pou?info.pou+':':''}${k?`第 ${k} 輪修正中`:'初稿產生中'}…(已完成 ${k} 輪)`:'';pill('st_llm',pend?`⟳ LLM 產生中 ${k}/${(info.max_rounds??0)+1}`:'LLM:'+$('prov').value+($('model').value?'·'+$('model').value:''),pend?'wn':'');
  const li=$('gentl').querySelector('li.pend')||$('gentl').querySelector('li:last-child');if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'})}  // 進行中列保持在畫面內
-function genFinish(j){$('code').value=j.code;asm.gen=true;asmRefresh();renderTL(j);chkPill(j.issues);$('genst').textContent=` 完成(修正 ${j.rounds} 輪,RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok')}
+function genFinish(j){$('code').value=j.code;asm.gen=true;asmRefresh();renderTL(j);chkPill(j.issues);$('genst').textContent=` 完成(修正 ${j.rounds} 輪,RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok');if(j.spec&&!j.issues.some(i=>i.severity=='error'))spGenDone(j.spec.hash)}
 // onRound(ev):E8b 工作區把每輪程式碼放進 POU 分頁(不改編輯器);省略時照舊更新編輯器
 async function genStream(body,sig,info,tl,onRound){const r=await fetch('/api/generate/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:sig});
  if(r.status==404||!r.body)return null;  // 舊伺服器:改用一次性 API
@@ -1089,8 +1135,10 @@ async function genStream(body,sig,info,tl,onRound){const r=await fetch('/api/gen
 // 送去驗證只會讓每一輪修正都卡在 unknown variable,甚至誘導 LLM 加入不相干的變數。回傳這些變數名稱(要略過),否則 null。
 // FB 成員/陣列元素(t.Q、a[1])不列入:內部實例名稱本來就由程式決定,維持 M9 行為(回饋給 LLM)。
 function scnMismatch(){if(!$('usescn').checked)return null;let s;try{s=JSON.parse($('scn').value)}catch(e){return null}
- const ls=$('tags').value.split(/\r?\n/).filter(l=>l.trim()),hd=(ls[0]||'').split(',').map(x=>x.trim().toLowerCase()),ni=hd.indexOf('name');if(ni<0)return null;
- const known=new Set(ls.slice(1).map(l=>(l.split(',')[ni]||'').trim().toLowerCase()).filter(Boolean));if(!known.size)return null;
+ const ls=$('tags').value.split(/\r?\n/).filter(l=>l.trim()),hd=(ls[0]||'').split(',').map(x=>x.trim().toLowerCase()),ni=hd.indexOf('name');
+ const known=new Set(ni<0?[]:ls.slice(1).map(l=>(l.split(',')[ni]||'').trim().toLowerCase()).filter(Boolean));
+ if(sp.use&&sp.res){const u=spUnits().find(x=>x.name==sp.unit);if(u)SPCONST.forEach(k=>u[k].forEach(x=>known.add(spLow(x.name))))}  // E16b:規格的點位與常數也算已知
+ if(!known.size)return null;
  ($('req').value.match(/[A-Za-z_]\w*/g)||[]).forEach(w=>known.add(w.toLowerCase()));
  const vs=new Set();(Array.isArray(s.steps)?s.steps:[]).forEach(st=>['set','expect','observe'].forEach(k=>{if(st&&st[k]&&typeof st[k]=='object')Object.keys(st[k]).forEach(n=>{n=n.trim();if(/^[A-Za-z_]\w*$/.test(n))vs.add(n)})}));
  (Array.isArray(s.feedback)?s.feedback:[]).forEach(r=>{const n=String(r&&r.target||'').trim();if(/^[A-Za-z_]\w*$/.test(n))vs.add(n)});// E7 回授規則的目標
@@ -1108,7 +1156,7 @@ async function tagGuard(){const t=$('tags').value;if(!t.trim())return true;let j
  const tr=$('tagpv').querySelector('tr.bad');if(tr){const w=tr.closest('.scnwrap');if(w)w.scrollTop=Math.max(0,tr.offsetTop-30);$('tagpv').scrollIntoView({block:'center'})}
  return false}
 async function gen(){if(wsOn())return wsGen();if(genCtl)return;const done=busy();genCtl=new AbortController();$('genstop').hidden=false;$('genst').className='inline';$('genst').textContent=' 產生中…';
- if(!(await tagGuard())){genCtl=null;$('genstop').hidden=true;done();return}  // 先標示進行中(同步)再檢查點位表,避免檢查期間重複觸發或讀到上一次的「完成」
+ if(!(await spGuard())||!(await tagGuard())){genCtl=null;$('genstop').hidden=true;done();return}  // 先標示進行中(同步)再檢查點位表,避免檢查期間重複觸發或讀到上一次的「完成」
  const info={provider:$('prov').value,model:$('model').value,max_rounds:+$('rounds').value},tl=[];genLive(info,tl,true);$('genout').hidden=true;
  const mm=scnMismatch(),mmv=mm?mm.slice(0,4).join(', ')+(mm.length>4?'…':''):'',mmNote=mm?`;已略過情境驗證:情境變數 ${mmv} 不在點位表也不在需求文字`:'';
  if(mm)toast(`「測試」頁情境用到的變數 ${mmv} 不在點位表也不在需求文字,看起來是別的程式的情境,本次略過情境驗證。請先到「測試」頁載入這個程式的情境`,'wn',7000);
@@ -1142,7 +1190,7 @@ async function ragSample(){const done=busy();try{await ragInfo();const j=await a
 async function ragDemo(){let info;try{info=await ragInfo()}catch(e){toast('讀取範例失敗:'+e.message,'er');return}const d=info.demo;
  const dirty=[[$('req'),'需求文字'],[$('tags'),'點位表'],[$('scn'),'「測試」頁情境']].filter(([e])=>e.value.trim()&&e.value!=e.defaultValue&&e.value.trim()!=(e===$('scn')?JSON.stringify(d.scenario,null,1):e===$('tags')?d.tags_csv:d.requirement).trim()).map(x=>x[1]);
  if(dirty.length&&!confirm(`會取代目前的${dirty.join('、')},確定?`))return;
- if(wsOn())wsMode(false);
+ if(wsOn())wsMode(false);spOff('範例 SOP ');
  $('req').value=d.requirement;$('tags').value=d.tags_csv;tagPreview();
  $('scn').value=JSON.stringify(d.scenario,null,1);if(scn.mode=='table')scnFromJson();else $('scn').dispatchEvent(new Event('input'));
  $('userag').checked=true;$('usescn').checked=true;memSave();tab('gen');$('genbtn').scrollIntoView({block:'center'});
@@ -1181,7 +1229,7 @@ function renderTagPv(j){const cnt={};j.rows.forEach(r=>{if(!r.error)cnt[tagRole(
   +(j.errors?`<span class="badge no">✘ ${j.errors} 處錯誤</span>`:j.rows.length?'<span class="badge ok">✔ 可轉成 VAR 宣告</span>':'')
   +(j.warnings?`<span class="badge wn" id="tagpvwarn">⚠ ${j.warnings} 項安全提醒</span>`:'')
   +(j.fatal?`<span class="iss er">${esc(j.fatal)}</span>`:'');
- const rows=j.rows.map(r=>`<tr class="${r.error?'bad':r.warn?'warn':''}"><td>${r.line}</td><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${r.section&&SECL[tagRole(r)]?esc(SECL[tagRole(r)][0]):esc(r.direction)}</td><td>${esc(r.address||'')}</td><td>${esc(r.init)}</td><td class="cm">${r.error?'✘ '+esc(r.error):r.warn?'⚠ '+esc(r.warn)+(r.comment?'<br>'+esc(r.comment):''):esc(r.comment)}</td></tr>`).join('');
+ const rows=j.rows.map(r=>`<tr class="${r.error?'bad':r.warn?'warn':''}"><td>${r.line}</td><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td>${r.section&&SECL[tagRole(r)]?esc(SECL[tagRole(r)][0]):esc(r.direction)}</td><td>${esc(r.address||'')}</td><td>${esc(r.init)}</td><td class="cm">${r.error?'✘ '+esc(r.error):r.warn?'⚠ '+esc(r.warn)+(r.comment?'<br>'+esc(r.comment):''):esc(r.comment)}${r.note&&!r.error?` <span class="hint pol">${esc(r.note)}</span>`:''}</td></tr>`).join('');
  $('tagpv').innerHTML=`<div class="tagsum"><b style="font-size:var(--fs-sm)">點位預覽</b>${sum}</div>`+(rows?`<div class="scnwrap" style="max-height:26vh"><table class="scn tagpv"><thead><tr><th>行</th><th>名稱</th><th>型別</th><th>方向</th><th>位址</th><th>初值</th><th>說明</th></tr></thead><tbody>${rows}</tbody></table></div>`:'')}
 $('tags').addEventListener('input',()=>{clearTimeout(tagT);tagT=setTimeout(tagPreview,250)});
 let genTL=[];
@@ -1503,6 +1551,7 @@ function scnRender(){fbRender();const tb=$('scnbody');tb.innerHTML=scn.rows.map(
  <td class="c-w"><div class="wait"><input data-i="${i}" data-k="n" type="number" min="0" value="${esc(r.n)}" aria-label="步驟 ${i+1} 等待"><select data-i="${i}" data-k="unit" aria-label="步驟 ${i+1} 等待單位"><option value="ms"${r.unit=='ms'?' selected':''}>ms</option><option value="cyc"${r.unit!='ms'?' selected':''}>週期</option></select></div></td>
  <td>${f('expect','motor=TRUE')}</td>
  <td class="c-a"><button class="ghost" type="button" data-act="up" data-i="${i}" title="上移" aria-label="步驟 ${i+1} 上移"${i?'':' disabled'}>↑</button><button class="ghost" type="button" data-act="down" data-i="${i}" title="下移" aria-label="步驟 ${i+1} 下移"${i<scn.rows.length-1?'':' disabled'}>↓</button><button class="ghost" type="button" data-act="del" data-i="${i}" title="刪除" aria-label="刪除步驟 ${i+1}"><svg class="ico"><use href="#i-trash"/></svg></button></td></tr>`+
+ (r.rest&&r.rest.todo?`<tr class="trow"><td></td><td colspan="5"><div class="sctodo"><span>📝 待補:${esc(typeof r.rest.todo=='string'?r.rest.todo:JSON.stringify(r.rest.todo))}</span><button type="button" class="ghost" data-act="todo" data-i="${i}" title="已補上預期輸出 → 移除這個備註" aria-label="步驟 ${i+1} 的待補備註:標示已補好">✓ 已補好</button></div></td></tr>`:'')+
  (res?`<tr class="rrow ${cls}"><td></td><td colspan="5" class="res">${res}</td></tr>`:'')}).join('')
   ||'<tr><td colspan="6"><div class="empty" style="margin:0">尚無步驟 — 按「新增步驟」開始</div></td></tr>'}
 $('scnbody').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i,k=t.dataset.k;if(!k)return;scn.rows[i][k]=t.value;
@@ -1510,6 +1559,7 @@ $('scnbody').addEventListener('input',e=>{const t=e.target,i=+t.dataset.i,k=t.da
 $('scnbody').addEventListener('change',e=>{if(e.target.dataset.k=='unit'){scn.rows[+e.target.dataset.i].unit=e.target.value;scnToJson()}});
 $('scnbody').addEventListener('focusin',e=>{const k=e.target.dataset&&e.target.dataset.k;if(k=='set'||k=='expect')scn.focus=e.target});
 $('scnbody').addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(!b)return;const i=+b.dataset.i,R=scn.rows;
+ if(b.dataset.act=='todo'){delete R[i].rest.todo;scnToJson();scnRender();return}
  if(b.dataset.act=='del')R.splice(i,1);else{const j=b.dataset.act=='up'?i-1:i+1;[R[i],R[j]]=[R[j],R[i]]}scn.res=null;scnToJson();scnRender()});
 $('scnscan').addEventListener('input',()=>{if(scn.mode=='table')scnToJson()});
 function scnAdd(){if(scn.mode!='table')scnMode('table');scn.rows.push({name:'step'+(scn.rows.length+1),set:'',expect:'',unit:'ms',n:100,rest:{}});scn.res=null;scnToJson();scnRender();
@@ -1604,14 +1654,14 @@ const WSK={fb:'FUNCTION_BLOCK',function:'FUNCTION',program:'PROGRAM',type:'TYPE'
 const WSST={none:['○','未驗證',''],run:['⟳','進行中','run'],ok:['✔','已驗證','ok'],fail:['✘','驗證未通過','no']};
 const ws={on:false,pous:[],cur:0,nid:1,merged:null,svt:0,vt:0};
 const wsOn=()=>ws.on,wsP=()=>ws.pous[ws.cur],escA=s=>esc(s).replace(/"/g,'&quot;');
-function wsNew(kind,name,o){return{id:ws.nid++,kind,name,src:kind=='type'?'code':'llm',req:'',code:'',scn:'',st:'none',res:null,tlj:null,...(o||{})}}
+function wsNew(kind,name,o){return{id:ws.nid++,kind,name,src:kind=='type'?'code':'llm',req:'',code:'',scn:'',unit:'',st:'none',res:null,tlj:null,...(o||{})}}
 // 不記住程式碼草稿時,工作區內容也不記住(只記住模式);取消勾選時立即覆寫(原本要等下一次工作區變更才清掉,重新整理仍會還原)
 function wsPersist(){clearTimeout(ws.svt);const keep=$('keepcode').checked;
- mem.set('ws',keep?{on:ws.on,cur:ws.cur,pous:ws.pous.map(p=>({kind:p.kind,name:p.name,src:p.src,req:p.req,code:p.code,scn:p.scn,st:p.st=='run'?'none':p.st,res:p.st=='run'?null:p.res}))}:{on:ws.on})}
+ mem.set('ws',keep?{on:ws.on,cur:ws.cur,pous:ws.pous.map(p=>({kind:p.kind,name:p.name,src:p.src,req:p.req,code:p.code,scn:p.scn,unit:p.unit,sh:p.sh,st:p.st=='run'?'none':p.st,res:p.st=='run'?null:p.res}))}:{on:ws.on})}
 function wsSave(){clearTimeout(ws.svt);ws.svt=setTimeout(wsPersist,250)}
 function wsLoad(){const o=mem.get('ws',null),keep=$('keepcode').checked;
  if(o&&Array.isArray(o.pous)&&keep)ws.pous=o.pous.filter(p=>p&&WSK[p.kind]).map(p=>wsNew(p.kind,String(p.name||''),{src:p.src=='code'||p.kind=='type'?'code':'llm',
-  req:String(p.req||''),code:String(p.code||''),scn:String(p.scn||''),st:p.st=='ok'||p.st=='fail'?p.st:'none',res:p.res&&typeof p.res=='object'?p.res:null}));
+  req:String(p.req||''),code:String(p.code||''),scn:String(p.scn||''),unit:String(p.unit||''),sh:String(p.sh||''),st:p.st=='ok'||p.st=='fail'?p.st:'none',res:p.res&&typeof p.res=='object'?p.res:null}));
  ws.cur=Math.max(0,Math.min(o?o.cur|0:0,ws.pous.length-1));wsMode(!!(o&&o.on),true);
  if(o&&o.pous&&!keep)wsPersist()}  // 設定已關閉卻還留著舊內容(舊版或其他分頁寫入)→ 不還原並清掉
 function wsMode(on,init){if(genCtl&&!init){toast('產生中,請先停止','wn');return}ws.on=!!on;if(ws.on&&!ws.pous.length)ws.pous=[wsNew('program','Main',{req:$('req').value})];
@@ -1619,11 +1669,11 @@ function wsMode(on,init){if(genCtl&&!init){toast('產生中,請先停止','wn');
  $('genbtnt').textContent=ws.on?'逐一產生 / 驗證':'產生 ST';
  $('genbtn').title=ws.on?'依分頁順序處理每個 POU(LLM 產生,或只驗證既有程式碼;已驗證的略過),任何一個未通過就停止;全部通過後合併放進編輯器':'';
  [['genmode_s',!ws.on],['genmode_w',ws.on]].forEach(([id,v])=>{$(id).classList.toggle('on',v);$(id).setAttribute('aria-pressed',v)});
- if(ws.on)wsRender();if(!init)wsSave()}
+ if(ws.on)wsRender();if(!init)wsSave();if(typeof spUseUi=='function')spUseUi()}
 function wsRender(){wsTabs();wsPane();wsMergeRender()}
 function wsTabs(){const P=ws.pous;
  $('wstabs').innerHTML=P.map((p,i)=>{const s=WSST[p.st]||WSST.none;
-  return`<button type="button" role="tab" id="wst${i}" data-i="${i}" aria-selected="${i==ws.cur}" aria-controls="wsform" tabindex="${i==ws.cur?0:-1}" title="${WSK[p.kind]} ${escA(p.name)} · ${s[1]}"><span class="k">${WSA[p.kind]}</span><span class="nm">${esc(p.name||'(未命名)')}</span><span class="stt ${s[2]}">${s[0]}<span class="sr">${s[1]}</span></span></button>`}).join('');
+  return`<button type="button" role="tab" id="wst${i}" data-i="${i}" aria-selected="${i==ws.cur}" aria-controls="wsform" tabindex="${i==ws.cur?0:-1}" title="${WSK[p.kind]} ${escA(p.name)} · ${s[1]}${p.unit?' · 規格單元 '+escA(p.unit):''}"><span class="k">${WSA[p.kind]}</span><span class="nm">${esc(p.name||'(未命名)')}</span><span class="stt ${s[2]}">${s[0]}<span class="sr">${s[1]}</span></span></button>`}).join('');
  if(P.length)$('wsform').setAttribute('aria-labelledby','wst'+ws.cur);
  $('wsaddk').querySelector('option[value=program]').disabled=P.some(p=>p.kind=='program')}
 function wsSrcUi(p){const llm=p.src=='llm'&&p.kind!='type';
@@ -1639,7 +1689,13 @@ function wsPane(){const p=wsP();$('wsempty').hidden=!!p;$('wsform').hidden=!p;if
  $('wsscnbox').hidden=p.kind=='type';$('wsscnbox').open=!!p.scn.trim();$('wsscnt').textContent=p.kind=='program'?'整合情境':'單元情境';
  $('wsscnh').textContent=p.kind=='program'?'選用 · 在主程式(含前面已驗證的 POU)上執行;合併時也會放到「測試」頁'
   :'選用 · 自動產生測試外殼,set / expect 直接用'+(p.kind=='function'?' FUNCTION 的參數名稱,回傳值為 result':' FB 的參數名稱');
- $('wsscn').value=p.scn;wsScnBadge();wsVars();wsResRender(p)}
+ $('wsscn').value=p.scn;wsUnitUi();wsScnBadge();wsVars();wsResRender(p)}
+// E16b:POU 對應的規格單元(「使用控制規格」勾選時才顯示);驗證 / 產生帶上規格,規格改變後要重新驗證(p.sh = 驗證時的規格雜湊)
+function wsUnitUi(){const p=wsP(),on=sp.use&&!!sp.res&&!!p&&p.kind!='type';$('wsunitw').hidden=!on;if(!on)return;const U=spUnits(),s=$('wsunit');
+ s.innerHTML=`<option value="">${p.kind=='program'?'(主程式:核對接線)':'(依名稱對應)'}</option>`+U.map(u=>`<option value="${escA(u.name)}">${esc(u.name)}</option>`).join('')+(p.unit&&!U.some(u=>u.name==p.unit)?`<option value="${escA(p.unit)}">⚠ ${esc(p.unit)}(規格中沒有)</option>`:'');s.value=p.unit||''}
+$('wsunit').addEventListener('change',()=>{const p=wsP();if(!p)return;p.unit=$('wsunit').value;wsDirty(ws.cur)});
+const wsSpec=p=>sp.use&&sp.res?{spec:sp.res.spec,unit:p.unit&&spUnits().some(u=>u.name==p.unit)?p.unit:undefined}:{};
+function wsSpecSync(){const h=spHashOn();if(!h)return;const i=ws.pous.findIndex(p=>(p.st=='ok'||p.st=='fail')&&p.kind!='type'&&p.sh!=h);if(i<0)return;wsDirty(i);if(ws.on)toast('控制規格已改變:工作區的 POU 需要重新驗證','wn',4000)}
 function wsNameCheck(){const p=wsP(),v=$('wsname').value.trim();let m='';
  if(!/^[A-Za-z_]\w*$/.test(v))m='名稱必須是識別字(英文字母或底線開頭,只含英數字與底線)';
  else if(ws.pous.some(q=>q!==p&&q.name.toLowerCase()==v.toLowerCase()))m=`名稱 ${v} 與其他 POU 重複`;
@@ -1709,7 +1765,7 @@ async function wsExample(){if(genCtl)return;const id=($('wsexsel')&&$('wsexsel')
   const tg=$('tags');if(ex.tags_csv&&tg.value.trim()&&tg.value!=tg.defaultValue&&tg.value.trim()!=ex.tags_csv.trim())dirty.push('「產生」頁點位表');
   if(ex.rack&&rk.cfg&&JSON.stringify(rk.cfg)!=JSON.stringify(ex.rack))dirty.push('「模擬」頁機架組態');
   if(dirty.length&&!confirm(`載入範例「${ex.name}」會取代目前的${dirty.join('、')},確定?`))return;
-  ws.pous=ex.pous.map(p=>wsNew(p.kind,p.name,{src:p.code?'code':'llm',req:p.requirement||'',code:p.code||'',scn:p.scenario||''}));ws.cur=0;ws.merged=null;
+  ws.pous=ex.pous.map(p=>wsNew(p.kind,p.name,{src:p.code?'code':'llm',req:p.requirement||'',code:p.code||'',scn:p.scenario||''}));ws.cur=0;ws.merged=null;spOff('載入的工作區範例');
   let pf='';if(ex.profile&&$('profile').value!=ex.profile&&[...$('profile').options].some(o=>o.value==ex.profile)){$('profile').value=ex.profile;$('profile').dispatchEvent(new Event('change',{bubbles:true}));pf=`,Profile 改為 ${ex.profile}`}
   wsRender();wsSave();const extra=[];
   if(ex.tags_csv){tg.value=ex.tags_csv;tagPreview();extra.push(`點位表 ${ex.tags_csv.trim().split('\n').length-1} 點`)}
@@ -1744,6 +1800,7 @@ async function wsGen(only){if(genCtl)return;const err=wsPlanErr(only);
  const done=busy();genCtl=new AbortController();$('genstop').hidden=false;$('genst').className='inline';$('genst').textContent=' 工作區處理中…';$('genout').hidden=true;$('wsform').disabled=true;
  const t0=performance.now();let n=0,failed=-1;
  try{const k0=ws.pous.findIndex(p=>p.st!='ok'),idx=only!=null?[only]:k0<0?[]:ws.pous.map((_,i)=>i).slice(k0);  // 後面的 POU 以前面的已驗證版本為前提 → 一律重跑
+  if(!(await spGuard()))return;
   if(idx.some(i=>ws.pous[i].kind=='program'&&ws.pous[i].src=='llm')&&!(await tagGuard()))return;  // 點位表只給 PROGRAM
   for(const i of idx){if(genCtl.signal.aborted)throw new DOMException('stopped','AbortError');ws.cur=i;wsRender();n++;if(!(await wsRunOne(i))){failed=i;break}}
   if(genCtl.signal.aborted)throw new DOMException('stopped','AbortError');  // 最後一個 POU 驗證期間按了「停止」→ 不合併、不改編輯器
@@ -1763,38 +1820,38 @@ async function wsRunOne(i){const P=ws.pous,p=P[i],label=`POU ${i+1}/${P.length} 
  const verified=P.slice(0,i).map(x=>x.code.trim()).filter(Boolean).join('\n\n'),scenario=p.kind!='type'?p.scn.trim():'';
  const after=()=>{for(let k=i+1;k<P.length;k++)if(P[k].st=='ok'||P[k].st=='fail'){P[k].st='none';P[k].res=null}};  // 後面的 POU 需重新驗證
  if(llm)after();  // 重新產生會換掉程式碼:開始前就讓後面的 POU 失效(之後產生失敗或停止也維持失效)
- p.st='run';p.res=null;wsTabs();if(P[ws.cur]===p)wsResRender(p);wsMergeRender();
+ const sh=spHashOn();p.st='run';p.res=null;wsTabs();if(P[ws.cur]===p)wsResRender(p);wsMergeRender();
  const info={provider:$('prov').value,model:$('model').value,max_rounds:+$('rounds').value,pou:label,wsid:p.id},tl=[],old=p.code;
  try{let j;
   if(!llm){$('genst').textContent=` ${label}:驗證中…`;const t0=performance.now();
-   j=await api('/api/workspace/verify',{kind:p.kind,name:p.name,code:p.code,verified,scenario,profile:$('profile').value},genCtl&&genCtl.signal);
+   j=await api('/api/workspace/verify',{kind:p.kind,name:p.name,code:p.code,verified,scenario,profile:$('profile').value,...wsSpec(p)},genCtl&&genCtl.signal);
    if(j.code.trim()!==old.trim())after();  // 驗證時取出目標 POU(去掉重寫的已驗證 POU 等)改變了程式碼;只差前後空白不算
    const ne=j.issues.filter(x=>x.severity=='error').length;
    p.tlj={provider:'既有程式碼(只驗證)',model:'',verify:true,pou:label,wsid:p.id,
     timeline:[{round:0,label:'驗證',code:j.code,issues:j.issues,errors:ne,warnings:j.issues.length-ne,ms:Math.round(performance.now()-t0)}]}}
   else{genLive(info,tl,true);
-   const body={...genBody(),requirement:p.req,pou_kind:p.kind,pou_name:p.name,verified,scenario,tags_csv:p.kind=='program'?$('tags').value:''};
+   const body={...genBody(),unit:undefined,...wsSpec(p),requirement:p.req,pou_kind:p.kind,pou_name:p.name,verified,scenario,tags_csv:p.kind=='program'?$('tags').value:''};
    j=await genStream(body,genCtl.signal,info,tl,ev=>{p.code=ev.code;if(P[ws.cur]===p)$('wscode').value=ev.code});
    if(!j)j=await api('/api/generate',body,genCtl&&genCtl.signal);
    p.tlj={...info,...j,pou:label,wsid:p.id}}
   p.code=j.code;renderTL(p.tlj);
-  const ne=j.issues.filter(x=>x.severity=='error').length;p.res={issues:j.issues,scenario:j.scenario||null,rounds:j.rounds||0};p.st=ne?'fail':'ok';
+  const ne=j.issues.filter(x=>x.severity=='error').length;p.res={issues:j.issues,scenario:j.scenario||null,rounds:j.rounds||0};p.st=ne?'fail':'ok';p.sh=sh;
   wsTabs();if(P[ws.cur]===p)wsPane();wsMergeRender();wsSave();return !ne}
  catch(e){if(e.name=='AbortError'){p.st='none';  // 停止 / 失敗的時間軸也留在該 POU(驗證被停止時不再顯示上一次的「驗證通過」)
    p.tlj=llm?{...info,timeline:tl,stopped:true}:{provider:'既有程式碼(只驗證)',model:'',verify:true,pou:label,wsid:p.id,timeline:[],stopped:true};renderTL(p.tlj);throw e}
   p.st='fail';p.res={error:e.message};if(llm){p.tlj={...info,timeline:tl,failed:true,usage:e.usage};renderTL(p.tlj)}
   wsTabs();if(P[ws.cur]===p)wsPane();return false}}
-function wsSig(){return ws.pous.map(p=>p.kind+'\u0001'+p.name+'\u0001'+p.code).join('\u0002')}
+function wsSig(){return ws.pous.map(p=>p.kind+'\u0001'+p.name+'\u0001'+p.code).join('\u0002')+'\u0003'+spHashOn()}
 async function wsMerge(auto){if(genCtl&&auto!==true){toast('產生中,請先停止','wn');return false}const items=ws.pous.filter(p=>p.code.trim());
  if(!items.length){toast('工作區還沒有任何程式碼可以合併(先產生或貼上 POU 程式碼)','wn');return false}
  const done=auto===true?()=>{}:busy();
- try{const j=await api('/api/workspace/merge',{pous:items.map(p=>({name:p.name,code:p.code})),profile:$('profile').value},auto===true&&genCtl?genCtl.signal:undefined);
+ try{const j=await api('/api/workspace/merge',{pous:items.map(p=>({name:p.name,code:p.code,unit:p.unit||undefined})),profile:$('profile').value,spec:sp.use&&sp.res?sp.res.spec:undefined},auto===true&&genCtl?genCtl.signal:undefined);
   $('code').value=j.code;memCode();asm.gen=true;asmRefresh();
   const prog=ws.pous.find(p=>p.kind=='program'&&p.scn.trim());let note='';
   if(prog){if($('scn').value.trim()!=prog.scn.trim()){$('scn').value=prog.scn;if(!scnFromJson(true))scnMode('json');$('scn').dispatchEvent(new Event('input'))}
    note=`${prog.name} 的整合情境已放到「測試」頁`}
   ws.merged={sig:wsSig(),lines:j.code.replace(/\n$/,'').split('\n').length,pous:j.pous,issues:j.issues,unverified:ws.pous.filter(p=>p.st!='ok').map(p=>p.name),note};
-  wsMergeRender();const ne=j.issues.filter(i=>i.severity=='error').length;
+  wsMergeRender();const ne=j.issues.filter(i=>i.severity=='error').length;if(j.spec&&!ne&&!ws.merged.unverified.length)spGenDone(j.spec.hash);
   if(auto!==true)toast(`已合併 ${ws.merged.lines} 行放進編輯器${ne?`(check ${ne} 個錯誤)`:''}${note?';'+note:''}`,ne?'wn':'ok',5000);
   return true}
  catch(e){if(e.name=='AbortError')throw e;ws.merged={error:e.message};wsMergeRender();toast('合併失敗:'+e.message,'er',6000);return false}
@@ -2185,84 +2242,280 @@ $('rkjson').addEventListener('input',()=>{clearTimeout(rk.jt);rk.jt=setTimeout((
  rkSetCfg(c,true)},500)});
 ['input','codeset'].forEach(t=>ed.ta.addEventListener(t,rkSched));$('tags').addEventListener('input',rkSched);$('profile').addEventListener('change',rkSched);
 {const c=mem.get('rack',null);if(c&&typeof c=='object'&&!Array.isArray(c)){rk.cfg=c;$('rkjson').value=JSON.stringify(c,null,1)}}
-// ---- E16:「規格」頁籤(客戶需求 → AI 規格草稿 → 待確認問題 → 完整度 → 簽核)----
-const sp={res:null,ex:null,ans:{},init:null};
+// ---- E16:「規格」頁籤(客戶需求 → AI 規格草稿 → 待確認問題 → 完整度 → 簽核 → 用規格產生)----
+// E16b:規格內容可直接在表格編輯(sp.mode = 'edit')。每次編輯只改 sp.res.spec 的對應欄位,350 ms 後送 /api/spec/check(settle)
+// 更新完整度 / 問題 / 簽核;正在編輯的表格不重畫(焦點、游標、中文輸入法組字不受影響)。sp.rev = 編輯序號、sp.chk = 已檢查到的序號:
+// 比新編輯晚回來的舊回應一律丟掉。sp.hist = 復原點(JSON 文字)。規格任何內容改變 → 簽核立即顯示失效。
+const sp={res:null,ex:null,ans:{},init:null,mode:'view',rev:0,chk:0,t:0,hist:[],last:'',use:false,unit:'',gen:null,out:null,hold:false,op:null};
 const SPSRC={user:'使用者',doc:'文件',tbd:'TBD'},SPRESP={safety_relay:'認證安全繼電器',safety_plc:'認證安全 PLC',plc_backup:'PLC 功能層備援(非安全等級)'};
+const SPMEM=['spec','specreq','specans','specuse','specgen'];
 function spInit(){if(!sp.init)sp.init=api('/api/spec/examples').then(x=>{sp.ex=x;$('spexsel').innerHTML=x.specs.map(s=>`<option value="${escA(s.id)}">${esc(s.name)}</option>`).join('')}).catch(e=>{sp.init=null;toast('讀取範例規格失敗:'+e.message,'er')});return sp.init}
 function spLLM(extra){return Object.assign({provider:$('prov').value,model:$('model').value,api_key:$('key').value,base_url:$('base').value,max_tokens:+$('maxtok').value||undefined},extra)}
-function spSave(){mem.set('spec',sp.res?sp.res.spec:null);mem.set('specans',sp.ans)}
-const spTbd=v=>v===undefined||v===null||v===''||String(v).toUpperCase()=='TBD';
-const spCell=(v,show)=>spTbd(v)?'<td class="tbd">TBD</td>':`<td>${esc(show!==undefined?show:v)}</td>`;
+// 需求文字、規格、回答與程式碼草稿同等敏感:取消「記住程式碼草稿」時不保存並立即清掉(E16a 漏了這一項)。
+// sp.hold:重新整理後還原失敗(伺服器沒回應)時保留瀏覽器裡的規格,不可被空白內容覆寫
+function spSave(){if(!$('keepcode').checked){SPMEM.forEach(mem.del);return}
+ if(!sp.hold)mem.set('spec',sp.res?sp.res.spec:null);mem.set('specans',sp.ans);mem.set('specreq',$('spreq').value);mem.set('specuse',{on:sp.use,unit:sp.unit});mem.set('specgen',sp.gen)}
+const spTbd=v=>v===undefined||v===null||v===''||String(v).toUpperCase()=='TBD',spStr=v=>v===undefined||v===null?'':String(v),spLow=v=>spStr(v).trim().toLowerCase();
+const spUnits=()=>sp.res?sp.res.spec.units:[],spHashOn=()=>sp.use&&sp.res?sp.res.hash:'';
 async function spDraft(){const req=$('spreq').value.trim();if(!req){toast('先輸入客戶需求文字','wn');$('spreq').focus();return}
  if(sp.res&&!confirm('AI 草稿會取代目前的規格(可先「下載規格 JSON」保存)。繼續?'))return;
  const done=busy(),st=$('spst');st.className='hint';st.textContent=`AI 擬稿中…(${$('prov').value})`;
- try{const r=await api('/api/spec/draft',spLLM({requirement:req}));sp.ans={};spShow(r);
+ try{const r=await api('/api/spec/draft',spLLM({requirement:req}));spReset();spShow(r);
   const u=r.usage&&r.usage.calls?` · ${r.usage.input_tokens}+${r.usage.output_tokens} tokens`:'';
   st.className='hint ok';st.textContent=`✔ 草稿完成:${r.units.length} 個單元、待確認 ${r.questions.length} 題、改回 TBD ${r.reverted.length} 項${u}`;
-  toast('規格草稿完成:請逐題回答待確認問題','ok')}
+  toast('規格草稿完成:請逐題回答待確認問題(或直接在「規格內容」表格填寫)','ok')}
  catch(e){st.className='hint er';st.textContent='✘ '+e.message}finally{done()}}
-async function spCheck(spec,quiet){try{const r=await api('/api/spec/check',{spec});spShow(r);return r}catch(e){if(!quiet)toast('規格無法載入:'+e.message,'er');throw e}}
+function spReset(){sp.ans={};sp.hist=[];sp.last='';sp.mode='view';sp.unit='';sp.gen=null;sp.out=null;$('spapplied').innerHTML='';$('sprefst').textContent=''}
+async function spCheck(spec,quiet,settle){try{const r=await api('/api/spec/check',{spec,settle:settle||undefined});spShow(r);return r}catch(e){if(!quiet)toast('規格無法載入:'+e.message,'er',6000);throw e}}
 async function spReqExample(){await spInit();if(!sp.ex)return;if($('spreq').value.trim()&&$('spreq').value.trim()!=sp.ex.requirement.text.trim()&&!confirm('載入範例需求會取代目前的需求文字。繼續?'))return;
- $('spreq').value=sp.ex.requirement.text;mem.set('specreq',$('spreq').value);spFlow();toast('已載入範例需求:'+sp.ex.requirement.name,'info')}
+ $('spreq').value=sp.ex.requirement.text;spSave();spFlow();toast('已載入範例需求:'+sp.ex.requirement.name,'info')}
+async function spLoad(spec,msg){const old={ans:sp.ans,hist:sp.hist,mode:sp.mode,unit:sp.unit,gen:sp.gen};spReset();  // 載入失敗 → 目前的規格與回答不變
+ try{await spCheck(spec);toast(msg,'info')}catch(e){Object.assign(sp,old)}}
 async function spLoadExample(){await spInit();const x=sp.ex&&sp.ex.specs.find(s=>s.id==$('spexsel').value);if(!x)return;
- if(sp.res&&!confirm('載入範例規格會取代目前的規格。繼續?'))return;sp.ans={};try{await spCheck(x.spec);toast('已載入範例規格:'+x.name,'info')}catch(e){}}
+ if(sp.res&&!confirm('載入範例規格會取代目前的規格。繼續?'))return;await spLoad(x.spec,'已載入範例規格:'+x.name)}
 $('spfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(er){toast('不是有效的 JSON:'+er.message,'er');return}finally{e.target.value=''}
- if(sp.res&&!confirm('匯入會取代目前的規格。繼續?'))return;sp.ans={};try{await spCheck(j);toast('已匯入 '+f.name,'info')}catch(er){}};
-fileTo('spreqfile','spreq');$('spreq').addEventListener('input',()=>{mem.set('specreq',$('spreq').value);spFlow()});
-function spDownload(){if(!sp.res)return;const b=new Blob([JSON.stringify(sp.res.spec,null,1)+'\n'],{type:'application/json'}),a=document.createElement('a');
+ if(sp.res&&!confirm('匯入會取代目前的規格。繼續?'))return;await spLoad(j,'已匯入 '+f.name)};
+fileTo('spreqfile','spreq');$('spreq').addEventListener('input',()=>{spSave();spFlow()});
+async function spDownload(){if(!sp.res)return;await spFlush();const b=new Blob([JSON.stringify(sp.res.spec,null,1)+'\n'],{type:'application/json'}),a=document.createElement('a');
  a.href=URL.createObjectURL(b);a.download=(sp.res.units.length==1?sp.res.units[0].name:'control')+'.spec.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-function spClear(){if(sp.res&&!confirm('清除目前的規格與尚未送出的回答?(需求文字保留)'))return;sp.res=null;sp.ans={};spShow(null)}
-function spShow(r){sp.res=r;spSave();const has=!!r;['spsum','spqcard','spcheck','spview','spsign'].forEach(id=>$(id).hidden=!has);$('spempty').hidden=has;
- $('spdlbtn').disabled=$('spclrbtn').disabled=!has;if(!has){spFlow();return}
+function spClear(){if(sp.res&&!confirm('清除目前的規格與尚未送出的回答?(需求文字保留)'))return;spReset();sp.use=false;spShow(null)}
+// ---- 重畫:spShow = 整頁換成新的規格;spSoft = 編輯後的檢查結果(不重畫正在編輯的表格)----
+function spShow(r){sp.res=r;sp.hold=false;sp.chk=++sp.rev;clearTimeout(sp.t);sp.t=0;if(!r)sp.mode='view';spSave();spPaint(true)}
+function spSoft(r){sp.res=r;spSave();spPaint(false)}
+function spPaint(full){const r=sp.res,has=!!r;['spsum','spqcard','spcheck','spview','spsign','spgen'].forEach(id=>$(id).hidden=!has);$('spempty').hidden=has;
+ $('spdlbtn').disabled=$('spclrbtn').disabled=!has;if(!has){$('spview').innerHTML='';spFlow();spUseUi();return}
  $('spsum').innerHTML=spSumHtml(r);
- const pend=r.questions.filter(q=>!String(q.answer||'').trim()).length;$('spqn').textContent=r.questions.length?`未回答 ${pend} / ${r.questions.length}`:'沒有問題';
- $('spqn').className='badge'+(pend?' wn':' ok');$('spqs').innerHTML=r.questions.length?spQHtml(r):'<div class="hint">沒有待確認問題</div>';$('sprefbtn').disabled=!r.questions.length;
- $('spcheck').innerHTML=spCheckHtml(r);$('spview').innerHTML=spViewHtml(r);spSignShow(r);spFlow()}
-function spSumHtml(r){const s=r.spec,p=s.plan||{},d=s.draft;
- let h=`<h2>📋 規劃摘要<span class="badge">${r.units.length} 個單元</span></h2><div><b>${esc(s.project||'(未命名專案)')}</b>${d?` <span class="hint">· AI 草稿第 ${d.round} 版${d.provider?'('+esc(d.provider)+(d.model?' '+esc(d.model):'')+')':''}</span>`:''}</div>`;
+ const un=spUnapplied(r),pend=r.questions.filter(q=>!String(q.answer||'').trim()).length;
+ $('spqn').textContent=r.questions.length?`未回答 ${pend} / ${r.questions.length}${un.size?` · 未採用 ${un.size}`:''}`:'沒有問題';$('spqn').className='badge'+(pend||un.size?' wn':' ok');
+ if(full||!$('spqs').contains(document.activeElement))$('spqs').innerHTML=r.questions.length?spQHtml(r,un):'<div class="hint">沒有待確認問題</div>';
+ $('sprefbtn').disabled=!r.questions.length;$('spcheck').innerHTML=spCheckHtml(r);
+ if(full||sp.mode!='edit')spViewPaint();else{spMarks();const j=$('spjson');if(j&&document.activeElement!==j)j.value=JSON.stringify(r.spec,null,1)}
+ spSignShow(r);spGenShow(r);spFlow();spUseUi();wsSpecSync()}
+// 回答過、但對應欄位仍不完整的題目(回答看不懂 / 有歧義而沒有寫回):題號 → 原因
+function spUnapplied(r){const open=new Set(r.check.issues.filter(i=>i.severity=='todo').map(i=>i.unit+'|'+i.item.replace(/ 回差$/,''))),why={},m=new Map();
+ ((r.spec.draft||{}).not_applied||[]).forEach(x=>(why[x.id]=why[x.id]||[]).push(x.msg));
+ r.questions.forEach(q=>{if(q.target&&String(q.answer||'').trim()&&!q.settled&&open.has(`${q.unit}|${q.target.kind} ${q.target.name}`))m.set(q.id,(why[q.id]||[]).join(';')||'欄位仍待確認')});return m}
+function spSumHtml(r){const s=r.spec,p=s.plan||{},d=s.draft,N=(o,k)=>esc((o||{})[k]||0);
+ let h=`<h2>📋 規劃摘要<span class="badge">${r.units.length} 個單元</span></h2><div><b>${esc(s.project||'(未命名專案)')}</b>${d?` <span class="hint">· AI 草稿第 ${esc(d.round)} 版${d.provider?'('+esc(d.provider)+(d.model?' '+esc(d.model):'')+')':''}</span>`:''}</div>`;
  h+='<ul class="spunits">'+r.units.map(u=>`<li><b>${esc(u.name)}</b>${u.description?':'+esc(u.description):''}${u.functions.length?'<ul>'+u.functions.map(f=>`<li>${esc(f)}</li>`).join('')+'</ul>':''}</li>`).join('')+'</ul>';
  const K=['DI','DQ','AI','AQ'];
- if(p.io_estimate)h+=`<div>I/O 估算(含預留 ${p.spare_percent}%):${K.map(k=>`${k} ${p.io_estimate[k]||0} → ${(p.io_with_spare||{})[k]||0}`).join('、')}</div>`;
+ if(p.io_estimate)h+=`<div>I/O 估算(含預留 ${esc(p.spare_percent)}%):${K.map(k=>`${k} ${N(p.io_estimate,k)} → ${N(p.io_with_spare,k)}`).join('、')}</div>`;
  if(p.rack){const mods=[p.rack.cpu].concat(Object.entries(p.rack.slots||{}).map(([k,v])=>`插槽 ${k}:${typeof v=='string'?v:v.model}`));
-  h+=`<div class="sprack">建議機架(待確認):<b>${esc(mods.join(' + '))}</b>${p.rack_totals?` <span class="hint">· 通道 ${K.map(k=>k+' '+(p.rack_totals[k]||0)).join('、')}</span>`:''}</div>`;
+  h+=`<div class="sprack">建議機架(待確認):<b>${esc(mods.join(' + '))}</b>${p.rack_totals?` <span class="hint">· 通道 ${K.map(k=>k+' '+N(p.rack_totals,k)).join('、')}</span>`:''}</div>`;
   (p.rack_notes||[]).forEach(n=>h+=`<div class="hint wn">注意:${esc(n)}</div>`)}
+ if(r.plan_stale)h+='<div class="spstale wn" id="spstale">⚠ 點位已改變:I/O 估算與建議機架是依舊的點位計算 <button type="button" class="s" onclick="spOp({op:\'replan\'})">重新規劃機架</button></div>';
+ else if(!p.io_estimate&&s.units.some(u=>u.io.length))h+='<div class="spstale"><span class="hint">這份規格還沒有 I/O 估算與建議機架</span> <button type="button" class="s" id="spplanbtn" onclick="spOp({op:\'replan\'})">估算 I/O 並建議機架</button></div>';
  if(p.external_inputs&&p.external_inputs.length)h+='<div>需由製程 / 專業工程師提供(不在本工具範圍):<ul>'+p.external_inputs.map(x=>`<li>${esc(x)}</li>`).join('')+'</ul></div>';
  const rv=r.reverted||(d&&d.reverted)||[];
  if(rv.length)h+=`<details open class="sprev"><summary class="wn">⚠ LLM 填了沒有來源的內容 → 已改回 TBD(${rv.length} 項)</summary><ul class="spiss">${rv.map(x=>`<li><span class="it">[${esc(x.unit)}] ${esc(x.item)} ${esc(x.field)}</span>LLM 填 <code>${esc(JSON.stringify(x.llm_value))}</code>:${esc(x.reason)}</li>`).join('')}</ul></details>`;
  return h}
-function spQHtml(r){return r.questions.map(q=>{const a=sp.ans[q.id]!==undefined?sp.ans[q.id]:(q.answer||''),t=q.target?`<span class="tg">${esc(q.target.kind)}:${esc(q.target.name)}</span>`:'';
- return `<div class="spq${String(q.answer||'').trim()?' ans':''}"><label for="spq_${escA(q.id)}"><b>${esc(q.id)}</b><span class="u">[${esc(q.unit)}]</span>${esc(q.question)}${t}</label><input id="spq_${escA(q.id)}" data-q="${escA(q.id)}" value="${escA(a)}" placeholder="回答(留白 = 尚未決定)" autocomplete="off"></div>`}).join('')}
+function spQHtml(r,un){return r.questions.map(q=>{const ans=String(q.answer||'').trim(),tb=q.settled=='table',a=sp.ans[q.id]!==undefined?sp.ans[q.id]:tb?'':ans,bad=un.get(q.id),
+  t=q.target?`<span class="tg">${esc(q.target.kind)}:${esc(q.target.name)}</span>`:'',tv=tb?ans.replace(/^\(規格表格填寫\)/,''):'';
+ return `<div class="spq${bad?' bad':ans?' ans':''}"><label for="spq_${escA(q.id)}"><b>${esc(q.id)}</b><span class="u">[${esc(q.unit)}]</span>${esc(q.question)}${t}${tb?'<span class="badge ok">✔ 已由表格填寫</span>':''}</label>`
+  +`<input id="spq_${escA(q.id)}" data-q="${escA(q.id)}" value="${escA(a)}" placeholder="${escA(tb?tv+'(要改請直接改表格,或在這裡輸入新的回答)':'回答(留白 = 尚未決定)')}" autocomplete="off">${bad?`<div class="hint wn">回答沒有寫回規格:${esc(bad)}</div>`:''}</div>`}).join('')}
 $('spqs').addEventListener('input',e=>{const q=e.target.dataset.q;if(q){sp.ans[q]=e.target.value;spSave()}});
-$('spqs').addEventListener('keydown',e=>{if(e.key=='Enter'&&e.target.dataset.q){e.preventDefault();const ins=[...$('spqs').querySelectorAll('input')],i=ins.indexOf(e.target);if(ins[i+1])ins[i+1].focus();else $('sprefbtn').focus()}});
+$('spqs').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.isComposing&&e.target.dataset.q){e.preventDefault();const ins=[...$('spqs').querySelectorAll('input')],i=ins.indexOf(e.target);if(ins[i+1])ins[i+1].focus();else $('sprefbtn').focus()}});
+// 尚未按「帶入回答再整理」的回答:題號清單(簽核與產生前提醒)
+function spUnsent(){return sp.res?sp.res.questions.filter(q=>{const a=sp.ans[q.id];return a!==undefined&&a.trim()&&a.trim()!=String(q.answer||'').trim()}).map(q=>q.id):[]}
 async function spRefine(){if(!sp.res)return;const answers={};$('spqs').querySelectorAll('input[data-q]').forEach(i=>{if(i.value.trim())answers[i.dataset.q]=i.value.trim()});
  const useLlm=$('spusellm').checked;if(!Object.keys(answers).length&&!useLlm){toast('至少回答一題(或勾選「也請 LLM 依回答更新規格」)','wn');return}
  if(sp.res.check.signoff.state=='valid'&&!confirm('規格已簽核;再整理會改變規格,簽核將失效。繼續?'))return;
  const done=busy(),st=$('sprefst');st.className='hint';st.textContent=useLlm?`整理中…(${$('prov').value})`:'整理中…';
- try{const before=sp.res.check.percent,r=await api('/api/spec/refine',useLlm?spLLM({spec:sp.res.spec,answers,use_llm:true}):{spec:sp.res.spec,answers});sp.ans={};spShow(r);
-  st.className='hint ok';st.textContent=`✔ 寫回 ${r.applied.length} 項 · 完整度 ${before}% → ${r.check.percent}%`+(r.reverted.length?` · LLM 改回 TBD ${r.reverted.length} 項`:'');
-  $('spapplied').innerHTML=r.applied.length?`<ul class="spiss">${r.applied.map(a=>`<li class="ok"><span class="it">${esc(a.id)}</span>${esc(a.msg)}</li>`).join('')}</ul>`:'<div class="hint">回答沒有可確定性寫回的項目(例:一般問題的回答只保存在題目上)</div>'}
+ try{await spFlush();const before=sp.res.check.percent,snap=JSON.stringify(sp.res.spec),r=await api('/api/spec/refine',useLlm?spLLM({spec:sp.res.spec,answers,use_llm:true}):{spec:sp.res.spec,answers});
+  sp.hist.push(snap);sp.ans={};spShow(r);const na=r.not_applied||[],kp=r.kept||[];
+  st.className='hint '+(na.length?'wn':'ok');st.textContent=`${na.length?'⚠':'✔'} 寫回 ${r.applied.length} 項 · 完整度 ${before}% → ${r.check.percent}%`+(na.length?` · 未採用 ${na.length} 項`:'')+(r.reverted.length?` · LLM 改回 TBD ${r.reverted.length} 項`:'');
+  $('spapplied').innerHTML=(na.length?`<ul class="spiss" id="spnotapp">${na.map(a=>`<li class="wn"><span class="sv">未採用</span><span class="it">${esc(a.id)}</span>${esc(a.msg)}</li>`).join('')}</ul>`:'')
+   +(r.applied.length?`<ul class="spiss">${r.applied.map(a=>`<li class="ok"><span class="it">${esc(a.id)}</span>${esc(a.msg)}</li>`).join('')}</ul>`:na.length?'':'<div class="hint">回答沒有可確定性寫回的項目(例:一般問題的回答只保存在題目上)</div>')
+   +(kp.length?`<details class="sprev"><summary class="hint">LLM 想改、但已確認的內容維持不變(${kp.length} 項)</summary><ul class="spiss">${kp.map(k=>`<li>${esc(typeof k=='string'?k:JSON.stringify(k))}</li>`).join('')}</ul></details>`:'')}
  catch(e){st.className='hint er';st.textContent='✘ '+e.message}finally{done()}}
 function spCheckHtml(r){const c=r.check,full=c.percent>=100&&!c.errors;
  let h=`<h2>📊 完整度<span class="badge ${full?'ok':'wn'}" id="sppct">${c.percent}%(${c.filled}/${c.total})</span></h2><div class="spmeter${full?' full':''}" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${c.percent}" aria-label="規格完整度"><i style="width:${Math.min(100,c.percent)}%"></i></div>`;
- h+=`<div class="hint">錯誤 ${c.errors} · 待補 ${c.todo} · 雜湊 <code>${esc(r.hash)}</code></div>`;
+ h+=`<div class="hint">錯誤 ${c.errors} · 待補 ${c.todo} · 雜湊 <code>${esc(r.hash)}</code>${c.issues.length?' · 點項目可跳到對應欄位':''}</div>`;
  const O={error:0,todo:1,warning:2,info:3},L={error:'錯誤',todo:'待補',warning:'警告',info:'提醒'},C={error:'er',todo:'wn',warning:'wn',info:''};
  const is=[...c.issues].sort((a,b)=>O[a.severity]-O[b.severity]);
- h+=is.length?`<ul class="spiss" id="spisslist">${is.map(i=>`<li class="${C[i.severity]}" data-sev="${i.severity}"><span class="sv">${L[i.severity]}</span>${i.unit?`<span class="hint">[${esc(i.unit)}]</span> `:''}<span class="it">${esc(i.item)}</span>${esc(i.msg)}</li>`).join('')}</ul>`:'<div class="ok">✔ 沒有待補項目</div>';
+ h+=is.length?`<ul class="spiss" id="spisslist">${is.map(i=>`<li class="${C[i.severity]}" data-sev="${i.severity}" data-u="${escA(i.unit)}" data-item="${escA(i.item)}" data-msg="${escA(i.msg)}"><span class="sv">${L[i.severity]}</span>${i.unit?`<span class="hint">[${esc(i.unit)}]</span> `:''}<button type="button" class="it" title="跳到這個欄位">${esc(i.item)}</button>${esc(i.msg)}</li>`).join('')}</ul>`:'<div class="ok">✔ 沒有待補項目</div>';
  return h}
-function spViewHtml(r){let h='<h2>📑 規格內容<span class="hint" style="font-weight:400">TBD = 待確認</span></h2>';
- for(const u of r.spec.units){h+=`<div class="spunit" data-unit="${escA(u.name)}"><h3>${esc(u.name)}${u.pou&&u.pou!=u.name?` <span class="hint">→ POU ${esc(u.pou)}</span>`:''}</h3>`;
-  if(u.io.length)h+=`<h4>點位與接線極性(${u.io.length})</h4><div class="spwrap"><table class="sptbl spio"><tr><th>名稱</th><th>型別</th><th>方向</th><th>位址</th><th>接點</th><th>TRUE 代表</th><th>斷線讀值</th><th>安全等級</th><th>說明</th></tr>${u.io.map(x=>{const inB=String(x.direction).toUpperCase()=='IN'&&String(x.type).toUpperCase()=='BOOL';
-   const pol=v=>inB?spCell(v):`<td>${esc(v||'')}</td>`;return `<tr><td><code>${esc(x.name)}</code></td><td>${esc(x.type||'')}</td><td>${esc(x.direction||'')}</td><td><code>${esc(x.address||'')}</code></td>${pol(x.contact)}${pol(x.active)}${String(x.contact).toUpperCase()=='NC'?spCell(x.fail_state):`<td>${esc(x.fail_state||'')}</td>`}<td>${esc(x.safety||'')}</td><td>${esc(x.comment||'')}</td></tr>`}).join('')}</table></div>`;
-  if(u.setpoints.length)h+=`<h4>設定值(${u.setpoints.length})</h4><div class="spwrap"><table class="sptbl spsp"><tr><th>名稱</th><th>數值</th><th>單位</th><th>回差</th><th>來源</th><th>說明</th></tr>${u.setpoints.map(x=>`<tr><td><code>${esc(x.name)}</code></td>${spCell(x.value)}<td>${esc(x.unit||'')}</td>${'hysteresis' in x?spCell(x.hysteresis):'<td></td>'}<td>${esc(SPSRC[String(x.source||'').toLowerCase()]||x.source||'')}</td><td>${esc(x.comment||'')}</td></tr>`).join('')}</table></div>`;
-  if(u.timeouts.length)h+=`<h4>逾時(${u.timeouts.length})</h4><div class="spwrap"><table class="sptbl spto"><tr><th>名稱</th><th>秒</th><th>來源</th><th>說明</th></tr>${u.timeouts.map(x=>`<tr><td><code>${esc(x.name)}</code></td>${spCell(x.seconds)}<td>${esc(SPSRC[String(x.source||'').toLowerCase()]||x.source||'')}</td><td>${esc(x.comment||'')}</td></tr>`).join('')}</table></div>`;
+$('spcheck').addEventListener('click',e=>{const li=e.target.closest('li[data-item]');if(li)spGoto(li.dataset.u,li.dataset.item,li.dataset.msg)});
+// ---- E16b:規格內容 檢視 / 編輯 ----
+const SPK={io:'io',setpoint:'setpoints',timeout:'timeouts',interlock:'interlocks',sequence:'sequences',safety:'safety_functions'};
+const SPNEW={io:()=>({name:'',type:'BOOL',direction:'IN',comment:''}),setpoints:()=>({name:'',value:'TBD',unit:'',source:'tbd',comment:''}),timeouts:()=>({name:'',seconds:'TBD',source:'tbd',comment:''}),
+ sequences:()=>({name:'',steps:[]}),interlocks:()=>({name:'',expr:'TBD',source:'tbd'}),safety_functions:()=>({name:'',responsibility:'tbd',io:[],description:''})};
+const SPCONST=['io','setpoints','timeouts'];  // 名稱會變成程式識別字的三種(同一單元內不可重複)
+function spHead(){return `<h2>📑 規格內容<span class="hint" style="font-weight:400">TBD = 待確認</span><span class="seg" role="group" aria-label="規格內容模式"><button type="button" id="spmode_v" class="${sp.mode=='view'?'on':''}" aria-pressed="${sp.mode=='view'}" onclick="spMode('view')">檢視</button><button type="button" id="spmode_e" class="${sp.mode=='edit'?'on':''}" aria-pressed="${sp.mode=='edit'}" onclick="spMode('edit')" title="直接在表格修改、新增 / 刪除列、改名、合併單元">編輯</button></span></h2>`}
+function spJsonHtml(r){return `<details class="spjsonbox"><summary>JSON 編輯(進階)</summary><textarea id="spjson" spellcheck="false" aria-label="規格 JSON">${esc(JSON.stringify(r.spec,null,1))}</textarea><div class="spbar"><button type="button" class="s" onclick="spJsonApply()">套用 JSON</button><span class="hint">直接修改規格(數值記得寫 source:user / doc);套用後重新檢查完整度,已簽核的規格內容改變即失效。</span></div></details>`}
+function spViewPaint(){$('spview').innerHTML=sp.mode=='edit'?spEditHtml(sp.res):spViewHtml(sp.res);if(sp.mode=='edit')spMarks()}
+function spMode(m){if(!sp.res||m==sp.mode)return;sp.mode=m;spViewPaint();const b=$(m=='edit'?'spmode_e':'spmode_v');if(b)b.focus();if(sp.chk!=sp.rev)spSync().catch(()=>{})}
+// 單元間訊號:其他單元輸出的同名點位(沒有現場接線,不需要接點極性、不佔 I/O 通道)→ 名稱小寫:來源單元
+function spDriven(ui){const m=new Map();spUnits().forEach((u,n)=>{if(n!=ui)u.io.forEach(r=>{const k=spLow(r.name);if(k&&spLow(r.direction)=='out'&&spLow(r.safety)!='hardwired'&&!m.has(k))m.set(k,u.name)})});return m}
+const spWireless=x=>!/^%I/i.test(spStr(x.address).trim());
+// 檢視表格的 TBD 儲存格是按鈕:按下 → 切到編輯並聚焦該欄位
+function spViewHtml(r){let h=spHead();const src=v=>esc(SPSRC[spLow(v)]||v||'');
+ r.spec.units.forEach((u,ui)=>{const drv=spDriven(ui),T=(k,i,f,v,show)=>spTbd(v)?`<td class="tbd"><button type="button" class="tbdb" data-ed="${ui}.${k}.${i}.${f}" title="按下填寫">TBD</button></td>`:`<td>${esc(show!==undefined?show:v)}</td>`;
+  h+=`<div class="spunit" data-unit="${escA(u.name)}"><h3>${esc(u.name)}${u.pou&&u.pou!=u.name?` <span class="hint">→ POU ${esc(u.pou)}</span>`:''}</h3>`;
+  if(u.io.length)h+=`<h4>點位與接線極性(${u.io.length})</h4><div class="spwrap"><table class="sptbl spio"><tr><th>名稱</th><th>型別</th><th>方向</th><th>位址</th><th>接點</th><th>TRUE 代表</th><th>斷線讀值</th><th>安全等級</th><th>說明</th></tr>${u.io.map((x,i)=>{const inB=String(x.direction).toUpperCase()=='IN'&&String(x.type).toUpperCase()=='BOOL',from=spWireless(x)&&spLow(x.direction)=='in'?drv.get(spLow(x.name)):'',inner=spWireless(x)&&spLow(x.kind)=='internal';
+   const pol=f=>inB&&!from&&(!inner||f=='active')?T('io',i,f,x[f]):`<td>${esc(x[f]||'')}</td>`;return `<tr><td><code>${esc(x.name)}</code></td><td>${esc(x.type||'')}</td><td>${esc(x.direction||'')}</td><td>${from?`<span class="hint" title="單元間訊號:由單元 ${escA(from)} 輸出">← ${esc(from)}</span>`:inner?'<span class="hint" title="HMI / 通訊 / 內部訊號,不佔 I/O 通道">內部</span>':`<code>${esc(x.address||'')}</code>`}</td>${pol('contact')}${pol('active')}${String(x.contact).toUpperCase()=='NC'?T('io',i,'fail_state',x.fail_state):`<td>${esc(x.fail_state||'')}</td>`}<td>${esc(x.safety||'')}</td><td>${esc(x.comment||'')}</td></tr>`}).join('')}</table></div>`;
+  if(u.setpoints.length)h+=`<h4>設定值(${u.setpoints.length})</h4><div class="spwrap"><table class="sptbl spsp"><tr><th>名稱</th><th>數值</th><th>單位</th><th>回差</th><th>來源</th><th>說明</th></tr>${u.setpoints.map((x,i)=>`<tr><td><code>${esc(x.name)}</code></td>${T('setpoints',i,'value',x.value)}<td>${esc(x.unit||'')}</td>${'hysteresis' in x?T('setpoints',i,'hysteresis',x.hysteresis):'<td></td>'}<td>${src(x.source)}</td><td>${esc(x.comment||'')}</td></tr>`).join('')}</table></div>`;
+  if(u.timeouts.length)h+=`<h4>逾時(${u.timeouts.length})</h4><div class="spwrap"><table class="sptbl spto"><tr><th>名稱</th><th>秒</th><th>來源</th><th>說明</th></tr>${u.timeouts.map((x,i)=>`<tr><td><code>${esc(x.name)}</code></td>${T('timeouts',i,'seconds',x.seconds)}<td>${src(x.source)}</td><td>${esc(x.comment||'')}</td></tr>`).join('')}</table></div>`;
   if(u.sequences.length)h+=`<h4>啟停順序(${u.sequences.length})</h4>`+u.sequences.map(q=>`<div><b>${esc(q.name||'順序')}</b><ol>${(q.steps||[]).map(t=>`<li>${esc(t)}</li>`).join('')}</ol></div>`).join('');
-  if(u.interlocks.length)h+=`<h4>互鎖(每個掃描週期都必須成立,${u.interlocks.length})</h4><div class="spwrap"><table class="sptbl spil"><tr><th>名稱</th><th>條件(ST 布林運算式)</th><th>來源</th></tr>${u.interlocks.map(x=>`<tr><td>${esc(x.name||'')}</td>${spTbd(x.expr)?'<td class="tbd">TBD</td>':`<td><code>${esc(x.expr)}</code></td>`}<td>${String(x.source||'').toLowerCase()=='tbd'?'<span class="tbd">待確認</span>':esc(SPSRC[String(x.source||'').toLowerCase()]||x.source||'')}</td></tr>`).join('')}</table></div>`;
-  if(u.safety_functions.length)h+=`<h4>安全功能與責任(${u.safety_functions.length})</h4><div class="spwrap"><table class="sptbl spsf"><tr><th>名稱</th><th>責任歸屬</th><th>點位</th><th>說明</th></tr>${u.safety_functions.map(x=>`<tr><td>${esc(x.name||'')}</td>${SPRESP[x.responsibility]?`<td>${esc(SPRESP[x.responsibility])}</td>`:'<td class="tbd">TBD</td>'}<td><code>${esc((x.io||[]).join(', '))}</code></td><td>${esc(x.description||'')}</td></tr>`).join('')}</table></div>`;
-  h+='</div>'}
- h+=`<details class="spjsonbox"><summary>JSON 編輯(進階)</summary><textarea id="spjson" spellcheck="false" aria-label="規格 JSON">${esc(JSON.stringify(r.spec,null,1))}</textarea><div class="spbar"><button type="button" class="s" onclick="spJsonApply()">套用 JSON</button><span class="hint">直接修改規格(數值記得寫 source:user / doc);套用後重新檢查完整度,已簽核的規格內容改變即失效。</span></div></details>`;
- return h}
-async function spJsonApply(){let j;try{j=JSON.parse($('spjson').value)}catch(e){toast('JSON 格式錯誤:'+e.message,'er');return}
- const before=sp.res&&sp.res.check.signoff.state;try{const r=await spCheck(j);toast(before=='valid'&&r.check.signoff.state=='stale'?'已套用:規格內容改變,簽核已失效':'已套用 JSON 並重新檢查',before=='valid'&&r.check.signoff.state=='stale'?'wn':'ok')}catch(e){}}
+  if(u.interlocks.length)h+=`<h4>互鎖(每個掃描週期都必須成立,${u.interlocks.length})</h4><div class="spwrap"><table class="sptbl spil"><tr><th>名稱</th><th>條件(ST 布林運算式)</th><th>來源</th></tr>${u.interlocks.map((x,i)=>`<tr><td>${esc(x.name||'')}</td>${spTbd(x.expr)?T('interlocks',i,'expr',x.expr):`<td><code>${esc(x.expr)}</code></td>`}${spLow(x.source)=='tbd'?`<td><span class="tbd"><button type="button" class="tbdb" data-ed="${ui}.interlocks.${i}.source" title="按下確認來源">待確認</button></span></td>`:`<td>${src(x.source)}</td>`}</tr>`).join('')}</table></div>`;
+  if(u.safety_functions.length)h+=`<h4>安全功能與責任(${u.safety_functions.length})</h4><div class="spwrap"><table class="sptbl spsf"><tr><th>名稱</th><th>責任歸屬</th><th>點位</th><th>說明</th></tr>${u.safety_functions.map((x,i)=>`<tr><td>${esc(x.name||'')}</td>${SPRESP[x.responsibility]?`<td>${esc(SPRESP[x.responsibility])}</td>`:T('safety_functions',i,'responsibility','')}<td><code>${esc((x.io||[]).join(', '))}</code></td><td>${esc(x.description||'')}</td></tr>`).join('')}</table></div>`;
+  h+='</div>'});
+ return h+spJsonHtml(r)}
+// 編輯儲存格:data-u 單元、data-k 清單、data-i 第幾列、data-f 欄位(單元本身的欄位沒有 data-k / data-i)
+const spAt=(ui,k,i,f)=>`data-u="${ui}"${k?` data-k="${k}" data-i="${i}"`:''} data-f="${f}"`;
+const spIn=(ui,k,i,f,v,lbl,o='')=>`<input ${spAt(ui,k,i,f)} value="${escA(spStr(v))}" aria-label="${escA(lbl)}" autocomplete="off" autocapitalize="off" spellcheck="false"${o}>`;
+function spSel(ui,k,i,f,v,lbl,opts){const s=spStr(v).trim(),hit=opts.find(o=>o[0].toLowerCase()==s.toLowerCase());
+ return `<select ${spAt(ui,k,i,f)} aria-label="${escA(lbl)}">${hit||!s?'':`<option value="${escA(s)}" selected>⚠ ${esc(s)}</option>`}${opts.map(o=>`<option value="${escA(o[0])}"${hit===o||(!s&&o[0]==='')?' selected':''}>${esc(o[1])}</option>`).join('')}</select>`}
+const SPO={dir:[['IN','IN'],['OUT','OUT'],['INOUT','INOUT'],['VAR','VAR'],['CONST','CONST'],['RETAIN','RETAIN']],ct:[['','—'],['NO','NO'],['NC','NC']],fs:[['','—'],['FALSE','FALSE'],['TRUE','TRUE']],
+ sf:[['','—'],['none','none'],['backup','backup'],['hardwired','hardwired']],src:[['tbd','TBD'],['user','使用者'],['doc','文件']],resp:[['tbd','TBD(待確認)'],['safety_relay','認證安全繼電器'],['safety_plc','認證安全 PLC'],['plc_backup','PLC 功能層備援(非安全等級)']]};
+function spIoRow(u,ui,x,i){const n=x.name||`第 ${i+1} 點`,d=spStr(x.direction).toUpperCase(),bool=spStr(x.type).toUpperCase()=='BOOL',from=d=='IN'&&spWireless(x)?spDriven(ui).get(spLow(x.name)):'',phy=(d=='IN'||d=='OUT')&&!from;
+ return `<tr data-row="${ui}.io.${i}"><td>${spIn(ui,'io',i,'name',x.name,`${n} 名稱`,' placeholder="名稱"')}</td><td>${spIn(ui,'io',i,'type',x.type,`${n} 型別`,' list="sptypes"')}</td><td>${spSel(ui,'io',i,'direction',d,`${n} 方向`,SPO.dir)}</td>
+  <td>${spIn(ui,'io',i,'address',x.address,`${n} 位址`,' placeholder="(自動)"')}</td><td class="c"><input type="checkbox" ${spAt(ui,'io',i,'kind')} aria-label="${escA(n)} 佔用實體 I/O 通道"${phy&&spLow(x.kind)!='internal'?' checked':''}${phy?'':' disabled'}${from?` title="單元間訊號:由單元 ${escA(from)} 輸出,不佔 I/O 通道"`:''}></td>
+  <td>${spSel(ui,'io',i,'contact',x.contact,`${n} 接點型式`,SPO.ct)}</td><td>${spIn(ui,'io',i,'active',x.active,`${n} TRUE 代表`)}</td><td>${bool?spSel(ui,'io',i,'fail_state',spStr(x.fail_state).toUpperCase(),`${n} 斷線讀值`,SPO.fs):spIn(ui,'io',i,'fail_state',x.fail_state,`${n} 斷線讀值`)}</td>
+  <td>${spSel(ui,'io',i,'safety',x.safety,`${n} 安全等級`,SPO.sf)}</td><td>${spIn(ui,'io',i,'comment',x.comment,`${n} 說明`)}</td>${spDelTd(ui,'io',i,n)}</tr>`}
+const spDelTd=(ui,k,i,n)=>`<td class="c"><button type="button" class="ghost" data-del="${ui}.${k}.${i}" title="刪除 ${escA(n)}" aria-label="刪除 ${escA(n)}"><svg class="ico"><use href="#i-trash"/></svg></button></td>`;
+const spAddBtn=(ui,k,t)=>`<button type="button" class="s spadd" data-add="${ui}.${k}"><svg class="ico"><use href="#i-plus"/></svg>${t}</button>`;
+function spEditHtml(r){const U=r.spec.units;
+ let h=spHead()+`<div class="sptool"><button type="button" class="s" id="spundo" onclick="spUndo()"${sp.hist.length?'':' disabled'} title="復原上一次修改(包含刪除、合併、改名)">↶ 復原</button><button type="button" class="s" id="spaddunit" onclick="spAddUnit()"><svg class="ico"><use href="#i-plus"/></svg>新增單元</button><span id="spedst" class="hint" aria-live="polite">數值填入後來源自動設為「使用者」;清空 = TBD。名稱在離開欄位時套用,引用它的互鎖與題目一起改名。</span></div>
+ <datalist id="sptypes">${['BOOL','INT','DINT','UINT','WORD','DWORD','REAL','TIME','STRING'].map(t=>`<option value="${t}">`).join('')}</datalist>`;
+ U.forEach((u,ui)=>{const src=(k,i,x,n)=>spSel(ui,k,i,'source',spStr(x.source)||'tbd',`${n} 來源`,SPO.src);
+  h+=`<div class="spunit sped" data-unit="${escA(u.name)}"><div class="spuh"><div><label for="spu_${ui}">單元名稱</label><input id="spu_${ui}" ${spAt(ui,'',0,'uname')} value="${escA(u.name)}" autocomplete="off" spellcheck="false"></div>
+   <div><label for="spp_${ui}">POU 名稱(選填)</label><input id="spp_${ui}" ${spAt(ui,'',0,'pou')} value="${escA(u.pou||'')}" placeholder="同單元名稱" autocomplete="off" spellcheck="false"></div>
+   <div class="gr"><label for="spd_${ui}">說明</label><input id="spd_${ui}" ${spAt(ui,'',0,'description')} value="${escA(u.description||'')}" autocomplete="off"></div>
+   <div class="ops">${U.length>1?`<select data-merge="${ui}" aria-label="把 ${escA(u.name)} 合併到其他單元"><option value="">合併到…</option>${U.filter(x=>x!==u).map(x=>`<option value="${escA(x.name)}">→ ${esc(x.name)}</option>`).join('')}</select><button type="button" class="ghost" data-udel="${ui}" title="刪除單元 ${escA(u.name)}"><svg class="ico"><use href="#i-trash"/></svg>刪除單元</button>`:''}</div></div>
+   <label for="spf_${ui}">控制功能(每行一項)</label><textarea id="spf_${ui}" class="spfn" rows="${Math.min(8,Math.max(2,(u.functions||[]).length))}" ${spAt(ui,'',0,'functions')}>${esc((u.functions||[]).join('\n'))}</textarea>
+   <h4>點位與接線極性(${u.io.length})</h4><div class="spwrap"><table class="sptbl spio"><tr><th class="w3">名稱</th><th class="w1">型別</th><th class="w1" title="IN = 輸入、OUT = 輸出">方向</th><th class="w2">位址</th><th class="wp" title="取消勾選 = 內部訊號 / HMI / 通訊點,不佔 I/O 通道">實體</th><th class="w1">接點</th><th title="訊號為 TRUE 時代表的狀態,例:未按下、正常、已開到位">TRUE 代表</th><th class="w2" title="線路斷線時讀到的值(NC 通常為 FALSE)">斷線讀值</th><th class="ws" title="none = 非安全;backup = PLC 功能層備援;hardwired = 由硬線安全迴路負責">安全等級</th><th>說明</th><th class="w0"><span class="sr">操作</span></th></tr>${u.io.map((x,i)=>spIoRow(u,ui,x,i)).join('')}</table></div>${spAddBtn(ui,'io','點位')}
+   <h4>設定值(${u.setpoints.length})</h4>${u.setpoints.length?`<div class="spwrap"><table class="sptbl spsp"><tr><th class="w3">名稱</th><th class="w2">數值</th><th class="w1">單位</th><th class="w1" title="啟停之間的回差;留白 = 不需要回差,TBD = 待確認">回差</th><th class="w2">來源</th><th>說明</th><th class="w0"></th></tr>${u.setpoints.map((x,i)=>{const n=x.name||`設定值 ${i+1}`;
+    return `<tr>${`<td>${spIn(ui,'setpoints',i,'name',x.name,n+' 名稱',' placeholder="名稱"')}</td><td>${spIn(ui,'setpoints',i,'value',x.value,n+' 數值',' inputmode="decimal"')}</td><td>${spIn(ui,'setpoints',i,'unit',x.unit,n+' 單位')}</td><td>${spIn(ui,'setpoints',i,'hysteresis',x.hysteresis,n+' 回差',' inputmode="decimal" placeholder="無"')}</td><td>${src('setpoints',i,x,n)}</td><td>${spIn(ui,'setpoints',i,'comment',x.comment,n+' 說明')}</td>`}${spDelTd(ui,'setpoints',i,n)}</tr>`}).join('')}</table></div>`:''}${spAddBtn(ui,'setpoints','設定值')}
+   <h4>逾時(${u.timeouts.length})</h4>${u.timeouts.length?`<div class="spwrap"><table class="sptbl spto"><tr><th class="w3">名稱</th><th class="w2">秒</th><th class="w2">來源</th><th>說明</th><th class="w0"></th></tr>${u.timeouts.map((x,i)=>{const n=x.name||`逾時 ${i+1}`;
+    return `<tr><td>${spIn(ui,'timeouts',i,'name',x.name,n+' 名稱',' placeholder="名稱"')}</td><td>${spIn(ui,'timeouts',i,'seconds',x.seconds,n+' 秒',' inputmode="decimal"')}</td><td>${src('timeouts',i,x,n)}</td><td>${spIn(ui,'timeouts',i,'comment',x.comment,n+' 說明')}</td>${spDelTd(ui,'timeouts',i,n)}</tr>`}).join('')}</table></div>`:''}${spAddBtn(ui,'timeouts','逾時')}
+   <h4>啟停順序(${u.sequences.length})</h4>${u.sequences.map((x,i)=>{const n=x.name||`順序 ${i+1}`;return `<div class="spseq"><div>${spIn(ui,'sequences',i,'name',x.name,n+' 名稱',' placeholder="順序名稱"')}</div><textarea ${spAt(ui,'sequences',i,'steps')} rows="${Math.min(8,Math.max(2,(x.steps||[]).length))}" aria-label="${escA(n)} 步驟(每行一步)" placeholder="每行一步">${esc((x.steps||[]).join('\n'))}</textarea><button type="button" class="ghost" data-del="${ui}.sequences.${i}" title="刪除 ${escA(n)}" aria-label="刪除 ${escA(n)}"><svg class="ico"><use href="#i-trash"/></svg></button></div>`}).join('')}${spAddBtn(ui,'sequences','順序')}
+   <h4>互鎖(每個掃描週期都必須成立,${u.interlocks.length})</h4>${u.interlocks.length?`<div class="spwrap"><table class="sptbl spil"><tr><th class="w3">名稱</th><th>條件(ST 布林運算式)</th><th class="w2">來源</th><th class="w0"></th></tr>${u.interlocks.map((x,i)=>{const n=x.name||`互鎖 ${i+1}`;
+    return `<tr><td>${spIn(ui,'interlocks',i,'name',x.name,n+' 名稱',' placeholder="名稱"')}</td><td>${spIn(ui,'interlocks',i,'expr',x.expr,n+' 條件',' class="cd" placeholder="例:NOT (pump_run AND NOT estop_ok)"')}</td><td>${src('interlocks',i,x,n)}</td>${spDelTd(ui,'interlocks',i,n)}</tr>`}).join('')}</table></div>`:''}${spAddBtn(ui,'interlocks','互鎖')}
+   <h4>安全功能與責任(${u.safety_functions.length})</h4>${u.safety_functions.length?`<div class="spwrap"><table class="sptbl spsf"><tr><th class="w3">名稱</th><th>責任歸屬</th><th class="w3">點位(逗號分隔)</th><th>說明</th><th class="w0"></th></tr>${u.safety_functions.map((x,i)=>{const n=x.name||`安全功能 ${i+1}`;
+    return `<tr><td>${spIn(ui,'safety_functions',i,'name',x.name,n+' 名稱',' placeholder="名稱"')}</td><td>${spSel(ui,'safety_functions',i,'responsibility',spStr(x.responsibility)||'tbd',n+' 責任歸屬',SPO.resp)}</td><td>${spIn(ui,'safety_functions',i,'io',(x.io||[]).join(', '),n+' 點位',' class="cd"')}</td><td>${spIn(ui,'safety_functions',i,'description',x.description,n+' 說明')}</td>${spDelTd(ui,'safety_functions',i,n)}</tr>`}).join('')}</table></div>`:''}${spAddBtn(ui,'safety_functions','安全功能')}
+  </div>`});
+ return h+spJsonHtml(r)}
+function spMsg(t,cls){const e=$('spedst');if(e){e.className='hint '+(cls||'');e.textContent=t}}
+const spCellEl=L=>$('spview').querySelector(`[data-u="${L.ui}"]${L.k?`[data-k="${L.k}"][data-i="${L.i}"]`:':not([data-k])'}[data-f="${L.f}"]`);
+// 重畫表格但保留焦點與游標(改名後引用欄位的文字也變了、型別改變後「斷線讀值」換成另一種控制項)
+function spKeep(fn){const a=document.activeElement,d=a&&a.dataset&&a.dataset.f!==undefined&&$('spview').contains(a)?{...a.dataset}:null,s=d&&'selectionStart' in a?[a.selectionStart,a.selectionEnd]:null,wr=a&&a.closest?a.closest('.spwrap'):null,sl=wr?wr.scrollLeft:0;
+ fn();if(!d)return;const e=spCellEl({ui:d.u,k:d.k||'',i:d.i,f:d.f});if(!e)return;const w=e.closest('.spwrap');if(w)w.scrollLeft=sl;e.focus({preventScroll:true});if(s&&s[0]!=null)try{e.setSelectionRange(s[0],s[1])}catch(x){}}
+// 完整度項目(io stop_pb、setpoint LEVEL_HIGH 回差、interlock #2…)→ 儲存格位置
+function spLoc(unit,item,msg){const U=spUnits(),ui=U.findIndex(u=>u.name==unit);if(ui<0)return null;if(item=='unit')return{ui,k:'',i:0,f:/^pou/.test(msg)?'pou':'uname'};
+ const m=/^(\w+) ([\s\S]*)$/.exec(item),k=m&&SPK[m[1]];if(!k)return null;let nm=m[2],hy=false;if(k=='setpoints'&&/ 回差$/.test(nm)){hy=true;nm=nm.replace(/ 回差$/,'')}
+ const L=U[ui][k];let i=/^#\d+$/.test(nm)?+nm.slice(1)-1:-1;
+ if(i<0)L.forEach((x,n)=>{if(spLow(x.name)==nm.trim().toLowerCase()&&(i<0||/重複/.test(msg)))i=n});if(i<0||i>=L.length)return null;return{ui,k,i,f:hy?'hysteresis':spFieldOf(k,msg,L[i])}}
+function spFieldOf(k,m,x){
+ if(SPCONST.includes(k)&&/名稱|識別字|保留字|缺少 name/.test(m)&&!/單位/.test(m))return'name';
+ if(k=='io')return/接點型式|contact/.test(m)?'contact':/TRUE 代表|active/.test(m)?'active':/斷線|fail_state/.test(m)?'fail_state':/安全等級|safety/.test(m)?'safety':/位址/.test(m)?'address':/direction/.test(m)?'direction':/型別/.test(m)?'type':'name';
+ if(k=='setpoints')return/單位/.test(m)?'unit':/來源|source/.test(m)||typeof x.value=='number'?'source':'value';
+ if(k=='timeouts')return/來源|source/.test(m)||typeof x.seconds=='number'?'source':'seconds';
+ if(k=='interlocks')return/來源|source|數值待確認/.test(m)?'source':'expr';
+ return k=='sequences'?'steps':/引用/.test(m)?'io':'responsibility'}
+function spFocus(L){const e=spCellEl(L);if(!e)return;e.scrollIntoView({block:'center',inline:'nearest'});e.focus({preventScroll:true});if(e.select)e.select();e.classList.remove('ping');void e.offsetWidth;e.classList.add('ping')}
+function spGoto(unit,item,msg){
+ if(item=='signoff'){$('spsign').scrollIntoView({block:'center'});$('spby').focus({preventScroll:true});return}
+ const q=/^question (.+)$/.exec(item);if(q){const e=$('spq_'+q[1]);if(e){e.scrollIntoView({block:'center'});e.focus({preventScroll:true})}return}
+ const L=spLoc(unit,item,msg);if(!L)return;if(sp.mode!='edit')spMode('edit');spFocus(L)}
+// 檢查結果標在儲存格上:錯誤紅框、待補橘框、警告;本地格式錯誤(data-lb,尚未寫入規格)優先
+function spMarks(){const box=$('spview');box.querySelectorAll('.sv-er,.sv-td,.sv-wn').forEach(e=>{e.classList.remove('sv-er','sv-td','sv-wn');if(!e.dataset.lb){e.title='';e.removeAttribute('aria-invalid')}});
+ for(const i of sp.res.check.issues){if(i.severity=='info')continue;const L=spLoc(i.unit,i.item,i.msg),e=L&&spCellEl(L);if(!e||e.dataset.lb)continue;
+  e.classList.add({error:'sv-er',todo:'sv-td',warning:'sv-wn'}[i.severity]);e.title=(e.title?e.title+'\n':'')+i.msg;if(i.severity=='error')e.setAttribute('aria-invalid','true')}
+ const b=$('spundo');if(b)b.disabled=!sp.hist.length}
+function spBad(el,msg){if(msg){el.dataset.lb='1';el.classList.add('bad');el.title=msg;el.setAttribute('aria-invalid','true');spMsg('✘ '+msg,'er')}
+ else if(el.dataset.lb){delete el.dataset.lb;el.classList.remove('bad');el.title='';el.removeAttribute('aria-invalid');spMsg('')}}
+// ---- 編輯 → 寫回規格 ----
+const SPNUM=/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
+function spPush(key){if(key&&sp.last==key)return;sp.last=key||'';sp.hist.push(JSON.stringify(sp.res.spec));if(sp.hist.length>60)sp.hist.shift();const b=$('spundo');if(b)b.disabled=false}
+function spTouch(){sp.rev++;const so=sp.res.check.signoff;
+ if(so.state=='valid'){sp.res.check.signoff={...so,state:'stale',msg:'簽核失效:規格內容在簽核後改變,請確認後重新簽核'};spSignShow(sp.res);spGenShow(sp.res);spFlow();spUseUi();toast('規格內容已修改:簽核失效,完成後請重新簽核','wn',5000)}
+ spSave();clearTimeout(sp.t);sp.t=setTimeout(()=>spSync().catch(()=>{}),350)}
+async function spSync(){clearTimeout(sp.t);sp.t=0;if(!sp.res)return;const rev=sp.rev;
+ try{const r=await api('/api/spec/check',{spec:sp.res.spec,settle:true});if(rev!=sp.rev)return;sp.chk=rev;spSoft(r);if(r.notes&&r.notes.length)spMsg(r.notes.join(';'),'ok')}
+ catch(e){if(rev==sp.rev)spMsg('✘ 檢查失敗:'+e.message,'er');throw e}}
+// 簽核 / 整理 / 產生之前:確定完整度已依最後一次編輯更新(編輯中的欄位先離開,名稱才會套用)
+async function spFlush(inner){const a=document.activeElement;if(a&&a.dataset&&a.dataset.f!==undefined&&$('spview').contains(a))a.blur();if(!inner&&sp.op)await sp.op;for(let k=0;k<4&&sp.res&&sp.chk!=sp.rev;k++)await spSync()}
+// 一個儲存格的文字 → 要寫入的欄位 {f:值}(值 undefined = 移除欄位);格式不對 → {err}
+function spVal(k,f,raw,row){const t=raw.trim(),tbd=!t||/^tbd$/i.test(t),num=(lbl,min)=>SPNUM.test(t)?(min!=null&&Number(t)<min?{err:`${lbl}不可小於 ${min}`}:{v:Number(t)}):{err:`「${t}」不是數字:${lbl}只填數字,${k=='timeouts'?'單位固定為秒(例 30、0.5)':'單位填在右邊欄位(例 85、-12.5)'};還沒決定請清空(= TBD)`};
+ if((k=='setpoints'&&f=='value')||(k=='timeouts'&&f=='seconds')){if(tbd)return{set:{[f]:'TBD',source:'tbd'}};const r=num(f=='value'?'數值':'秒數',f=='seconds'?0:null);if(r.err)return r;
+  return{set:{[f]:r.v,...(['user','doc'].includes(spLow(row.source))?{}:{source:'user'})}}}
+ if(f=='hysteresis'){if(!t)return{set:{hysteresis:undefined}};if(tbd)return{set:{hysteresis:'TBD'}};const r=num('回差',0);return r.err?r:{set:{hysteresis:r.v}}}
+ if(k=='interlocks'&&f=='expr')return{set:tbd?{expr:'TBD',source:'tbd'}:{expr:t,...(['user','doc'].includes(spLow(row.source))?{}:{source:'user'})}};
+ if(f=='source')return{set:{source:raw}};
+ if(f=='steps'||f=='functions')return{set:{[f]:raw.split('\n').map(x=>x.trim()).filter(Boolean)}};
+ if(k=='safety_functions'&&f=='io')return{set:{io:t.split(/[\s,,、;;]+/).filter(Boolean)}};
+ if(k=='io'&&(f=='type'||f=='address')){const up=f=='address'||ST_TY.has(t.toUpperCase())?t.toUpperCase():t;return{set:{[f]:up||undefined,...(spLow(row.kind)=='internal'?{}:{kind:undefined})}}}  // kind 改由型別 / 位址重新推定
+ if(k=='io'&&f=='direction')return{set:{direction:raw,...(spLow(row.kind)=='internal'?{}:{kind:undefined})}};
+ if(k=='io'&&f=='fail_state')return{set:{fail_state:t?(/^(true|false)$/i.test(t)?t.toUpperCase():t):undefined}};
+ if(k=='io'&&['contact','active','safety'].includes(f))return{set:{[f]:t||undefined}};
+ return{set:{[f]:f=='comment'||f=='description'||f=='unit'?t:t||undefined}}}
+const spRowOf=d=>{const u=spUnits()[+d.u];return u?(d.k?(u[d.k]||[])[+d.i]:u):null};
+function spEdit(el,commit){const d=el.dataset,row=spRowOf(d),f=d.f;if(!row)return;const ui=+d.u,k=d.k||'';
+ if(f=='name'||f=='uname'||f=='pou'){const e=spNameErr(ui,k,+d.i,f,el.value.trim());spBad(el,e);if(commit&&!e)spRename(el,ui,k,+d.i,f);return}
+ if(!commit&&((k=='io'&&(f=='type'||f=='address'))||(k!='io'&&/^[+-]?\.?$/.test(el.value.trim())&&el.value.trim())))return;  // 型別 / 位址輸入到一半不檢查;「-」是還沒打完的數字
+ const r=f=='kind'?{set:{kind:el.checked?undefined:'internal'}}:spVal(k,f,el.value,row);spBad(el,r.err||'');if(r.err)return;
+ const ch=Object.entries(r.set).filter(([a,v])=>JSON.stringify(row[a])!==JSON.stringify(v));if(!ch.length)return;
+ spPush([d.u,k,d.i,f].join('.'));ch.forEach(([a,v])=>{if(v===undefined)delete row[a];else row[a]=v});
+ if(r.set.source&&f!='source'){const s=spCellEl({ui,k,i:d.i,f:'source'});if(s)s.value=r.set.source}
+ if(k=='io'&&(f=='type'||f=='direction'))setTimeout(()=>{const tr=$('spview').querySelector(`tr[data-row="${ui}.io.${d.i}"]`);if(tr)spKeep(()=>{tr.outerHTML=spIoRow(spUnits()[ui],ui,spUnits()[ui].io[+d.i],+d.i)})},0);  // 等焦點移到下一格再換這一列的控制項
+ else if(k=='io'&&f=='address')el.value=spStr(row.address);
+ spTouch()}
+function spNameErr(ui,k,i,f,v){const U=spUnits(),u=U[ui];
+ if(f=='pou'?!v:(k&&!SPCONST.includes(k)))return'';
+ if(!v)return'名稱不可空白';
+ if(!/^[A-Za-z_]\w*$/.test(v)||/[^\x00-\x7f]/.test(v))return`名稱「${v}」不是合法的 ST 識別字(英文字母或底線開頭,只含英數字與底線)`;
+ if(f=='uname')return U.some((x,n)=>n!=ui&&spLow(x.name)==v.toLowerCase())?`已有單元 ${v},名稱不可重複`:'';
+ if(f=='pou')return'';
+ return SPCONST.some(q=>u[q].some((x,n)=>!(q==k&&n==i)&&spLow(x.name)==v.toLowerCase()))?`名稱 ${v} 與同單元的其他點位 / 設定值 / 逾時重複`:''}
+// 識別字取代:略過 T#5s 這類常值與「.」後面的成員名稱
+const spIdSub=(s,old,nw,cnt)=>String(s||'').replace(/[A-Za-z_]\w*#[\w.+-]+|[A-Za-z_]\w*/g,(w,at,all)=>{if(w.toLowerCase()!=old.toLowerCase()||all[at-1]=='.')return w;cnt.n++;return nw});
+// 改名連動:互鎖條件、安全功能點位、待確認問題的目標;順序 / 功能 / 題目文字只換「明顯是識別字」的名稱(含底線或數字)
+function spRefs(u,k,old,nw){const c={n:0},kind=Object.keys(SPK).find(x=>SPK[x]==k),same=x=>spLow(x)==old.toLowerCase();
+ if(SPCONST.includes(k)){u.interlocks.forEach(x=>{const e=spIdSub(x.expr,old,nw,c);if(nw!=null&&!spTbd(x.expr))x.expr=e});
+  if(k=='io')u.safety_functions.forEach(x=>{if((x.io||[]).some(same)){c.n++;x.io=x.io.map(n=>same(n)?nw:n)}})}
+ const ref=c.n;
+ u.open_questions.forEach(q=>{if(q.target&&q.target.kind==kind&&same(q.target.name)){q.target.name=nw;c.n++;if(!/[_\d]/.test(old)&&!SPCONST.includes(k))q.question=String(q.question||'').split(`「${old}」`).join(`「${nw}」`)}});
+ if(SPCONST.includes(k)&&/[_\d]/.test(old)){const z={n:0},s=t=>spIdSub(t,old,nw,z);u.sequences.forEach(x=>{x.steps=(x.steps||[]).map(s)});u.functions=(u.functions||[]).map(s);u.open_questions.forEach(q=>{q.question=s(q.question)});c.n+=z.n}
+ return{n:c.n,ref}}
+function spRename(el,ui,k,i,f){const v=el.value.trim(),u=spUnits()[ui];
+ if(f=='uname'){if(v!=u.name)spOp({op:'rename_unit',unit:u.name,name:v});return}
+ if(f=='pou'){if(v==spStr(u.pou))return;spPush();if(v)u.pou=v;else delete u.pou;spTouch();return}
+ const row=u[k][i],old=spStr(row.name).trim();if(v==old)return;spPush();let n=0,more='';
+ if(old){const oth=k=='io'?spUnits().filter(x=>x!==u&&x.io.some(r=>spLow(r.name)==old.toLowerCase())):[];n=spRefs(u,k,old,v).n;
+  if(oth.length&&confirm(`其他單元(${oth.map(x=>x.name).join('、')})也有同名點位 ${old}(單元間訊號或共用輸入,依單元建立工作區時以同名接線)。要一起改名為 ${v} 嗎?\n按「取消」只改 ${u.name}。`)){
+   oth.forEach(x=>{x.io.forEach(r=>{if(spLow(r.name)==old.toLowerCase())r.name=v});n+=spRefs(x,'io',old,v).n});more=`,單元 ${oth.map(x=>x.name).join('、')} 的同名點位也已改名`}}
+ row.name=v;spTouch();
+ setTimeout(()=>{spKeep(spViewPaint);if(old)spMsg(`已改名 ${old} → ${v}${n?`,同步更新 ${n} 處引用`:''}${more}`,'ok')},0)}
+$('spview').addEventListener('input',e=>{if(e.target.dataset.f!==undefined&&e.target.type!='checkbox')spEdit(e.target,false)});
+$('spview').addEventListener('change',e=>{const t=e.target;if(t.dataset.f!==undefined)return spEdit(t,true);if(t.dataset.merge!==undefined&&t.value)spMerge(+t.dataset.merge,t.value,t)});
+$('spview').addEventListener('focusin',e=>{const t=e.target;if(t.dataset.f!==undefined&&t.title)spMsg((t.getAttribute('aria-label')||'')+':'+t.title.replace(/\n/g,';'),t.classList.contains('bad')||t.classList.contains('sv-er')?'er':'wn')});
+$('spview').addEventListener('keydown',e=>{const t=e.target,d=t.dataset;if(e.key!='Enter'||e.isComposing||d.f===undefined||t.tagName!='INPUT'||t.type=='checkbox')return;  // Enter = 套用並移到下一列同一欄
+ e.preventDefault();const n=d.k&&spCellEl({ui:d.u,k:d.k,i:+d.i+1,f:d.f});if(n){n.focus();if(n.select)n.select()}else{t.blur();t.focus()}});
+$('spview').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.ed){const[ui,k,i,f]=d.ed.split('.');spMode('edit');spFocus({ui,k,i,f})}
+ else if(d.add){const[ui,k]=d.add.split('.');spPush();const L=spUnits()[+ui][k];L.push(SPNEW[k]());spViewPaint();spTouch();spFocus({ui,k,i:L.length-1,f:'name'})}
+ else if(d.del){const[ui,k,i]=d.del.split('.');spDelRow(+ui,k,+i)}
+ else if(d.udel!==undefined){const u=spUnits()[+d.udel];if(confirm(`刪除單元 ${u.name}?它的點位(${u.io.length})、設定值(${u.setpoints.length})、互鎖(${u.interlocks.length})與待確認問題都會刪除(可按「復原」)`))spOp({op:'delete_unit',unit:u.name})}});
+function spDelRow(ui,k,i){const u=spUnits()[ui],row=u[k][i];if(!row)return;const nm=spStr(row.name).trim(),n=nm&&SPCONST.includes(k)?spRefs(JSON.parse(JSON.stringify(u)),k,nm,nm).ref:0;
+ if(n&&!confirm(`${nm} 被互鎖 / 安全功能引用 ${n} 處,刪除後這些引用會變成錯誤。仍要刪除?`))return;
+ spPush();u[k].splice(i,1);spViewPaint();spTouch();spMsg(`已刪除 ${nm||'空白列'}(可按「復原」)`,'ok');const f=spCellEl({ui,k,i:Math.min(i,u[k].length-1),f:'name'})||$('spundo');if(f)f.focus({preventScroll:true})}
+async function spUndo(){const s=sp.hist.pop();if(!s)return;sp.last='';try{const r=await api('/api/spec/check',{spec:JSON.parse(s)});spShow(r);spMsg('已復原上一次修改','ok');const b=$('spundo');if(b&&!b.disabled)b.focus()}catch(e){sp.hist.push(s);spMsg('✘ 復原失敗:'+e.message,'er')}}
+// 單元改名 / 合併 / 刪除 / 新增、重新規劃機架:由伺服器處理(衝突一次列出全部,規格不變)
+// sp.op:操作依序執行;離開欄位(改名)後馬上按簽核 / 產生時,spFlush 會等它完成
+function spOp(body){const done=busy();return sp.op=(sp.op||Promise.resolve()).then(()=>spOpRun(body)).finally(done)}
+async function spOpRun(body){if(!sp.res)return null;const was=sp.res.check.signoff.state;try{await spFlush(true);const snap=JSON.stringify(sp.res.spec),r=await api('/api/spec/edit',{spec:sp.res.spec,...body});
+  sp.hist.push(snap);sp.last='';spShow(r);const t=(r.notes||[]).join(';');if(sp.mode=='edit')spMsg('✔ '+t,'ok');else toast(t,'ok',5000);
+  if(was=='valid'&&r.check.signoff.state!='valid')toast('規格內容已修改:簽核失效,完成後請重新簽核','wn',5000);return r}
+ catch(e){if(sp.mode=='edit'){spViewPaint();spMsg('✘ '+e.message.replace(/^(STError: )?spec: /,''),'er');$('spedst').scrollIntoView({block:'nearest'})}toast(e.message.replace(/^(STError: )?spec: /,'').split('\n')[0],'er',6000);return null}}
+async function spMerge(ui,into,sel){const u=spUnits()[ui];if(!confirm(`把單元 ${u.name} 併入 ${into}?同名且內容相同的點位 / 設定值會併成一筆,內容衝突時不會合併並列出衝突`)){sel.value='';return}
+ await spOp({op:'merge_units',unit:u.name,into})}
+async function spAddUnit(){let n=spUnits().length+1;while(spUnits().some(u=>spLow(u.name)=='unit'+n))n++;const r=await spOp({op:'add_unit',name:'Unit'+n});if(r)spFocus({ui:r.spec.units.length-1,k:'',i:0,f:'uname'})}
+async function spJsonApply(){let j;try{j=JSON.parse($('spjson').value)}catch(e){toast('JSON 格式錯誤:'+e.message,'er',5000);return}
+ const before=sp.res&&sp.res.check.signoff.state,snap=sp.res?JSON.stringify(sp.res.spec):'';
+ try{let r=await spCheck(j);if(r.check.signoff.state!='valid')r=await spCheck(r.spec,false,true);if(snap)sp.hist.push(snap);sp.last='';spMarksUndo();
+  toast(before=='valid'&&r.check.signoff.state=='stale'?'已套用:規格內容改變,簽核已失效':'已套用 JSON 並重新檢查',before=='valid'&&r.check.signoff.state=='stale'?'wn':'ok')}catch(e){}}
+function spMarksUndo(){const b=$('spundo');if(b)b.disabled=!sp.hist.length}
 function spSignShow(r){const so=r.check.signoff,st=$('spsignst');
  if(!$('spdate').value)$('spdate').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
  if(!$('spby').value)$('spby').value=mem.get('specby','');
@@ -2271,14 +2524,92 @@ function spSignShow(r){const so=r.check.signoff,st=$('spsignst');
  st.innerHTML=`<div class="${cls}">${so.state=='valid'?'✔ ':so.state=='stale'?'✘ ':''}${esc(so.msg)}</div>`+(ready||so.state=='valid'?'':`<div class="hint wn">完整度 ${r.check.percent}%、錯誤 ${r.check.errors}:建議回答完待確認問題、完整度 100% 後再簽核(仍可先簽核草稿)。</div>`);
  $('spsignbtn').textContent=so.state=='valid'?'重新簽核':'簽核規格'}
 async function spSign(){if(!sp.res)return;const by=$('spby').value.trim();if(!by){toast('請輸入簽核人姓名','wn');$('spby').focus();return}
- const r0=sp.res.check;if((r0.percent<100||r0.errors)&&!confirm(`規格完整度 ${r0.percent}%(錯誤 ${r0.errors})尚未完成。仍要簽核?`))return;
- const done=busy();try{mem.set('specby',by);const r=await api('/api/spec/sign',{spec:sp.res.spec,by,date:$('spdate').value});spShow(r);toast('已簽核:'+r.check.signoff.msg,'ok')}
+ const done=busy();try{await spFlush();const r0=sp.res.check,w=[],un=spUnsent();
+  if(r0.percent<100||r0.errors)w.push(`規格完整度 ${r0.percent}%(錯誤 ${r0.errors})尚未完成。`);
+  if(un.length)w.push(`有 ${un.length} 題回答(${un.join('、')})還沒按「帶入回答再整理」,簽核的規格不含這些回答。`);
+  if(w.length&&!confirm(w.join('\n')+'仍要簽核?'))return;
+  mem.set('specby',by);const r=await api('/api/spec/sign',{spec:sp.res.spec,by,date:$('spdate').value});spShow(r);toast('已簽核:'+r.check.signoff.msg,'ok')}
  catch(e){toast('簽核失敗:'+e.message,'er')}finally{done()}}
-function spFlow(){const r=sp.res,c=r&&r.check,pend=r?r.questions.filter(q=>!String(q.answer||'').trim()).length:1;
- const st={req:!!($('spreq').value.trim()||r),draft:!!r,ans:!!r&&!pend,full:!!c&&c.percent>=100&&!c.errors,sign:!!c&&c.signoff.state=='valid',gen:false};
+function spFlow(){const r=sp.res,c=r&&r.check,pend=r?r.questions.filter(q=>!String(q.answer||'').trim()).length+spUnapplied(r).size:1;
+ const st={req:!!($('spreq').value.trim()||r),draft:!!r,ans:!!r&&!pend,full:!!c&&c.percent>=100&&!c.errors,sign:!!c&&c.signoff.state=='valid',gen:!!(r&&sp.gen&&sp.gen.hash==r.hash&&sp.chk==sp.rev)};
  let cur=null;document.querySelectorAll('#spflow li').forEach(li=>{const k=li.dataset.k,d=st[k];li.classList.toggle('done',d);const isCur=!d&&!cur;if(isCur)cur=k;li.classList.toggle('cur',isCur);li.setAttribute('aria-current',isCur?'step':'false')})}
-function spRestore(){$('spreq').value=mem.get('specreq','')||'';const a=mem.get('specans',{});sp.ans=a&&typeof a=='object'&&!Array.isArray(a)?a:{};
- const s=mem.get('spec',null);if(s&&typeof s=='object')spCheck(s,true).catch(()=>{mem.set('spec',null)});else spShow(null)}
+// ---- E16b:⑥ 用規格產生(單一程式 / 多 POU 工作區 / 情境 / 點位表 / 機架 / 核對程式)----
+// 「產生」頁的「使用控制規格」勾選列(sp.use + sp.unit)決定 genBody() 與工作區是否帶規格;sp.gen.hash = 最近一次以規格產生成功時的規格雜湊
+const spSignTxt=c=>c.signoff.state=='valid'?'✔ 已簽核':c.signoff.state=='stale'?'✘ 簽核已失效':'尚未簽核';
+function spGenShow(r){const c=r.check,e=c.errors,ok=!e&&c.percent>=100&&c.signoff.state=='valid',p=r.spec.plan||{};
+ $('spgenst').innerHTML=e?`<div class="er">✘ 規格有 ${e} 處錯誤,修正後才能產生(見「完整度」清單,點項目可跳到欄位)</div>`:ok?'<div class="ok">✔ 規格完整且已簽核,可以產生</div>'
+  :`<div class="wn">⚠ 完整度 ${c.percent}% · ${spSignTxt(c)}:仍可先產生草稿;TBD 的設定值會宣告為 0 並標註,不會由 LLM 猜</div>`;
+ $('spgenu').innerHTML=r.spec.units.map((u,i)=>`<div class="spgu"><div class="nm"><b>${esc(u.name)}</b><span class="hint">點位 ${u.io.length} · 設定值 ${u.setpoints.length} · 逾時 ${u.timeouts.length} · 互鎖 ${u.interlocks.length}</span></div>
+  <div class="acts"><button type="button" data-g="gen" data-i="${i}"${e?' disabled':''} title="帶入需求、點位表、規格與情境骨架到「產生」頁,並開始由 LLM 產生一支 PROGRAM"><svg class="ico"><use href="#i-gen"/></svg>產生此單元(單一程式)</button><button type="button" class="s" data-g="scn" data-i="${i}" title="依規格產生的情境骨架與互鎖不變式放到「測試」頁">情境骨架 → 測試頁</button><button type="button" class="s" data-g="tags" data-i="${i}">點位表 → 產生頁</button><button type="button" class="s" data-g="chk" data-i="${i}" title="核對編輯器中的程式:點位、設定值常數、停止輸入極性是否與規格一致">檢查編輯器程式</button></div></div>`).join('');
+ $('spwsbtn').disabled=!!e;$('sprackbtn').disabled=!p.rack;$('sprackbtn').title=p.rack?'把建議機架放到「模擬」頁機架卡片':'規格還沒有建議機架(先按「估算 I/O 並建議機架」)';
+ if(sp.out&&sp.out.hash!=r.hash){sp.out=null;$('spgenout').innerHTML=''}}
+function spOut(html){sp.out={hash:sp.res?sp.res.hash:'',html};$('spgenout').innerHTML=html;$('spgenout').scrollIntoView({block:'nearest'})}
+const spAssets=(ui,code)=>api('/api/spec/assets',{spec:sp.res.spec,unit:spUnits()[ui].name,code});
+// 未完成 / 未簽核 / 有未送出的回答時要先確認的事項
+function spWarns(){const c=sp.res.check,w=[],un=spUnsent();if(c.percent<100)w.push(`規格完整度 ${c.percent}%:TBD 的設定值會宣告為 0 並標註,不會由 LLM 猜`);
+ if(c.signoff.state!='valid')w.push(c.signoff.state=='stale'?'簽核已失效(規格內容在簽核後改變)':'規格尚未簽核');if(un.length)w.push(`有 ${un.length} 題回答(${un.join('、')})還沒按「帶入回答再整理」`);return w}
+// 會被取代的內容(預設內容與相同內容不算),同「載入範例」
+function spDirty(list){const J=t=>{try{return JSON.stringify(JSON.parse(t))}catch(e){return t.trim()}};return list.filter(([id,,v])=>{const e=$(id),t=e.value.trim();return v!=null&&t&&e.value!=e.defaultValue&&J(t)!=J(String(v))}).map(x=>x[1])}
+function spAsk(what,warn,dirty){const L=[...warn.map(x=>'・'+x),...(dirty.length?[`・會取代目前的${dirty.join('、')}`]:[])];return !L.length||confirm(`${what}:\n${L.join('\n')}\n\n繼續?`)}
+function spScnApply(sc){$('scn').value=typeof sc=='string'?sc:JSON.stringify(sc,null,1);if(!scnFromJson(true))scnMode('json');$('scn').dispatchEvent(new Event('input'))}
+function spTagsApply(csv){$('tags').value=csv;$('tags').dispatchEvent(new Event('input'))}
+// 規格的建議機架是 S7-1200 → 預設的 iec Profile 改為 siemens-s7-1200(位址是位元組定址);規格自己用 %IX 寫法時不改
+function spProfile(rack){const p=$('profile');if(!rack||p.value!='iec'||spUnits().some(u=>u.io.some(x=>/^%[IQM]X/i.test(spStr(x.address)))))return'';
+ if(![...p.options].some(o=>o.value=='siemens-s7-1200'))return'';p.value='siemens-s7-1200';p.dispatchEvent(new Event('change',{bubbles:true}));return',Profile 改為 siemens-s7-1200'}
+async function spErrStop(){await spFlush();const n=sp.res.check.errors;if(n)toast(`規格有 ${n} 處錯誤,修正後才能產生`,'er',5000);return !n}
+async function spGenUnit(i){if(genCtl){toast('產生中,請先停止','wn');return}const done=busy();
+ try{if(!(await spErrStop()))return;const a=await spAssets(i),scn=JSON.stringify(a.scenario,null,1);
+  if(!spAsk(`用規格產生「${a.unit}」`,spWarns(),spDirty([['req','「產生」頁需求文字',a.requirement],['tags','「產生」頁點位表',a.tags_csv],['scn','「測試」頁情境',scn]])))return;
+  wsMode(false);const pf=spProfile(a.rack);$('req').value=a.requirement;spTagsApply(a.tags_csv);spScnApply(scn);sp.use=true;sp.unit=a.unit;spSave();spUseUi();done();
+  tab('gen');toast(`已帶入規格「${a.unit}」:需求、點位表、情境骨架與互鎖不變式${pf}`,'info',5000);await gen()}
+ catch(e){spOut(`<div class="iss er spblk">✘ ${esc(e.message)}</div>`)}finally{done()}}
+async function spWorkspace(){if(genCtl){toast('產生中,請先停止','wn');return}const done=busy();
+ try{if(!(await spErrStop()))return;const w=await api('/api/spec/workspace',{spec:sp.res.spec}),dirty=[];
+  if(ws.pous.some(p=>p.code.trim()||p.scn.trim()||(p.req.trim()&&p.req!=$('req').defaultValue)))dirty.push('工作區(所有 POU 的需求、程式碼與情境)');
+  dirty.push(...spDirty([['tags','「產生」頁點位表',w.tags_csv]]));if(w.rack&&rk.cfg&&JSON.stringify(rk.cfg)!=JSON.stringify(w.rack))dirty.push('「模擬」頁機架組態');
+  if(!spAsk('依單元建立多 POU 工作區',spWarns(),dirty))return;
+  ws.pous=w.pous.map(p=>wsNew(p.kind,p.name,{src:p.code?'code':'llm',req:p.requirement||'',code:p.code||'',scn:p.scenario?JSON.stringify(p.scenario,null,1):'',unit:p.unit||''}));ws.cur=0;ws.merged=null;
+  sp.use=true;sp.unit='';const pf=spProfile(w.rack);wsMode(true);wsRender();wsSave();spSave();spUseUi();spTagsApply(w.tags_csv);
+  if(w.rack)try{await rkInit();await rkSetCfg(rkClone(w.rack))}catch(e){toast('套用建議機架失敗:'+e.message,'er')}
+  spOut(`<div class="ok">✔ 已建立工作區:${w.pous.map(p=>`${WSA[p.kind]} ${esc(p.name)}`).join('、')}(主程式 ${esc(w.program)} 是依規格自動產生的接線程式,不經 LLM)</div>`+(w.warnings.length?`<ul class="spiss">${w.warnings.map(x=>`<li class="wn">${esc(x)}</li>`).join('')}</ul>`:''));
+  tab('gen');toast(`已依規格建立工作區:${w.pous.length} 個 POU${w.rack?'、建議機架':''}${pf}${w.warnings.length?`,${w.warnings.length} 項提醒(見「規格」頁)`:''};按「逐一產生 / 驗證」`,w.warnings.length?'wn':'ok',7000)}
+ catch(e){spOut(`<div class="iss er spblk">✘ ${esc(e.message.replace(/^(STError: )?spec: /,''))}</div>`);toast('無法依單元建立工作區,原因見「用規格產生」卡片','er',5000)}finally{done()}}
+async function spToScn(i){const done=busy();try{await spFlush();const a=await spAssets(i),scn=JSON.stringify(a.scenario,null,1);if(!spAsk(`情境骨架「${a.unit}」→ 測試頁`,[],spDirty([['scn','「測試」頁情境',scn]])))return;
+  spScnApply(scn);tab('test');const n=a.scenario.steps.filter(s=>s.todo).length;toast(`已放入 ${a.scenario.steps.length} 個步驟、${(a.scenario.invariants||[]).length} 條互鎖不變式${n?`;${n} 個步驟標有「待補」,請補上預期輸出`:''}`,'ok',6000)}
+ catch(e){spOut(`<div class="iss er spblk">✘ ${esc(e.message)}</div>`)}finally{done()}}
+async function spToTags(i){const done=busy();try{await spFlush();const a=await spAssets(i);if(!a.tags_csv){toast('這個單元沒有點位','wn');return}if(!spAsk(`點位表「${a.unit}」→ 產生頁`,[],spDirty([['tags','「產生」頁點位表',a.tags_csv]])))return;
+  spTagsApply(a.tags_csv);tab('gen');$('tags').scrollIntoView({block:'center'});toast(`已放入 ${a.tags_csv.trim().split('\n').length-1} 個點位(含接線極性欄位)`,'ok')}
+ catch(e){spOut(`<div class="iss er spblk">✘ ${esc(e.message)}</div>`)}finally{done()}}
+async function spToRack(){const done=busy();try{await spFlush();const r=(sp.res.spec.plan||{}).rack;if(!r)return;if(!spAsk('建議機架 → 模擬頁',[],rk.cfg&&JSON.stringify(rk.cfg)!=JSON.stringify(r)?['「模擬」頁機架組態']:[]))return;
+  await rkInit();await rkSetCfg(rkClone(r));tab('sim');$('rackcard').scrollIntoView({block:'start'});toast('已套用建議機架(待確認:型號、插槽與量程請依實際採購與接線修改)'+($('tags').value.trim()?'':';通道燈號要綁定變數,請再按「點位表 → 產生頁」'),'ok',6000)}
+ catch(e){toast('套用建議機架失敗:'+e.message,'er',5000)}finally{done()}}
+async function spChkCode(i){const code=$('code').value;if(!code.trim()){toast('編輯器沒有程式','wn');return}const done=busy();try{await spFlush();const a=await spAssets(i,code),l=a.program_issues||[],ne=l.filter(x=>x.severity=='error').length;
+  spOut(`<div class="${ne?'er':'ok'}" id="spchkres"><b>${ne?'✘':'✔'} 編輯器程式與規格「${esc(a.unit)}」${ne?`有 ${ne} 處不一致`:'一致'}</b>${l.length-ne?` <span class="wn">${l.length-ne} 項警告</span>`:''}</div>${l.length?`<div class="spblk">${issuesHtml(l)}</div>`:'<div class="hint">點位宣告與型別、設定值 / 逾時常數、停止輸入極性、互鎖用到的名稱都與規格相符。</div>'}`)}
+ catch(e){spOut(`<div class="iss er spblk">✘ ${esc(e.message)}</div>`)}finally{done()}}
+$('spgenu').addEventListener('click',e=>{const b=e.target.closest('button[data-g]');if(b)({gen:spGenUnit,scn:spToScn,tags:spToTags,chk:spChkCode})[b.dataset.g](+b.dataset.i)});
+// 「產生」頁的規格狀態列
+function spUseUi(){const has=!!sp.res,U=spUnits(),on=has&&sp.use;$('spuse').hidden=!has;if(typeof wsUnitUi=='function')wsUnitUi();if(!has)return;
+ if(!U.some(u=>u.name==sp.unit))sp.unit=U[0].name;$('usespec').checked=on;const s=$('usespecu');s.innerHTML=U.map(u=>`<option value="${escA(u.name)}">${esc(u.name)}</option>`).join('');s.value=sp.unit;
+ $('usespecw').hidden=!on||wsOn()||U.length<2;const c=sp.res.check,t=$('usespecst');
+ t.className='hint '+(!on?'':c.errors?'er':c.signoff.state=='valid'&&c.percent>=100?'ok':'wn');
+ t.textContent=on?`${wsOn()?'依各 POU 的規格單元':sp.unit} · 完整度 ${c.percent}%${c.errors?` · ${c.errors} 處錯誤`:''} · ${spSignTxt(c)} · 雜湊 ${sp.res.hash}`:'未使用:產生時不帶設定值、接線極性與互鎖,也不核對程式與規格是否一致'}
+// 勾選(或重新整理後還原)時,需求 / 點位表還是空白或預設內容 → 由規格帶入;已有自己的內容則不動
+async function spUseFill(){if(!sp.use||!sp.res||wsOn())return;const q=$('req'),g=$('tags'),fq=!q.value.trim()||q.value==q.defaultValue,fg=!g.value.trim();if(!fq&&!fg)return;
+ try{const a=await spAssets(Math.max(0,spUnits().findIndex(u=>u.name==sp.unit)));if(fq)q.value=a.requirement;if(fg&&a.tags_csv)spTagsApply(a.tags_csv)}catch(e){}}
+$('usespec').addEventListener('change',()=>{sp.use=$('usespec').checked;spSave();spUseUi();wsSpecSync();spUseFill()});
+$('usespecu').addEventListener('change',()=>{sp.unit=$('usespecu').value;spSave();spUseUi();toast('已改用規格單元 '+sp.unit+';需求與點位表請確認是否要一起更換(「規格」頁的「產生此單元」會全部帶入)','info',6000)});
+// 載入別的範例(SOP 範例、工作區範例)時不可沿用目前的規格:否則會把不相干設備的設定值與互鎖送給 LLM
+function spOff(what){if(!sp.use)return;sp.use=false;spSave();spUseUi();toast(`已取消「使用控制規格」:${what}不是目前規格的設備`,'info',5000)}
+const spBody=()=>sp.use&&sp.res?{spec:sp.res.spec,unit:sp.unit}:{};
+// 送出產生之前:規格有錯誤 → 不呼叫 LLM
+async function spGuard(){if(!sp.use||!sp.res)return true;try{await spFlush()}catch(e){toast('規格檢查失敗:'+e.message,'er',5000);return false}const n=sp.res.check.errors;if(!n)return true;
+ show('genout',`控制規格有 ${n} 處錯誤,已停止產生(未呼叫 LLM):\n`+sp.res.check.issues.filter(i=>i.severity=='error').slice(0,5).map(i=>esc(`[${i.unit}] ${i.item}:${i.msg}`)).join('\n')+'\n<button class="s" type="button" onclick="tab(\'spec\')">到「規格」頁修正</button>','er');
+ $('genst').textContent='';toast(`控制規格有 ${n} 處錯誤,請先修正(或取消「使用控制規格」)`,'er',6000);return false}
+function spGenDone(hash){if(!hash)return;sp.gen={hash};spSave();spFlow()}
+function spRestore(){const a=mem.get('specans',{}),us=mem.get('specuse',null),g=mem.get('specgen',null),s=mem.get('spec',null);if(!$('keepcode').checked){spSave();spShow(null);return}  // 設定已關閉卻還留著舊內容 → 不還原並清掉
+ $('spreq').value=mem.get('specreq','')||'';if(!s||typeof s!='object'){spShow(null);return}
+ sp.hold=true;spFlow();spCheck(s,true).then(()=>{sp.ans=a&&typeof a=='object'&&!Array.isArray(a)?a:{};sp.use=!!(us&&us.on);sp.unit=us&&us.unit||'';sp.gen=g&&g.hash?g:null;spSave();spPaint(true);spUseFill()})
+  .catch(e=>{if(e.status){sp.hold=false;mem.set('spec',null);spShow(null)}toast(e.status?'上次的規格無法載入:'+e.message:'讀取上次的規格失敗(伺服器沒有回應):內容仍保存在瀏覽器,請重新整理頁面再試','er',8000)})}
 setTheme(document.documentElement.dataset.theme||'auto');
 edRender();edCaret();
 // ---- UI7:還原記憶(設定、分欄、程式碼草稿、最後頁籤) ----
