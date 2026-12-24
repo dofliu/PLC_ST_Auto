@@ -45,6 +45,7 @@ pre code { background: none; padding: 0; font-size: 8.1pt; line-height: 1.5 }
 table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 8.9pt; line-height: 1.5 }
 th, td { border: .6pt solid #c9d3e2; padding: 3.2pt 5.5pt; vertical-align: top; text-align: left; overflow-wrap: anywhere }
 th { background: #e8eefa; color: #173a78; font-weight: 700 }
+th.nw, td.nw { white-space: nowrap }
 tr { break-inside: avoid } thead { display: table-header-group }
 blockquote { margin: 7pt 0; padding: 5pt 11pt; border-left: 3pt solid #e0a23a; background: #fdf7ea } blockquote p { margin: 3pt 0 }
 figure { margin: 8pt 0 11pt; break-inside: avoid; text-align: center }
@@ -118,6 +119,11 @@ def to_html(md_path, img_width=1500, quality=84, chapters=None):
         return f'<img src="{uri}" alt="{html.escape(alt, quote=True)}" data-r="{ratio:.2f}">'
 
     body = re.sub(r"<img [^>]*>", img, body)
+
+    def short(m):      # 短的儲存格(編號、嚴重度、結果)不換行,否則窄欄會被擠成直排
+        n = sum(2 if ord(c) > 0x2E80 else 1 for c in html.unescape(re.sub(r"<[^>]+>", "", m[3])))
+        return f'<{m[1]}{m[2]} class="nw">{m[3]}</{m[1]}>' if 0 < n <= 10 and "<br" not in m[3] else m[0]
+    body = re.sub(r"<(t[hd])((?: (?!class)[^>]*)?)>((?:(?!</t[hd]>).)*)</\1>", short, body, flags=re.S)
 
     def fig(m):
         im = m.group(1)
