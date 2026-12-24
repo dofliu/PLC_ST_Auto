@@ -64,13 +64,13 @@ const ANS = Object.fromEntries(fs.readFileSync(G + '02_answers.txt', 'utf8').spl
   ok('E17UI-09 載入工作區範例:規格、機架、點位表一起套用,POU 對應規格單元;先列出會取代的內容', await pg.isChecked('#usespec') && (await txt('#usespecst')).includes('✔ 已簽核') && await pg.evaluate(() => ws.pous.slice(0, 4).every(p => p.unit) && rk.cfg.slots['3'].model === 'SM 1231 AI4' && document.getElementById('tags').value.includes('SeparatorLevel')) && dlgs.length === 1 && dlgs[0].includes('工作區'), dlgs.join('/'));
   await pg.click('#genbtn'); await pg.waitForFunction(() => genCtl === null && /工作區完成|✘/.test(document.getElementById('genst').textContent), null, { timeout: 60000 });
   const w = await pg.evaluate(() => ({ st: ws.pous.map(p => p.st), sc: ws.pous.map(p => p.res.scenario.steps + (p.res.scenario.passed ? '✔' : '✘')), cov: ws.pous.map(p => p.res.scenario.coverage.percent), same: document.getElementById('code').value }));
-  ok('E17UI-10 逐一驗證:單元情境 20 / 46 / 23 / 16 步、整合情境 65 步全部通過,CASE 100%', w.st.every(s => s === 'ok') && w.sc.join() === '20✔,46✔,23✔,16✔,65✔' && w.cov.filter(x => x !== null).every(x => x === 100), JSON.stringify(w.sc) + JSON.stringify(w.cov));
+  ok('E17UI-10 逐一驗證:單元情境 20 / 48 / 23 / 16 步、整合情境 67 步全部通過,CASE 100%', w.st.every(s => s === 'ok') && w.sc.join() === '20✔,48✔,23✔,16✔,67✔' && w.cov.filter(x => x !== null).every(x => x === 100), JSON.stringify(w.sc) + JSON.stringify(w.cov));
   ok('E17UI-11 合併結果 = examples/geothermal/geothermal.st(檔頭附四個單元的極性與安全責任)', w.same === fs.readFileSync(G + 'geothermal.st', 'utf8'));
   await pg.click('#wstabs button[data-i="4"]'); await shot('05_workspace_verified.png', '#wsbox');
 
   // ---- 7. 測試 / 模擬 / 匯出 ----
   await T('test'); await pg.click('#tab_test button:has-text("執行情境")'); await pg.waitForFunction(() => /PASS|FAIL/.test(document.getElementById('tstout').textContent), null, { timeout: 30000 });
-  ok('E17UI-12 整合情境:65 步通過、模擬 8 小時以上、CASE 10/10', (await txt('#tstout')).includes('PASS · 65/65') && /8 h 1\d min/.test(await txt('#tstout')) && (await txt('#covbadge')).includes('10/10'), await txt('#tstout'));
+  ok('E17UI-12 整合情境:67 步通過、模擬 8 小時以上、CASE 10/10', (await txt('#tstout')).includes('PASS · 67/67') && /8 h 1\d min/.test(await txt('#tstout')) && (await txt('#covbadge')).includes('10/10'), await txt('#tstout'));
   await shot('06_test_pass.png');
   await T('sim'); await pg.waitForFunction(() => document.getElementById('rkbadge').textContent.includes('已綁定'));
   await pg.evaluate(() => { document.getElementById('events').value = ['0:StopPB=true', '0:EStopOK=true', '0:HighPressureRelayOK=true', '0:Pump1OverloadOK=true', '0:Pump2OverloadOK=true', '0:TankPumpLevelOK=true', '0:SeparatorLevel=9677', '0:SeparatorPressure=16589', '0:ReturnWaterTemperature=9677', '5:StartPB=true', '8:StartPB=false'].join('\n'); document.getElementById('scan').value = 100; document.getElementById('cycles').value = 120; document.getElementById('batchbox').open = true; document.getElementById('rkcfgbox').open = false; });

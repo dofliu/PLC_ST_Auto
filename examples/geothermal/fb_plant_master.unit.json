@@ -20,6 +20,8 @@
   {"name": "閥關到位 → 停泵", "ms": 3500, "expect": {"CoolingWaterPumpSetRunEnable": false}},
   {"name": "原因還在 → 復歸無效", "set": {"AlarmResetPB": true}, "ms": 300, "expect": {"AlarmLamp": true}},
   {"name": "原因消失但沒按復歸 → 維持鎖定", "set": {"AlarmResetPB": false, "SeparatorTrip": false, "SeparatorAlarm": false}, "ms": 1000, "expect": {"AlarmLamp": true, "CoolingWaterPumpSetRunEnable": false}},
+  {"name": "鎖定中關到位極限開關斷線 → 已經停的泵不會自己啟動", "feedback": {"關到位": false}, "set": {"SteamValveClosed": false}, "ms": 1000, "expect": {"SteamValveClosed": false, "CoolingWaterPumpSetRunEnable": false, "CoolingTowerRunEnable": false, "AlarmLamp": true}},
+  {"name": "極限開關恢復 → 仍然鎖定", "feedback": {"關到位": true}, "ms": 3500, "expect": {"SteamValveClosed": true, "CoolingWaterPumpSetRunEnable": false, "AlarmLamp": true}},
   {"name": "復歸 → 解除;啟動鈕仍按著也不會自己啟動", "set": {"AlarmResetPB": true}, "ms": 1000, "expect": {"AlarmLamp": false, "CoolingWaterPumpSetRunEnable": false}},
   {"name": "放開後重新按啟動", "set": {"AlarmResetPB": false, "StartPB": false}, "ms": 200},
   {"name": "再按啟動 → 運轉", "set": {"StartPB": true}, "ms": 8500, "expect": {"RunLamp": true}},

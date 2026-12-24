@@ -29,7 +29,7 @@ fs.mkdirSync(S, { recursive: true });
   await verify();
   ok('F2AUI-01 地熱工作區五個 POU 全部通過(含「急停馬上解除」新步驟)', await pg.evaluate(() => ws.pous.length === 5 && ws.pous.every(p => p.st === 'ok')), await txt('#genst'));
   await T('test'); await pg.click('#tab_test button:has-text("執行情境")'); await pg.waitForFunction(() => /PASS|FAIL/.test(document.getElementById('tstout').textContent), null, { timeout: 30000 });
-  ok('F2AUI-02 整合情境 65 步通過,含「急停馬上解除,主汽閥還沒關到位 → 泵與風扇不會自己恢復」', (await txt('#tstout')).includes('PASS · 65/65') && (await pg.inputValue('#scn')).includes('急停馬上解除,主汽閥還沒關到位'), await txt('#tstout'));
+  ok('F2AUI-02 整合情境 67 步通過,含「急停馬上解除,主汽閥還沒關到位 → 泵與風扇不會自己恢復」', (await txt('#tstout')).includes('PASS · 67/67') && (await pg.inputValue('#scn')).includes('急停馬上解除,主汽閥還沒關到位'), await txt('#tstout'));
   await pg.evaluate(() => { const e = [...document.querySelectorAll('#tab_test *')].filter(x => x.offsetParent && !x.children.length && (x.value || x.textContent).includes('急停馬上解除') && x.id !== 'scn').pop(); if (e) e.scrollIntoView({ block: 'center' }); });
   await shot('03_estop_recovery.png');
 

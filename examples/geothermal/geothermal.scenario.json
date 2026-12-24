@@ -38,6 +38,8 @@
   {"name": "重新啟動 → 回到 1 號泵", "set": {"AlarmResetPB": false, "StartPB": true}, "ms": 9000, "expect": {"RunLamp": true, "MainSteamValveCmd": true}},
   {"name": "液位升到 86 %:同一個週期關主汽閥、開排水閥、警報", "set": {"StartPB": false, "SeparatorLevel": {"eng": 86}}, "ms": 100, "expect": {"MainSteamValveCmd": false, "DrainValveCmd": true, "AlarmLamp": true, "Pump1RunCmd": true}},
   {"name": "液位降回 50 %:沒有復歸不會自己啟動", "set": {"SeparatorLevel": {"eng": 50}}, "ms": 60000, "expect": {"MainSteamValveCmd": false, "Pump1RunCmd": false, "AlarmLamp": true}},
+  {"name": "鎖定中關到位極限開關斷線 → 已經停的泵不會自己啟動", "feedback": {"主汽閥關到位": false}, "set": {"SteamValveClosed": false}, "ms": 1000, "expect": {"SteamValveClosed": false, "MainSteamValveCmd": false, "Pump1RunCmd": false, "Pump2RunCmd": false, "CoolingTowerFanCmd": false, "AlarmLamp": true}},
+  {"name": "極限開關恢復 → 仍然鎖定", "feedback": {"主汽閥關到位": true}, "ms": 3500, "expect": {"SteamValveClosed": true, "Pump1RunCmd": false, "AlarmLamp": true}},
   {"name": "只按啟動(沒有復歸)→ 不啟動", "set": {"StartPB": true}, "ms": 3000, "expect": {"Pump1RunCmd": false}},
   {"name": "啟動鈕還按著時復歸 → 警報解除,但不會自己啟動", "set": {"AlarmResetPB": true}, "ms": 1000, "expect": {"AlarmLamp": false, "Pump1RunCmd": false}},
   {"name": "放開啟動鈕", "set": {"StartPB": false, "AlarmResetPB": false}, "ms": 200, "expect": {"Pump1RunCmd": false}},

@@ -23,8 +23,8 @@ request.txt ──AI 擬稿──▶ 01_draft.spec.json ──02_answers.txt(37 
 | `03_edits.json` | 回答帶入後的 61 項人工整理,每一項附原因 | 人 |
 | `03_final.spec.json` | 定稿規格:完整度 100 %、0 錯誤、已簽核 | `tools/build_geothermal.py` |
 | `fb_separator.st`、`fb_plant_master.st`、`fb_pump_set.st`、`fb_cooling_tower.st` | 四個 FUNCTION_BLOCK(參考解) | 人 |
-| `fb_*.unit.json`、`geothermal.scenario.json` | 單元情境(20 / 46 / 23 / 16 步)、整合情境(65 步) | 人 |
-| `main.st`、`geothermal.st`、`geothermal.csv`、`rack.json` | 接線主程式、合併程式(471 行)、點位表(24 點)、機架組態 | `tools/build_geothermal.py` |
+| `fb_*.unit.json`、`geothermal.scenario.json` | 單元情境(20 / 48 / 23 / 16 步)、整合情境(67 步) | 人 |
+| `main.st`、`geothermal.st`、`geothermal.csv`、`rack.json` | 接線主程式、合併程式(468 行)、點位表(24 點)、機架組態 | `tools/build_geothermal.py` |
 | `geothermal_ws.json` | 多 POU 工作區(`plc-st workspace`) | 人 |
 
 **草稿怎麼來的**:2026-12-23 以 `plc-st spec draft @examples/geothermal/request.txt --provider openai --model gpt-5.4-mini` 執行 5 次,
@@ -64,10 +64,10 @@ plc-st spec check examples/geothermal/03_final.spec.json
 ```
 plc-st workspace examples/geothermal/geothermal_ws.json -o geothermal.st
 [1/5] ✔ FUNCTION_BLOCK FB_Separator(既有程式)· check 0 error / 0 warning · 單元情境 PASS 20/20
-[2/5] ✔ FUNCTION_BLOCK FB_PlantMaster(既有程式)· check 0 error / 1 warning · 單元情境 PASS 46/46 · CASE 6/6(100%)
+[2/5] ✔ FUNCTION_BLOCK FB_PlantMaster(既有程式)· check 0 error / 1 warning · 單元情境 PASS 48/48 · CASE 6/6(100%)
 [3/5] ✔ FUNCTION_BLOCK FB_CoolingWaterPumpSet(既有程式)· check 0 error / 1 warning · 單元情境 PASS 23/23 · CASE 4/4(100%)
 [4/5] ✔ FUNCTION_BLOCK FB_CoolingTower(既有程式)· check 0 error / 0 warning · 單元情境 PASS 16/16
-[5/5] ✔ PROGRAM GeoAux(既有程式)· check 0 error / 1 warning · 整合情境 PASS 65/65 · CASE 10/10(100%)
+[5/5] ✔ PROGRAM GeoAux(既有程式)· check 0 error / 1 warning · 整合情境 PASS 67/67 · CASE 10/10(100%)
 ```
 warning 是 TIA Portal 的方言提示(沒有列舉型別、位址要建在變數表),匯出 SCL 時會自動轉換。
 
@@ -101,7 +101,7 @@ plc-st assumptions examples/geothermal/geothermal.st          # 23 項現場接�
 | 運轉中水位過低不停泵 | — | ✔ | ✔ | ✔ |
 | 沒有建壓就開主汽閥 | — | — | ✔ | ✔ |
 | 先停泵才關主汽閥 | — | — | ✔ | ✔ |
-| 急停解除後泵自己恢復運轉 | — | — | ✔ | ✔ |
+| 停過的泵自己恢復運轉 | — | — | ✔ | ✔ |
 | 風扇啟停寫反 | — | — | ✔ | ✔ |
 | 設定值寫錯(85 → 95 %) | ✔ | ✔ | ✔ | ✔ |
 | 補水逾時寫成 10 秒 | ✔ | — | ✔ | ✔ |
@@ -110,8 +110,10 @@ plc-st assumptions examples/geothermal/geothermal.st          # 23 項現場接�
 
 - 「規格互鎖」一欄**沒有用到任何預期輸出**,只靠規格的互鎖就抓到 7 種,都是最危險的那幾類(漏接急停、高高液位不跳脫、兩台泵同時運轉……)。
 - 沒有一種方法能單獨抓到全部:「跳脫沒有鎖定」只有單元情境看得出來,因為整廠層級還有 `PlantMaster` 的鎖定擋著。
-- 「急停解除後泵自己恢復運轉」是審查時在參考解本身找到的錯誤(v1.0 前修正):急停時主汽閥還沒關到位就解除急停,泵與風扇會自己啟動。原本的情境等閥關到位後才檢查,所以沒抓到;
-  規格互鎖只看「當下」的條件也抓不到 —— **停止條件解除的那一刻要有自己的步驟**。
+- 「停過的泵自己恢復運轉」是審查時在參考解本身找到的錯誤(v1.0 前分兩次修正):①急停時主汽閥還沒關到位就解除急停 ②高壓或分離器跳脫的鎖定中,關到位極限開關斷線 ——
+  泵與風扇都會自己啟動,②連從來沒有按過啟動也會。現在的寫法是自保持:條件含泵自己上一週期的命令,只能繼續運轉、不能自己啟動。原本的情境等閥關到位後才檢查,所以沒抓到;
+  規格互鎖只看「當下」的條件也抓不到 —— **停止條件解除的那一刻、以及鎖定中每一個回授訊號斷線,都要有自己的步驟**。
+  隨機輸入測試(`tests/test_f2c.py`)另外檢查「沒有按啟動就不會開始運轉」。
 - 急停極性寫反時機組根本無法啟動,互鎖當然都成立 —— 所以情境一定要有「正常啟動」的預期輸出。
 
 ## 安全責任

@@ -35,7 +35,6 @@ VAR
   tValve : TON;                             (* 主汽閥行程看門狗 *)
   valveFault : BOOL;
   tripNow : BOOL;
-  stopAllLatch : BOOL;                      (* 急停 / 泵要求停機發生過:解除後也不再送出泵與風扇命令,直到人工復歸 *)
 END_VAR
 VAR CONSTANT
   STEAM_VALVE_TIMEOUT : TIME := T#15s;      (* 主汽閥行程約 5 秒 *)
@@ -50,9 +49,6 @@ stLast := State;
 
 IF tripNow THEN
   State := E_Plant#LOCKOUT;
-END_IF;
-IF NOT EStopOK OR PlantShutdownRequest THEN
-  stopAllLatch := TRUE;
 END_IF;
 
 CASE State OF
@@ -93,16 +89,17 @@ CASE State OF
   E_Plant#LOCKOUT:
     IF AlarmResetPB AND NOT tripNow AND SteamValveClosed THEN
       valveFault := FALSE;
-      stopAllLatch := FALSE;
       State := E_Plant#IDLE;
     END_IF;
 END_CASE;
 
 MainSteamValveCmd := State = E_Plant#OPEN_VALVE OR State = E_Plant#RUNNING;
-(* 關閥與鎖定期間:泵運轉到主汽閥關到位;急停或泵本身要求停機則立即停,
-   而且訊號恢復後(主汽閥還沒關到位)也不會自己再啟動 *)
+(* 關閥與鎖定期間:原本在運轉的泵運轉到主汽閥關到位;急停或泵本身要求停機則立即停。
+   條件含泵自己上一週期的命令(自保持)→ 只能「繼續運轉」,不能「自己啟動」:停過一次、或本來就沒在運轉時,
+   急停解除、關到位訊號掉線都不會讓泵與風扇動作,要復歸後再按啟動 *)
 CoolingWaterPumpSetRunEnable := State = E_Plant#START_PUMPS OR State = E_Plant#OPEN_VALVE OR State = E_Plant#RUNNING
-  OR ((State = E_Plant#CLOSE_VALVE OR State = E_Plant#LOCKOUT) AND NOT SteamValveClosed AND NOT stopAllLatch);
+  OR ((State = E_Plant#CLOSE_VALVE OR State = E_Plant#LOCKOUT)
+    AND CoolingWaterPumpSetRunEnable AND NOT SteamValveClosed AND EStopOK AND NOT PlantShutdownRequest);
 CoolingTowerRunEnable := CoolingWaterPumpSetRunEnable;
 RunLamp := State = E_Plant#RUNNING;
 AlarmLamp := SeparatorAlarm OR CoolingWaterPumpAlarm OR CoolingTowerAlarm OR valveFault OR State = E_Plant#LOCKOUT;
