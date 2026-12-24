@@ -1,0 +1,14 @@
+name,type,direction,init,comment,address,contact,active,fail_state,safety
+room_temp,REAL,IN,,庫溫 °C,,,,,
+evap_temp,REAL,IN,,蒸發器溫度 °C,,,,,
+door_open,BOOL,IN,,庫門開啟,,NO,門打開,FALSE,none
+hp_ok,BOOL,IN,,壓縮機高壓開關,,NC,壓力正常,FALSE,backup
+reset_pb,BOOL,IN,,復歸按鈕,,NO,按下,FALSE,none
+compressor,BOOL,OUT,,壓縮機接觸器,,,,,
+evap_fan,BOOL,OUT,,蒸發器風扇,,,,,
+heater,BOOL,OUT,,除霜電熱器,,,,,
+defrosting,BOOL,OUT,,除霜中,,,,,
+defrost_fault,BOOL,OUT,,除霜逾時,,,,,
+hp_alarm,BOOL,OUT,,高壓警報(保持),,,,,
+door_alarm,BOOL,OUT,,庫門開啟過久,,,,,
+defrost_count,INT,RETAIN,0,完成的除霜次數(斷電保持),,,,,

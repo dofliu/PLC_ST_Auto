@@ -2036,7 +2036,7 @@ If you use `--spec` with the merged file and do not specify `--unit`, the interl
 ---
 
 ## 17. Troubleshooting
-<!-- zh:17 sha:c6248cc7e3 -->
+<!-- zh:17 sha:c7d2c56298 -->
 
 | Problem | Cause and solution |
 |---|---|
@@ -2056,6 +2056,7 @@ If you use `--spec` with the merged file and do not specify `--unit`, the interl
 | "Base URL must start with http:// or https://" (Base URL 要以 http:// 或 https:// 開頭) / "With a custom Base URL, enter the key of that service in the API Key field" (使用自訂 Base URL 時請在「API Key」欄填入該服務的金鑰) | See [section 4](#4-step-2-set-up-the-llm): add the protocol. A custom service needs its own key; the key in the environment variable of the server is only sent to the official URL |
 | HTTP 403 "request from another website" (請求來自其他網站) / "not a local address" (不是本機位址) | Open the URL shown by `plc-st serve` directly. If you use a reverse proxy or a forwarding service, add `--allow-host hostname` (see [1.3](#13-verify-the-installation)) |
 | "Cannot recognize the text encoding, or not a text file" (無法辨識文字編碼或不是文字檔) | The file is not text (image, spreadsheet `.xlsx`, …), or the encoding is not UTF-8 / UTF-16 (with BOM) / Big5. Save it as CSV in Excel and upload it again |
+| Generation fails with **(服務在 300 秒內沒有回應完)** "no complete reply within 300 s" | Stronger reasoning models can take several minutes per reply: retry later, use a faster model, or set the environment variable `PLC_ST_LLM_TIMEOUT=600` (seconds) before starting |
 | `serve` does not start: address already in use | Use another port: `plc-st serve --port 8766` |
 | The UI settings behave strangely | **Settings → UI memory → Clear memory (設定 → 介面記憶 → 清除記憶)** |
 
@@ -2080,7 +2081,7 @@ If you use `--spec` with the merged file and do not specify `--unit`, the interl
 | `safety` | No | `none` / `backup` / `hardwired` |
 
 ### 18.2 Scenario JSON
-<!-- zh:18.2 sha:b77f60b073 -->
+<!-- zh:18.2 sha:6e8a48488c -->
 The following example shows how to write each field (the variables come from different tasks, this is not the scenario of one program; for complete examples see `plc_st/benchmark_tasks/*/scenario.json`):
 ```json
 {"scan_ms": 100,
@@ -2102,7 +2103,7 @@ The following example shows how to write each field (the variables come from dif
 | `steps[].cycles` / `ms` | Number of scan cycles, or number of milliseconds (rounded up); 1 cycle if both are omitted |
 | `steps[].expect` | Expected values at the end of this step (FB members `t.Q` can be compared; for enumerations you can write the member name) |
 | `steps[].observe` | Every value in the list must have **occurred** in the variable at some time during this step (flashing, pulses) |
-| `steps[].restart` | `"warm"` (RETAIN is kept) or `"cold"`, simulates a power cycle |
+| `steps[].restart` | `"warm"` (RETAIN is kept) or `"cold"`, simulates a power cycle. **Field inputs also return to their initial value** (BOOL = FALSE, numbers = 0); write every input that is still true again in the `set` of the same step (e.g. `"estop_ok": true`). Inputs driven by equipment feedback rules are written back automatically |
 | `fast_forward` | Default `true`: timer fast-forward (long-run scenarios finish within seconds, with the same results as per-scan execution, see [7.3](#73-long-simulations-timer-fast-forward)); `false` switches to per-scan execution |
 | `feedback` | List of device feedback rules `[{"name", "when", "target", "delay", "off_delay"}]` (see [8.5](#85-device-feedback-model)) |
 | `steps[].feedback` | `{"rule name": false}` disables / `true` enables a feedback rule (simulates a device fault / its repair) |

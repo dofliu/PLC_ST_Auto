@@ -1,0 +1,3 @@
+[{"card": "title", "sec": 5}, {"card": "regress", "sec": 6},
+ {"scene": "c1"}, {"scene": "c1h"}, {"scene": "c1r"}, {"scene": "c2"}, {"scene": "c3"}, {"scene": "c3b"}, {"scene": "c4"}, {"scene": "c4g"}, {"scene": "c4h"}, {"scene": "c5"}, {"scene": "c5g"}, {"scene": "c5t"},
+ {"card": "matrix", "sec": 10}, {"card": "found", "sec": 9}, {"card": "end", "sec": 5}]

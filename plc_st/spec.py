@@ -1226,6 +1226,22 @@ def _labels(arm, const):
     return out
 
 
+def _other_device(out, inp):
+    """名稱帶的編號不同 = 不同設備(`pump1_run` 與 `pump2_ok`):另一台的保護接點不是這個輸出的停止條件。"""
+    a, b = set(re.findall(r"\d+", out)), set(re.findall(r"\d+", inp))
+    return bool(a and b and not a & b)
+
+
+def _changeover(arm, out, name, r):
+    """換用另一台:分支因 `name` 正常而停 out,同時啟動另一個(非警示燈)輸出,例 `ELSIF standby_ok THEN main := FALSE; standby := TRUE`
+    → name 是另一台可用的條件,不是 out 的停止條件。停止鈕 / 急停不適用(它們停的是全部設備)。"""
+    ws = _words(r.get("name") or "")
+    if str(r.get("role") or "").lower() == "stop" or set(ws) & _STOP_WORDS or {a + b for a, b in zip(ws, ws[1:])} & _STOP_WORDS:
+        return False
+    return any(x[0] == "assign" and x[1][0] == "var" and x[1][1].lower() != out and not set(_words(x[1][1])) & _LAMP_WORDS
+               and (x[2] == ("bool", True) or _mentions(x[2], name)) for x in arm)
+
+
 def _polarity(tag, body, stmts, trips, dmap):
     issues, seen, lamps = [], set(), {}
 
@@ -1268,7 +1284,7 @@ def _polarity(tag, body, stmts, trips, dmap):
                 if lit and lit[0] in trips:
                     tv, r = trips[lit[0]]
                     run_needs = lit[1] > 0  # +1:運轉需要 x = TRUE
-                    if run_needs == tv and not lamp(lit[0], out):
+                    if run_needs == tv and not lamp(lit[0], out) and not _other_device(out, lit[0]):
                         txt = r["name"] if lit[1] > 0 else f"NOT {r['name']}"
                         report(s[3], lit[0], f"{s[1][1]} 的自保持條件含 `{txt}`,但 {_desc(r, tv)}:"
                                              f"正常(未觸發)時 {s[1][1]} 無法運轉;"
@@ -1288,7 +1304,8 @@ def _polarity(tag, body, stmts, trips, dmap):
                     if lit and lit[0] in trips:
                         tv, r = trips[lit[0]]
                         trig = lit[1] > 0  # +1:x = TRUE 時停止
-                        acts = [f"停止 {o}" for o in stops if not lamp(lit[0], o)] + resets
+                        acts = [f"停止 {o}" for o in stops if not lamp(lit[0], o) and not _other_device(o, lit[0])
+                                and not _changeover(arm, o, lit[0], r)] + resets
                         if trig != tv and acts:
                             txt = r["name"] if lit[1] > 0 else f"NOT {r['name']}"
                             report(lines[k], lit[0], f"{acts[0]} 的條件含 `{txt}`,但 {_desc(r, tv)}:"

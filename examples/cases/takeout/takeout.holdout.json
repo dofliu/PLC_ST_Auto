@@ -1,0 +1,34 @@
+{
+ "_comment": "保留情境(沒有給 LLM 看過)",
+ "scan_ms": 50,
+ "invariants": [
+  {"name": "手臂不在上限時不可允許合模", "expr": "ls_up OR NOT mold_close_ok"},
+  {"name": "下降中不可允許合模", "expr": "NOT (sv_down AND mold_close_ok)"},
+  {"name": "急停時撤銷允許合模", "expr": "estop_ok OR NOT mold_close_ok"},
+  {"name": "吹氣與真空不同時", "expr": "NOT (sv_blow AND sv_vacuum)"}
+ ],
+ "feedback": [
+  {"name": "上限", "when": "NOT sv_down", "target": "ls_up", "delay": "800ms", "off_delay": "100ms", "initial": true},
+  {"name": "下限", "when": "sv_down", "target": "ls_down", "delay": "800ms", "off_delay": "100ms", "initial": false},
+  {"name": "輸送帶側", "when": "sv_out", "target": "ls_out", "delay": "1s", "off_delay": "100ms", "initial": false},
+  {"name": "模具側", "when": "NOT sv_out", "target": "ls_in", "delay": "1s", "off_delay": "100ms", "initial": true},
+  {"name": "真空", "when": "sv_vacuum AND ls_down OR (vac_ok AND sv_vacuum)", "target": "vac_ok", "delay": "400ms", "off_delay": "200ms", "initial": false}
+ ],
+ "steps": [
+  {"name": "上電待機", "set": {"auto_on": true, "mold_open": false, "estop_ok": true, "reset_pb": false}, "ms": 2000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "mold_close_ok": true}},
+  {"name": "下降途中急停 → 警報,撤銷允許合模", "set": {"mold_open": true}, "ms": 400, "expect": {"sv_down": true}},
+  {"name": "急停", "set": {"estop_ok": false}, "ms": 200, "expect": {"alarm_lamp": true, "mold_close_ok": false}},
+  {"name": "急停沒有解除就復歸 → 無效", "set": {"reset_pb": true}, "ms": 500, "expect": {"alarm_lamp": true}},
+  {"name": "解除急停後復歸 → 上升回待機", "set": {"reset_pb": false, "estop_ok": true}, "ms": 500, "expect": {"alarm_lamp": true}},
+  {"name": "復歸", "set": {"reset_pb": true}, "ms": 3500, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "alarm_lamp": false, "part_count": 0, "ls_up": true}},
+  {"name": "重新開模", "set": {"reset_pb": false, "mold_open": false}, "ms": 500},
+  {"name": "第一次吸取失敗(真空慢)", "set": {"mold_open": true}, "ms": 3000, "expect": {"alarm_lamp": false}, "feedback": {"真空": false}},
+  {"name": "重試成功 → 完成一件", "ms": 8000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "alarm_lamp": false, "part_count": 1}, "feedback": {"真空": true}},
+  {"name": "持有成品橫移時急停 → 真空保持", "set": {"mold_open": false}, "ms": 500},
+  {"name": "取件到橫移", "set": {"mold_open": true}, "ms": 2800, "expect": {"sv_out": true, "sv_vacuum": true}},
+  {"name": "急停", "set": {"estop_ok": false}, "ms": 300, "expect": {"alarm_lamp": true, "sv_vacuum": true, "mold_close_ok": false}},
+  {"name": "解除並復歸 → 回到模具側後才關真空,不計數", "set": {"estop_ok": true, "reset_pb": true}, "ms": 4500, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "alarm_lamp": false, "part_count": 1}},
+  {"name": "下降卡住超過 4 秒 → 逾時警報", "set": {"reset_pb": false, "mold_open": false}, "ms": 500, "feedback": {"下限": false}},
+  {"name": "逾時", "set": {"mold_open": true}, "ms": 4800, "expect": {"alarm_lamp": true, "mold_close_ok": false}}
+ ]
+}

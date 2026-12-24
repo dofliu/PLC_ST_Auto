@@ -1,0 +1,17 @@
+name,type,direction,init,comment,address,contact,active,fail_state,safety
+auto_on,BOOL,IN,,自動運轉開關,,NO,自動,FALSE,none
+mold_open,BOOL,IN,,模具開啟完成(射出機信號),,NO,模具全開,FALSE,none
+estop_ok,BOOL,IN,,急停迴路,,NC,急停未按下,FALSE,backup
+reset_pb,BOOL,IN,,復歸按鈕,,NO,按下,FALSE,none
+ls_up,BOOL,IN,,手臂上限,,NO,在上限,FALSE,backup
+ls_down,BOOL,IN,,手臂下限,,NO,在下限,FALSE,none
+ls_in,BOOL,IN,,模具側位置,,NO,在模具側,FALSE,none
+ls_out,BOOL,IN,,輸送帶側位置,,NO,在輸送帶側,FALSE,none
+vac_ok,BOOL,IN,,真空確認,,NO,已吸住,FALSE,none
+sv_down,BOOL,OUT,,下降電磁閥,,,,,
+sv_out,BOOL,OUT,,橫移電磁閥,,,,,
+sv_vacuum,BOOL,OUT,,真空電磁閥,,,,,
+sv_blow,BOOL,OUT,,吹氣電磁閥,,,,,
+mold_close_ok,BOOL,OUT,,允許合模,,,,,
+alarm_lamp,BOOL,OUT,,警報燈,,,,,
+part_count,INT,RETAIN,0,取出次數(斷電保持),,,,,

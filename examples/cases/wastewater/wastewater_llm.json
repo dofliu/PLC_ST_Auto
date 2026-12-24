@@ -1,0 +1,43 @@
+{
+ "description": "廢水處理站:四個 FB 由 LLM 依簽核過的規格逐一產生(requirement 由 plc-st spec workspace 自動寫成),主程式自動接線;單元情境由人撰寫。",
+ "profile": "siemens-s7-1200",
+ "spec": "03_final.spec.json",
+ "tags": "wastewater.csv",
+ "max_rounds": 3,
+ "pous": [
+  {
+   "kind": "fb",
+   "name": "FB_EmergencyStopAndPanel",
+   "unit": "EmergencyStopAndPanel",
+   "requirement": "EmergencyStopAndPanel:控制盤:自動開關、急停、復歸、運轉燈與警報燈;產生全站的運轉允許 RunEnable。\n\n控制功能:\n- 急停(estop_ok = FALSE)→ 同一個掃描週期 RunEnable = FALSE 並鎖定;急停恢復後按 alarm_reset 才解除鎖定\n- auto_enable = TRUE 而且沒有急停鎖定 → RunEnable = TRUE\n- run_lamp = RunEnable\n- alarm_lamp:急停鎖定、PumpAlarm 或 DosingAlarm 時亮\n\n介面(名稱、型別、方向不可改變;主程式依同名參數接線。全部走參數,不要使用 AT 位址):\nVAR_INPUT\n  auto_enable : BOOL;  // 控制盤自動開關 [NO; TRUE=自動; 斷線=FALSE]\n  alarm_reset : BOOL;  // 警報復歸按鈕 [NO; TRUE=按下; 斷線=FALSE]\n  estop_ok : BOOL;  // 急停安全繼電器輔助接點 [NC; TRUE=急停迴路正常; 斷線=FALSE; 安全=hardwired]\n  PumpAlarm : BOOL;  // 抽水站警報 [TRUE=抽水站警報]\n  DosingAlarm : BOOL;  // 加藥警報 [TRUE=加藥警報]\nEND_VAR\nVAR_OUTPUT\n  run_lamp : BOOL;  // 運轉燈\n  alarm_lamp : BOOL;  // 警報燈\n  RunEnable : BOOL;  // 運轉允許 [TRUE=可以自動運轉]\nEND_VAR\n",
+   "scenario": "fb_panel.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_CollectionPumpStation",
+   "unit": "CollectionPumpStation",
+   "requirement": "CollectionPumpStation:收集池抽水:低、高、過高三個浮球,兩台泵輪流用。沒有 RunEnable 時全部停止。\n\n控制功能:\n- 水位到達高浮球 → 啟動一台;每次由全停變成啟動時與上次交替(第一次用 1 號)\n- 水位低於低浮球 → 停止\n- 到過高水位(overhigh_ok = FALSE)→ 兩台一起運轉,直到水位低於低浮球才停;PumpAlarm 亮並保持\n- 輪到的泵跳脫 → 同一個掃描週期停止並改用另一台;PumpAlarm 亮並保持\n- PumpAlarm 只有在按 alarm_reset 而且過高水位、跳脫都消失時才解除\n\n介面(名稱、型別、方向不可改變;主程式依同名參數接線。全部走參數,不要使用 AT 位址):\nVAR_INPUT\n  RunEnable : BOOL;  // 運轉允許(控制盤單元) [TRUE=可以自動運轉]\n  collection_level_low : BOOL;  // 收集池低水位浮球 [NO; TRUE=水位在低浮球以上; 斷線=FALSE]\n  collection_level_high : BOOL;  // 收集池高水位浮球 [NO; TRUE=水位到達高浮球; 斷線=FALSE]\n  overhigh_ok : BOOL;  // 收集池過高水位浮球(常閉) [NC; TRUE=未到過高水位; 斷線=FALSE]\n  pump1_ok : BOOL;  // 抽水泵 1 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  pump2_ok : BOOL;  // 抽水泵 2 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  alarm_reset : BOOL;  // 警報復歸按鈕 [NO; TRUE=按下; 斷線=FALSE]\nEND_VAR\nVAR_OUTPUT\n  pump1_run_cmd : BOOL;  // 抽水泵 1 接觸器\n  pump2_run_cmd : BOOL;  // 抽水泵 2 接觸器\n  PumpAlarm : BOOL;  // 抽水站警報 [TRUE=過高水位或泵跳脫(保持到復歸)]\nEND_VAR\n",
+   "scenario": "fb_pumps.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_NeutralizationAndDosing",
+   "unit": "NeutralizationAndDosing",
+   "requirement": "NeutralizationAndDosing:中和槽加藥:pH 低於下限加鹼、高於上限加酸;一次加 3 秒,停 20 秒再判斷。沒有 RunEnable 時全部停止。\n\n控制功能:\n- ph_ai 為類比原始值:pH = ph_ai × 14.0 / 27648.0;低於 -4864 或高於 32511 是訊號故障\n- RunEnable = TRUE 時 mixer_run_cmd 一直運轉\n- pH < PH_LOW_LIMIT → 加鹼 DOSING_PULSE_TIME,停 MIXING_DELAY_TIME 後重新判斷;pH > PH_HIGH_LIMIT → 加酸,同樣做法\n- 連續不在範圍內超過 DOSING_MAX_TIME → 停止加藥並鎖定,DosingAlarm 亮;pH 回到範圍內就重新計時\n- 訊號故障 → 同一個掃描週期停止加藥,DosingAlarm 亮並保持\n- DosingAlarm 只有在按 alarm_reset 而且訊號正常時才解除,解除後重新計時\n\n介面(名稱、型別、方向不可改變;主程式依同名參數接線。全部走參數,不要使用 AT 位址):\nVAR_INPUT\n  RunEnable : BOOL;  // 運轉允許(控制盤單元) [TRUE=可以自動運轉]\n  ph_ai : INT;  // pH 計 4-20 mA,pH 0–14 = 原始值 0…27648 [斷線=-32768]\n  alarm_reset : BOOL;  // 警報復歸按鈕 [NO; TRUE=按下; 斷線=FALSE]\nEND_VAR\nVAR_OUTPUT\n  acid_pump_run_cmd : BOOL;  // 加酸泵啟動命令\n  base_pump_run_cmd : BOOL;  // 加鹼泵啟動命令\n  mixer_run_cmd : BOOL;  // 攪拌機啟動命令\n  DosingAlarm : BOOL;  // 加藥警報 [TRUE=加藥逾時或 pH 訊號故障(保持到復歸)]\nEND_VAR\n設定值與逾時在 FB 內宣告為 VAR CONSTANT(名稱與數值依 CONTROL SPECIFICATION)。\n",
+   "scenario": "fb_dosing.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_DischargeValveControl",
+   "unit": "DischargeValveControl",
+   "requirement": "DischargeValveControl:放流閥:pH 連續合格 60 秒才開,一超出範圍馬上關。沒有 RunEnable 時關閉。\n\n控制功能:\n- ph_ai 為類比原始值:pH = ph_ai × 14.0 / 27648.0\n- pH 在 PH_DISCHARGE_LOW 到 PH_DISCHARGE_HIGH 之間(含上下限)連續 PH_IN_RANGE_CONFIRM_TIME → 開放流閥\n- 超出範圍、訊號故障或沒有 RunEnable → 同一個掃描週期關閉,重新計時\n\n介面(名稱、型別、方向不可改變;主程式依同名參數接線。全部走參數,不要使用 AT 位址):\nVAR_INPUT\n  RunEnable : BOOL;  // 運轉允許(控制盤單元) [TRUE=可以自動運轉]\n  ph_ai : INT;  // pH 計 4-20 mA,pH 0–14 = 原始值 0…27648 [斷線=-32768]\nEND_VAR\nVAR_OUTPUT\n  discharge_valve_cmd : BOOL;  // 放流閥開啟命令\nEND_VAR\n設定值與逾時在 FB 內宣告為 VAR CONSTANT(名稱與數值依 CONTROL SPECIFICATION)。\n",
+   "scenario": "fb_discharge.unit.json"
+  },
+  {
+   "kind": "program",
+   "name": "WasteWater",
+   "file": "main.st",
+   "scenario": "wastewater.scenario.json"
+  }
+ ]
+}

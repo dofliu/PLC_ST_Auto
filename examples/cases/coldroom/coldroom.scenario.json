@@ -1,0 +1,32 @@
+{
+ "_comment": "冷凍庫:防短循環、門與風扇、高壓跳脫,再以設備回授自動運轉 24 小時(掃描週期 500 ms)",
+ "scan_ms": 500,
+ "invariants": [
+  {"name": "電熱器與壓縮機不同時", "expr": "NOT (heater AND compressor)"},
+  {"name": "電熱器與風扇不同時", "expr": "NOT (heater AND evap_fan)"},
+  {"name": "高壓警報時壓縮機停止", "expr": "NOT (hp_alarm AND compressor)"},
+  {"name": "開門時風扇停止", "expr": "NOT (door_open AND evap_fan)"},
+  {"name": "除霜時壓縮機停止", "expr": "NOT (defrosting AND compressor)"}
+ ],
+ "feedback": [
+  {"name": "庫溫", "when": "compressor", "target": "room_temp", "value": -19.5, "off_value": -16.5, "delay": "40min", "off_delay": "30min", "initial": false, "enabled": false},
+  {"name": "蒸發器", "when": "heater", "target": "evap_temp", "value": 9.0, "off_value": -25.0, "delay": "12min", "off_delay": "4min", "initial": false, "enabled": false}
+ ],
+ "steps": [
+  {"name": "上電:庫溫 -15 °C,壓縮機要先等 3 分鐘", "set": {"door_open": false, "hp_ok": true, "reset_pb": false, "room_temp": -15.0, "evap_temp": -5.0}, "ms": 170000, "expect": {"compressor": false, "evap_fan": false, "defrosting": false}},
+  {"name": "滿 3 分鐘 → 壓縮機啟動,風扇還不開", "ms": 15000, "expect": {"compressor": true, "evap_fan": false}},
+  {"name": "蒸發器 -11 °C → 開風扇", "set": {"evap_temp": -11.0}, "ms": 1000, "expect": {"compressor": true, "evap_fan": true}},
+  {"name": "開門 → 風扇停,壓縮機繼續", "set": {"door_open": true}, "ms": 1000, "expect": {"evap_fan": false, "compressor": true}},
+  {"name": "關門 → 風扇恢復", "set": {"door_open": false}, "ms": 1000, "expect": {"evap_fan": true}},
+  {"name": "運轉約 1 分鐘庫溫就到 -20 °C → 未滿 5 分鐘不停", "set": {"room_temp": -20.0}, "ms": 60000, "expect": {"compressor": true}},
+  {"name": "滿 5 分鐘 → 停止", "ms": 240000, "expect": {"compressor": false, "evap_fan": false}},
+  {"name": "庫溫馬上回到 -16 °C → 2 分鐘內不啟動", "set": {"room_temp": -16.0}, "ms": 100000, "expect": {"compressor": false}},
+  {"name": "停滿 3 分鐘 → 啟動", "ms": 100000, "expect": {"compressor": true}},
+  {"name": "高壓跳脫 → 立即停止並保持警報", "set": {"hp_ok": false}, "ms": 500, "expect": {"compressor": false, "hp_alarm": true}},
+  {"name": "高壓恢復但沒有復歸 → 5 分鐘後仍不啟動", "set": {"hp_ok": true}, "ms": 300000, "expect": {"compressor": false, "hp_alarm": true}},
+  {"name": "復歸 → 已停超過 3 分鐘,可以啟動", "set": {"reset_pb": true}, "ms": 1000, "expect": {"hp_alarm": false, "compressor": true}},
+  {"name": "自動運轉 24 小時:至少除霜 2 次", "set": {"reset_pb": false}, "ms": 86400000, "expect": {"defrost_count": 2, "defrost_fault": false, "hp_alarm": false}, "observe": {"defrosting": [true, false], "heater": [true, false], "compressor": [true, false]}, "feedback": {"庫溫": true, "蒸發器": true}},
+  {"name": "庫門忘了關 11 分鐘 → 警報", "set": {"door_open": true}, "ms": 660000, "expect": {"door_alarm": true}},
+  {"name": "關門 → 警報熄滅", "set": {"door_open": false}, "ms": 1000, "expect": {"door_alarm": false}}
+ ]
+}

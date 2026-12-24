@@ -1,0 +1,25 @@
+{
+ "_comment": "保留情境:沒有給 LLM 看過,用來確認程式不是只針對測試寫的",
+ "scan_ms": 100,
+ "analog": {"co_raw": {"range": "4-20mA", "scale": [0, 300], "unit": "ppm"}},
+ "invariants": [
+  {"name": "跳脫的風機不得運轉", "expr": "NOT ((fan1 AND NOT fan1_ok) OR (fan2 AND NOT fan2_ok) OR (fan3 AND NOT fan3_ok))"},
+  {"name": "火警時一定亮排煙燈", "expr": "fire_ok OR fire_mode"},
+  {"name": "感測器故障一定亮故障燈", "expr": "NOT sensor_fault OR fault_lamp"}
+ ],
+ "steps": [
+  {"name": "上電時 CO 已經 120 ppm", "set": {"co_raw": {"eng": 120}, "auto_mode": true, "fire_ok": true, "reset_pb": false, "fan1_ok": true, "fan2_ok": true, "fan3_ok": true}, "ms": 200, "expect": {"fan1": true, "fan2": false, "fan3": false}},
+  {"name": "5.2 秒後第 2 台,沒有第 3 台", "ms": 10500, "expect": {"fan1": true, "fan2": true, "fan3": false, "co_alarm": false}},
+  {"name": "短暫 155 ppm(6 秒)→ 沒有警報", "set": {"co_raw": {"eng": 155}}, "ms": 6000, "expect": {"co_alarm": false, "fan3": true}},
+  {"name": "回到 120 ppm → 2 台", "set": {"co_raw": {"eng": 120}}, "ms": 300, "expect": {"fan1": true, "fan2": true, "fan3": false}},
+  {"name": "風機 2、3 同時跳脫 → 只剩風機 1", "set": {"fan2_ok": false, "fan3_ok": false}, "ms": 6000, "expect": {"fan1": true, "fan2": false, "fan3": false, "fault_lamp": true}},
+  {"name": "火警時只有 1 台可用 → 1 台運轉", "set": {"fire_ok": false}, "ms": 6000, "expect": {"fan1": true, "fan2": false, "fan3": false, "fire_mode": true}},
+  {"name": "風機 2 修復 → 加入排煙", "set": {"fan2_ok": true}, "ms": 1000, "expect": {"fan1": true, "fan2": true, "fan3": false}},
+  {"name": "火警沒有消失就按復歸 → 無效", "set": {"reset_pb": true}, "ms": 500, "expect": {"fan1": true, "fan2": true, "fan3": false, "fire_mode": true}},
+  {"name": "放開復歸,火警消失 → 仍保持", "set": {"reset_pb": false, "fire_ok": true}, "ms": 500, "expect": {"fire_mode": true}},
+  {"name": "復歸 → 回到依濃度控制(120 ppm,風機 1、2)", "set": {"reset_pb": true}, "ms": 500, "expect": {"fan1": true, "fan2": true, "fan3": false, "fire_mode": false}},
+  {"name": "濃度計訊號過高(上溢)→ 感測器故障,固定 2 台", "set": {"reset_pb": false, "co_raw": "overflow"}, "ms": 500, "expect": {"fan1": true, "fan2": true, "fan3": false, "sensor_fault": true}},
+  {"name": "切到手動 → 全部停止", "set": {"auto_mode": false}, "ms": 300, "expect": {"fan1": false, "fan2": false, "fan3": false}},
+  {"name": "CO 89 ppm、由停止開始 → 只要 1 台", "set": {"auto_mode": true, "fan3_ok": true, "co_raw": {"eng": 89}}, "ms": 11000, "expect": {"fan1": true, "fan2": false, "fan3": false, "fault_lamp": false}}
+ ]
+}

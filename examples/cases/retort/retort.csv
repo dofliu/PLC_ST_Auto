@@ -1,0 +1,16 @@
+name,type,direction,init,comment,address,contact,active,fail_state,safety
+start_pb,BOOL,IN,,啟動按鈕,,NO,按下,FALSE,none
+stop_ok,BOOL,IN,,停止按鈕,,NC,未按下,FALSE,none
+estop_ok,BOOL,IN,,急停迴路,,NC,急停未按下,FALSE,backup
+reset_pb,BOOL,IN,,復歸按鈕,,NO,按下,FALSE,none
+door_closed,BOOL,IN,,釜門關閉極限開關,,NO,已關閉,FALSE,backup
+temp,REAL,IN,,釜內溫度 °C(類比模組已換算),,,,,
+press,REAL,IN,,釜內壓力 bar(類比模組已換算),,,,,
+steam_valve,BOOL,OUT,,蒸汽閥,,,,,
+water_valve,BOOL,OUT,,冷卻水閥,,,,,
+vent_valve,BOOL,OUT,,洩壓閥,,,,,
+door_lock,BOOL,OUT,,釜門鎖,,,,,
+run_lamp,BOOL,OUT,,運轉燈,,,,,
+done_lamp,BOOL,OUT,,完成燈,,,,,
+alarm_lamp,BOOL,OUT,,警報燈,,,,,
+hold_s,DINT,RETAIN,0,有效殺菌時間(秒),,,,,

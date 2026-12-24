@@ -1,0 +1,25 @@
+{
+ "_comment": "保留情境(沒有給 LLM 看過):除霜逾時、斷電後累計時間保持、除霜中高壓跳脫",
+ "scan_ms": 500,
+ "invariants": [
+  {"name": "電熱器與壓縮機不同時", "expr": "NOT (heater AND compressor)"},
+  {"name": "電熱器與風扇不同時", "expr": "NOT (heater AND evap_fan)"},
+  {"name": "高壓警報時壓縮機停止", "expr": "NOT (hp_alarm AND compressor)"},
+  {"name": "開門時風扇停止", "expr": "NOT (door_open AND evap_fan)"},
+  {"name": "除霜時壓縮機停止", "expr": "NOT (defrosting AND compressor)"}
+ ],
+ "steps": [
+  {"name": "上電等 3 分鐘", "set": {"door_open": false, "hp_ok": true, "reset_pb": false, "room_temp": -10.0, "evap_temp": -8.0}, "ms": 185000, "expect": {"compressor": true, "evap_fan": false}},
+  {"name": "蒸發器一直降不到 -10 °C → 運轉 3 分鐘後仍開風扇", "ms": 185000, "expect": {"compressor": true, "evap_fan": true}},
+  {"name": "連續運轉 3 小時", "ms": 10800000, "expect": {"compressor": true, "defrosting": false}},
+  {"name": "斷電再上電 → 重新等 3 分鐘", "set": {"door_open": false, "hp_ok": true, "reset_pb": false, "room_temp": -10.0, "evap_temp": -20.0}, "ms": 170000, "expect": {"compressor": false, "defrosting": false}, "restart": "warm"},
+  {"name": "再運轉 2 小時 50 分 → 累計還沒滿 6 小時", "ms": 10000000, "expect": {"defrosting": false, "compressor": true}},
+  {"name": "累計滿 6 小時(含斷電前)→ 除霜", "ms": 1000000, "expect": {"compressor": false, "evap_fan": false}, "observe": {"defrosting": [true], "heater": [true]}},
+  {"name": "加熱 20 分鐘溫度上不來 → 結束並標示逾時", "ms": 1200000, "expect": {"heater": false, "defrost_fault": true}},
+  {"name": "滴水結束 → 回到製冷", "ms": 500000, "expect": {"defrosting": false, "defrost_count": 1, "compressor": true}},
+  {"name": "復歸清除逾時", "set": {"reset_pb": true}, "ms": 1000, "expect": {"defrost_fault": false, "compressor": true}},
+  {"name": "門開 9 分鐘關上 → 沒有警報", "set": {"reset_pb": false, "door_open": true}, "ms": 540000, "expect": {"door_alarm": false}},
+  {"name": "關門", "set": {"door_open": false}, "ms": 1000, "expect": {"door_alarm": false}},
+  {"name": "再開 9 分鐘 → 重新計時,仍沒有警報", "set": {"door_open": true}, "ms": 540000, "expect": {"door_alarm": false}}
+ ]
+}

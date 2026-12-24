@@ -1,0 +1,42 @@
+{
+ "description": "食品廠廢水處理(自行撰寫的匿名範例):四個 FB 依 03_final.spec.json 撰寫、主程式由規格自動產生;python -m plc_st workspace examples/cases/wastewater/wastewater_ws.json -o wastewater.st",
+ "profile": "siemens-s7-1200",
+ "spec": "03_final.spec.json",
+ "tags": "wastewater.csv",
+ "pous": [
+  {
+   "kind": "fb",
+   "name": "FB_EmergencyStopAndPanel",
+   "unit": "EmergencyStopAndPanel",
+   "file": "fb_panel.st",
+   "scenario": "fb_panel.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_CollectionPumpStation",
+   "unit": "CollectionPumpStation",
+   "file": "fb_pumps.st",
+   "scenario": "fb_pumps.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_NeutralizationAndDosing",
+   "unit": "NeutralizationAndDosing",
+   "file": "fb_dosing.st",
+   "scenario": "fb_dosing.unit.json"
+  },
+  {
+   "kind": "fb",
+   "name": "FB_DischargeValveControl",
+   "unit": "DischargeValveControl",
+   "file": "fb_discharge.st",
+   "scenario": "fb_discharge.unit.json"
+  },
+  {
+   "kind": "program",
+   "name": "WasteWater",
+   "file": "main.st",
+   "scenario": "wastewater.scenario.json"
+  }
+ ]
+}

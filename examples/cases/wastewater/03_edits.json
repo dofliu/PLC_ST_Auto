@@ -1,0 +1,529 @@
+{
+ "_comment": "回答帶入後的人工整理,每一項附原因(在 Web UI 就是規格表格的操作)",
+ "edits": [
+  {
+   "why": "自動與急停只由控制盤單元判斷,其他單元收運轉允許 → 急停時一處撤銷,全部停止",
+   "op": "remove",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "auto_enable"
+  },
+  {
+   "why": "同上",
+   "op": "add",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "item": {
+    "name": "RunEnable",
+    "type": "BOOL",
+    "direction": "IN",
+    "kind": "internal",
+    "active": "可以自動運轉",
+    "comment": "運轉允許(控制盤單元)"
+   },
+   "at": 0
+  },
+  {
+   "why": "急停的責任寫在控制盤單元,其他單元靠 RunEnable",
+   "op": "remove",
+   "unit": "CollectionPumpStation",
+   "list": "safety_functions",
+   "name": "emergency_stop_backup"
+  },
+  {
+   "why": "自動與急停只由控制盤單元判斷,其他單元收運轉允許 → 急停時一處撤銷,全部停止",
+   "op": "remove",
+   "unit": "NeutralizationAndDosing",
+   "list": "io",
+   "name": "auto_enable"
+  },
+  {
+   "why": "同上",
+   "op": "add",
+   "unit": "NeutralizationAndDosing",
+   "list": "io",
+   "item": {
+    "name": "RunEnable",
+    "type": "BOOL",
+    "direction": "IN",
+    "kind": "internal",
+    "active": "可以自動運轉",
+    "comment": "運轉允許(控制盤單元)"
+   },
+   "at": 0
+  },
+  {
+   "why": "急停的責任寫在控制盤單元,其他單元靠 RunEnable",
+   "op": "remove",
+   "unit": "NeutralizationAndDosing",
+   "list": "safety_functions",
+   "name": "emergency_stop_backup"
+  },
+  {
+   "why": "自動與急停只由控制盤單元判斷,其他單元收運轉允許 → 急停時一處撤銷,全部停止",
+   "op": "remove",
+   "unit": "DischargeValveControl",
+   "list": "io",
+   "name": "auto_enable"
+  },
+  {
+   "why": "同上",
+   "op": "add",
+   "unit": "DischargeValveControl",
+   "list": "io",
+   "item": {
+    "name": "RunEnable",
+    "type": "BOOL",
+    "direction": "IN",
+    "kind": "internal",
+    "active": "可以自動運轉",
+    "comment": "運轉允許(控制盤單元)"
+   },
+   "at": 0
+  },
+  {
+   "why": "急停的責任寫在控制盤單元,其他單元靠 RunEnable",
+   "op": "remove",
+   "unit": "DischargeValveControl",
+   "list": "safety_functions",
+   "name": "emergency_stop_backup"
+  },
+  {
+   "why": "現場沒有運轉回授(Q11、Q12)",
+   "op": "remove",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "pump1_run_feedback"
+  },
+  {
+   "why": "現場沒有運轉回授(Q11、Q12)",
+   "op": "remove",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "pump2_run_feedback"
+  },
+  {
+   "why": "TRUE = 未跳脫,名稱卻叫 trip,寫程式時容易寫反",
+   "op": "rename",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "pump1_trip",
+   "to": "pump1_ok",
+   "fields": {
+    "comment": "抽水泵 1 熱繼電器(95-96)"
+   }
+  },
+  {
+   "why": "補上設備編號",
+   "op": "set",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "pump1_run_cmd",
+   "fields": {
+    "comment": "抽水泵 1 接觸器"
+   }
+  },
+  {
+   "why": "TRUE = 未跳脫,名稱卻叫 trip,寫程式時容易寫反",
+   "op": "rename",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "pump2_trip",
+   "to": "pump2_ok",
+   "fields": {
+    "comment": "抽水泵 2 熱繼電器(95-96)"
+   }
+  },
+  {
+   "why": "補上設備編號",
+   "op": "set",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "pump2_run_cmd",
+   "fields": {
+    "comment": "抽水泵 2 接觸器"
+   }
+  },
+  {
+   "why": "TRUE = 未到過高水位,名稱跟著改",
+   "op": "rename",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "collection_level_overhigh",
+   "to": "overhigh_ok",
+   "fields": {
+    "comment": "收集池過高水位浮球(常閉)"
+   }
+  },
+  {
+   "why": "燈只由控制盤單元驅動(草稿由三個單元驅動同一個燈)",
+   "op": "remove",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "run_lamp"
+  },
+  {
+   "why": "同上",
+   "op": "remove",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "name": "alarm_lamp"
+  },
+  {
+   "why": "同上",
+   "op": "remove",
+   "unit": "NeutralizationAndDosing",
+   "list": "io",
+   "name": "alarm_lamp"
+  },
+  {
+   "why": "警報要由人員復歸(Q4)",
+   "op": "add",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "item": {
+    "name": "alarm_reset",
+    "type": "BOOL",
+    "direction": "IN",
+    "kind": "DI",
+    "comment": "警報復歸按鈕",
+    "contact": "NO",
+    "active": "按下",
+    "fail_state": "FALSE",
+    "safety": "none"
+   }
+  },
+  {
+   "why": "單元間訊號",
+   "op": "add",
+   "unit": "CollectionPumpStation",
+   "list": "io",
+   "item": {
+    "name": "PumpAlarm",
+    "type": "BOOL",
+    "direction": "OUT",
+    "kind": "internal",
+    "active": "過高水位或泵跳脫(保持到復歸)",
+    "comment": "抽水站警報"
+   }
+  },
+  {
+   "why": "單台運轉的限制由情境驗證(Q13)",
+   "op": "remove",
+   "unit": "CollectionPumpStation",
+   "list": "interlocks",
+   "name": "pump1_and_pump2_not_simultaneous_in_normal_mode"
+  },
+  {
+   "why": "過高水位一定有警報(Q14)",
+   "op": "set",
+   "unit": "CollectionPumpStation",
+   "list": "interlocks",
+   "name": "overhigh_alarm_condition",
+   "fields": {
+    "expr": "overhigh_ok OR PumpAlarm",
+    "source": "user"
+   }
+  },
+  {
+   "why": "跳脫的泵不得運轉",
+   "op": "add",
+   "unit": "CollectionPumpStation",
+   "list": "interlocks",
+   "item": {
+    "name": "tripped_pump_stops",
+    "expr": "NOT ((pump1_run_cmd AND NOT pump1_ok) OR (pump2_run_cmd AND NOT pump2_ok))",
+    "source": "user"
+   }
+  },
+  {
+   "why": "沒有運轉允許就停",
+   "op": "add",
+   "unit": "CollectionPumpStation",
+   "list": "interlocks",
+   "item": {
+    "name": "pumps_need_enable",
+    "expr": "RunEnable OR NOT (pump1_run_cmd OR pump2_run_cmd)",
+    "source": "user"
+   }
+  },
+  {
+   "why": "配合單元邊界改寫",
+   "op": "unit",
+   "unit": "CollectionPumpStation",
+   "fields": {
+    "description": "收集池抽水:低、高、過高三個浮球,兩台泵輪流用。沒有 RunEnable 時全部停止。",
+    "functions": [
+     "水位到達高浮球 → 啟動一台;每次由全停變成啟動時與上次交替(第一次用 1 號)",
+     "水位低於低浮球 → 停止",
+     "到過高水位(overhigh_ok = FALSE)→ 兩台一起運轉,直到水位低於低浮球才停;PumpAlarm 亮並保持",
+     "輪到的泵跳脫 → 同一個掃描週期停止並改用另一台;PumpAlarm 亮並保持",
+     "PumpAlarm 只有在按 alarm_reset 而且過高水位、跳脫都消失時才解除"
+    ],
+    "sequences": []
+   }
+  },
+  {
+   "why": "現場沒有斷線接點,由 pH 計原始值判斷(Q22、Q31)",
+   "op": "remove",
+   "unit": "NeutralizationAndDosing",
+   "list": "io",
+   "name": "ph_signal_break"
+  },
+  {
+   "why": "類比通道是 16 位元原始值,REAL 放不進 %IW;pH 值在程式內換算",
+   "op": "set",
+   "unit": "NeutralizationAndDosing",
+   "list": "io",
+   "name": "ph_ai",
+   "fields": {
+    "type": "INT",
+    "comment": "pH 計 4-20 mA,pH 0–14 = 原始值 0…27648",
+    "fail_state": "-32768"
+   }
+  },
+  {
+   "why": "現場沒有斷線接點,由 pH 計原始值判斷(Q22、Q31)",
+   "op": "remove",
+   "unit": "DischargeValveControl",
+   "list": "io",
+   "name": "ph_signal_break"
+  },
+  {
+   "why": "類比通道是 16 位元原始值,REAL 放不進 %IW;pH 值在程式內換算",
+   "op": "set",
+   "unit": "DischargeValveControl",
+   "list": "io",
+   "name": "ph_ai",
+   "fields": {
+    "type": "INT",
+    "comment": "pH 計 4-20 mA,pH 0–14 = 原始值 0…27648",
+    "fail_state": "-32768"
+   }
+  },
+  {
+   "why": "加藥逾時的警報要由人員復歸(Q16)",
+   "op": "add",
+   "unit": "NeutralizationAndDosing",
+   "list": "io",
+   "item": {
+    "name": "alarm_reset",
+    "type": "BOOL",
+    "direction": "IN",
+    "kind": "DI",
+    "comment": "警報復歸按鈕",
+    "contact": "NO",
+    "active": "按下",
+    "fail_state": "FALSE",
+    "safety": "none"
+   }
+  },
+  {
+   "why": "單元間訊號",
+   "op": "add",
+   "unit": "NeutralizationAndDosing",
+   "list": "io",
+   "item": {
+    "name": "DosingAlarm",
+    "type": "BOOL",
+    "direction": "OUT",
+    "kind": "internal",
+    "active": "加藥逾時或 pH 訊號故障(保持到復歸)",
+    "comment": "加藥警報"
+   }
+  },
+  {
+   "why": "訊號故障時不可加藥:以原始值寫(Q18、Q24)",
+   "op": "set",
+   "unit": "NeutralizationAndDosing",
+   "list": "interlocks",
+   "name": "no_dosing_on_ph_signal_break",
+   "fields": {
+    "expr": "NOT ((acid_pump_run_cmd OR base_pump_run_cmd) AND (ph_ai < -4864 OR ph_ai > 32511))",
+    "source": "user"
+   }
+  },
+  {
+   "why": "沒有運轉允許就停",
+   "op": "add",
+   "unit": "NeutralizationAndDosing",
+   "list": "interlocks",
+   "item": {
+    "name": "dosing_needs_enable",
+    "expr": "RunEnable OR NOT (acid_pump_run_cmd OR base_pump_run_cmd OR mixer_run_cmd)",
+    "source": "user"
+   }
+  },
+  {
+   "why": "配合單元邊界改寫",
+   "op": "unit",
+   "unit": "NeutralizationAndDosing",
+   "fields": {
+    "description": "中和槽加藥:pH 低於下限加鹼、高於上限加酸;一次加 3 秒,停 20 秒再判斷。沒有 RunEnable 時全部停止。",
+    "functions": [
+     "ph_ai 為類比原始值:pH = ph_ai × 14.0 / 27648.0;低於 -4864 或高於 32511 是訊號故障",
+     "RunEnable = TRUE 時 mixer_run_cmd 一直運轉",
+     "pH < PH_LOW_LIMIT → 加鹼 DOSING_PULSE_TIME,停 MIXING_DELAY_TIME 後重新判斷;pH > PH_HIGH_LIMIT → 加酸,同樣做法",
+     "連續不在範圍內超過 DOSING_MAX_TIME → 停止加藥並鎖定,DosingAlarm 亮;pH 回到範圍內就重新計時",
+     "訊號故障 → 同一個掃描週期停止加藥,DosingAlarm 亮並保持",
+     "DosingAlarm 只有在按 alarm_reset 而且訊號正常時才解除,解除後重新計時"
+    ],
+    "sequences": []
+   }
+  },
+  {
+   "why": "訊號故障時不可放流",
+   "op": "set",
+   "unit": "DischargeValveControl",
+   "list": "interlocks",
+   "name": "no_discharge_on_ph_signal_break",
+   "fields": {
+    "expr": "NOT (discharge_valve_cmd AND (ph_ai < -4864 OR ph_ai > 32511))",
+    "source": "user"
+   }
+  },
+  {
+   "why": "超出範圍不可放流:pH 6.0 = 原始值 11849.1、9.0 = 17773.7",
+   "op": "set",
+   "unit": "DischargeValveControl",
+   "list": "interlocks",
+   "name": "no_discharge_out_of_range",
+   "fields": {
+    "expr": "NOT (discharge_valve_cmd AND (ph_ai < 11849 OR ph_ai > 17774))",
+    "source": "user"
+   }
+  },
+  {
+   "why": "沒有運轉允許就關閉",
+   "op": "add",
+   "unit": "DischargeValveControl",
+   "list": "interlocks",
+   "item": {
+    "name": "discharge_needs_enable",
+    "expr": "RunEnable OR NOT discharge_valve_cmd",
+    "source": "user"
+   }
+  },
+  {
+   "why": "配合單元邊界改寫",
+   "op": "unit",
+   "unit": "DischargeValveControl",
+   "fields": {
+    "description": "放流閥:pH 連續合格 60 秒才開,一超出範圍馬上關。沒有 RunEnable 時關閉。",
+    "functions": [
+     "ph_ai 為類比原始值:pH = ph_ai × 14.0 / 27648.0",
+     "pH 在 PH_DISCHARGE_LOW 到 PH_DISCHARGE_HIGH 之間(含上下限)連續 PH_IN_RANGE_CONFIRM_TIME → 開放流閥",
+     "超出範圍、訊號故障或沒有 RunEnable → 同一個掃描週期關閉,重新計時"
+    ],
+    "sequences": []
+   }
+  },
+  {
+   "why": "名稱與極性一致:TRUE = 正常",
+   "op": "rename",
+   "unit": "EmergencyStopAndPanel",
+   "list": "io",
+   "name": "e_stop_aux",
+   "to": "estop_ok",
+   "fields": {
+    "comment": "急停安全繼電器輔助接點"
+   }
+  },
+  {
+   "why": "單元間訊號",
+   "op": "add",
+   "unit": "EmergencyStopAndPanel",
+   "list": "io",
+   "item": {
+    "name": "PumpAlarm",
+    "type": "BOOL",
+    "direction": "IN",
+    "kind": "internal",
+    "active": "抽水站警報",
+    "comment": "抽水站警報"
+   }
+  },
+  {
+   "why": "單元間訊號",
+   "op": "add",
+   "unit": "EmergencyStopAndPanel",
+   "list": "io",
+   "item": {
+    "name": "DosingAlarm",
+    "type": "BOOL",
+    "direction": "IN",
+    "kind": "internal",
+    "active": "加藥警報",
+    "comment": "加藥警報"
+   }
+  },
+  {
+   "why": "單元間訊號",
+   "op": "add",
+   "unit": "EmergencyStopAndPanel",
+   "list": "io",
+   "item": {
+    "name": "RunEnable",
+    "type": "BOOL",
+    "direction": "OUT",
+    "kind": "internal",
+    "active": "可以自動運轉",
+    "comment": "運轉允許"
+   }
+  },
+  {
+   "why": "急停時一定沒有運轉允許(Q40)",
+   "op": "set",
+   "unit": "EmergencyStopAndPanel",
+   "list": "interlocks",
+   "name": "e_stop_forces_safe_state",
+   "fields": {
+    "expr": "estop_ok OR NOT RunEnable",
+    "source": "user"
+   }
+  },
+  {
+   "why": "需求只說急停不可自動恢復由人員處理;示範案例採用較保守的做法:急停後要按復歸才恢復",
+   "op": "unit",
+   "unit": "EmergencyStopAndPanel",
+   "fields": {
+    "description": "控制盤:自動開關、急停、復歸、運轉燈與警報燈;產生全站的運轉允許 RunEnable。",
+    "functions": [
+     "急停(estop_ok = FALSE)→ 同一個掃描週期 RunEnable = FALSE 並鎖定;急停恢復後按 alarm_reset 才解除鎖定",
+     "auto_enable = TRUE 而且沒有急停鎖定 → RunEnable = TRUE",
+     "run_lamp = RunEnable",
+     "alarm_lamp:急停鎖定、PumpAlarm 或 DosingAlarm 時亮"
+    ],
+    "sequences": []
+   }
+  },
+  {
+   "why": "控制盤先執行:急停時運轉允許在同一個掃描週期撤銷",
+   "op": "order",
+   "units": [
+    "EmergencyStopAndPanel",
+    "CollectionPumpStation",
+    "NeutralizationAndDosing",
+    "DischargeValveControl"
+   ]
+  },
+  {
+   "why": "依整理好的點位重新配置",
+   "op": "clear_addresses"
+  },
+  {
+   "why": "pH 計的量程與工程值",
+   "op": "rack_analog",
+   "channels": {
+    "ph_ai": {
+     "scale": [
+      0,
+      14
+     ],
+     "unit": "pH",
+     "note": "pH 計 4-20 mA"
+    }
+   }
+  }
+ ]
+}

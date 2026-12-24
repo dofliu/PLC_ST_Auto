@@ -1,0 +1,33 @@
+{
+ "name": "食品廠廢水處理控制盤(匿名示範)",
+ "catalog": "s7_1200",
+ "cpu": "CPU 1214C DC/DC/DC",
+ "slots": {
+  "2": {
+   "model": "SM 1231 AI4",
+   "analog": {
+    "AI.0": {
+     "range": "4-20mA",
+     "scale": [
+      0,
+      14
+     ],
+     "unit": "pH",
+     "note": "pH 計 4-20 mA"
+    },
+    "AI.1": {
+     "range": "4-20mA",
+     "note": "備用"
+    },
+    "AI.2": {
+     "range": "4-20mA",
+     "note": "備用"
+    },
+    "AI.3": {
+     "range": "4-20mA",
+     "note": "備用"
+    }
+   }
+  }
+ }
+}

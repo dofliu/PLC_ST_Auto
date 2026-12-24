@@ -511,10 +511,10 @@ def build_parser():
     sp = sub.add_parser("spec", help="控制規格(E13 / E14):完整度檢查、簽核、轉成點位表 / 情境骨架 / prompt 區段 / 檔頭")
     sps = sp.add_subparsers(dest="spec_cmd", required=True)
     spc = sps.add_parser("check", help="規格完整度:TBD / 沒有來源的數值、互鎖引用不存在的點位、安全功能責任、NC 輸入斷線狀態"
-                                       "→ 完整度百分比與待補清單;規格有錯 exit 1(--strict:未達 100% 也 exit 1)")
+                                       "→ 完整度百分比與待補清單;規格有錯 exit 1(--strict:未達 100%% 也 exit 1)")
     spc.add_argument("file")
     spc.add_argument("--json", action="store_true", help="輸出 JSON")
-    spc.add_argument("--strict", action="store_true", help="完整度未達 100% 或簽核失效時 exit 1")
+    spc.add_argument("--strict", action="store_true", help="完整度未達 100%% 或簽核失效時 exit 1")
     sps_ = sps.add_parser("sign", help="簽核:寫入 signoff(姓名、日期、規格內容雜湊);規格之後再改變,簽核即失效")
     sps_.add_argument("file")
     sps_.add_argument("--by", required=True, help="簽核人")

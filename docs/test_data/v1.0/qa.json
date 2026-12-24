@@ -63,6 +63,16 @@
    "defects": 6
   },
   {
+   "name": "實際案例(真實 LLM)",
+   "done": "5 個全新案例(隧道通風、食品殺菌釜、冷凍庫、射出機取出手臂、食品廠廢水)× 4 個真實模型;每案另有沒給 LLM 看過的保留情境;參考解與 matiec 以隨機輸入比對 51,000 個週期(`docs/test_report_cases.md`)",
+   "ok": [
+    "參考解與 matiec 0 差異",
+    "沒通過的程式都有標示,沒有一支被當成完成",
+    "24 小時情境抓到 6 小時變 12 小時的累計錯誤"
+   ],
+   "defects": 5
+  },
+  {
    "name": "畫面版面",
    "done": "5 種寬度(390–1440 px)× 24 個畫面狀態自動掃描:文字重疊、被擠扁的輸入欄、整頁水平捲動(`tests/ui_f2d.js`);另逐張檢查手冊、報告與影片的畫面",
    "ok": [
@@ -864,6 +874,46 @@
    "title": "機架通道表的類比「量程」說明疊在「來源」連結上,兩邊都看不清楚",
    "status": "fixed",
    "note": "欄寬依內容調整"
+  },
+  {
+   "id": "CA-01",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "極性檢查把正確的備援換泵(1 號不行 → 停 1 號、開 2 號)報成錯誤,產生時 LLM 會被要求改成相反",
+   "status": "fixed",
+   "note": "編號不同的設備、同一分支啟動另一台設備時不算停止條件;寫反的仍會報錯"
+  },
+  {
+   "id": "CA-02",
+   "severity": "major",
+   "area": "產生與設定",
+   "title": "點位表沒有位址時,LLM 把兩個點位放在同一個位址(溫度與壓力都在 %ID0)沒有任何提示,寫一個就蓋掉另一個",
+   "status": "fixed",
+   "note": "列為錯誤,指出是哪兩個點位並回饋 LLM"
+  },
+  {
+   "id": "CA-03",
+   "severity": "minor",
+   "area": "產生與設定",
+   "title": "LLM 呼叫固定 120 秒逾時,較強的推理模型常常中斷,訊息只有「The read operation timed out」",
+   "status": "fixed",
+   "note": "預設 300 秒,可用環境變數 `PLC_ST_LLM_TIMEOUT` 調整;訊息說明怎麼處理"
+  },
+  {
+   "id": "CA-04",
+   "severity": "minor",
+   "area": "指令列",
+   "title": "`plc-st spec --help` 與 `plc-st spec check --help` 當掉(說明文字的 % 沒有跳脫)",
+   "status": "fixed",
+   "note": "已修正;測試會對每個子指令執行 --help"
+  },
+  {
+   "id": "CA-05",
+   "severity": "doc",
+   "area": "情境測試",
+   "title": "情境 `restart` 之後現場輸入回到初值,手冊沒有說明,容易把「輸入沒有重新設定」誤認為程式錯誤",
+   "status": "fixed",
+   "note": "手冊中英文 18.2 節補上說明與寫法"
   }
  ]
 }
