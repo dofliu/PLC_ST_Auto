@@ -147,7 +147,7 @@ const EVENTS = ['0:I_EStopOk=true', '0:I_CV1OlOk=true', '0:I_CV2OlOk=true', '0:I
   const memv = await pg.evaluate(() => JSON.parse(localStorage.getItem('plcst.wvsig')));
   ok('E9UI-23 選擇存在 localStorage plcst.wvsig(名稱小寫、檢視、隱藏;搜尋字不存)',
     memv.view === 'pin' && JSON.stringify(memv.pins) === '["i_startpb","q_cv3","q_cv2","q_cv1"]' && JSON.stringify(memv.hide.sort()) === '["i_jampe","steppt"]' && !('q' in memv), JSON.stringify(memv));
-  await pg.evaluate(() => document.querySelector('#tab_sim .card:nth-of-type(2)').scrollIntoView({ block: 'start' }));
+  await pg.evaluate(() => document.getElementById('wavebox').scrollIntoView({ block: 'end' }));
   await shot('02_wave_pinned_inputs_outputs.png');
   await pg.reload(); await ready();
   await T('gen'); await pg.fill('#code', CONV); await T('sim');

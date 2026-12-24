@@ -494,7 +494,7 @@ def _branch_calls(decls, body, ufb, timing, out):
 # ---------------------------------------------------------------- U13 危險側預設值
 def _safe_defaults(decls, out, owner=None):
     for d in decls:
-        if d["type"].upper() != "BOOL" or d.get("array") or d.get("init") != ("bool", True):
+        if d["type"].upper() != "BOOL" or d.get("array") or d.get("init") not in (("bool", True), ("num", 1)):
             continue
         is_in = d["section"] == "input" or (d.get("addr") or "").upper().startswith("%I")
         if not is_in or not is_safety_name(d["name"]):

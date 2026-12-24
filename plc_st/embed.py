@@ -5,7 +5,7 @@ import math
 import os
 
 from .interpreter import STError
-from .llm import http_post_json
+from .llm import clean_base_url, clean_key, http_post_json
 from .rag import tokenize
 
 
@@ -15,8 +15,8 @@ class Embedder:
 
     def __init__(self, model=None, api_key=None, base_url=None, transport=None):
         self.model = model or self.default_model
-        self.api_key = api_key or os.environ.get({"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}.get(self.name, ""), "")
-        self.base_url = base_url
+        self.api_key = clean_key(api_key or os.environ.get({"openai": "OPENAI_API_KEY", "gemini": "GEMINI_API_KEY"}.get(self.name, ""), ""), self.name)
+        self.base_url = clean_base_url(base_url)
         self.transport = transport or http_post_json
         if self.name in ("openai", "gemini") and not self.api_key and transport is None:
             raise STError(f"missing API key for {self.name} embeddings")

@@ -5,9 +5,9 @@ import os
 import re
 from collections import Counter
 
-from .docreader import DOC_EXT, read_document
+from .docreader import DOC_EXT, TEXT_EXT, DocError, read_document
+from .lexer import STError
 
-TEXT_EXT = {".txt", ".md", ".st", ".csv", ".xml", ".json", ".rst"}
 # E9 U3b:隨套件安裝的範例廠內 SOP(虛構;由 tools/build_samples.py 從 examples/docs/sop/ 等產生)
 SAMPLE_SOP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples", "sop_docs.json")
 
@@ -68,29 +68,32 @@ class VectorStore:
             self._index()
 
     def add_file(self, path, **kw):
-        ext = os.path.splitext(path)[1].lower()
-        if ext in DOC_EXT:
-            self.add_text(path, read_document(path), **kw)
-            return
-        if ext not in TEXT_EXT:
-            raise ValueError(f"unsupported document type: {ext or path}")
-        with open(path, encoding="utf-8", errors="replace") as f:
-            self.add_text(path, f.read(), **kw)
+        if not os.path.exists(path):
+            raise DocError(f"找不到檔案:{path}")
+        self.add_text(path, read_document(path), **kw)
 
     def add_path(self, path, exclude=(), **kw):
-        """加入檔案或資料夾(遞迴);exclude 內的路徑(如輸出索引檔)會略過。全部讀完才重建一次索引。"""
+        """加入檔案或資料夾(遞迴);exclude 內的路徑(如輸出索引檔)會略過。全部讀完才重建一次索引。
+        資料夾裡讀不了的檔案(損壞、掃描 PDF……)略過,傳回 [(路徑, 原因)];Word 開啟中的暫存檔(~$ 開頭)不算。"""
         skip = {os.path.realpath(e) for e in exclude}
         if os.path.isdir(path):
             files = [os.path.join(root, n)
                      for root, _, names in sorted(os.walk(path))
                      for n in sorted(names)
-                     if os.path.splitext(n)[1].lower() in TEXT_EXT | DOC_EXT]
+                     if os.path.splitext(n)[1].lower() in TEXT_EXT | DOC_EXT and not n.startswith(("~$", "._"))]
         else:
             files = [path]
+        skipped = []
         for f in files:
             if os.path.realpath(f) not in skip:
-                self.add_file(f, reindex=False, **kw)
+                try:
+                    self.add_file(f, reindex=False, **kw)
+                except STError as e:
+                    if not os.path.isdir(path):
+                        raise STError(f"{os.path.basename(path)}:{e}") from None
+                    skipped.append((f, str(e)))
         self._index()
+        return skipped
 
     def reindex(self):
         """以 add_text(..., reindex=False) 批次加入多份文件後,重建一次索引。"""
@@ -152,10 +155,18 @@ class VectorStore:
     @classmethod
     def load(cls, path, **embed_kw):
         """載入索引;若索引含 embedder 規格則重建同一 embedder(查詢向量需同模型)。"""
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+            docs = data["docs"]
+            if not all(isinstance(d["source"], str) and isinstance(d["text"], str) for d in docs):
+                raise TypeError
+        except FileNotFoundError:
+            raise STError(f"找不到索引檔:{path}(先用 plc-st index 建立)") from None
+        except (ValueError, KeyError, TypeError):
+            raise STError(f"{path} 不是 plc-st index 產生的索引檔") from None
         s = cls()
-        s.docs = data["docs"]
+        s.docs = docs
         spec = data.get("embedder")
         if spec:
             from .embed import make_embedder

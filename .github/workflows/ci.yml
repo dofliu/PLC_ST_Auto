@@ -92,7 +92,7 @@ jobs:
   ui-e2e:
     name: UI E2E (Playwright)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     needs: unit
     steps:
       - uses: actions/checkout@v4
@@ -148,6 +148,22 @@ jobs:
           node tests/ui_e16b.js "$RUNNER_TEMP/shots/e16b"
           node tests/ui_e17.js "$RUNNER_TEMP/shots/e17"
           node tests/ui_f2a.js "$RUNNER_TEMP/shots/f2a"
+          node tests/ui_e2e.js "$RUNNER_TEMP/shots/e2e"
+          node tests/ui_f2.js "$RUNNER_TEMP/shots/f2"
+          node tests/ui_f2b.js "$RUNNER_TEMP/shots/f2b"
+          node tests/ui_f2c.js "$RUNNER_TEMP/shots/f2c"
+          node tests/ui_f2d.js "$RUNNER_TEMP/shots/f2d"
+          node tests/ui_m34.js "$RUNNER_TEMP/shots/m34"
+          node tests/ui_m35.js "$RUNNER_TEMP/shots/m35"
+          node tests/ui_m36.js "$RUNNER_TEMP/shots/m36"
+          node tests/ui_m37.js "$RUNNER_TEMP/shots/m37"
+          node tests/ui_m38.js "$RUNNER_TEMP/shots/m38"
+          node tests/ui_m39.js "$RUNNER_TEMP/shots/m39"
+          node tests/ui_m40.js "$RUNNER_TEMP/shots/m40"
+          node tests/ui_m41.js "$RUNNER_TEMP/shots/m41"
+          node tests/ui_m42.js "$RUNNER_TEMP/shots/m42"
+          node tests/ui_m43.js "$RUNNER_TEMP/shots/m43"
+          node tests/ui_ui8.js "$RUNNER_TEMP/shots/ui8"
       - name: 上傳截圖
         if: always()
         uses: actions/upload-artifact@v4

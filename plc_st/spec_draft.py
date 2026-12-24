@@ -735,21 +735,54 @@ def draft(provider, requirement, spare=DEFAULT_SPARE):
     return spec, reverted
 
 
-def parse_answers(text):
-    """回答:JSON 物件 {"Q1": "…"},或每行「Q1: 回答」/「Q1=回答」。"""
+def clean_answers(d):
+    """回答的 dict → {題號: 文字}:null / 空白 = 沒有回答;清單、物件、true / false 看不出意思 → STError(原本存成 "None"、"True")。"""
+    out = {}
+    for k, v in d.items():
+        if v is None:
+            continue
+        if isinstance(v, (bool, list, dict)):
+            raise STError(f"spec refine: 題目 {k} 的回答必須是文字或數字(得到 {json.dumps(v, ensure_ascii=False)[:60]})")
+        if str(v).strip():
+            out[str(k).strip()] = str(v).strip()
+    return out
+
+
+def read_answers(text, ids=()):
+    """回答檔 → (回答 dict, 沒有採用的行)。JSON 物件 {"Q1": "…"},或每行「Q1: 回答」:題號不分大小寫,後面可接 : = . 、或空白,
+    前面可有項目符號或粗體(Markdown);同一行可寫多題;縮排的行接在上一題後面。# 開頭為註解。ids:規格裡的題號(可用自訂題號,例 A-1)。"""
     t = text.strip()
-    if t.startswith("{"):
+    if t.startswith(("{", "[")):
         try:
             d = json.loads(t)
-        except json.JSONDecodeError as e:
+        except (ValueError, RecursionError) as e:
             raise STError(f"spec refine: 回答 JSON 格式錯誤:{e}") from None
-        return {str(k).strip(): str(v) for k, v in d.items()}
-    out = {}
+        if not isinstance(d, dict):
+            raise STError('spec refine: 回答 JSON 必須是物件,例:{"Q1": "85 %"}')
+        return clean_answers(d), []
+    known = {str(i).lower(): str(i) for i in ids}
+    word = "|".join([r"Q\d+"] + [re.escape(i) for i in sorted(known, key=len, reverse=True)])
+    sep = r"[:\uff1a=\uff1d]"      # 半形 / 全形冒號與等號
+    start = re.compile(rf"\s*(?:[-*+\u2022\u30fb]\s+)?(?:\*\*|__)?({word})(?:\*\*|__)?(?:\s*(?:{sep}|[.\u3001\uff0e)\uff09])\s*|\s+|$)(?:\*\*|__)?\s*", re.I)
+    out, skipped, last = {}, [], None
     for line in t.splitlines():
-        m = re.match(r"\s*(Q\d+)\s*[:=:]\s*(.*)$", line)
-        if m:
-            out[m.group(1)] = m.group(2).strip()
-    return out
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        parts = re.split(rf"(?<=\s)(?=(?:{word})\s*{sep})", line, flags=re.I)
+        for k, part in enumerate(parts):
+            m = start.match(part)
+            if m:
+                last = known.get(m[1].lower(), m[1].upper())
+                out[last] = part[m.end():].strip()
+            elif k == 0 and last and line[0] in " \t\u3000":
+                out[last] = (out[last] + "," + part.strip()).strip(",")
+            elif not re.fullmatch(r"\s*(?:[-*+\u2022\u30fb]|\d+[.)\u3001])?\s*", part):
+                skipped.append(line.strip())
+    return {k: v for k, v in out.items() if v}, skipped
+
+
+def parse_answers(text, ids=()):
+    return read_answers(text, ids)[0]
 
 
 def ensure_ids(spec):
@@ -780,7 +813,7 @@ def refine(spec, answers, provider=None, spare=None):
     沒有採用的回答在 draft.not_applied(題號 + 原因),LLM 想改但未採用的在 draft.kept。"""
     spec = load_spec(spec)
     ensure_ids(spec)
-    answers = {str(k).strip(): str(v).strip() for k, v in answers.items() if str(v or "").strip()}
+    answers = clean_answers(answers)
     stored = {q["id"]: str(q.get("answer") or "").strip() for u in spec["units"] for q in u["open_questions"]}
     unknown = sorted(set(answers) - set(stored))
     if unknown:

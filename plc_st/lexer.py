@@ -8,7 +8,7 @@ KEYWORDS = {
     "PROGRAM", "END_PROGRAM", "VAR", "VAR_INPUT", "VAR_OUTPUT", "VAR_IN_OUT", "VAR_TEMP", "VAR_GLOBAL", "VAR_EXTERNAL",
     "END_VAR", "IF", "THEN", "ELSIF", "ELSE", "END_IF", "CASE", "OF", "END_CASE",
     "FOR", "TO", "BY", "DO", "END_FOR", "WHILE", "END_WHILE", "REPEAT", "UNTIL",
-    "END_REPEAT", "EXIT", "AND", "OR", "XOR", "NOT", "MOD", "TRUE", "FALSE",
+    "END_REPEAT", "EXIT", "CONTINUE", "AND", "OR", "XOR", "NOT", "MOD", "TRUE", "FALSE",
     "RETAIN", "CONSTANT", "NON_RETAIN", "PERSISTENT", "ARRAY", "FUNCTION", "END_FUNCTION",
     "FUNCTION_BLOCK", "END_FUNCTION_BLOCK", "RETURN", "TYPE", "END_TYPE", "STRUCT", "END_STRUCT",
 }
@@ -20,7 +20,7 @@ TYPE_ALIASES = {"TIME_OF_DAY": "TOD", "DATE_AND_TIME": "DT"}
 # 持續時間本體:單位大小寫皆可(IEC 61131-3:T#5S = T#5s)、數字可含底線分隔(T#1_500ms)
 _TBODY = r"(?:-?\d[\d_]*(?:\.\d[\d_]*)?(?i:ms|us|ns|d|h|m|s)_?)+"
 _TOKEN = re.compile(r"""
-    (?P<ws>\s+)
+    (?P<ws>[\s\ufeff]+)
   | (?P<bcomment>\(\*.*?\*\))
   | (?P<lcomment>//[^\n]*)
   | (?P<dt>(?i:DATE_AND_TIME|DT)\#\d{4}-\d{1,2}-\d{1,2}-\d{1,2}:\d{1,2}(?::\d{1,2}(?:\.\d+)?)?)
@@ -28,8 +28,8 @@ _TOKEN = re.compile(r"""
   | (?P<date>(?i:DATE|D)\#\d{4}-\d{1,2}-\d{1,2})
   | (?P<ltime>(?i:LTIME|LT)\#""" + _TBODY + r""")
   | (?P<time>(?i:TIME|T)\#""" + _TBODY + r""")
-  | (?P<typed>(?:SINT|USINT|UINT|UDINT|ULINT|DINT|LINT|INT|LREAL|REAL|BOOL|BYTE|WORD|DWORD|LWORD)\#
-      (?:TRUE|FALSE|(?:2|8|16)\#[0-9A-Fa-f_]+|-?\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(?![A-Za-z_0-9]))
+  | (?P<typed>(?i:SINT|USINT|UINT|UDINT|ULINT|DINT|LINT|INT|LREAL|REAL|BOOL|BYTE|WORD|DWORD|LWORD)\#
+      (?:(?i:TRUE|FALSE)|(?:2|8|16)\#[0-9A-Fa-f_]+|-?\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)(?![A-Za-z_0-9]))
   | (?P<based>(?:2|8|16)\#[0-9A-Fa-f][0-9A-Fa-f_]*)
   | (?P<enumlit>[A-Za-z_][A-Za-z_0-9]*\#[A-Za-z_][A-Za-z_0-9]*)
   | (?P<real>\d[\d_]*\.\d[\d_]*(?:[eE][+-]?\d+)?)
@@ -38,7 +38,7 @@ _TOKEN = re.compile(r"""
   | (?P<str>'(?:\$.|[^'$])*')
   | (?P<wstr>"(?:\$.|[^"$])*")
   | (?P<id>[A-Za-z_][A-Za-z_0-9]*)
-  | (?P<op>:=|=>|<>|<=|>=|\*\*|\.\.|[-+*/=<>():;,.\[\]])
+  | (?P<op>:=|=>|<>|<=|>=|\*\*|\.\.|[-+*/=<>():;,.\[\]&])
 """, re.X | re.S)
 
 
@@ -182,7 +182,7 @@ def tokenize(src):
         elif kind == "str":
             toks.append(("str", _unescape(text[1:-1], line), line))
         elif kind == "op":
-            toks.append(("op", text, line))
+            toks.append(("kw", "AND", line) if text == "&" else ("op", text, line))
         elif kind == "addr":
             toks.append(("addr", text.upper(), line))
         elif kind == "enumlit":  # E_State#RUN:列舉型別限定的值(E2a)

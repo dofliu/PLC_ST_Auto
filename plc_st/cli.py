@@ -12,13 +12,14 @@ import time
 from . import __version__
 from .checker import check
 from .llm import UsageMeter, get_provider, generate_checked
-from .rag import VectorStore
+from .rag import DOC_EXT, TEXT_EXT, VectorStore
 from .coverage import summary_lines as coverage_lines
 from .feedback import FeedbackModel, rules_of
-from .scenario import LONG_CYCLES, failures, long_run_line, run_scenario_full
+from .scenario import LONG_CYCLES, failures, json_safe, long_run_line, run_scenario_full
 from .interpreter import VirtualPLC, STError
 from .profiles import PROFILES, get_profile
 from .tags import tags_to_var_blocks, validate_tags
+from .textio import open_text
 
 
 def parse_value(s):
@@ -50,12 +51,12 @@ def parse_assign(s, with_cycle=False):
 
 
 def run(args):
-    with open(args.file, encoding="utf-8") as f:
+    with open_text(args.file) as f:
         plc = VirtualPLC(f.read(), scan_ms=args.scan_ms, profile=args.profile)
     events = [parse_assign(a) for a in args.set] + [parse_assign(a, True) for a in args.at]
     fbm = FeedbackModel(plc, [], "feedback")
     if args.feedback:  # E7 設備回授規則:JSON 規則清單,或含 "feedback" 的情境檔
-        with open(args.feedback, encoding="utf-8") as f:
+        with open_text(args.feedback) as f:
             try:
                 spec = json.load(f)
             except json.JSONDecodeError as e:
@@ -87,23 +88,24 @@ def gen(args):
     price = _price(args.price) if args.price else None  # 先驗證,格式錯誤時不呼叫 LLM
     req = args.requirement or ""
     if req.startswith("@"):
-        with open(req[1:], encoding="utf-8") as f:
+        with open_text(req[1:]) as f:
             req = f.read()
     spec = unit = None
     if args.unit and not args.spec:
         raise STError("--unit 要與 --spec 一起使用")
     if args.spec:  # E14:控制規格 → prompt 區段、點位表(未給 --tags 時)、不變式、程式與規格一致檢查
-        from .spec import load_spec
+        from .spec import load_spec, refuse_errors
         from .spec_assets import pick_unit
         spec = load_spec(args.spec)
         unit = pick_unit(spec, args.unit)
+        refuse_errors(spec, unit)  # 不呼叫 LLM
         if not req.strip():
             req = unit.get("description") or ""
     if not req.strip():
         raise STError("需要需求文字(或 --spec 的單元有 description)")
     tags = ""
     if args.tags:
-        with open(args.tags, encoding="utf-8-sig") as f:
+        with open_text(args.tags) as f:
             text = f.read()
         validate_tags(text)  # U2:點位表有錯誤時不呼叫 LLM
         tags = tags_to_var_blocks(text)
@@ -120,7 +122,7 @@ def gen(args):
             print("warning: RAG found no relevant passages", file=sys.stderr)
     scenario = None
     if args.scenario:
-        with open(args.scenario, encoding="utf-8") as f:
+        with open_text(args.scenario) as f:
             scenario = f.read()
     spec_text = extra = None
     if spec:
@@ -194,7 +196,7 @@ def test_cmd(a):
     """plc-st test:情境結果 + CASE 狀態覆蓋率(E4);--require-coverage 未達門檻時 exit 1。"""
     if a.require_coverage is not None and not 0 <= a.require_coverage <= 100:
         raise STError("--require-coverage must be between 0 and 100")
-    with open(a.file, encoding="utf-8") as f:
+    with open_text(a.file) as f:
         src = f.read()
     if a.pou:  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼,情境用 FB 的參數名稱)
         from .workspace import harness
@@ -203,17 +205,25 @@ def test_cmd(a):
     if getattr(a, "rack", None):  # E11 H4:機架組態的類比量程 → 情境可寫工程值 / 斷線
         from .parser import parse
         from .rack import addressing_for, analog_map, build
-        with open(a.rack, encoding="utf-8-sig") as f:
+        with open_text(a.rack) as f:
             rk = build(f.read())
+        errs = [i["msg"] for i in rk.issues if i["severity"] == "error"]
+        if errs:
+            raise STError(f"機架組態有 {len(errs)} 個錯誤,請先修正(plc-st hw check):" + ";".join(errs[:3]))
         analog = analog_map(rk, parse(src), addressing_for(a.profile) if a.profile else "s7")
-    with open(a.scenario, encoding="utf-8") as f:
+    with open_text(a.scenario) as f:
         scen = f.read()
     if a.unit and not a.spec:
         raise STError("--unit 要與 --spec 一起使用")
     if a.spec:  # E14:加上規格互鎖產生的逐週期不變式
-        from .spec import load_spec
+        from .spec import load_spec, refuse_errors
         from .spec_assets import find_unit, merge_invariants
         sp = load_spec(a.spec)
+        refuse_errors(sp, item="interlock", what="驗證")  # 看不懂的互鎖不能略過後顯示 PASS
+        for u in sp["units"]:
+            for it in u["interlocks"]:
+                if str(it.get("expr") or "").strip().upper() in ("", "TBD"):
+                    print(f"說明:[{u['name']}] 互鎖「{it.get('name') or '(未命名)'}」還沒寫成條件(TBD),這次沒有檢查", file=sys.stderr)
         fbs = {u["name"] for u in (find_unit(sp, n) for n in re.findall(r"\bFUNCTION_BLOCK\s+(\w+)", src, re.I)) if u}
         if len(fbs) > 1 and not a.unit and not a.pou:           # E17:多單元合併檔 → 全部單元的互鎖
             from .spec_edit import merge_plant_invariants
@@ -227,13 +237,16 @@ def test_cmd(a):
     t0 = time.monotonic()
     res = run_scenario_full(src, scen, profile=a.profile, fast=not a.no_fast, analog=analog)
     secs = time.monotonic() - t0
+    if a.pou:                                   # 單元測試:覆蓋率只算受測的 POU(檔案裡的其他 POU 沒有執行)
+        from .coverage import only
+        res["coverage"] = only(res["coverage"], a.pou)
     fails, cov, ff = failures(res["steps"]), res["coverage"], res["fast_forward"]
     low = (a.require_coverage is not None and cov["percent"] is not None
            and cov["percent"] < a.require_coverage)
     if a.json:
-        print(json.dumps({"passed": not fails, "failures": fails, "coverage": cov, "steps": res["steps"],
-                          "fast_forward": ff, "feedback": res["feedback"], "analog": res["analog"]},
-                         ensure_ascii=False, indent=1, default=str))
+        out = {"passed": not fails, "failures": fails, "coverage": cov, "steps": res["steps"],
+               "fast_forward": ff, "feedback": res["feedback"], "analog": res["analog"]}
+        print(json.dumps(json_safe(out), ensure_ascii=False, indent=1, default=str))
         return 1 if fails or low else 0
     if ff["cycles"] >= LONG_CYCLES:  # E6 長時程情境:印出模擬時間與快轉統計(短情境輸出與之前相同)
         print(long_run_line(ff, res["steps"][-1]["t_ms"] if res["steps"] else 0, secs))
@@ -305,6 +318,9 @@ def workspace_cmd(a):
         for i in ev["issues"]:
             print(f"    {i}", file=sys.stderr)
 
+    if spec.get("spec_data"):
+        from .spec import refuse_errors
+        refuse_errors(spec["spec_data"])
     meter = UsageMeter(prov) if prov else None
     try:
         res = generate_workspace(prov, pous, tags, profile, ctx, max_rounds, on_event, spec=spec.get("spec_data"))
@@ -347,7 +363,7 @@ def merge_cmd(a):
     from .workspace import merge
     srcs = []
     for path in a.files:
-        with open(path, encoding="utf-8") as f:
+        with open_text(path) as f:
             srcs.append((os.path.basename(path), f.read()))
     code = merge(srcs)
     issues = check(code, a.profile)
@@ -364,14 +380,14 @@ def merge_cmd(a):
 
 def asm_count(path):
     from .assumptions import extract
-    with open(path, encoding="utf-8") as f:
+    with open_text(path) as f:
         return len(extract(f.read()))
 
 
 def assumptions_cmd(a):
     """E10(U7):`plc-st assumptions prog.st [--json]` 列出現場假設(資訊性質,一律 exit 0)。"""
     from .assumptions import summary
-    with open(a.file, encoding="utf-8") as f:
+    with open_text(a.file) as f:
         s = summary(f.read())
     if a.json:
         print(json.dumps(s, ensure_ascii=False, indent=1))
@@ -390,7 +406,7 @@ def hw_rack_cmd(a):
     """E11 H2:`plc-st hw check rack.json [--tags points.csv]`、`plc-st hw assign rack.json --tags points.csv [-o]`;
     E11 H5:`plc-st hw sheet rack.json [-o sheet.md]`。"""
     from .rack import assign, build, format_rack, format_tags, report, sheet
-    with open(a.rack, encoding="utf-8-sig") as f:
+    with open_text(a.rack) as f:
         rack = build(f.read())
     if a.hw_cmd == "sheet":
         md = sheet(rack, a.rack)
@@ -403,7 +419,7 @@ def hw_rack_cmd(a):
         return 0
     text = None
     if a.tags:
-        with open(a.tags, encoding="utf-8-sig") as f:
+        with open_text(a.tags) as f:
             text = f.read()
     if a.hw_cmd == "assign":
         if rack.summary()["errors"]:
@@ -701,6 +717,8 @@ def build_parser():
     sv.add_argument("--port", type=int, default=8765)
     sv.add_argument("--host", default="127.0.0.1",
                     help="綁定位址(預設 127.0.0.1 僅本機);Docker 容器內用 0.0.0.0。Web UI 沒有登入驗證,勿對不信任的網路開放")
+    sv.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                    help="允許以這個主機名稱開啟(可重複;經反向代理或轉址服務使用時)。預設只接受本機位址與同一網站送來的請求")
     return p
 
 
@@ -721,30 +739,39 @@ def _only_unit(spec, src):
 def _spec_interview(a):
     """E15:spec draft / spec refine。"""
     from . import spec_draft as sd
+    from .spec import load_spec
     prov = None
     if a.provider:
         prov = get_provider(a.provider, model=a.model, base_url=a.base_url, max_tokens=a.max_tokens)
     if a.spec_cmd == "draft":
         req = a.requirement
         if req.startswith("@"):
-            with open(req[1:], encoding="utf-8-sig") as f:
+            with open_text(req[1:]) as f:
                 req = f.read()
         spec, rev = sd.draft(prov, req, a.spare)
         out = a.output
     else:
         answers = {}
+        with open_text(a.file) as f:
+            old = load_spec(f.read(), os.path.dirname(os.path.abspath(a.file)))
+        sd.ensure_ids(old)
+        ids = [q["id"] for u in old["units"] for q in u["open_questions"]]
         if a.answers:
-            with open(a.answers, encoding="utf-8-sig") as f:
-                answers.update(sd.parse_answers(f.read()))
+            with open_text(a.answers) as f:
+                got, skipped = sd.read_answers(f.read(), ids)
+            if not got:
+                raise STError(f"spec refine: {a.answers} 沒有可辨識的回答;每行一題「Q1: 回答」,或 JSON {{\"Q1\": \"回答\"}}")
+            for x in skipped:
+                print(f"略過(不是「題號: 回答」):{x[:80]}", file=sys.stderr)
+            answers.update(got)
         for x in a.answer:
             k, sep, v = x.partition("=")
             if not sep:
                 raise STError(f"--answer 格式應為 Qn=回答,得到 {x!r}")
-            answers[k.strip()] = v.strip()
+            answers[next((i for i in ids if i.lower() == k.strip().lower()), k.strip())] = v.strip()
         if not answers and prov is None:
             raise STError("spec refine: 需要 --answers / --answer,或 --provider 讓 LLM 重新整理")
-        with open(a.file, encoding="utf-8-sig") as f:
-            spec, rev, done = sd.refine(json.load(f), answers, prov)
+        spec, rev, done = sd.refine(old, answers, prov)
         out = a.output or a.file
         for qid, what in done:
             print(f"寫回 {qid}:{what}", file=sys.stderr)
@@ -811,7 +838,7 @@ def _spec_edit_cmd(a):
 
 def spec_cmd(a):
     """E13 / E14 控制規格:check / sign / tags / scenario / prompt / header;E16b:rename-unit / merge-units / replan / workspace。"""
-    from .spec import format_spec_check, load_spec, sign, spec_check, unit_tags_csv
+    from .spec import format_spec_check, load_spec, refuse_errors, sign, spec_check, unit_tags_csv
     if a.spec_cmd in ("draft", "refine"):
         return _spec_interview(a)
     if a.spec_cmd in ("rename-unit", "merge-units", "replan", "workspace"):
@@ -828,7 +855,7 @@ def spec_cmd(a):
         return 1 if a.strict and (res["percent"] < 100 or res["signoff"][0] != "valid") else 0
     if a.spec_cmd == "sign":
         import datetime as _dt
-        with open(a.file, encoding="utf-8-sig") as f:
+        with open_text(a.file) as f:
             raw = json.load(f)  # 簽核原始內容(不展開 tags CSV),雜湊與 load_spec 後一致才有意義
         if any(u.get("tags") and not u.get("io") for u in raw.get("units", [])):
             raise STError("spec sign: 單元以 tags 引用 CSV 時無法簽核(CSV 內容不在規格中),請把點位寫進 io")
@@ -842,13 +869,15 @@ def spec_cmd(a):
     if a.spec_cmd in ("scenario", "prompt", "header"):
         from .spec_assets import apply_header, header_block, pick_unit, prompt_section, scenario_skeleton
         unit = pick_unit(spec, a.unit)
+        if a.spec_cmd != "header":
+            refuse_errors(spec, unit, what="轉換")
         if a.spec_cmd == "prompt":
             print(prompt_section(spec, unit))
             return 0
         if a.spec_cmd == "scenario":
             text = json.dumps(scenario_skeleton(spec, unit, a.scan_ms), ensure_ascii=False, indent=1) + "\n"
         elif a.st:
-            with open(a.st, encoding="utf-8") as f:
+            with open_text(a.st) as f:
                 text = apply_header(f.read(), spec, unit)
         else:
             text = header_block(spec, unit) + "\n"
@@ -883,7 +912,7 @@ def main(argv=None):
             return 0
         if a.cmd == "serve":
             from .web import make_server
-            srv = make_server(host=a.host, port=a.port)
+            srv = make_server(host=a.host, port=a.port, allow_hosts=a.allow_host)
             port = srv.server_address[1]
             if a.host in ("127.0.0.1", "localhost"):
                 print(f"serving on http://127.0.0.1:{port}", flush=True)
@@ -896,8 +925,9 @@ def main(argv=None):
                 pass
             return 0
         if a.cmd == "export":
-            from .export import export
-            with open(a.file, encoding="utf-8") as f:
+            from .dialect import dialect_issues
+            from .export import EXPORT_CARDS, export
+            with open_text(a.file) as f:
                 src = f.read()
             if a.unit and not a.spec:
                 raise STError("--unit 要與 --spec 一起使用")
@@ -907,6 +937,9 @@ def main(argv=None):
                 sp = load_spec(a.spec)
                 src = apply_header(src, sp, a.unit or _only_unit(sp, src))
             out = export(src, a.format)
+            prof = next((p for f, _, _, p in EXPORT_CARDS if f == a.format), None)
+            for ln, m in dialect_issues(src, prof) if prof else []:       # 與「匯出」頁卡片相同的廠牌提醒
+                print(f"warning: line {ln}: {m}", file=sys.stderr)
             if a.validate:
                 if a.format != "plcopen":
                     raise STError("--validate 僅支援 --format plcopen")
@@ -937,9 +970,9 @@ def main(argv=None):
             rack = None
             if a.rack:
                 from .rack import build
-                with open(a.rack, encoding="utf-8-sig") as f:
+                with open_text(a.rack) as f:
                     rack = build(f.read())
-            with open(a.file, encoding="utf-8") as f:
+            with open_text(a.file) as f:
                 src = f.read()
             issues = check(src, a.profile or (rack.cat.profile if rack else "iec"), rack=rack)
             if a.unit and not a.spec:
@@ -960,18 +993,24 @@ def main(argv=None):
                 return 2
             st = VectorStore(emb)
             for pth in a.paths:
-                st.add_path(pth, exclude=[a.output])
+                for f, why in st.add_path(pth, exclude=[a.output]):
+                    print(f"warning: 略過 {f}:{why}", file=sys.stderr)
             if a.sample:
                 from .rag import sample_sop
                 for d in sample_sop()["docs"]:
                     st.add_text(d["name"], d["text"], reindex=False)
                 st.reindex()
+            if not st.docs:
+                raise STError("沒有可以索引的內容(支援 " + " ".join(sorted(TEXT_EXT | DOC_EXT)) + ")")
             st.save(a.output)
             print(f"indexed {len(st.docs)} chunks -> {a.output}")
             return 0
         if a.cmd == "search":
-            for sc, src, text in VectorStore.load(a.index).search(a.query, a.top_k):
+            hits = VectorStore.load(a.index).search(a.query, a.top_k)
+            for sc, src, text in hits:
                 print(f"{sc:.3f}\t{src}\t{text[:80]!r}")
+            if not hits:
+                print("沒有相關的片段", file=sys.stderr)
             return 0
         if a.cmd == "test":
             return test_cmd(a)
@@ -1010,7 +1049,7 @@ def main(argv=None):
             return 0 if all(x["status"] == "PASS" for r in results for x in r["runs"]) else 1
         if a.cmd == "run":
             return run(a)
-        with open(a.file, encoding="utf-8-sig") as f:
+        with open_text(a.file) as f:
             text = f.read()
         if a.rack and not a.format:
             raise STError("--rack 用於 --format 匯出標籤表(要把位址寫回點位表請用 plc-st hw assign)")
@@ -1018,7 +1057,7 @@ def main(argv=None):
             from .tagexport import export_tags
             rack = None
             if a.rack:
-                with open(a.rack, encoding="utf-8-sig") as f:
+                with open_text(a.rack) as f:
                     rack = f.read()
             data, ext, warn = export_tags(text, a.format, a.addressing or ("s7" if rack else "iec"), a.logix_slots,
                                           rack=rack)

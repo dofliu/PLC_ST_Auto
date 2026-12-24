@@ -1,9 +1,10 @@
 """Static checker: undeclared names, type mismatches, writes to inputs, profile limits."""
+import math
 import re
 from dataclasses import dataclass
 
 from .dialect import dialect_issues
-from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES, _ref_text as _txt
+from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES, _idiv, _order_args, _ref_text as _txt
 from .lexer import STError
 from .parser import enum_index, parse, parse_addr
 from .profiles import get_profile
@@ -152,8 +153,9 @@ def _lit(x):
     return None
 
 
+_BITSTR = {"BYTE", "WORD", "DWORD", "LWORD"}
 _CINT_OPS = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b,
-             "/": lambda a, b: int(a / b) if b else None, "MOD": lambda a, b: a % b if b else None}
+             "/": lambda a, b: _idiv(a, b) if b else None, "MOD": lambda a, b: a - b * _idiv(a, b) if b else None}
 
 
 def _cint(x, lookup, stack=()):
@@ -219,6 +221,13 @@ def _builtin_type(name, argt):
     if dst in INT_RANGES or dst in ("REAL", "LREAL", "BOOL") or dst in TIME_TYPES:
         return dst
     return _TIME_FUNCS.get(name)
+
+
+def _bad_type(t, name, prof):
+    """宣告的型別不能用:平台沒有這個標準型別,或程式裡沒有定義(打錯字、FB 還沒寫、排在後面)—— 兩種的修法不同。"""
+    if t.upper() in INT_RANGES or t.upper() in SCALAR_TYPES or t.upper() in FB_TYPES or t.upper() in ("LTOD", "LDATE", "LDT", "LTIME_OF_DAY", "LDATE_AND_TIME"):
+        return f"type {t} of {name} not supported by profile {prof.name}"
+    return f"type {t} of {name} is not defined: no TYPE or FUNCTION_BLOCK with this name in the source (check the spelling, or add the definition)"
 
 
 def _kind(t):
@@ -394,7 +403,7 @@ def check(src, profile="iec", rack=None):
                 if d.get("init") is not None and d["init"][0] not in ("arrinit", "structinit"):
                     enum_init.append((d, ln))
             elif fb_of(t) is None and t not in prof.types:
-                issues.append(Issue("error", 0, f"type {t} of {d['name']} not supported by profile {prof.name}"))
+                issues.append(Issue("error", ln, _bad_type(t, d["name"], prof)))
         for d, g, ln in externals:  # 本地常數都載入後再比對界限(外部宣告可引用本地或全域常數)
             check_external(d, g, ln)
 
@@ -437,6 +446,11 @@ def check(src, profile="iec", rack=None):
     def err(ln, msg, sev="error"):
         if not any(i.line == ln and i.msg == msg and i.severity == sev for i in issues):
             issues.append(Issue(sev, ln, msg))
+
+    def index_range(lo, hi, ie, name, ln):
+        a, z, i = _cint(lo, env.get), _cint(hi, env.get), _cint(ie, env.get)
+        if None not in (a, z, i) and not a <= i <= z:
+            err(ln, f"array index {i} out of range [{a}..{z}] for {name}")
 
     def ty(e, ln):
         """Infer the expression's type name (None if unknown)."""
@@ -498,8 +512,7 @@ def check(src, profile="iec", rack=None):
                     err(ln, f"{b[2]} needs {len(dims)} index(es), got {len(chain)}")
                     return None
                 for (lo, hi), ie in zip(dims, chain):
-                    if ie[0] == "num" and lo[0] == hi[0] == "num" and not lo[1] <= ie[1] <= hi[1]:
-                        err(ln, f"array index {ie[1]} out of range [{lo[1]}..{hi[1]}] for {b[2]}")
+                    index_range(lo, hi, ie, b[2], ln)
                 return f["type"]
             d = env.get(b[1].lower()) if b[0] == "var" else None
             if d is None:
@@ -514,8 +527,7 @@ def check(src, profile="iec", rack=None):
                 err(ln, f"{b[1]} needs {len(dims)} index(es), got {len(chain)}")
                 return None
             for (lo, hi), ie in zip(dims, chain):
-                if ie[0] == "num" and lo[0] == hi[0] == "num" and not lo[1] <= ie[1] <= hi[1]:
-                    err(ln, f"array index {ie[1]} out of range [{lo[1]}..{hi[1]}] for {b[1]}")
+                index_range(lo, hi, ie, b[1], ln)
             return d["type"]
         if k == "member":
             t = member(e, ln)
@@ -536,6 +548,14 @@ def check(src, profile="iec", rack=None):
                     if edef(t1) is not None:
                         enum_mix(t1, t2, x2, ln, "compare=" if op in ("=", "<>") else "compare<")
                         break
+                else:
+                    ka, kb = _kind(a) if a else None, _kind(b) if b else None
+                    if ka and kb and ka != kb and {ka, kb} != {"bool", "num"}:
+                        if {ka, kb} != {"num", "time"}:
+                            err(ln, f"operator {op} compares {a} with {b}; convert one side explicitly")
+                        elif prof.name != "rockwell":  # Logix 沒有 TIME,時間就是 DINT 毫秒
+                            err(ln, f"operator {op} compares {a} with {b}: strict IEC compilers reject it, write a TIME "
+                                    "literal such as T#500ms", "warning")
                 return "BOOL"
             if op in ("+", "-", "*", "/", "MOD", "**") and (edef(a) or edef(b)):
                 en = (edef(a) or edef(b))["name"]
@@ -544,12 +564,21 @@ def check(src, profile="iec", rack=None):
                 return (edef(a) or edef(b))["base"]
             if op in ("AND", "OR", "XOR"):
                 for t in (a, b):
-                    if t is not None and _kind(t) not in ("bool", "num"):
+                    if t is not None and (_kind(t) not in ("bool", "num") or t in ("REAL", "LREAL")):
                         err(ln, f"operator {op} applied to {t}")
+                        return a
+                if a and b and (a == "BOOL") != (b == "BOOL"):  # `start AND level`:少寫比較;文字 0 / 1 可以當 BOOL
+                    t, x = (b, e[3]) if a == "BOOL" else (a, e[2])
+                    if not (x[0] == "num" and x[1] in (0, 1)):
+                        err(ln, f"operator {op} mixes BOOL and {t}; write a condition, e.g. {_txt(x).replace('?', 'value')} > 0")
+                    return "BOOL"
                 return "BOOL" if a == b == "BOOL" else a
             if op in ("+", "-", "*", "/", "MOD", "**"):
                 if "BOOL" in (a, b):
                     err(ln, f"arithmetic {op} on BOOL")
+                if "STRING" in (_kind(a) if a else None, _kind(b) if b else None):
+                    err(ln, f"arithmetic {op} on STRING" + ("; use CONCAT to join texts" if op == "+" else ""))
+                    return None
                 dts = {"TOD", "DATE", "DT"}
                 if op == "-" and a == b and a in dts:
                     return "TIME"  # TOD - TOD、DATE - DATE、DT - DT = 時間差
@@ -560,6 +589,8 @@ def check(src, profile="iec", rack=None):
                         err(ln, f"operator {op} not allowed between {a} and {b}; use ADD_TOD_TIME / SUB_DT_TIME …")
                         return None
                     return d
+                if op in ("*", "/") and a in ("TIME", "LTIME") and (b in _NUM or b is None):
+                    return a  # MUL_TIME / DIV_TIME:TIME * ANY_NUM、TIME / ANY_NUM = TIME
                 return "REAL" if "REAL" in (a, b) or "LREAL" in (a, b) else (a or b)
             return None
         if k == "func":
@@ -576,6 +607,8 @@ def check(src, profile="iec", rack=None):
                         continue
                     key = nm.lower() if nm else (ins[pos] if pos < len(ins) else None)
                     arg(pdecl.get(key), v, ln, uf["name"])
+                    if key in pdecl and not pdecl[key].get("array") and whole_array(v, ln) is None and stype(v, ln) is None:
+                        fits(pdecl[key]["type"], ty(v, ln), v, ln, f"{uf['name']}.{pdecl[key]['name']}: ")
                     if key in io:
                         const_guard(v, ln)  # VAR_IN_OUT 會寫回引數
                     if nm is None:
@@ -585,9 +618,15 @@ def check(src, profile="iec", rack=None):
                 if pos > len(ins):
                     err(ln, f"too many arguments for function {uf['name']}")
                 return uf["type"]
+            args = e[2]
             if e[1].upper() not in FUNCS:
                 err(ln, f"unknown function {e[1]}")
-            argt = [ty(v, ln) for _, _, v in e[2]]
+            else:
+                try:
+                    args = _order_args(e[1].upper(), args)
+                except STError as x:
+                    err(ln, str(x))
+            argt = [ty(v, ln) for _, _, v in args]
             return _builtin_type(e[1].upper(), argt)
         return None
 
@@ -724,7 +763,12 @@ def check(src, profile="iec", rack=None):
             err(ln, f"{what}: array shape {b} does not match {a}")
 
     def arg(param, v, ln, owner):
-        """check one call argument; array parameters take a whole array variable."""
+        """check one call argument; array parameters take a whole array variable, STRUCT parameters a STRUCT of the same type."""
+        if param is not None and not param.get("array") and param["type"].lower() in structs:
+            if stype(v, ln) != param["type"].lower():
+                sn = structs[param["type"].lower()]["name"]
+                err(ln, f"parameter {param['name']} of {owner} is a STRUCT; pass a variable of type {sn}")
+            return
         if param is None or not param.get("array"):
             ty(v, ln)
             return
@@ -758,6 +802,16 @@ def check(src, profile="iec", rack=None):
                 err(ln, f"STRUCT {structs[st]['name']} can only be assigned a STRUCT of the same type")
             return
         tt = ty(target, ln)
+        if target[0] == "var" and target[1].lower() in for_vars:
+            err(ln, f"FOR control variable {target[1]} must not be changed inside its loop; use EXIT to leave early", "warning")
+        if target[0] == "member":
+            b = target[1]
+            while b[0] == "index":
+                b = b[1]
+            bd = env.get(b[1].lower()) if b[0] == "var" else None
+            fb = fb_of(bd["type"]) if bd else None
+            if fb is not None and target[2].upper() in {k.upper() for k in fb.outputs_t}:
+                err(ln, f"output {target[2]} of function block {b[1]} is read-only outside the block")
         if target[0] == "var":
             d = env.get(target[1].lower())
             if d and d["section"] == "input":
@@ -777,7 +831,11 @@ def check(src, profile="iec", rack=None):
             if d and d.get("strlen") and len(e[1]) > d["strlen"]:
                 err(ln, f"string '{e[1]}' ({len(e[1])} chars) is longer than {target[1]} : STRING({d['strlen']}); "
                         "it will be truncated", "warning")
-        if tt is None or et is None:
+        fits(tt, et, e, ln)
+
+    def fits(tt, et, e, ln, what=""):
+        """值(型別 et、運算式 e)能不能放進型別 tt:指派、初值、FB / FUNCTION 引數共用。what:訊息前綴。"""
+        if tt is None or et is None or fb_of(tt) is not None or tt.lower() in structs:
             return
         if edef(tt) is not None:
             enum_mix(tt, et, e, ln, "assign")
@@ -786,13 +844,24 @@ def check(src, profile="iec", rack=None):
             if _kind(tt) == "num":
                 enum_mix(et, tt, None, ln, "from-enum")
             else:
-                err(ln, f"type mismatch: {edef(et)['name']} assigned to {tt}")
+                err(ln, f"{what}type mismatch: {edef(et)['name']} assigned to {tt}")
             return
+        if what and tt in ("TIME", "LTIME") and et in INT_RANGES and prof.name == "rockwell":
+            return  # Logix 沒有 TIME:PT 以 DINT 毫秒傳入(手冊 5.1)
         kt, ke = _kind(tt), _kind(et)
+        if kt == "bool" and e in (("num", 0), ("num", 1)):  # IEC 表 5:布林字面值也可寫 0 / 1
+            return
         if kt != ke:
-            err(ln, f"type mismatch: {et} assigned to {tt}")
+            err(ln, f"{what}type mismatch: {et} assigned to {tt}")
         elif tt in INT_RANGES and et in ("REAL", "LREAL"):
-            err(ln, f"REAL assigned to {tt} needs explicit conversion", "warning")
+            err(ln, f"{what}REAL assigned to {tt} needs explicit conversion", "warning")
+        elif tt in INT_RANGES and et in INT_RANGES:
+            k = _cint(e, env.get) if e is not None else None
+            if k is not None:
+                if not INT_RANGES[tt][0] <= k <= INT_RANGES[tt][1] and not (tt in _BITSTR and -(1 << _BITS[tt] - 1) <= k < 0):
+                    err(ln, f"{what}constant {k} does not fit {tt} [{INT_RANGES[tt][0]}..{INT_RANGES[tt][1]}]; it would be stored as a wrapped value", "warning")
+            elif e is not None and e[0] in ("var", "member", "index", "func") and _BITS[et] > _BITS[tt]:
+                err(ln, f"{what}{et} assigned to {tt} may lose data; convert explicitly ({et}_TO_{tt})", "warning")
 
     def stmts(body, depth=0):
         for s in body:
@@ -801,8 +870,8 @@ def check(src, profile="iec", rack=None):
                 assign(s[1], s[2], s[3])
             elif k == "call":
                 call(s)
-            elif k == "exit" and depth == 0:
-                err(0, "EXIT used outside of a loop")
+            elif k in ("exit", "continue") and depth == 0:
+                err(s[1], f"{k.upper()} used outside of a loop")
             elif k == "if":
                 lns = s[3] if len(s) > 3 else []
                 for i, (c, b) in enumerate(s[1]):
@@ -812,6 +881,8 @@ def check(src, profile="iec", rack=None):
             elif k == "case":
                 cln = s[4] if len(s) > 4 else 0
                 st = ty(s[1], cln)
+                if st is not None and edef(st) is None and (_kind(st) != "num" or st in ("REAL", "LREAL")):
+                    err(cln, f"CASE selector must be an integer or an enumeration, not {st}", "warning" if st == "BOOL" else "error")
                 for ai, (labels, b) in enumerate(s[2]):
                     aln = s[5][ai] if len(s) > 5 and ai < len(s[5]) else cln
                     for lo, hi in labels:
@@ -831,17 +902,19 @@ def check(src, profile="iec", rack=None):
                     stmts(b, depth)
                 stmts(s[3], depth)
             elif k == "for":
-                ty(("var", s[1]), 0)
-                const_guard(("var", s[1]), 0)
+                ty(("var", s[1]), s[6])
+                const_guard(("var", s[1]), s[6])
                 for x in s[2:5]:
-                    ty(x, 0)
+                    ty(x, s[6])
+                for_vars.append(s[1].lower())
                 stmts(s[5], depth + 1)
+                for_vars.pop()
             elif k == "while":
-                cond(s[1])
+                cond(s[1], s[3])
                 stmts(s[2], depth + 1)
             elif k == "repeat":
                 stmts(s[1], depth + 1)
-                cond(s[2])
+                cond(s[2], s[3])
 
     def cond(c, ln=0):
         t = ty(c, ln)
@@ -882,11 +955,25 @@ def check(src, profile="iec", rack=None):
         ins = {k.upper() for k in fb.inputs_t}
         outs = {k.upper() for k in fb.outputs_t}
         params = getattr(fb, "params", {})
+        itypes, otypes = {k.upper(): t for k, t in fb.inputs_t.items()}, {k.upper(): t for k, t in fb.outputs_t.items()}
+        order, pos = list(itypes), 0
         for name, op, v in s[2]:
-            if op != "=>" and name:
-                arg(params.get(name.upper()), v, ln, fbname(d["type"]))
+            if name is None:
+                if pos >= len(order):
+                    err(ln, f"too many arguments for {fbname(d['type'])}")
+                    break
+                name, pos = order[pos], pos + 1
+            if op != "=>":
+                p = params.get(name.upper())
+                arg(p, v, ln, fbname(d["type"]))
+                if not (p or {}).get("array") and whole_array(v, ln) is None and stype(v, ln) is None:
+                    fits(itypes.get(name.upper()), ty(v, ln), v, ln, f"{fbname(d['type'])}.{name}: ")
+            elif (otypes.get(name.upper()) or "").lower() in structs:
+                if stype(v, ln) != otypes[name.upper()].lower():
+                    err(ln, f"output {name} of {fbname(d['type'])} is a STRUCT; assign it to a variable of type "
+                            f"{structs[otypes[name.upper()].lower()]['name']}")
             else:
-                ty(v, ln)
+                fits(ty(v, ln), otypes.get(name.upper()), None, ln, f"{fbname(d['type'])}.{name} => ")
             if op == "=>" or (name and name.upper() in getattr(fb, "inouts", ())):
                 const_guard(v, ln)
             if name and name.upper() not in (outs if op == "=>" else ins):
@@ -899,6 +986,19 @@ def check(src, profile="iec", rack=None):
         enum_init.clear()
 
     fb_called, fb_used = set(), {}
+    for_vars = []
+
+    def contains(t, stack):
+        """FB 型別直接 / 間接包含自己(IEC 不允許遞迴)。"""
+        d = ufb.get(t.lower())
+        if d is None:
+            return False
+        if t.lower() in stack:
+            return True
+        return any(contains(x["type"], stack + (t.lower(),)) for x in d["decls"])
+    for d in ufb.values():
+        if contains(d["name"], ()):
+            err(0, f"FUNCTION_BLOCK {d['name']} contains an instance of itself (recursion is not allowed)")
 
     def never_called():
         """E3a:讀寫成員卻從未呼叫的 FB 實例(含實例陣列)— 輸出永遠停在初值。
@@ -913,17 +1013,77 @@ def check(src, profile="iec", rack=None):
         fb_called.clear()
         fb_used.clear()
 
+    def decl_inits(decls):
+        """宣告初值與陣列邊界:型別規則同指派;邊界必須是編譯期整數常數(VAR CONSTANT 不論宣告先後)。"""
+        def one(t, x, ln, nm):
+            if x[0] in ("arrinit", "structinit"):
+                return
+            if edef(t) is None:
+                fits(t, ty(x, ln), x, ln, f"initial value of {nm}: ")
+
+        def struct(t, x, ln, nm):
+            if x[0] != "structinit":
+                err(ln, f"{nm}: STRUCT needs an initialiser like (a := 1)")
+                return
+            fs = {f["name"].lower(): f for f in structs[t.lower()]["fields"]}
+            for k, v in x[1]:
+                f = fs.get(k.lower())
+                if f is None:
+                    err(ln, f"{nm}: STRUCT {structs[t.lower()]['name']} has no field {k}")
+                else:
+                    value(f, v, ln, f"{nm}.{k}")
+
+        def value(d, x, ln, nm):
+            items = x[1] if x[0] == "arrinit" else [x]
+            if d.get("array"):
+                if x[0] != "arrinit":
+                    err(ln, f"array {nm} needs an initialiser like [1, 2, 3]")
+                    return
+                size = shape(d)
+                if size and len(items) > math.prod(size):
+                    err(ln, f"array {nm}: too many initial values ({len(items)} for {math.prod(size)} elements)")
+            for v in items:
+                if d["type"].lower() in structs:
+                    struct(d["type"], v, ln, nm)
+                else:
+                    one(d["type"], v, ln, nm)
+        for d in decls:
+            ln = d.get("line", 0)
+            for lo, hi in d.get("dims") or ([d["array"]] if d.get("array") else []):
+                a, z = _cint(lo, env.get), _cint(hi, env.get)
+                if a is None or z is None:
+                    err(ln, f"array bounds of {d['name']} must be integer constants")
+                elif z < a:
+                    err(ln, f"array {d['name']}: upper bound {z} < lower bound {a}")
+            x, fb = d.get("init"), fb_of(d["type"])
+            if x is None:
+                continue
+            if fb is not None:
+                ps = {k.upper(): t for k, t in fb.inputs_t.items()}
+                if x[0] != "structinit":
+                    err(ln, f"{d['name']}: function block instance needs an initialiser like (PT := T#1s)")
+                    continue
+                for k, v in x[1]:
+                    if k.upper() not in ps:
+                        err(ln, f"{fbname(d['type'])} has no input {k}")
+                    else:
+                        one(ps[k.upper()], v, ln, f"{d['name']}.{k}")
+            else:
+                value(d, x, ln, d["name"])
+
     enum_inits()
+    decl_inits(prog["decls"])
     stmts(prog["body"])
     never_called()
     for fn in list(ufn.values()) + list(ufb.values()):
         decls = list(fn["decls"])
         if fn["kind"] == "function":
             if fn["type"] not in prof.types and edef(fn["type"]) is None:
-                err(0, f"return type {fn['type']} of {fn['name']} not supported by profile {prof.name}")
+                err(0, "return " + _bad_type(fn["type"], fn["name"], prof))
             decls.append({"name": fn["name"], "type": fn["type"], "section": "local", "init": None, "array": None})
         load_scope(decls, fn["name"])
         enum_inits()
+        decl_inits(fn["decls"])
         issues += _addr_issues(ebase(fn["decls"]), prof, f"{'FUNCTION' if fn['kind'] == 'function' else 'FUNCTION_BLOCK'} {fn['name']}")
         stmts(fn["body"])
         never_called()

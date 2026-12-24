@@ -1,0 +1,1791 @@
+{
+ "commit": "5b0c517",
+ "dirty": false,
+ "tree": "50c440c63110",
+ "date": "2026-12-24 09:55",
+ "env": {
+  "os": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+  "python": "3.13.18",
+  "node": "v22.24.0",
+  "browser": "Playwright 1.63.0 / Chromium 159.0.8154.112",
+  "cpu": 4,
+  "matiec": true
+ },
+ "cli": [
+  {
+   "id": "bench",
+   "name": "實務工控題庫參考解",
+   "ok": true,
+   "summary": "30 題;通過 30,失敗 0",
+   "sec": 1.0,
+   "cmd": "python -m plc_st bench"
+  },
+  {
+   "id": "examples",
+   "name": "範例 check + PLCopen XSD + 情境",
+   "ok": true,
+   "summary": "29 支範例、14 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0",
+   "sec": 2.4,
+   "cmd": "python tools/ci_examples.py"
+  },
+  {
+   "id": "stdlib",
+   "name": "標準函式庫覆蓋率",
+   "ok": true,
+   "summary": "總計 112 項: OK 112",
+   "sec": 0.1,
+   "cmd": "python tools/stdlib_probe.py --summary"
+  },
+  {
+   "id": "hw_pack",
+   "name": "實機驗證包",
+   "ok": true,
+   "summary": "144 個檔案",
+   "sec": 1.6,
+   "cmd": "python tools/hw_pack.py -o <work>/cli/hw_pack"
+  },
+  {
+   "id": "samples",
+   "name": "套件內範例與 examples/ 一致",
+   "ok": true,
+   "summary": "一致",
+   "sec": 0.1,
+   "cmd": "python tools/build_samples.py --check"
+  },
+  {
+   "id": "toc",
+   "name": "手冊目錄同步",
+   "ok": true,
+   "summary": "中、英兩份都是最新",
+   "sec": 0.1,
+   "cmd": "python tools/manual_toc.py"
+  },
+  {
+   "id": "manual_sync",
+   "name": "中英文手冊同步",
+   "ok": true,
+   "summary": "69 / 69 節同步,0 個問題",
+   "sec": 0.1,
+   "cmd": "python tools/manual_sync.py"
+  }
+ ],
+ "ui": {
+  "suites": [
+   {
+    "name": "ui_a2a",
+    "passed": 11,
+    "total": 11,
+    "ok": true,
+    "rc": 0,
+    "sec": 6.8,
+    "retried": 0,
+    "fails": [],
+    "title": "A2a UI 測試:常用標準函式(examples/stdlib_a2a.st:BYTE ROL 跑馬燈、BCD、FIND/MID/CONCAT、STRING(n)、MUX)。"
+   },
+   {
+    "name": "ui_a2b",
+    "passed": 11,
+    "total": 11,
+    "ok": true,
+    "rc": 0,
+    "sec": 4.7,
+    "retried": 0,
+    "fails": [],
+    "title": "A2b UI 測試:日期時間型別(examples/datetime_demo.st):檢查、I/O 面板 IEC 格式顯示、TOD# 強制值、情境 JSON、匯出卡片。"
+   },
+   {
+    "name": "ui_c1",
+    "passed": 11,
+    "total": 11,
+    "ok": true,
+    "rc": 0,
+    "sec": 5.7,
+    "retried": 0,
+    "fails": [],
+    "title": "C1 UI 測試:實務題庫情境(逐週期不變式 invariants、observe)在「測試」頁的顯示。"
+   },
+   {
+    "name": "ui_c2",
+    "passed": 9,
+    "total": 9,
+    "ok": true,
+    "rc": 0,
+    "sec": 11.2,
+    "retried": 0,
+    "fails": [],
+    "title": "C2 UI 測試:題庫第 11–20 題在「測試」頁執行、錯誤解被抓到、可攜性警告(step / integral)在靜態檢查顯示。"
+   },
+   {
+    "name": "ui_c3",
+    "passed": 12,
+    "total": 12,
+    "ok": true,
+    "rc": 0,
+    "sec": 21.2,
+    "retried": 0,
+    "fails": [],
+    "title": "C3 UI 測試:題庫第 21–30 題在「測試」頁執行、錯誤解被抓到、TOD 題匯出卡片、f_edge 關鍵字警告。"
+   },
+   {
+    "name": "ui_c4",
+    "passed": 11,
+    "total": 11,
+    "ok": true,
+    "rc": 0,
+    "sec": 2.9,
+    "retried": 0,
+    "fails": [],
+    "title": "C4 UI 測試:LLM 服務錯誤(額度用完 402、非 JSON 503)時,產生頁顯示服務端的錯誤說明,而不是只有「HTTP Error 402」。"
+   },
+   {
+    "name": "ui_d1",
+    "passed": 8,
+    "total": 8,
+    "ok": true,
+    "rc": 0,
+    "sec": 4.2,
+    "retried": 0,
+    "fails": [],
+    "title": "D1 UI 測試:安裝版(pip install . / Docker 映像)的 Web UI。"
+   },
+   {
+    "name": "ui_d2",
+    "passed": 31,
+    "total": 31,
+    "ok": true,
+    "rc": 0,
+    "sec": 10.7,
+    "retried": 0,
+    "fails": [],
+    "title": "D2 操作手冊 E2E:以題庫 BM-02 正逆轉互鎖,走完「需求 → 產生 → 檢查 → 模擬 → 情境測試 → 匯出」整個流程,"
+   },
+   {
+    "name": "ui_d2b",
+    "passed": 15,
+    "total": 15,
+    "ok": true,
+    "rc": 0,
+    "sec": 5.5,
+    "retried": 0,
+    "fails": [],
+    "title": "D2b UI 測試(使用者實測 P0):"
+   },
+   {
+    "name": "ui_d3",
+    "passed": 11,
+    "total": 11,
+    "ok": true,
+    "rc": 0,
+    "sec": 6.8,
+    "retried": 0,
+    "fails": [],
+    "title": "D3 UI 測試:實機驗證探測程式 examples/hw_validation/l5x_arrays.st、L5X 陣列初值(D3-F1)、"
+   },
+   {
+    "name": "ui_e1",
+    "passed": 18,
+    "total": 18,
+    "ok": true,
+    "rc": 0,
+    "sec": 4.9,
+    "retried": 0,
+    "fails": [],
+    "title": "E1(= D2d)UI 測試:工控安全 lint(U11 CASE 永假分支、U12 分支內計時器、U13 危險側預設值)、"
+   },
+   {
+    "name": "ui_e10",
+    "passed": 32,
+    "total": 32,
+    "ok": true,
+    "rc": 0,
+    "sec": 7.6,
+    "retried": 0,
+    "fails": [],
+    "title": "E10 UI 測試:U7 現場電氣 / 接線假設檢核卡。"
+   },
+   {
+    "name": "ui_e11_h0",
+    "passed": 8,
+    "total": 8,
+    "ok": true,
+    "rc": 0,
+    "sec": 3.3,
+    "retried": 0,
+    "fails": [],
+    "title": "E11 H0 瀏覽器驗證:S7-1200 模組正視圖模型庫(plc_st/web/hw/s7_1200/,由 `plc-st serve` 的 GET /hw/… 提供)。"
+   },
+   {
+    "name": "ui_e11_h3",
+    "passed": 47,
+    "total": 47,
+    "ok": true,
+    "rc": 0,
+    "sec": 11.3,
+    "retried": 0,
+    "fails": [],
+    "title": "E11 H3(第 1 次)UI 測試:「模擬」頁機架卡片(S7-1200)。"
+   },
+   {
+    "name": "ui_e11_h3b",
+    "passed": 52,
+    "total": 52,
+    "ok": true,
+    "rc": 0,
+    "sec": 14.8,
+    "retried": 0,
+    "fails": [],
+    "title": "E11 H3(第 2 次)UI 測試:「模擬」頁機架燈號跟著模擬(S7-1200)。"
+   },
+   {
+    "name": "ui_e11_h4",
+    "passed": 34,
+    "total": 34,
+    "ok": true,
+    "rc": 0,
+    "sec": 7.7,
+    "retried": 0,
+    "fails": [],
+    "title": "E11 H4 UI 測試:「模擬」頁機架的類比模組換算(S7-1200)。"
+   },
+   {
+    "name": "ui_e11_h5",
+    "passed": 22,
+    "total": 22,
+    "ok": true,
+    "rc": 0,
+    "sec": 6.2,
+    "retried": 0,
+    "fails": [],
+    "title": "E11 H5 UI 測試:匯出整合 —「位址依機架」。"
+   },
+   {
+    "name": "ui_e11_h6",
+    "passed": 37,
+    "total": 37,
+    "ok": true,
+    "rc": 0,
+    "sec": 12.6,
+    "retried": 0,
+    "fails": [],
+    "title": "E11 H6 UI 測試:S7-1200 機型與模組整合驗收(H1–H5 串起來;使用手冊第 9 章「選擇機型與模組」的操作流程)。"
+   },
+   {
+    "name": "ui_e12a",
+    "passed": 16,
+    "total": 16,
+    "ok": true,
+    "rc": 0,
+    "sec": 5.6,
+    "retried": 0,
+    "fails": [],
+    "title": "E12a UI 測試:大型多軸綜合範例(examples/multiaxis/ 四柱同步升降平台)在 Web UI 走一遍 ——"
+   },
+   {
+    "name": "ui_e12b",
+    "passed": 26,
+    "total": 26,
+    "ok": true,
+    "rc": 0,
+    "sec": 9.7,
+    "retried": 0,
+    "fails": [],
+    "title": "E12b UI 測試:大型多軸範例(examples/multiaxis/ 四柱同步升降平台)從「產生」頁多 POU 工作區開始,在 Web UI 完整走一遍 ——"
+   },
+   {
+    "name": "ui_e13",
+    "passed": 4,
+    "total": 4,
+    "ok": true,
+    "rc": 0,
+    "sec": 2.0,
+    "retried": 0,
+    "fails": [],
+    "title": "E13 控制規格:點位表接線極性欄位(contact / active / fail_state / safety)在 Web UI 的預覽與 VAR 宣告。"
+   },
+   {
+    "name": "ui_e14",
+    "passed": 6,
+    "total": 6,
+    "ok": true,
+    "rc": 0,
+    "sec": 6.2,
+    "retried": 0,
+    "fails": [],
+    "title": "E14 規格 → 驗證資產:規格產生的檔頭(點位極性 / 安全責任)在「產生」頁假設檢核卡直接列出、「匯出」頁 SCL 預覽附安全責任清單、"
+   },
+   {
+    "name": "ui_e16a",
+    "passed": 22,
+    "total": 22,
+    "ok": true,
+    "rc": 0,
+    "sec": 5.5,
+    "retried": 0,
+    "fails": [],
+    "title": "E16a「規格」頁籤:客戶需求 → AI 規格草稿(mock provider,離線)→ 待確認問題逐題回答 → 帶入回答再整理(確定性寫回)"
+   },
+   {
+    "name": "ui_e16b",
+    "passed": 42,
+    "total": 42,
+    "ok": true,
+    "rc": 0,
+    "sec": 18.7,
+    "retried": 0,
+    "fails": [],
+    "title": "E16b「規格」頁籤第 2 次:規格表格直接編輯(補 TBD → 題目自動結案、改名連動、增刪列、單元合併 / 改名、復原、簽核失效)與"
+   },
+   {
+    "name": "ui_e17",
+    "passed": 15,
+    "total": 15,
+    "ok": true,
+    "rc": 0,
+    "sec": 7.6,
+    "retried": 0,
+    "fails": [],
+    "title": "E17 從客戶需求到 PLC(examples/geothermal/)在 Web UI 走一遍:範例需求 → AI 草稿(內建的真實 LLM 草稿,離線)→ 逐題回答 → 雙線圈被擋下"
+   },
+   {
+    "name": "ui_e2a",
+    "passed": 15,
+    "total": 15,
+    "ok": true,
+    "rc": 0,
+    "sec": 8.5,
+    "retried": 0,
+    "fails": [],
+    "title": "E2a UI 測試:列舉型別(U15)— 靜態檢查的列舉規則、I/O 面板顯示成員名稱與下拉選單強制、波形以名稱標示、"
+   },
+   {
+    "name": "ui_e2b",
+    "passed": 14,
+    "total": 14,
+    "ok": true,
+    "rc": 0,
+    "sec": 10.3,
+    "retried": 0,
+    "fails": [],
+    "title": "E2b UI 測試:列舉型別的方言提示與全格式匯出(U15)— examples/enum_station.st 靜態檢查、S7-1200 方言提示、"
+   },
+   {
+    "name": "ui_e2e",
+    "passed": 130,
+    "total": 130,
+    "ok": true,
+    "rc": 0,
+    "sec": 49.6,
+    "retried": 0,
+    "fails": [],
+    "title": "Web UI 端到端測試(Node Playwright)。先啟動 `python -m plc_st serve --port 8765`,再於 repo 根目錄執行:"
+   },
+   {
+    "name": "ui_e3a",
+    "passed": 15,
+    "total": 15,
+    "ok": true,
+    "rc": 0,
+    "sec": 7.3,
+    "retried": 0,
+    "fails": [],
+    "title": "E3a UI 測試:功能塊實例陣列(U16)— 靜態檢查(索引範圍、未加索引呼叫、成員不存在、從未呼叫)、U12 安全 lint 支援實例陣列、"
+   },
+   {
+    "name": "ui_e3b",
+    "passed": 14,
+    "total": 14,
+    "ok": true,
+    "rc": 0,
+    "sec": 11.0,
+    "retried": 0,
+    "fails": [],
+    "title": "E3b UI 測試:功能塊實例陣列匯出(U16)— SCL(PROGRAM → FB + 背景 DB + OB、多重背景陣列、TON → TON_TIME)、"
+   },
+   {
+    "name": "ui_e4",
+    "passed": 18,
+    "total": 18,
+    "ok": true,
+    "rc": 0,
+    "sec": 11.3,
+    "retried": 0,
+    "fails": [],
+    "title": "E4 UI 測試:CASE 狀態覆蓋率(U14)— 情境測試頁執行後顯示覆蓋率卡片(每個 CASE 的標籤 ✔ / ⚠)、"
+   },
+   {
+    "name": "ui_e5",
+    "passed": 16,
+    "total": 16,
+    "ok": true,
+    "rc": 0,
+    "sec": 6.4,
+    "retried": 0,
+    "fails": [],
+    "title": "E5 UI 測試(= D2c):"
+   },
+   {
+    "name": "ui_e6",
+    "passed": 19,
+    "total": 19,
+    "ok": true,
+    "rc": 0,
+    "sec": 9.2,
+    "retried": 0,
+    "fails": [],
+    "title": "E6 UI 測試:長時程模擬(U18)— 模擬頁批次執行的「時間長度」與「長時程模式」(計時器快轉、只保留變化點)、"
+   },
+   {
+    "name": "ui_e7",
+    "passed": 22,
+    "total": 22,
+    "ok": true,
+    "rc": 0,
+    "sec": 8.5,
+    "retried": 0,
+    "fails": [],
+    "title": "E7 UI 測試:設備回授模型(U19)— 「測試」頁的設備回授規則表(由情境 JSON 載入、編輯同步回 JSON、新增 / 刪除、延遲格式檢查)、"
+   },
+   {
+    "name": "ui_e8b",
+    "passed": 41,
+    "total": 41,
+    "ok": true,
+    "rc": 0,
+    "sec": 34.5,
+    "retried": 0,
+    "fails": [],
+    "title": "E8b UI 測試(U17 多 POU 工作區 UI):"
+   },
+   {
+    "name": "ui_e9",
+    "passed": 47,
+    "total": 47,
+    "ok": true,
+    "rc": 0,
+    "sec": 21.4,
+    "retried": 0,
+    "fails": [],
+    "title": "E9 UI 測試:U6 波形訊號篩選 / 釘選 + U3b「文件」頁一鍵載入範例廠內 SOP。"
+   },
+   {
+    "name": "ui_f1a",
+    "passed": 12,
+    "total": 12,
+    "ok": true,
+    "rc": 0,
+    "sec": 8.9,
+    "retried": 0,
+    "fails": [],
+    "title": "F1a UI 測試:實機驗證清單新項目在 Web UI 上的「預期」實際操作一次。"
+   },
+   {
+    "name": "ui_f1b",
+    "passed": 10,
+    "total": 10,
+    "ok": true,
+    "rc": 0,
+    "sec": 8.3,
+    "retried": 0,
+    "fails": [],
+    "title": "F1b 手冊 / README 稽核的 UI E2E:"
+   },
+   {
+    "name": "ui_f2",
+    "passed": 17,
+    "total": 17,
+    "ok": true,
+    "rc": 0,
+    "sec": 29.0,
+    "retried": 0,
+    "fails": [],
+    "title": "F2 完整功能測試發現的介面缺陷 → 回歸:連按「執行」/ 執行中單步、斷電重啟不弄壞虛擬 PLC、掃描週期與批次週期數檢查、事件值依型別解析、"
+   },
+   {
+    "name": "ui_f2a",
+    "passed": 9,
+    "total": 9,
+    "ok": true,
+    "rc": 0,
+    "sec": 5.9,
+    "retried": 0,
+    "fails": [],
+    "title": "F2a 審查意見修正在 Web UI 的驗證:單元改名 → 工作區對應跟著改;對應到不存在的單元 → 報錯;同名點位位址衝突擋下;"
+   },
+   {
+    "name": "ui_f2b",
+    "passed": 22,
+    "total": 22,
+    "ok": true,
+    "rc": 0,
+    "sec": 19.6,
+    "retried": 0,
+    "fails": [],
+    "title": "F2 完整功能測試發現的介面缺陷(第二批)→ 回歸:情境表格格式錯誤不再清掉內容、含分號 / 負索引的情境來回不變、載入壞檔看得到檔案本身、"
+   },
+   {
+    "name": "ui_f2c",
+    "passed": 20,
+    "total": 20,
+    "ok": true,
+    "rc": 0,
+    "sec": 17.4,
+    "retried": 0,
+    "fails": [],
+    "title": "F2 完整功能測試發現的介面缺陷(第三批)→ 回歸:情境內容跳脫、需求空白、重新整理後保留需求與點位表、還原原本的程式、Excel 貼上的點位表、"
+   },
+   {
+    "name": "ui_f2d",
+    "passed": 7,
+    "total": 7,
+    "ok": true,
+    "rc": 0,
+    "sec": 18.6,
+    "retried": 0,
+    "fails": [],
+    "title": "F2 UI E2E:版面掃描 —— 各頁籤在 5 種寬度下,文字不互相重疊、輸入欄位不被擠扁、整頁沒有水平捲動。"
+   },
+   {
+    "name": "ui_m34",
+    "passed": 18,
+    "total": 18,
+    "ok": true,
+    "rc": 0,
+    "sec": 8.5,
+    "retried": 0,
+    "fails": [],
+    "title": "M34 UI 測試:CONSTANT / RETAIN / VAR_TEMP 與直接位址(點位表、檢查、模擬、斷電重啟、情境、匯出)。"
+   },
+   {
+    "name": "ui_m35",
+    "passed": 9,
+    "total": 9,
+    "ok": true,
+    "rc": 0,
+    "sec": 4.2,
+    "retried": 0,
+    "fails": [],
+    "title": "M35 UI 測試:自訂 FUNCTION_BLOCK → Rockwell L5X Add-On Instruction(檢查、模擬、匯出卡片、預覽)。"
+   },
+   {
+    "name": "ui_m36",
+    "passed": 9,
+    "total": 9,
+    "ok": true,
+    "rc": 0,
+    "sec": 4.8,
+    "retried": 0,
+    "fails": [],
+    "title": "M36 UI 測試:整個陣列傳入 VAR_IN_OUT / VAR_INPUT、陣列整體賦值(檢查、模擬、L5X COP、初值範圍檢查)。"
+   },
+   {
+    "name": "ui_m37",
+    "passed": 7,
+    "total": 7,
+    "ok": true,
+    "rc": 0,
+    "sec": 2.7,
+    "retried": 0,
+    "fails": [],
+    "title": "M37 UI 測試:直接位址共用記憶體(%IB0 與 %IX0.x、%MW0 與 %MX 旗標同步;IEC 與 Siemens 位元組順序)。"
+   },
+   {
+    "name": "ui_m38",
+    "passed": 10,
+    "total": 10,
+    "ok": true,
+    "rc": 0,
+    "sec": 2.3,
+    "retried": 0,
+    "fails": [],
+    "title": "M38 UI 測試:點位表 → 各廠牌標籤表匯出(TIA xlsx / Studio 5000 CSV / GX Works3 / Sysmac / CODESYS GVL)。"
+   },
+   {
+    "name": "ui_m39",
+    "passed": 14,
+    "total": 14,
+    "ok": true,
+    "rc": 0,
+    "sec": 2.4,
+    "retried": 0,
+    "fails": [],
+    "title": "M39 UI 測試:點位表匯出依廠牌換算位址(IEC word 編號 ⇄ S7 位元組)+ Studio 5000 ALIAS 槽號。"
+   },
+   {
+    "name": "ui_m40",
+    "passed": 19,
+    "total": 19,
+    "ok": true,
+    "rc": 0,
+    "sec": 11.7,
+    "retried": 0,
+    "fails": [],
+    "title": "M40 UI 測試:串流產生 —— 每輪完成即更新時間軸、進行中列、停止按鈕、錯誤事件、舊 API 後援。"
+   },
+   {
+    "name": "ui_m41",
+    "passed": 8,
+    "total": 8,
+    "ok": true,
+    "rc": 0,
+    "sec": 4.6,
+    "retried": 0,
+    "fails": [],
+    "title": "M41 UI 測試:ARRAY OF STRUCT 且 STRUCT 含 ARRAY 欄位(examples/recipe_slots.st)。"
+   },
+   {
+    "name": "ui_m42",
+    "passed": 9,
+    "total": 9,
+    "ok": true,
+    "rc": 0,
+    "sec": 5.3,
+    "retried": 0,
+    "fails": [],
+    "title": "M42 UI 測試:TYPE STRUCT 匯出至 Mitsubishi GX Works3 / Omron Sysmac Studio(examples/struct_gx_sysmac.st)。"
+   },
+   {
+    "name": "ui_m43",
+    "passed": 11,
+    "total": 11,
+    "ok": true,
+    "rc": 0,
+    "sec": 6.5,
+    "retried": 0,
+    "fails": [],
+    "title": "M43 UI 測試:VAR_GLOBAL / VAR_EXTERNAL(examples/global_vars.st)。"
+   },
+   {
+    "name": "ui_ui8",
+    "passed": 22,
+    "total": 22,
+    "ok": true,
+    "rc": 0,
+    "sec": 4.0,
+    "retried": 0,
+    "fails": [],
+    "title": "UI8 UI 測試:寬螢幕(≥1600px)雙頁籤 —— 右側同時顯示兩個頁籤(例:模擬 + 測試)。"
+   }
+  ],
+  "passed": 1095,
+  "total": 1095,
+  "suites_ok": 54,
+  "suites_total": 54
+ },
+ "package": [
+  {
+   "name": "建立建置環境(build)",
+   "ok": true,
+   "summary": "完成",
+   "checks": 0,
+   "sec": 1.8
+  },
+  {
+   "name": "安裝 build",
+   "ok": true,
+   "summary": "完成",
+   "checks": 0,
+   "sec": 0.6
+  },
+  {
+   "name": "建置 wheel / sdist",
+   "ok": true,
+   "summary": "Successfully built plc_st_auto-1.0.0rc1.tar.gz and plc_st_auto-1.0.0rc1-py3-none-any.whl",
+   "checks": 0,
+   "sec": 2.8
+  },
+  {
+   "name": "乾淨 venv",
+   "ok": true,
+   "summary": "完成",
+   "checks": 0,
+   "sec": 1.9
+  },
+  {
+   "name": "pip install wheel[xsd]",
+   "ok": true,
+   "summary": "完成",
+   "checks": 0,
+   "sec": 0.7
+  },
+  {
+   "name": "安裝版檢查(check_install --bin)",
+   "ok": true,
+   "summary": "25/25 通過,失敗 0",
+   "checks": 25,
+   "sec": 1.7
+  },
+  {
+   "name": "plc_st_auto-1.0.0rc1.tar.gz",
+   "ok": true,
+   "summary": "1282 KB",
+   "checks": 0,
+   "sec": 0
+  },
+  {
+   "name": "plc_st_auto-1.0.0rc1-py3-none-any.whl",
+   "ok": true,
+   "summary": "1042 KB",
+   "checks": 0,
+   "sec": 0
+  }
+ ],
+ "unit": {
+  "files": [
+   {
+    "file": "test_a2a",
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_a2b",
+    "tests": 32,
+    "passed": 32,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_a3_ci",
+    "tests": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 4.5,
+    "logs": []
+   },
+   {
+    "file": "test_aoi_l5x",
+    "tests": 25,
+    "passed": 25,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.7,
+    "logs": []
+   },
+   {
+    "file": "test_array",
+    "tests": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_b3",
+    "tests": 11,
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_c1",
+    "tests": 20,
+    "passed": 20,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 30,
+    "sec": 1.4,
+    "logs": []
+   },
+   {
+    "file": "test_c2",
+    "tests": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 40,
+    "sec": 1.2,
+    "logs": []
+   },
+   {
+    "file": "test_c3",
+    "tests": 19,
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 42,
+    "sec": 1.9,
+    "logs": []
+   },
+   {
+    "file": "test_c4",
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 48,
+    "sec": 2.2,
+    "logs": []
+   },
+   {
+    "file": "test_checker",
+    "tests": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_cli",
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_d1",
+    "tests": 22,
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.9,
+    "logs": []
+   },
+   {
+    "file": "test_d2",
+    "tests": 21,
+    "passed": 21,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 91,
+    "sec": 1.7,
+    "logs": []
+   },
+   {
+    "file": "test_d2b",
+    "tests": 37,
+    "passed": 37,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 14,
+    "sec": 0.8,
+    "logs": []
+   },
+   {
+    "file": "test_d3",
+    "tests": 28,
+    "passed": 28,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 363,
+    "sec": 11.2,
+    "logs": []
+   },
+   {
+    "file": "test_dialect",
+    "tests": 15,
+    "passed": 15,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_differential",
+    "tests": 11,
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 194,
+    "sec": 31.2,
+    "logs": []
+   },
+   {
+    "file": "test_docreader",
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_e1",
+    "tests": 41,
+    "passed": 41,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.9,
+    "logs": []
+   },
+   {
+    "file": "test_e10",
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 196,
+    "sec": 1.4,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h0",
+    "tests": 19,
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.0,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h1",
+    "tests": 30,
+    "passed": 30,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 109,
+    "sec": 0.7,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h2",
+    "tests": 49,
+    "passed": 49,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 29,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h3",
+    "tests": 23,
+    "passed": 23,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h3b",
+    "tests": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h4",
+    "tests": 17,
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 10,
+    "sec": 0.7,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h5",
+    "tests": 22,
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 32,
+    "sec": 3.8,
+    "logs": []
+   },
+   {
+    "file": "test_e11_h6",
+    "tests": 21,
+    "passed": 21,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 19,
+    "sec": 6.9,
+    "logs": []
+   },
+   {
+    "file": "test_e12",
+    "tests": 36,
+    "passed": 36,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 11,
+    "sec": 20.0,
+    "logs": []
+   },
+   {
+    "file": "test_e12b",
+    "tests": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 5,
+    "sec": 3.5,
+    "logs": []
+   },
+   {
+    "file": "test_e13",
+    "tests": 24,
+    "passed": 24,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_e14",
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.1,
+    "logs": []
+   },
+   {
+    "file": "test_e15",
+    "tests": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_e16",
+    "tests": 23,
+    "passed": 23,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.8,
+    "logs": []
+   },
+   {
+    "file": "test_e16b",
+    "tests": 46,
+    "passed": 46,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 144,
+    "sec": 1.4,
+    "logs": []
+   },
+   {
+    "file": "test_e17",
+    "tests": 27,
+    "passed": 27,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 66,
+    "sec": 9.6,
+    "logs": []
+   },
+   {
+    "file": "test_e2a",
+    "tests": 28,
+    "passed": 28,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 32,
+    "sec": 0.9,
+    "logs": []
+   },
+   {
+    "file": "test_e2b",
+    "tests": 19,
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 5,
+    "sec": 0.9,
+    "logs": []
+   },
+   {
+    "file": "test_e3a",
+    "tests": 25,
+    "passed": 25,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 9,
+    "sec": 1.2,
+    "logs": []
+   },
+   {
+    "file": "test_e3b",
+    "tests": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 87,
+    "sec": 1.5,
+    "logs": []
+   },
+   {
+    "file": "test_e4",
+    "tests": 24,
+    "passed": 24,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.9,
+    "logs": []
+   },
+   {
+    "file": "test_e5",
+    "tests": 40,
+    "passed": 40,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 62,
+    "sec": 0.8,
+    "logs": []
+   },
+   {
+    "file": "test_e6",
+    "tests": 22,
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 63.2,
+    "logs": []
+   },
+   {
+    "file": "test_e7",
+    "tests": 33,
+    "passed": 33,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 17.2,
+    "logs": []
+   },
+   {
+    "file": "test_e8_review",
+    "tests": 12,
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_e8a",
+    "tests": 37,
+    "passed": 37,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.3,
+    "logs": []
+   },
+   {
+    "file": "test_e8b",
+    "tests": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_e9",
+    "tests": 17,
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 2.0,
+    "logs": []
+   },
+   {
+    "file": "test_embed",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_eval1219",
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_export",
+    "tests": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_f1a",
+    "tests": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 54,
+    "sec": 4.1,
+    "logs": []
+   },
+   {
+    "file": "test_f1b",
+    "tests": 19,
+    "passed": 19,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 256,
+    "sec": 1.1,
+    "logs": []
+   },
+   {
+    "file": "test_f2",
+    "tests": 45,
+    "passed": 45,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 1323,
+    "sec": 11.3,
+    "logs": []
+   },
+   {
+    "file": "test_f2_export",
+    "tests": 30,
+    "passed": 30,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 155,
+    "sec": 2.8,
+    "logs": []
+   },
+   {
+    "file": "test_f2_lang",
+    "tests": 25,
+    "passed": 25,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 24,
+    "sec": 0.9,
+    "logs": []
+   },
+   {
+    "file": "test_f2_spec",
+    "tests": 16,
+    "passed": 16,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 66,
+    "sec": 1.0,
+    "logs": []
+   },
+   {
+    "file": "test_f2a",
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 53,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_f2c",
+    "tests": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 5.9,
+    "logs": []
+   },
+   {
+    "file": "test_inout",
+    "tests": 3,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_interpreter",
+    "tests": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_iss1218",
+    "tests": 11,
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 7,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_iss1219",
+    "tests": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.5,
+    "logs": []
+   },
+   {
+    "file": "test_l5x_struct",
+    "tests": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_llm",
+    "tests": 13,
+    "passed": 13,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.8,
+    "logs": []
+   },
+   {
+    "file": "test_llm_eval",
+    "tests": 12,
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 14,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_m31",
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_m32",
+    "tests": 9,
+    "passed": 9,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_m34",
+    "tests": 45,
+    "passed": 45,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_m34_review",
+    "tests": 18,
+    "passed": 18,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_m36",
+    "tests": 31,
+    "passed": 31,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.7,
+    "logs": []
+   },
+   {
+    "file": "test_m37",
+    "tests": 17,
+    "passed": 17,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_m37_review",
+    "tests": 14,
+    "passed": 14,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_m38",
+    "tests": 16,
+    "passed": 16,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.1,
+    "logs": []
+   },
+   {
+    "file": "test_m39",
+    "tests": 16,
+    "passed": 16,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.7,
+    "logs": []
+   },
+   {
+    "file": "test_m40",
+    "tests": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 3.3,
+    "logs": []
+   },
+   {
+    "file": "test_m41",
+    "tests": 16,
+    "passed": 16,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_m42",
+    "tests": 16,
+    "passed": 16,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.2,
+    "logs": []
+   },
+   {
+    "file": "test_m43",
+    "tests": 22,
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 1.2,
+    "logs": []
+   },
+   {
+    "file": "test_m43_review",
+    "tests": 15,
+    "passed": 15,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_manual_sync",
+    "tests": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 146,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_multidim",
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_plcopen_schema",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 29,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_pou_export",
+    "tests": 21,
+    "passed": 21,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.6,
+    "logs": []
+   },
+   {
+    "file": "test_profiles",
+    "tests": 3,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_rag",
+    "tests": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_review_m29",
+    "tests": 29,
+    "passed": 29,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 17,
+    "sec": 0.5,
+    "logs": []
+   },
+   {
+    "file": "test_scenario",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_scl_struct",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_stdlib_probe",
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_struct",
+    "tests": 9,
+    "passed": 9,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_struct_array",
+    "tests": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_struct_arrfield",
+    "tests": 12,
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_struct_copy",
+    "tests": 4,
+    "passed": 4,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_struct_elem",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_struct_export",
+    "tests": 6,
+    "passed": 6,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_timer_edge",
+    "tests": 7,
+    "passed": 7,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_ui4",
+    "tests": 10,
+    "passed": 10,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_ui5",
+    "tests": 11,
+    "passed": 11,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_ui6",
+    "tests": 9,
+    "passed": 9,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.4,
+    "logs": []
+   },
+   {
+    "file": "test_ui7",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_ui8",
+    "tests": 5,
+    "passed": 5,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_userpou",
+    "tests": 8,
+    "passed": 8,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.3,
+    "logs": []
+   },
+   {
+    "file": "test_web",
+    "tests": 14,
+    "passed": 14,
+    "failed": 0,
+    "skipped": 0,
+    "subtests": 0,
+    "sec": 0.9,
+    "logs": []
+   }
+  ],
+  "tests": 1858,
+  "passed": 1858,
+  "failed": 0,
+  "skipped": 0,
+  "subtests": 3782
+ }
+}

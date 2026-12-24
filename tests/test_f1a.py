@@ -87,14 +87,14 @@ class ChecklistItems(unittest.TestCase):
 
     def test_new_items_and_priorities(self):
         want = {"HV-S13": ("P1", {"E12", "E8"}), "HV-S14": ("P2", {"E10"}),
-                "HV-S15": ("P3", {"E11 H3"}), "HV-R12": ("P3", {"E10"})}
+                "HV-S15": ("P3", {"E11 H3"}), "HV-R12": ("P3", {"E10"}), "HV-R13": ("P1", {"F2"})}
         for hv, (prio, src) in want.items():
             with self.subTest(hv):
                 self.assertIn(hv, self.ov)
                 self.assertEqual(self.ov[hv][-1], prio)
                 self.assertEqual(sources(self.ov[hv][2]), src)
                 self.assertIn(f"({prio};來源 {self.ov[hv][2]}", item(self.md, hv))
-        self.assertEqual(len(self.ov), 58)
+        self.assertEqual(len(self.ov), 59)
         # S7-1200 建議順序表列出三個新的 TIA 項目
         order = self.md.split("### 本專案的實際機型", 1)[1].split("\n## 1.", 1)[0]
         for hv in ("HV-S13", "HV-S14", "HV-S15"):
@@ -102,7 +102,7 @@ class ChecklistItems(unittest.TestCase):
 
     def test_counts_in_manual_and_readme(self):
         n = len(re.findall(r"^- \[[ x]\] \*\*HV-", self.md, re.M))
-        self.assertEqual(n, 58)
+        self.assertEqual(n, 59)
         self.assertIn(f"{n} 項", read("docs", "user_manual.md"))
         self.assertIn(f"{n} 項待驗證項目", read("README.md"))
         self.assertNotIn("54 項", read("README.md"))

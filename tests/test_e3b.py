@@ -12,6 +12,8 @@ from plc_st.export import export, to_l5x, to_plcopen, to_scl
 from plc_st.interpreter import VirtualPLC
 from plc_st.lexer import STError
 
+from l5x_lines import without_reset
+
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
 
@@ -179,7 +181,7 @@ class PlcopenFbArray(unittest.TestCase):
 def l5x_back_to_iec(src, l5x, fbname):
     """一致性:把 L5X MainRoutine 的 AOI 呼叫 `FB(ax[i]);` 改回 IEC 無參數呼叫 `ax[i]();`,與原宣告組回 IEC 程式。"""
     root = ET.fromstring(l5x)
-    lines = [ln.text for ln in root.find(".//Routine[@Name='MainRoutine']").findall("STContent/Line")]
+    lines = without_reset([ln.text for ln in root.find(".//Routine[@Name='MainRoutine']").findall("STContent/Line")])
     body = "\n".join(re.sub(rf"\b{fbname}\((\w+\[[^\]]+\])\);", r"\1();", ln) for ln in lines)
     head = src[:src.rindex("END_VAR\n") + len("END_VAR\n")]
     return head + body + "\nEND_PROGRAM\n"
@@ -214,7 +216,7 @@ class L5xAoiArray(unittest.TestCase):
         fb = PROBE[:PROBE.index("PROGRAM")]
         src = fb + ("PROGRAM P\nVAR\n  ax : ARRAY[0..3] OF FB_Cnt;\n  k : INT;\n  c : INT;\n  d : BOOL;\nEND_VAR\n"
                     "ax[ k MOD 4 ](Go := TRUE, Cnt => c, Done => d);\nk := k + 1;\nEND_PROGRAM\n")
-        lines = [ln.text for ln in ET.fromstring(to_l5x(src)).find(".//Routine[@Name='MainRoutine']").findall("STContent/Line")]
+        lines = without_reset([ln.text for ln in ET.fromstring(to_l5x(src)).find(".//Routine[@Name='MainRoutine']").findall("STContent/Line")])
         self.assertEqual(lines[:4], ["ax[ k MOD 4 ].Go := TRUE;", "FB_Cnt(ax[ k MOD 4 ]);", "c := ax[ k MOD 4 ].Cnt;",
                                      "d := ax[ k MOD 4 ].Done;"])
         a, b = VirtualPLC(src), VirtualPLC(l5x_back_to_iec(src, to_l5x(src), "FB_Cnt"))

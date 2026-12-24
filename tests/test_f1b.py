@@ -323,7 +323,7 @@ class Readme(unittest.TestCase):
         lines = [ln for ln in st.strip().splitlines() if ln.strip()]
         self.assertLessEqual(len(lines), 16, "「目前狀態」只放摘要,功能列在「功能一覽」")
         self.assertIn("經使用者確認後", st)
-        self.assertIn("58 項待驗證項目", st)
+        self.assertIn("59 項待驗證項目", st)
         self.assertIn("尚未驗證", st)
         self.assertNotIn("H0 模組正視圖模型庫完成", st)      # 舊的逐項長段落已移除
 

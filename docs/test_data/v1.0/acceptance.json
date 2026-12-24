@@ -1,0 +1,3826 @@
+[
+ {
+  "id": "AT-1.1",
+  "area": "安裝、啟動與介面",
+  "order": 1,
+  "title": "指令列可執行並顯示版本",
+  "ref": "手冊 1.1",
+  "steps": [
+   "執行 `plc-st --version`",
+   "執行 `plc-st --help`"
+  ],
+  "expect": [
+   "顯示版本號",
+   "列出全部子指令"
+  ],
+  "actual": [
+   "python -m plc_st 1.0.0rc1;--help 列出 run、check、export、generate、workspace、spec、hw、test、bench、eval、serve、tags、index、search"
+  ],
+  "checks": [
+   {
+    "label": "版本號格式正確",
+    "ok": true
+   },
+   {
+    "label": "說明列出 14 個主要子指令",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st --version",
+    "exit": 0,
+    "out": "python -m plc_st 1.0.0rc1"
+   },
+   {
+    "cmd": "plc-st --help",
+    "exit": 0,
+    "out": "usage: python -m plc_st [-h] [--version]\n                        {run,check,spec,tags,generate,test,workspace,merge,index,search,export,assumptions,eval,bench,profiles,hw,serve} ...\n\nPLC Structured Text(IEC 61131-3)產生、檢查、模擬、情境測試與多廠牌匯出\n\npositional arguments:\n…(共 33 列)\n  --version             show program's version number and exit"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-1.2",
+  "area": "安裝、啟動與介面",
+  "order": 1,
+  "title": "Web UI 載入:七個頁籤、狀態列、快捷鍵切換",
+  "ref": "手冊 2、18.3",
+  "steps": [
+   "瀏覽器開啟 http://127.0.0.1:8765",
+   "依序按 Alt+0 ~ Alt+6"
+  ],
+  "expect": [
+   "頁籤依序為 規格 / 產生 / 模擬 / 測試 / 匯出 / 文件 / 設定",
+   "每個快捷鍵切到對應頁籤",
+   "沒有 JavaScript 錯誤"
+  ],
+  "actual": [
+   "頁籤:規格、產生、模擬、測試、匯出、文件、設定;Profile 選單 9 種;快捷鍵 7/7 正確"
+  ],
+  "checks": [
+   {
+    "label": "頁籤順序正確",
+    "ok": true
+   },
+   {
+    "label": "Alt+0 ~ Alt+6 都切到正確頁籤",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "01_2_overview.png",
+    "caption": "主畫面 ① 廠牌 Profile ② 狀態列 ③ 頁籤導覽 ④ ST 編輯器 ⑤ 頁籤內容 ⑥ 問題 / 輸出"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.5
+ },
+ {
+  "id": "AT-2.1",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "客戶需求 → AI 規格草稿,沒有來源的內容改回 TBD",
+  "ref": "手冊 6.5、16.1",
+  "steps": [
+   "「規格」頁選範例需求「小型地熱發電示範機組輔機」→「載入範例需求」",
+   "載入 `gpt-5.4-mini` 對這份需求的真實草稿(內建,未修改)",
+   "查看摘要、I/O 估算與「已改回 TBD」清單"
+  ],
+  "expect": [
+   "需求文字與 repo 的檔案相同",
+   "拆成 4 個單元、提出 37 個待確認問題",
+   "接點極性、互鎖、安全責任沒有引用原文的 17 項改回 TBD,完整度約 50 %"
+  ],
+  "actual": [
+   "單元:Separator、CoolingWaterPumpSet、CoolingTower、PlantMaster;未回答 37 / 37;改回 TBD 17 項;完整度 50%(79/158);DI 10 → 12、DQ 14 → 17、AI 3 → 4、AQ 0 → 0"
+  ],
+  "checks": [
+   {
+    "label": "需求文字 = examples/geothermal/request.txt",
+    "ok": true
+   },
+   {
+    "label": "4 個單元",
+    "ok": true
+   },
+   {
+    "label": "37 題都還沒回答",
+    "ok": true
+   },
+   {
+    "label": "17 項改回 TBD",
+    "ok": true
+   },
+   {
+    "label": "完整度 50 % 左右",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_1_draft.png",
+    "caption": "AI 草稿摘要 ① 單元拆分、控制功能、I/O 估算與改回 TBD 的項目"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.6
+ },
+ {
+  "id": "AT-2.2",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "37 題回答寫回規格;不能寫成互鎖的條件不採用",
+  "ref": "手冊 16.1",
+  "steps": [
+   "填入示範工程師的 37 個回答(`examples/geothermal/02_answers.txt`)",
+   "按「帶入回答再整理」"
+  ],
+  "expect": [
+   "回答寫回對應欄位,完整度提高到 99 % 以上",
+   "「不會自己重新啟動」不是每個掃描週期都成立的條件 → 未採用並說明",
+   "還有錯誤時不能產生"
+  ],
+  "actual": [
+   "⚠ 寫回 62 項 · 完整度 50% → 99.4% · 未採用 1 項;未採用Q36不是單純的確認,也不是條件式;同意請只回答「確認」,要修改請寫「expr: 條件」(例:expr: NOT (pump AND low_level))"
+  ],
+  "checks": [
+   {
+    "label": "寫回 62 項",
+    "ok": true
+   },
+   {
+    "label": "完整度 ≥ 99 %",
+    "ok": true
+   },
+   {
+    "label": "1 項未採用",
+    "ok": true
+   },
+   {
+    "label": "說明未採用的原因(Q36)",
+    "ok": true
+   },
+   {
+    "label": "規格還有錯誤 → 用規格產生停用",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_2_answers.png",
+    "caption": "待確認問題 ① 逐題回答 ② 未回答題數"
+   },
+   {
+    "file": "02_2_after.png",
+    "caption": "回答帶入後 ① 完整度與待補清單"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.1
+ },
+ {
+  "id": "AT-2.3",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "表格直接補 TBD:來源自動標示、題目自動結案、非數字不寫入",
+  "ref": "手冊 6.5",
+  "steps": [
+   "以離線示範草稿(mock)開始",
+   "在「規格內容」按 LEVEL_HIGH 的 **TBD**",
+   "輸入 85;再改成「85%」"
+  ],
+  "expect": [
+   "切到編輯模式並聚焦該欄",
+   "來源自動設為「使用者」,對應的問題自動結案,完整度上升",
+   "「85%」標紅並說明,規格仍是 85"
+  ],
+  "actual": [
+   "完整度 36.1%(13/36) → 41.7%(15/36);LEVEL_HIGH = 85(來源 user);輸入「85%」→ ✘ 「85%」不是數字:數值只填數字,單位填在右邊欄位(例 85、-12.5);還沒決定請清空(= TBD)"
+  ],
+  "checks": [
+   {
+    "label": "寫入 85、來源 user",
+    "ok": true
+   },
+   {
+    "label": "題目結案:未回答 8 / 9",
+    "ok": true
+   },
+   {
+    "label": "完整度上升",
+    "ok": true
+   },
+   {
+    "label": "85% → 紅框說明,規格不變",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_3_edit.png",
+    "caption": "規格表格編輯 ① 直接輸入數值 ② 來源自動設為使用者"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.2
+ },
+ {
+  "id": "AT-2.4",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "點位改名連動,合併單元時列出衝突",
+  "ref": "手冊 6.5",
+  "steps": [
+   "把點位改名為 `estop_healthy`",
+   "新增單元 AlarmLamp,放一個同名但型別不同的點位",
+   "合併兩個單元"
+  ],
+  "expect": [
+   "互鎖條件、安全功能一起改名,沒有新的錯誤",
+   "型別衝突 → 不合併,說明哪個欄位衝突"
+  ],
+  "actual": [
+   "estop_ok → estop_healthy,互鎖變成「estop_healthy OR NOT pump_run」;合併:✘ AlarmLamp 與 TransferPump 有 1 處衝突,請先在表格改名或改成一致再合併: - pump_run 的型別:AlarmLamp 為 INT,TransferPump 為 BOOL"
+  ],
+  "checks": [
+   {
+    "label": "互鎖條件同步改名",
+    "ok": true
+   },
+   {
+    "label": "安全功能同步改名",
+    "ok": true
+   },
+   {
+    "label": "沒有新的錯誤",
+    "ok": true
+   },
+   {
+    "label": "列出衝突、不合併",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_4_merge.png",
+    "caption": "合併單元 ① 合併衝突說明 ② 同名點位、型別不同"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.9
+ },
+ {
+  "id": "AT-2.5",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "簽核;內容一改變,簽核立即失效",
+  "ref": "手冊 6.5",
+  "steps": [
+   "載入定稿規格(完整度 100 %)",
+   "簽核人填「驗收工程師」→「簽核規格」",
+   "把一個設定值改成別的數字",
+   "按「復原」"
+  ],
+  "expect": [
+   "顯示簽核人、日期與規格雜湊",
+   "改變後立即顯示「簽核已失效」",
+   "復原到簽核時的內容 → 恢復有效"
+  ],
+  "actual": [
+   "✔ 驗收工程師 於 2026-12-23 簽核(雜湊 5118c45623490dd4) → 改成 301 後:✘ 簽核失效:規格在 驗收工程師 2026-12-23 簽核後已改變(雜湊 5118c45623490dd4 → 480dba80396811eb) → 復原後有效"
+  ],
+  "checks": [
+   {
+    "label": "完整度 100 %",
+    "ok": true
+   },
+   {
+    "label": "簽核資訊正確",
+    "ok": true
+   },
+   {
+    "label": "修改後簽核失效",
+    "ok": true
+   },
+   {
+    "label": "復原後簽核恢復有效",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_5_stale.png",
+    "caption": "簽核 ① 內容改變 → 簽核失效"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.3
+ },
+ {
+  "id": "AT-2.6",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "用規格產生單一程式:點位、需求、情境一次帶入,檔頭附極性與簽核",
+  "ref": "手冊 6.5",
+  "steps": [
+   "載入「水塔供水」規格並簽核",
+   "按「產生此單元」(離線示範 provider:mock)"
+  ],
+  "expect": [
+   "「產生」頁顯示使用中的規格",
+   "程式常數等於規格數值,檔頭附接線極性、安全責任與簽核",
+   "產生後核對與規格一致"
+  ],
+  "actual": [
+   "mock provider(離線示範,不是真實 LLM);完成(修正 1 輪,RAG 片段 0);WaterTank · 完整度 100% · ✔ 已簽核 · 雜湊 5118c45623490dd4;常數 LEVEL_ON = 300、LEVEL_OFF = 800、ALARM_HIGH_SP = 950、ALARM_LOW_SP = 100"
+  ],
+  "checks": [
+   {
+    "label": "使用控制規格已勾選",
+    "ok": true
+   },
+   {
+    "label": "檔頭附簽核",
+    "ok": true
+   },
+   {
+    "label": "檔頭附接線極性",
+    "ok": true
+   },
+   {
+    "label": "4 個設定值常數與規格相同",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_6_generated.png",
+    "caption": "用規格產生 ① 使用中的規格 ② 現場極性與安全責任變成檢核清單 ③ 檔頭附規格的極性與簽核"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2
+ },
+ {
+  "id": "AT-2.7",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "依單元建立多 POU 工作區:每個單元一個 FB,主程式自動接線",
+  "ref": "手冊 16.3",
+  "steps": [
+   "載入地熱輔機定稿規格(4 單元、已簽核)",
+   "按「依單元建立多 POU 工作區」"
+  ],
+  "expect": [
+   "4 個 FUNCTION_BLOCK(由 LLM 依規格產生)+ 主程式(由規格自動產生)",
+   "主程式把單元間的訊號接好"
+  ],
+  "actual": [
+   "FB_Separator、FB_PlantMaster、FB_CoolingWaterPumpSet、FB_CoolingTower、Main;主程式 103 列、28 條輸入接線"
+  ],
+  "checks": [
+   {
+    "label": "4 個 FB 由 LLM 產生",
+    "ok": true
+   },
+   {
+    "label": "主程式是產生好的程式碼",
+    "ok": true
+   },
+   {
+    "label": "主程式宣告 4 個實例並接線",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_7_workspace.png",
+    "caption": "依單元建立的工作區 ① 4 個 FB + 主程式 ② 自動產生的接線主程式"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2
+ },
+ {
+  "id": "AT-2.8",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "程式與規格一致檢查:常數改錯、急停極性寫反都抓得到",
+  "ref": "手冊 6.4、16.4",
+  "steps": [
+   "載入地熱輔機定稿規格,編輯器放參考程式",
+   "「檢查編輯器程式」→ 一致",
+   "把高高液位設定值改成 95 再檢查",
+   "指令列:急停極性寫反的程式跑規格的互鎖與情境"
+  ],
+  "expect": [
+   "參考程式符合規格",
+   "指出哪個常數與規格不同",
+   "急停寫反 → 情境不通過"
+  ],
+  "actual": [
+   "參考程式:✔ 編輯器程式與規格「WaterTank」一致;改錯後:✘ 編輯器程式與規格「WaterTank」有 1 處不一致 error line 20: spec[WaterTank]: 設定值 ALARM_HIGH_SP 程式為 960,規格為 950;急停寫反:exit 1"
+  ],
+  "checks": [
+   {
+    "label": "參考程式一致",
+    "ok": true
+   },
+   {
+    "label": "指出 ALARM_HIGH_SP 與規格不同",
+    "ok": true
+   },
+   {
+    "label": "急停極性寫反 → 情境不通過",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st test <tmp>/estop_reversed.st examples/geothermal/geothermal.scenario.json --spec examples/geothermal/03_final.spec.json",
+    "exit": 1,
+    "out": "模擬 8 h 17 min 49 s(298,690 個掃描週期;快轉跳過 298,496 個 = 99.94%)· 耗時 0.07 s\n設備回授 5 條規則 · 觸發 3 次(主汽閥開到位 0、主汽閥關到位 1、泵1建壓 0、泵2建壓 0、補水後水位恢復 2)\n類比通道:SeparatorLevel 4-20mA(0…27648 = 4…20 mA) → 0…100 %;SeparatorPressure 4-20mA(0…27648 = 4…20 mA) → 0…10 bar;ReturnWaterTemperature 4-20mA(0…27648 = 4…20 mA) → 0…100 °C\nFAIL step 上電待機:全部停止、沒有警報: AlarmLamp expected False got True\nFAIL step 按啟動 → 1 號泵先轉,主汽閥不開: Pump1RunCmd expected True got False\nFAIL step 建壓後才開主汽閥: MainSteamValveCmd expected True got False\n…(共 63 列)\n說明:[PlantMaster] 互鎖「AlarmLampOnAnyAlarm」引用晚一個掃描週期的單元間訊號(CoolingTowerAlarm、CoolingWaterPumpAlarm),整合情境不逐週期檢查(單元情境仍會檢查)"
+   }
+  ],
+  "shots": [
+   {
+    "file": "02_8_mismatch.png",
+    "caption": "程式與規格不一致 ① 與規格不同的常數 ② 點一下跳到該行"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.5
+ },
+ {
+  "id": "AT-2.9",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "指令列走完規格流程:草稿 → 回答 → 檢查 → 簽核 → 點位表 → 情境",
+  "ref": "手冊 6.4",
+  "steps": [
+   "`spec refine` 帶入回答",
+   "`spec check` 檢查定稿",
+   "`spec sign` 簽核、`spec tags` 匯出點位表、`spec scenario` 產生情境骨架"
+  ],
+  "expect": [
+   "每一步都有檔案輸出",
+   "定稿完整度 100 %、0 錯誤",
+   "點位表可再被 `plc-st tags` 讀取"
+  ],
+  "actual": [
+   "完整度 100.0%(215/215)· 簽核:示範工程師 於 2026-12-23 簽核(雜湊 0e886db297e1659f);情境骨架 7 步、3 條不變式"
+  ],
+  "checks": [
+   {
+    "label": "定稿 100 %",
+    "ok": true
+   },
+   {
+    "label": "簽核寫入檔案",
+    "ok": true
+   },
+   {
+    "label": "點位表 → VAR 宣告",
+    "ok": true
+   },
+   {
+    "label": "情境骨架附互鎖不變式",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st spec refine examples/geothermal/01_draft.spec.json --answers examples/geothermal/02_answers.txt -o <tmp>/refined.json",
+    "exit": 0,
+    "out": "略過(不是「題號: 回答」):(自行撰寫的匿名範例:示範工程師逐題回答 01_draft.spec.json 的 37 個待確認問題;數值皆為示範值,不是任何實際專案)\n略過(不是「題號: 回答」):用法:plc-st spec refine examples/geothermal/01_draft.spec.json --answers examples/\n略過(不是「題號: 回答」):只有「Qn: 回答」的行會被讀取,其他行(# 開頭的題目)是給人看的。\n寫回 Q4:SEP_LEVEL_HIGH = 60\n…(共 107 列)\nwrote <tmp>/refined.json"
+   },
+   {
+    "cmd": "plc-st spec check examples/geothermal/03_final.spec.json",
+    "exit": 0,
+    "out": "完整度 100.0%(215/215)· 簽核:示範工程師 於 2026-12-23 簽核(雜湊 0e886db297e1659f)\ninfo: [PlantMaster] safety EmergencyStop: 由認證安全裝置實作;主控 PLC 程式只能是功能層備援,不可取代\ninfo: [PlantMaster] safety SeparatorHighPressureTrip: 由認證安全裝置實作;主控 PLC 程式只能是功能層備援,不可取代"
+   },
+   {
+    "cmd": "plc-st spec sign examples/spec/water_tank.spec.json --by 驗收工程師 --date 2026-12-23 -o <tmp>/signed.json",
+    "exit": 0,
+    "out": "signed by 驗收工程師 2026-12-23 hash 5118c45623490dd4 -> <tmp>/signed.json"
+   },
+   {
+    "cmd": "plc-st spec tags examples/geothermal/03_final.spec.json --unit Separator -o <tmp>/sep.csv",
+    "exit": 0,
+    "out": "wrote <tmp>/sep.csv (7 points)"
+   },
+   {
+    "cmd": "plc-st tags <tmp>/sep.csv",
+    "exit": 0,
+    "out": "VAR_OUTPUT\n  SeparatorAlarm : BOOL; (* 分離器警報 *)\n  SeparatorTrip : BOOL; (* 分離器跳脫(高高液位 / 高壓 / 訊號故障),鎖定到復歸 *)\nEND_VAR\nVAR\n  SeparatorLevel AT %IW112 : INT; (* 分離器液位計 4-20 mA,0–100 % = 原始值 0…27648 [斷線=-32768] *)\n  SeparatorPressure AT %IW114 : INT; (* 分離器壓力計 4-20 mA,0–10 bar = 原始值 0…27648 [斷線=-32768] *)\n  DrainValveCmd AT %Q0.0 : BOOL; (* 排水閥開關命令 *)\n…(共 11 列)\nEND_VAR"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.1
+ },
+ {
+  "id": "AT-2.10",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "「JSON 編輯」改了還沒套用就簽核:先擋下,修改不會消失",
+  "ref": "手冊 6.5",
+  "steps": [
+   "載入水塔範例,展開「JSON 編輯」把啟動液位 300 改成 310",
+   "直接按「簽核規格」",
+   "套用 JSON 後再簽核"
+  ],
+  "expect": [
+   "第一次簽核被擋下並說明",
+   "套用後簽核的是 310"
+  ],
+  "actual": [
+   "已載入範例規格:水塔供水(9 點、互鎖 3、安全功能 2) | 「JSON 編輯」有修改還沒有套用:請先按「套用 JSON」,或按「放棄修改」"
+  ],
+  "checks": [
+   {
+    "label": "沒有簽到舊內容",
+    "ok": true
+   },
+   {
+    "label": "修改還在",
+    "ok": true
+   },
+   {
+    "label": "說明要先套用",
+    "ok": true
+   },
+   {
+    "label": "簽核的是 310",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "02_10_json_dirty.png",
+    "caption": "JSON 未套用 ① 改了還沒套用 ② 先套用或放棄修改"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.7
+ },
+ {
+  "id": "AT-2.11",
+  "area": "控制規格(客戶需求 → 簽核)",
+  "order": 2,
+  "title": "極性檢查:正確的警示燈與故障狀態不誤報,停止極性寫反會報",
+  "ref": "手冊 6.4",
+  "steps": [
+   "以水塔規格檢查「急停時亮燈、急停恢復才離開故障狀態」的正確程式",
+   "把停止條件寫反再檢查"
+  ],
+  "expect": [
+   "正確程式 0 個極性錯誤",
+   "寫反時指出哪個輸入、該怎麼寫"
+  ],
+  "actual": [
+   "error: line 5: spec[M]: 極性:motor 的自保持條件含 `stop`,但 stop 為 NO 接點(按下 / 觸發 / 斷線時 = TRUE):正常(未觸發)時 motor 無法運轉;應寫成 `NOT stop`"
+  ],
+  "checks": [
+   {
+    "label": "正確程式 0 錯誤",
+    "ok": true
+   },
+   {
+    "label": "寫反:stop 與 estop_ok 都報",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st check <tmp>/good.st --spec <tmp>/m.spec.json",
+    "exit": 0,
+    "out": ""
+   },
+   {
+    "cmd": "plc-st check <tmp>/bad.st --spec <tmp>/m.spec.json",
+    "exit": 1,
+    "out": "error: line 5: spec[M]: 極性:motor 的自保持條件含 `stop`,但 stop 為 NO 接點(按下 / 觸發 / 斷線時 = TRUE):正常(未觸發)時 motor 無法運轉;應寫成 `NOT stop`\nerror: line 5: spec[M]: 極性:motor 的自保持條件含 `NOT estop_ok`,但 estop_ok 為 NC 接點(按下 / 觸發 / 斷線時 = FALSE):正常(未觸發)時 motor 無法運轉;應寫成 `estop_ok`"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.8
+ },
+ {
+  "id": "AT-3.1",
+  "area": "需求輸入與點位表",
+  "order": 3,
+  "title": "貼上點位表立即預覽:統計、位址、接線極性",
+  "ref": "手冊 5.1、18.1",
+  "steps": [
+   "「產生」頁貼上 6 點點位表(含 NC 停止鈕、急停、類比輸入)",
+   "查看預覽",
+   "按「點位表 → VAR 宣告」"
+  ],
+  "expect": [
+   "依輸入 / 輸出統計點數,列出位址",
+   "說明欄顯示接線極性(例 NC;TRUE = 急停未按下)",
+   "編輯器出現有位址的 VAR 宣告"
+  ],
+  "actual": [
+   "預覽:點位預覽 輸入 4;宣告例:estop_ok AT %I0.2 : BOOL; (* 急停迴路正常 [NC; TRUE=急停未按下; 斷線=FALSE; 安全=backup] *)"
+  ],
+  "checks": [
+   {
+    "label": "顯示極性",
+    "ok": true
+   },
+   {
+    "label": "沒有錯誤",
+    "ok": true
+   },
+   {
+    "label": "6 個點位都有位址",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "03_1_preview.png",
+    "caption": "點位表預覽 ① 每個點位的方向、位址與接線極性 ② 轉成 VAR 宣告"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.3
+ },
+ {
+  "id": "AT-3.2",
+  "area": "需求輸入與點位表",
+  "order": 3,
+  "title": "錯誤的點位表:標示哪一列、為什麼,而且不呼叫 LLM",
+  "ref": "手冊 5.1",
+  "steps": [
+   "貼上有重複名稱、不合法識別字與型別錯誤的點位表",
+   "按「產生 ST」"
+  ],
+  "expect": [
+   "錯誤列標紅並說明",
+   "產生被擋下,沒有呼叫 LLM"
+  ],
+  "actual": [
+   "標紅 2 列:3 start BOOL 內部 %I0.1 ✘ 與第 2 行名稱重複 / 4 2nd pump BOOL 內部 %Q0.0 ✘ name '2nd pump' 不是合法識別字"
+  ],
+  "checks": [
+   {
+    "label": "標出 2 列錯誤(重複、不合法名稱)",
+    "ok": true
+   },
+   {
+    "label": "型別打錯(INTT)提醒",
+    "ok": true
+   },
+   {
+    "label": "沒有送出產生請求",
+    "ok": true
+   },
+   {
+    "label": "編輯器內容不變",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "03_2_bad_tags.png",
+    "caption": "點位表錯誤 ① 錯誤的列與原因"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.2
+ },
+ {
+  "id": "AT-3.3",
+  "area": "需求輸入與點位表",
+  "order": 3,
+  "title": "上傳 Excel 存出的 Big5 點位表,中文註解正確",
+  "ref": "手冊 5.1",
+  "steps": [
+   "上傳以 Big5 編碼存檔的 CSV(繁體中文 Windows 的 Excel「CSV(逗號分隔)」)"
+  ],
+  "expect": [
+   "中文註解正確顯示",
+   "指令列讀同一個檔案結果相同"
+  ],
+  "actual": [
+   "註解:啟動按鈕、馬達(Web 與指令列相同)"
+  ],
+  "checks": [
+   {
+    "label": "Web:啟動按鈕、馬達",
+    "ok": true
+   },
+   {
+    "label": "CLI 相同",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st tags <tmp>/big5.csv",
+    "exit": 0,
+    "out": "VAR\n  start AT %IX0.0 : BOOL; (* 啟動按鈕 *)\n  motor AT %QX0.0 : BOOL; (* 馬達 *)\nEND_VAR"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.7
+ },
+ {
+  "id": "AT-3.4",
+  "area": "需求輸入與點位表",
+  "order": 3,
+  "title": "五種廠牌的標籤表下載",
+  "ref": "手冊 9.2",
+  "steps": [
+   "貼上點位表",
+   "依序選 TIA Portal、Studio 5000、GX Works3、Sysmac Studio、CODESYS 並按「下載」"
+  ],
+  "expect": [
+   "五個檔案都能下載,內容包含點位名稱與中文註解"
+  ],
+  "actual": [
+   "tags_tia.xlsx(2,154 bytes)、tags_logix.CSV(1,204 bytes)、tags_gxworks.txt(531 bytes)、tags_sysmac.txt(608 bytes)、tags_codesys.gvl.st(453 bytes)"
+  ],
+  "checks": [
+   {
+    "label": "tags_tia.xlsx 內容正確",
+    "ok": true
+   },
+   {
+    "label": "tags_logix.CSV 內容正確",
+    "ok": true
+   },
+   {
+    "label": "tags_gxworks.txt 內容正確",
+    "ok": true
+   },
+   {
+    "label": "tags_sysmac.txt 內容正確",
+    "ok": true
+   },
+   {
+    "label": "tags_codesys.gvl.st 內容正確",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "03_4_tag_export.png",
+    "caption": "標籤表匯出 ① 目標廠牌 ② 下載 ③ 提醒與對映說明"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.9
+ },
+ {
+  "id": "AT-3.5",
+  "area": "需求輸入與點位表",
+  "order": 3,
+  "title": "VAR 宣告放進程式後可直接通過檢查",
+  "ref": "手冊 5.1",
+  "steps": [
+   "點位表 → VAR 宣告",
+   "在宣告後補上一行自保持邏輯並檢查"
+  ],
+  "expect": [
+   "0 錯誤"
+  ],
+  "actual": [
+   "check:1 則提醒、0 error"
+  ],
+  "checks": [
+   {
+    "label": "check exit 0",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st tags <tmp>/p.csv",
+    "exit": 0,
+    "out": "VAR\n  start_pb AT %I0.0 : BOOL; (* 啟動按鈕 [NO; TRUE=按下] *)\n  stop_pb AT %I0.1 : BOOL; (* 停止按鈕 [NC; TRUE=未按下; 斷線=FALSE] *)\n  estop_ok AT %I0.2 : BOOL; (* 急停迴路正常 [NC; TRUE=急停未按下; 斷線=FALSE; 安全=backup] *)\n  level AT %IW96 : INT; (* 水槽液位原始值 *)\n  pump_run AT %Q0.0 : BOOL; (* 泵浦接觸器 *)\n  alarm_lamp AT %Q0.1 : BOOL; (* 警報燈 *)\nEND_VAR"
+   },
+   {
+    "cmd": "plc-st check <tmp>/p.st --profile siemens-s7-1200",
+    "exit": 0,
+    "out": "warning: line 3: dialect: in TIA Portal absolute addresses belong in the PLC tag table; the SCL export moves located variables there"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.7
+ },
+ {
+  "id": "AT-3.6",
+  "area": "需求輸入與點位表",
+  "order": 3,
+  "title": "從 Excel 複製貼上點位表(TAB 分隔);少了表頭時說明",
+  "ref": "手冊 3、18.1",
+  "steps": [
+   "貼上 TAB 分隔的表格(從 Excel 選取後複製的格式)",
+   "再貼上沒有表頭的表格"
+  ],
+  "expect": [
+   "自動辨識分隔符號,預覽與 CSV 相同",
+   "說明第一列要寫欄位名稱"
+  ],
+  "actual": [
+   "點位預覽 ✘ 1 處錯誤 第一列必須是表頭(欄位名稱,例:name,type,direction,init,comment,address),目前是「start_pb,BOOL,IN,,啟動按鈕,%I0.0,NO,按下,,none」"
+  ],
+  "checks": [
+   {
+    "label": "TAB 分隔的預覽與 CSV 相同",
+    "ok": true
+   },
+   {
+    "label": "指令列也能讀",
+    "ok": true
+   },
+   {
+    "label": "少了表頭時說明",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st tags <tmp>/x.tsv",
+    "exit": 0,
+    "out": "VAR\n  start_pb AT %I0.0 : BOOL; (* 啟動按鈕 [NO; TRUE=按下] *)\n…(共 8 列)\nEND_VAR"
+   }
+  ],
+  "shots": [
+   {
+    "file": "03_6_excel_paste.png",
+    "caption": "從 Excel 貼上 ① 從 Excel 貼上(TAB 分隔) ② 預覽與 CSV 相同"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.8
+ },
+ {
+  "id": "AT-4.1",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "初稿 → 檢查 → 自動修正 → 差異比較(離線示範)",
+  "ref": "手冊 5.2",
+  "steps": [
+   "「設定」選 mock(離線示範)",
+   "用預設需求按「產生 ST」"
+  ],
+  "expect": [
+   "初稿有未宣告變數 → 修正 1 輪後通過",
+   "時間軸列出每輪錯誤與耗時,差異標出新增的宣告"
+  ],
+  "actual": [
+   "mock provider(離線示範,不是真實 LLM):每輪錯誤數 1 → 0;差異:初稿 → 第 1 輪 +1 −0"
+  ],
+  "checks": [
+   {
+    "label": "情境驗證使用預設勾選",
+    "ok": true
+   },
+   {
+    "label": "初稿有錯、修正 1 輪後 0 錯",
+    "ok": true
+   },
+   {
+    "label": "差異顯示新增 alarm_lamp 宣告",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "04_1_repair.png",
+    "caption": "自動修正流程 ① 初稿 → 第 1 輪修正 ② 修正前後差異"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.3
+ },
+ {
+  "id": "AT-4.2",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "產生中按「停止」:保留已完成的輪次",
+  "ref": "手冊 5.2",
+  "steps": [
+   "Provider mock、Model `demo-slow`(每次呼叫延遲 0.8 秒)",
+   "初稿完成後按「停止」"
+  ],
+  "expect": [
+   "立即停止,顯示保留的輪數",
+   "可以馬上再產生一次"
+  ],
+  "actual": [
+   "已停止(保留 1 輪,編輯器為最後一輪程式碼);再產生一次:完成(修正 1 輪,RAG 片段 0)(mock)"
+  ],
+  "checks": [
+   {
+    "label": "保留 1 輪",
+    "ok": true
+   },
+   {
+    "label": "可再次產生",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "04_2_stop.png",
+    "caption": "停止產生 ① 標示已停止 ② 保留的輪數"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 3.9
+ },
+ {
+  "id": "AT-4.3",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "平台規則隨 Profile 改變",
+  "ref": "手冊 5.2、6",
+  "steps": [
+   "分別以 iec、siemens-s7-1200、rockwell 產生",
+   "看時間軸的平台規則徽章"
+  ],
+  "expect": [
+   "iec 沒有平台規則;S7-1200 與 Rockwell 顯示規則條數與內容"
+  ],
+  "actual": [
+   "iec:無;siemens-s7-1200 平台規則 8 條;rockwell 平台規則 9 條"
+  ],
+  "checks": [
+   {
+    "label": "iec 沒有平台規則",
+    "ok": true
+   },
+   {
+    "label": "S7-1200 有規則",
+    "ok": true
+   },
+   {
+    "label": "Rockwell 9 條",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-4.4",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "情境 JSON 打錯字:先提示使用者,不呼叫 LLM",
+  "ref": "手冊 5.2、8",
+  "steps": [
+   "「測試」頁情境留下不完整的 JSON",
+   "按「產生 ST」(勾選以情境驗證)"
+  ],
+  "expect": [
+   "說明情境哪裡有錯",
+   "沒有消耗 LLM 修正輪"
+  ],
+  "actual": [
+   "STError: bad scenario JSON: Expecting value: line 1 column 58 (char 57)"
+  ],
+  "checks": [
+   {
+    "label": "說明情境 JSON 有錯",
+    "ok": true
+   },
+   {
+    "label": "時間軸沒有任何一輪",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-4.5",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "真實 LLM(OpenAI):題庫 BM-02 正逆轉互鎖,由需求 + 點位表 + 情境產生",
+  "ref": "手冊 14",
+  "steps": [
+   "Provider openai、Model `gpt-5.4-mini`、修正 3 輪",
+   "帶入 BM-02 需求、點位表與情境,按「產生 ST」",
+   "以指令列再檢查一次並跑情境"
+  ],
+  "expect": [
+   "真實 API 完成並回報 token 用量",
+   "產生完整的 PROGRAM",
+   "介面顯示的通過 / 未通過,與指令列重跑檢查、情境(含逐週期互鎖)相同;模型沒寫對時照實標示"
+  ],
+  "actual": [
+   "openai gpt-5.4-mini:openai · gpt-5.4-mini 1 輪 · 共 4037 ms tokens 輸入 892 / 輸出 716 ✔ 初稿即通過;初稿錯誤 0 個 → 修正 0 輪 → 情境通過"
+  ],
+  "checks": [
+   {
+    "label": "真實 API 呼叫完成,沒有服務錯誤",
+    "ok": true
+   },
+   {
+    "label": "回報 token 用量",
+    "ok": true
+   },
+   {
+    "label": "產生完整的 PROGRAM",
+    "ok": true
+   },
+   {
+    "label": "介面的判定與指令列重跑(檢查 + 情境)一致",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st check <tmp>/out.st",
+    "exit": 0,
+    "out": ""
+   },
+   {
+    "cmd": "plc-st test <tmp>/out.st plc_st/benchmark_tasks/02_fwd_rev_interlock/scenario.json",
+    "exit": 0,
+    "out": "PASS"
+   }
+  ],
+  "shots": [
+   {
+    "file": "04_5_openai.png",
+    "caption": "真實 LLM(gpt-5.4-mini) ① 模型、耗時與 token 用量 ② 每一輪的檢查結果 ③ 產生的程式"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 5.5
+ },
+ {
+  "id": "AT-4.6",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "真實 LLM(Gemini):同一題",
+  "ref": "手冊 14",
+  "steps": [
+   "Provider gemini、Model `gemini-2.5-flash`,其餘同上"
+  ],
+  "expect": [
+   "同上"
+  ],
+  "actual": [
+   "gemini gemini-2.5-flash:gemini · gemini-2.5-flash 4 輪 · 共 11254 ms tokens 輸入 7,921 / 輸出 4,565 ✘ 3 輪修正後仍有 11 個錯誤;初稿錯誤 11 個 → 修正 3 輪 → **情境仍不通過**,介面標示未通過:FAIL step 上電即可正轉: fwd expected True got False、FAIL step 放開自保持: fwd expected True got False、FAIL step 正轉中按逆轉無效: fwd expected True got False、FAIL step 放開逆轉: fwd expected True got False、FAIL step 放開停止,等待中: wait_lamp expected True got False、FAIL step 等待中按逆轉無效: wait_lamp expected True got False、FAIL step 持續按住,2 秒後才啟動逆轉: rev expected True got False、FAIL step 放開逆轉自保持: rev expected True got False、FAIL step 停止與正轉同時按: ⚠ 停止優先 violated at cycle 44、FAIL step 停止與正轉同時按: fwd expected False got True、FAIL step 只剩正轉按鈕: fwd expected True got False"
+  ],
+  "checks": [
+   {
+    "label": "真實 API 呼叫完成,沒有服務錯誤",
+    "ok": true
+   },
+   {
+    "label": "回報 token 用量",
+    "ok": true
+   },
+   {
+    "label": "產生完整的 PROGRAM",
+    "ok": true
+   },
+   {
+    "label": "介面的判定與指令列重跑(檢查 + 情境)一致",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st check <tmp>/out.st",
+    "exit": 0,
+    "out": ""
+   },
+   {
+    "cmd": "plc-st test <tmp>/out.st plc_st/benchmark_tasks/02_fwd_rev_interlock/scenario.json",
+    "exit": 1,
+    "out": "FAIL step 上電即可正轉: fwd expected True got False\nFAIL step 放開自保持: fwd expected True got False\nFAIL step 正轉中按逆轉無效: fwd expected True got False\nFAIL step 放開逆轉: fwd expected True got False\n…(共 14 列)\n⚠ 未覆蓋狀態:MotorControlProg 第 59 行 CASE state:20"
+   }
+  ],
+  "shots": [
+   {
+    "file": "04_6_gemini.png",
+    "caption": "真實 LLM(gemini-2.5-flash) ① 模型、耗時與 token 用量 ② 每一輪的檢查結果 ③ 產生的程式"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 13.1
+ },
+ {
+  "id": "AT-4.7",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "錯誤的金鑰與自訂 Base URL:訊息清楚,伺服器的金鑰不外送",
+  "ref": "手冊 4",
+  "steps": [
+   "填一個錯誤的 OpenAI 金鑰後產生",
+   "清空金鑰、填自訂 Base URL 後產生"
+  ],
+  "expect": [
+   "顯示服務端的 401 說明,畫面沒有完整金鑰",
+   "自訂 Base URL 沒有金鑰 → 拒絕並說明,不使用環境變數的金鑰"
+  ],
+  "actual": [
+   "錯誤金鑰:LLMError: LLM request failed: HTTP 401 Unauthorized — Incorrect API key provided: sk-inval******************00;自訂 Base URL:STError: 使用自訂 Base URL 時請在「API Key」欄填入該服務的金鑰(不需要金鑰的本機服務可填任意文字);伺服器環境變數的金鑰只會送到官方網址"
+  ],
+  "checks": [
+   {
+    "label": "顯示 HTTP 401",
+    "ok": true
+   },
+   {
+    "label": "不顯示完整金鑰",
+    "ok": true
+   },
+   {
+    "label": "自訂網址需要自己的金鑰",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "04_7_key.png",
+    "caption": "金鑰保護 ① 拒絕把伺服器金鑰送到自訂網址"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.8
+ },
+ {
+  "id": "AT-4.8",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "編輯器原本的程式可以還原;重新整理後需求與點位表還在",
+  "ref": "手冊 5、2",
+  "steps": [
+   "編輯器放一段自己改過的程式,按「產生 ST」",
+   "按時間軸的「還原原本的程式」",
+   "重新整理頁面"
+  ],
+  "expect": [
+   "產生後可以換回原本的程式",
+   "需求文字與點位表保留"
+  ],
+  "actual": [
+   "還原後與原本的程式逐字相同;重新整理後需求 27 字、點位表 3 點都在"
+  ],
+  "checks": [
+   {
+    "label": "編輯器換成產生的程式",
+    "ok": true
+   },
+   {
+    "label": "換回原本的程式",
+    "ok": true
+   },
+   {
+    "label": "重新整理後需求與點位表還在",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "04_8_restore.png",
+    "caption": "還原原本的程式 ① 換回原本的程式 ② 產生的每一輪"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2
+ },
+ {
+  "id": "AT-4.9",
+  "area": "LLM 產生與自動修正",
+  "order": 4,
+  "title": "切換 Provider 時不沿用上一家的金鑰",
+  "ref": "手冊 4",
+  "steps": [
+   "Provider openai 填入測試用金鑰、模型與 Base URL",
+   "切換到 gemini",
+   "再切回 openai"
+  ],
+  "expect": [
+   "gemini 的欄位是空白並提示要填這一家的金鑰",
+   "切回後還原"
+  ],
+  "actual": [
+   "gemini:三欄空白;切回 openai:還原(金鑰只留在頁面記憶體)"
+  ],
+  "checks": [
+   {
+    "label": "三個欄位換成空白",
+    "ok": true
+   },
+   {
+    "label": "提示要填這一家的金鑰",
+    "ok": true
+   },
+   {
+    "label": "切回後還原",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "04_9_provider.png",
+    "caption": "切換 Provider ① 切換到 gemini ② 不沿用 openai 的金鑰"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-5.1",
+  "area": "多 POU 工作區",
+  "order": 5,
+  "title": "儲槽範例:TYPE → FB → PROGRAM 逐一驗證並合併",
+  "ref": "手冊 5.3",
+  "steps": [
+   "切到「多 POU 工作區」,載入「儲槽轉送站」",
+   "按「逐一產生 / 驗證」"
+  ],
+  "expect": [
+   "三個 POU 依序通過,FB 單元情境 8/8、整合情境 6/6、CASE 100 %",
+   "合併後的程式放進編輯器"
+  ],
+  "actual": [
+   "E_Tank:—、FB_Valve:8 步 PASS、Main:6 步 PASS;✔ 工作區完成:3 個 POU 已驗證(本次處理 3 個,0.0 s),合併 86 行 → 編輯器"
+  ],
+  "checks": [
+   {
+    "label": "三個 POU 全部通過",
+    "ok": true
+   },
+   {
+    "label": "合併順序 TYPE → FB → PROGRAM",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "05_1_tank.png",
+    "caption": "工作區逐一驗證 ① 每個 POU 的驗證狀態 ② 合併後的程式"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-5.2",
+  "area": "多 POU 工作區",
+  "order": 5,
+  "title": "FB 有錯時停在該 POU,後面的不處理",
+  "ref": "手冊 5.3",
+  "steps": [
+   "載入範例後,把 FB_Valve 的開閥條件改錯",
+   "按「逐一產生 / 驗證」"
+  ],
+  "expect": [
+   "FB 標示 ✘ 並列出不符的步驟",
+   "PROGRAM 沒有被處理,編輯器不變"
+  ],
+  "actual": [
+   "TYPE E_Tank ✔、FB FB_Valve ✘、PRG Main ○;error: scenario step 閥全關待機: qOpen expected False but program produced True error: scenario step 開閥命令 → 線圈 ON: qOpen expected True but program produced False error: scenario step 到達全開: qOpen expected T"
+  ],
+  "checks": [
+   {
+    "label": "已改錯一行",
+    "ok": true
+   },
+   {
+    "label": "FB ✘、PROGRAM 未處理",
+    "ok": true
+   },
+   {
+    "label": "編輯器不變",
+    "ok": true
+   },
+   {
+    "label": "列出不符的步驟",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "05_2_fail.png",
+    "caption": "單元情境不通過 ① FB 單元情境不通過 ② 不符的步驟"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-5.3",
+  "area": "多 POU 工作區",
+  "order": 5,
+  "title": "新增、改名、移動、刪除 POU;名稱重複或保留字即時提示",
+  "ref": "手冊 5.3",
+  "steps": [
+   "載入儲槽範例,新增一個 FUNCTION_BLOCK",
+   "改名為 FB_Valve(重複)、IF(保留字)、FB_Pump",
+   "上移後刪除"
+  ],
+  "expect": [
+   "重複與保留字立即說明,不能產生",
+   "正常名稱可移動與刪除"
+  ],
+  "actual": [
+   "FB_Valve → 名稱 FB_Valve 與其他 POU 重複;IF → 名稱 IF 是 ST 保留字;FB_Pump → 可用;上移後 E_Tank,FB_Pump,FB_Valve,Main"
+  ],
+  "checks": [
+   {
+    "label": "重複名稱",
+    "ok": true
+   },
+   {
+    "label": "保留字",
+    "ok": true
+   },
+   {
+    "label": "正常名稱沒有錯誤",
+    "ok": true
+   },
+   {
+    "label": "上移一格",
+    "ok": true
+   },
+   {
+    "label": "刪除",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.3
+ },
+ {
+  "id": "AT-5.4",
+  "area": "多 POU 工作區",
+  "order": 5,
+  "title": "指令列產生同一份合併程式",
+  "ref": "手冊 5.3",
+  "steps": [
+   "`plc-st workspace examples/workspace/tank_ws.json -o tank.st`",
+   "`plc-st merge` 合併個別檔案"
+  ],
+  "expect": [
+   "三個 POU 通過,輸出與 Web UI 相同"
+  ],
+  "actual": [
+   "工作區完成:3 個 POU 已驗證,合併 86 行 → <tmp>/tank.st"
+  ],
+  "checks": [
+   {
+    "label": "3 個 POU 已驗證",
+    "ok": true
+   },
+   {
+    "label": "與 Web UI 逐字相同",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st workspace examples/workspace/tank_ws.json -o <tmp>/tank.st",
+    "exit": 0,
+    "out": "[1/3] ✔ TYPE E_Tank(既有程式)· check 0 error / 1 warning\n    warning: line 3: dialect: enumeration E_Tank: TIA Portal has no user-defined enumeration types; the SCL export writes each value as an integer literal with the name in a comment (alternatively define the values as constants in the PLC tag table)\n[2/3] ✔ FUNCTION_BLOCK FB_Valve(既有程式)· check 0 error / 0 warning · 單元情境 PASS 8/8\n[3/3] ✔ PROGRAM Main(既有程式)· check 0 error / 0 warning · 整合情境 PASS 6/6 · CASE 4/4(100%)\nwarning: line 3: dialect: enumeration E_Tank: TIA Portal has no user-defined enumeration types; the SCL export writes each value as an integer literal with the name in a comment (alternatively define the values as constants in the PLC tag table)\n工作區完成:3 個 POU 已驗證,合併 86 行 → <tmp>/tank.st"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-5.5",
+  "area": "多 POU 工作區",
+  "order": 5,
+  "title": "用到排在後面的功能塊:直接說要調整順序",
+  "ref": "手冊 5.3",
+  "steps": [
+   "儲槽範例新增 FB_Pump(程式裡使用 FB_Valve),移到 FB_Valve 前面",
+   "按「逐一產生 / 驗證」",
+   "下移後再驗證"
+  ],
+  "expect": [
+   "停在 FB_Pump,訊息指出 FB_Valve 排在後面",
+   "調整順序後全部通過"
+  ],
+  "actual": [
+   "error: 用到的 FB_Valve 排在這個 POU 後面:被使用的 POU 要排在前面,請用上移 / 下移調整順序"
+  ],
+  "checks": [
+   {
+    "label": "指出順序",
+    "ok": true
+   },
+   {
+    "label": "調整後 4 個 POU 都通過",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "05_5_order.png",
+    "caption": "POU 順序 ① 停在 FB_Pump ② 說明要調整順序 ③ 上移 / 下移"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.4
+ },
+ {
+  "id": "AT-6.1",
+  "area": "靜態檢查與廠牌 Profile",
+  "order": 6,
+  "title": "型別與未宣告變數:指出行號,點一下跳到該行",
+  "ref": "手冊 6",
+  "steps": [
+   "貼上有三種問題的程式",
+   "按「靜態檢查」",
+   "點第一個問題"
+  ],
+  "expect": [
+   "列出未宣告變數、型別不符(錯誤)與寫入 VAR_INPUT(警告)",
+   "編輯器標示行號並跳到該行"
+  ],
+  "actual": [
+   "✘ 檢查 2 錯 / 1 警告;error line 4: undeclared variable undefined_x / error line 5: type mismatch: BOOL assigned to INT / warning line 6: write to input variable start"
+  ],
+  "checks": [
+   {
+    "label": "2 個錯誤、1 個警告",
+    "ok": true
+   },
+   {
+    "label": "第 4 行有標示",
+    "ok": true
+   },
+   {
+    "label": "第 5 行有標示",
+    "ok": true
+   },
+   {
+    "label": "第 6 行有標示",
+    "ok": true
+   },
+   {
+    "label": "跳到第 4 行",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "06_1_errors.png",
+    "caption": "靜態檢查 ① 錯誤行標示 ② 問題清單,點一下跳行"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-6.2",
+  "area": "靜態檢查與廠牌 Profile",
+  "order": 6,
+  "title": "工控安全規則 safety:永假分支、分支內計時器、危險側預設值",
+  "ref": "手冊 6.1",
+  "steps": [
+   "貼上三種「能編譯但有風險」的寫法並檢查"
+  ],
+  "expect": [
+   "CASE 分支內不可能成立的條件 → error",
+   "計時器只在分支內呼叫、急停輸入預設 TRUE → 警告"
+  ],
+  "actual": [
+   "✘ 檢查 1 錯 / 2 警告;error line 6: safety: condition 'st = 110' is always FALSE inside CASE st branch 40 (st is / warning line 5: safety: TON tMove is only called inside IF/CASE branches — while the branc / warning line 2: safety: safety-related input I_EStop defaults to TRUE — a broken wire or u"
+  ],
+  "checks": [
+   {
+    "label": "永假分支為 error",
+    "ok": true
+   },
+   {
+    "label": "分支內計時器警告",
+    "ok": true
+   },
+   {
+    "label": "急停預設 TRUE 警告",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "06_2_safety.png",
+    "caption": "工控安全檢查 ① safety: 開頭的工控安全提醒"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 0.8
+ },
+ {
+  "id": "AT-6.3",
+  "area": "靜態檢查與廠牌 Profile",
+  "order": 6,
+  "title": "方言警告隨 Profile 改變",
+  "ref": "手冊 6",
+  "steps": [
+   "同一支程式依序選 iec、siemens-s7-1200、rockwell"
+  ],
+  "expect": [
+   "iec 0 警告;rockwell 提示沒有 TON、TIME 常數等差異"
+  ],
+  "actual": [
+   "iec:✔ 檢查 0 錯 / 0 警告;siemens-s7-1200:✔ 檢查 0 錯 / 0 警告;rockwell:✔ 檢查 0 錯 / 2 警告;例:warning line 4: dialect: Logix has no IEC TON block; use an FBD_TIMER tag with the TONR instruction"
+  ],
+  "checks": [
+   {
+    "label": "iec 0 錯 0 警告",
+    "ok": true
+   },
+   {
+    "label": "rockwell 有方言警告",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.1
+ },
+ {
+  "id": "AT-6.4",
+  "area": "靜態檢查與廠牌 Profile",
+  "order": 6,
+  "title": "列舉型別:寫錯狀態名稱會被抓到",
+  "ref": "手冊 6.2",
+  "steps": [
+   "CASE 標籤寫成不存在的列舉成員",
+   "改正後重新檢查"
+  ],
+  "expect": [
+   "指出不是列舉成員",
+   "改正後 0 錯誤"
+  ],
+  "actual": [
+   "✘ 檢查 1 錯 / 0 警告 → error line 7: undeclared variable RUNN;改正後 ✔ 檢查 0 錯 / 0 警告"
+  ],
+  "checks": [
+   {
+    "label": "抓到 RUNN",
+    "ok": true
+   },
+   {
+    "label": "改正後 0 錯",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.7
+ },
+ {
+  "id": "AT-6.5",
+  "area": "靜態檢查與廠牌 Profile",
+  "order": 6,
+  "title": "輸出位址重疊、FB 實例陣列索引越界",
+  "ref": "手冊 6、6.3",
+  "steps": [
+   "檢查兩支程式:%QW0 與 %QX0.1 都被寫入;實例陣列用到不存在的索引"
+  ],
+  "expect": [
+   "兩者都是 error,並說明原因"
+  ],
+  "actual": [
+   "error: line 4: output Q_Pump2 at %QX0.1 overlaps output Q_State at %QW0 and the program writes both (lines 6 and 7): writing one c;error: line 3: array index 4 out of range [1..3] for t"
+  ],
+  "checks": [
+   {
+    "label": "位址重疊為 error",
+    "ok": true
+   },
+   {
+    "label": "索引越界為 error",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st check <tmp>/overlap.st",
+    "exit": 1,
+    "out": "error: line 4: output Q_Pump2 at %QX0.1 overlaps output Q_State at %QW0 and the program writes both (lines 6 and 7): writing one changes the other's physical output bits; give each output its own address (keep internal values such as a state word in %M or a plain variable)"
+   },
+   {
+    "cmd": "plc-st check <tmp>/arr.st",
+    "exit": 1,
+    "out": "error: line 3: array index 4 out of range [1..3] for t"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-6.6",
+  "area": "靜態檢查與廠牌 Profile",
+  "order": 6,
+  "title": "指令列 check 的結束代碼可用於自動化",
+  "ref": "手冊 6、13",
+  "steps": [
+   "檢查正確的範例、檢查有錯的程式、檢查截斷的程式"
+  ],
+  "expect": [
+   "0、1、1;截斷的程式說明缺少 END_PROGRAM"
+  ],
+  "actual": [
+   "exit 0 / 1;error: line 1: syntax: PROGRAM P has no END_PROGRAM (the answer may be truncated); end the program with END_PROGRAM"
+  ],
+  "checks": [
+   {
+    "label": "正確範例 exit 0",
+    "ok": true
+   },
+   {
+    "label": "截斷 exit 1 並說明",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st check examples/motor.st",
+    "exit": 0,
+    "out": ""
+   },
+   {
+    "cmd": "plc-st check <tmp>/cut.st",
+    "exit": 1,
+    "out": "error: line 1: syntax: PROGRAM P has no END_PROGRAM (the answer may be truncated); end the program with END_PROGRAM"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.8
+ },
+ {
+  "id": "AT-6.7",
+  "area": "靜態檢查與廠牌 Profile",
+  "order": 6,
+  "title": "IEC 合法寫法都接受;宣告初值、引數、運算的型別錯誤逐行指出",
+  "ref": "手冊 6",
+  "steps": [
+   "貼上用到位置引數、宣告初值、不照順序的具名引數、`CONTINUE`、`&`、`TIME * REAL` 的程式",
+   "再貼上六行各有一個型別錯誤的程式"
+  ],
+  "expect": [
+   "第一支 0 錯 0 警告,而且執行結果正確",
+   "第二支每一行各列一個錯誤"
+  ],
+  "actual": [
+   "① ✔ 檢查 0 錯 / 0 警告;最後一列 40,400,50,10,6,4,True,True,15000,1.5",
+   "② ✘ 檢查 7 錯 / 0 警告"
+  ],
+  "checks": [
+   {
+    "label": "合法寫法:0 錯 0 警告",
+    "ok": true
+   },
+   {
+    "label": "執行結果:y = 10、k = 4、q = TRUE、d = 15 s",
+    "ok": true
+   },
+   {
+    "label": "七個錯誤各在自己的行",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st run <tmp>/good.st --cycles 40",
+    "exit": 0,
+    "out": "cycle,time_ms,x,y,i,k,a,q,d,f\r\n…(共 41 列)\n40,400,50,10,6,4,True,True,15000,1.5"
+   }
+  ],
+  "shots": [
+   {
+    "file": "06_7_types.png",
+    "caption": "型別檢查 ① 有錯的行 ② 每行一個說明,點一下跳到該行"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1
+ },
+ {
+  "id": "AT-7.1",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "互動模擬:按鈕切換輸入、單步、連續執行,互鎖即時可見",
+  "ref": "手冊 7",
+  "steps": [
+   "載入正逆轉互鎖參考程式",
+   "單步:切換 fwd_btn",
+   "正轉中切換 rev_btn",
+   "按停止後連續執行 2.5 秒"
+  ],
+  "expect": [
+   "fwd 燈亮並自保持",
+   "正轉中按逆轉無效(互鎖)",
+   "停止後 wait_lamp 亮 2 秒,時間到才可反向"
+  ],
+  "actual": [
+   "fwd 自保持、反向被互鎖擋下;停止後 wait_lamp 亮 2000 ms"
+  ],
+  "checks": [
+   {
+    "label": "fwd 自保持",
+    "ok": true
+   },
+   {
+    "label": "正轉中逆轉無效",
+    "ok": true
+   },
+   {
+    "label": "停止後等待燈亮",
+    "ok": true
+   },
+   {
+    "label": "等待約 2 秒",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "07_1_interactive.png",
+    "caption": "互動模擬:停止後 wait_lamp 亮,等待 2 秒 ① 執行 / 暫停 / 單步 / 斷電重啟 ② 輸入開關與輸出燈號 ③ 掃描週期與模擬時間"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 4.1
+ },
+ {
+  "id": "AT-7.2",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "批次執行:輸入事件腳本與波形",
+  "ref": "手冊 7.1",
+  "steps": [
+   "預設馬達程式,事件 2:start=true、40:start=false、60:stop=true",
+   "執行 80 個週期(10 ms)",
+   "波形游標移到第 60 週期附近"
+  ],
+  "expect": [
+   "motor 在第 3 週期亮、第 61 週期熄",
+   "TON 500 ms 後計數器加 1",
+   "面板同步顯示游標所在週期的值"
+  ],
+  "actual": [
+   "80 週期;motor 第 3 週期 TRUE、第 61 週期 FALSE;cnt 在 530 ms 變成 1;游標 週期 48 · 480 ms"
+  ],
+  "checks": [
+   {
+    "label": "motor 第 3 週期亮",
+    "ok": true
+   },
+   {
+    "label": "motor 第 61 週期熄",
+    "ok": true
+   },
+   {
+    "label": "計數器有增加",
+    "ok": true
+   },
+   {
+    "label": "500 ms 後計數",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "07_2_batch.png",
+    "caption": "批次執行與波形 ① 輸入事件腳本 ② 每個變數一條波形 ③ 游標讀值"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-7.3",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "長時程:2 小時保溫,計時器快轉且結果與逐週期相同",
+  "ref": "手冊 7.2",
+  "steps": [
+   "T#2h 保溫程式,掃描週期 100 ms、時間長度 2.1h",
+   "執行(超過 5,000 週期自動改用長時程模式)"
+  ],
+  "expect": [
+   "75,600 個週期在數秒內完成",
+   "heater 在 2 小時整關閉"
+  ],
+  "actual": [
+   "75,600 週期(2 h 6 min 0 s)· 快轉跳過 99.99% · 變化點 4 列 · 耗時 0 s;heater 開 2.0000 h;操作到結果 0.4 s"
+  ],
+  "checks": [
+   {
+    "label": "75,600 週期",
+    "ok": true
+   },
+   {
+    "label": "快轉跳過 99 % 以上",
+    "ok": true
+   },
+   {
+    "label": "2 小時整關閉",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "07_3_long.png",
+    "caption": "長時程模擬 ① 模擬 2.1 小時的統計 ② 只保留變化點,虛線為快轉區間"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.3
+ },
+ {
+  "id": "AT-7.4",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "斷電重啟:RETAIN 保留,其餘回初值",
+  "ref": "手冊 7.3",
+  "steps": [
+   "執行有 RETAIN 計數與一般輸出的程式",
+   "按「斷電重啟」"
+  ],
+  "expect": [
+   "RETAIN 計數不變,一般變數回到初值"
+  ],
+  "actual": [
+   "斷電前 {\"total\":3,\"run\":true} → 斷電後 {\"total\":3,\"run\":false}"
+  ],
+  "checks": [
+   {
+    "label": "斷電前 total = 3、run = TRUE",
+    "ok": true
+   },
+   {
+    "label": "斷電後 total = 3、run = FALSE",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.9
+ },
+ {
+  "id": "AT-7.5",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "執行期錯誤:停止並標示行號(含 IF 條件)",
+  "ref": "手冊 7",
+  "steps": [
+   "陣列索引會超出範圍的程式,錯誤發生在 IF 條件"
+  ],
+  "expect": [
+   "模擬停止,訊息附行號,編輯器標示該行"
+  ],
+  "actual": [
+   "模擬錯誤:STError: line 4: array index 4 out of range [1..3] for a"
+  ],
+  "checks": [
+   {
+    "label": "標示第 4 行",
+    "ok": true
+   },
+   {
+    "label": "訊息說明索引範圍",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "07_5_error.png",
+    "caption": "執行期錯誤 ① 第 4 行標示 ② 狀態:錯誤 ③ 錯誤訊息附行號"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.1
+ },
+ {
+  "id": "AT-7.6",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "不合理的輸入先擋下:掃描週期 0、INT 70000、打錯的事件值",
+  "ref": "手冊 7、17",
+  "steps": [
+   "掃描週期填 0 後批次執行",
+   "事件值寫成 `TRUE;`",
+   "INT 輸入填 70000"
+  ],
+  "expect": [
+   "每一項都說明原因,不執行、不寫入"
+  ],
+  "actual": [
+   "① 掃描週期要填 1 以上的整數(ms),目前是「0」;② STError: start is BOOL; cannot set it to 'TRUE;';③ 模擬錯誤:掃描週期要填 1 以上的整數(ms),目前是「0」 | 模擬錯誤:STError: start is BOOL; cannot set it to 'TRUE;' | n 是 INT,可輸入 -32,768 ~ 32,767;70000 沒有寫入"
+  ],
+  "checks": [
+   {
+    "label": "掃描週期",
+    "ok": true
+   },
+   {
+    "label": "事件值",
+    "ok": true
+   },
+   {
+    "label": "INT 範圍",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-7.7",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "波形訊號篩選與釘選",
+  "ref": "手冊 7.1",
+  "steps": [
+   "執行多軸範例批次(變數很多)",
+   "選「輸出」檢視,釘選一個訊號,搜尋 ax"
+  ],
+  "expect": [
+   "只畫符合條件的訊號,釘選的排最上面並記住"
+  ],
+  "actual": [
+   "全部:顯示 127 / 127 條;輸出:顯示 24 / 127 條;搜尋 Ax1 + 釘選:顯示 6 / 127 條 · 釘選 1"
+  ],
+  "checks": [
+   {
+    "label": "篩選後條數減少",
+    "ok": true
+   },
+   {
+    "label": "釘選排第一",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "07_7_signals.png",
+    "caption": "波形訊號篩選 ① 檢視 / 搜尋 ② 釘選的訊號在最上面"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.9
+ },
+ {
+  "id": "AT-7.8",
+  "area": "虛擬 PLC 模擬",
+  "order": 7,
+  "title": "計時器依 PLC 時鐘計時:同一週期呼叫兩次、隔一段時間才呼叫,結果和實機一致",
+  "ref": "手冊 7.1、docs/differential_report.md",
+  "steps": [
+   "同一個 TON(1 秒)在每個掃描週期呼叫兩次",
+   "另一個 TON 呼叫 3 個週期後停 11 個週期再呼叫",
+   "以獨立編譯器 matiec 執行同一支程式逐週期對照"
+  ],
+  "expect": [
+   "第一個在第 11 個週期(1 秒)成立,不是第 6 個",
+   "第二個一恢復呼叫就成立(時間沒有停)",
+   "兩邊每個週期都相同"
+  ],
+  "actual": [
+   "a 在第 11 週期、b 在第 15 週期成立;matiec 對照:f2_timer_called_twice_per_scan 14 週期 一致;f2_timer_skipped_then_resumed 40 週期 一致"
+  ],
+  "checks": [
+   {
+    "label": "呼叫兩次:第 11 個週期成立",
+    "ok": true
+   },
+   {
+    "label": "停 11 個週期後恢復:第 15 個週期立刻成立",
+    "ok": true
+   },
+   {
+    "label": "與 matiec 逐週期一致(沒有 matiec 時略過)",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "07_8_timer_clock.png",
+    "caption": "計時器 ① qa 在 1 秒成立;qb 在恢復呼叫時立刻成立"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.4
+ },
+ {
+  "id": "AT-8.1",
+  "area": "S7-1200 機架與類比量程",
+  "order": 8,
+  "title": "液位槽範例:機架示意圖與通道綁定",
+  "ref": "手冊 7.5",
+  "steps": [
+   "「模擬」頁 →「試用:液位槽範例」",
+   "查看機架與通道綁定"
+  ],
+  "expect": [
+   "CPU 1214C + 4 個模組,12 個通道綁定到變數,組態沒有錯誤"
+  ],
+  "actual": [
+   "已綁定 12 / 64;CPU 1214C DC/DC/DC + SM 1221 DI16、SM 1222 DQ16、SM 1231 AI4、SM 1232 AQ2"
+  ],
+  "checks": [
+   {
+    "label": "12 個通道已綁定",
+    "ok": true
+   },
+   {
+    "label": "4 個模組",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "08_1_rack.png",
+    "caption": "S7-1200 機架 ① 機架示意圖,燈號 = 通道 ② 綁定的通道數 ③ I/O 用量"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.8
+ },
+ {
+  "id": "AT-8.2",
+  "area": "S7-1200 機架與類比量程",
+  "order": 8,
+  "title": "燈號跟著模擬:啟動後泵浦輸出燈亮,液位高時出料閥開",
+  "ref": "手冊 7.5",
+  "steps": [
+   "停止 / 急停 / 低液位設為正常,按啟動",
+   "類比輸入 AI_Level 拉到 50 %"
+  ],
+  "expect": [
+   "Q_Pump(%Q0.0)燈亮",
+   "液位 > 20 % → Q_Valve(%Q0.1)燈亮,閥開度輸出跟著液位"
+  ],
+  "actual": [
+   "AI_Level 50 % → 原始值 13824(27648 × 50 %);AQ_ValvePos = 13824"
+  ],
+  "checks": [
+   {
+    "label": "Q_Pump 燈亮",
+    "ok": true
+   },
+   {
+    "label": "Q_Valve 燈亮",
+    "ok": true
+   },
+   {
+    "label": "50 % = 原始值 13824",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "08_2_live.png",
+    "caption": "機架跟著模擬 ① 泵浦、出料閥輸出燈亮 ② 以工程值模擬類比輸入"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.7
+ },
+ {
+  "id": "AT-8.3",
+  "area": "S7-1200 機架與類比量程",
+  "order": 8,
+  "title": "類比換算:0 / 25 / 100 % 與超量程,以公式核對",
+  "ref": "手冊 7.5、10",
+  "steps": [
+   "依序輸入 0、25、100、110 %",
+   "以 27648 × 百分比 ÷ 100 自行計算比對"
+  ],
+  "expect": [
+   "原始值與手算相同;110 % 仍在量測範圍、標示超出"
+  ],
+  "actual": [
+   "0 % → 0、25 % → 6912、100 % → 27648、110 % → 30413"
+  ],
+  "checks": [
+   {
+    "label": "0 % = 0",
+    "ok": true
+   },
+   {
+    "label": "25 % = 6912",
+    "ok": true
+   },
+   {
+    "label": "100 % = 27648",
+    "ok": true
+   },
+   {
+    "label": "110 % = 30413",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 2
+ },
+ {
+  "id": "AT-8.4",
+  "area": "S7-1200 機架與類比量程",
+  "order": 8,
+  "title": "訊號斷線:通道紅燈、程式同一週期停機",
+  "ref": "手冊 7.5",
+  "steps": [
+   "泵浦運轉中按 AI_Level 的「斷線」"
+  ],
+  "expect": [
+   "原始值 -32768(低於量測範圍),通道燈紅、讀值標示斷線",
+   "泵浦與出料閥關閉、警報燈亮"
+  ],
+  "actual": [
+   "AI_Level = -32768;Q_Pump = FALSE、Q_Valve = false、Q_AlarmLamp = TRUE"
+  ],
+  "checks": [
+   {
+    "label": "斷線原始值 -32768",
+    "ok": true
+   },
+   {
+    "label": "泵浦停止、警報亮",
+    "ok": true
+   },
+   {
+    "label": "標示斷線",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "08_4_wirebreak.png",
+    "caption": "類比訊號斷線 ① 通道紅燈、警報燈亮 ② 斷線 / 下溢"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.9
+ },
+ {
+  "id": "AT-8.5",
+  "area": "S7-1200 機架與類比量程",
+  "order": 8,
+  "title": "組態與位址錯誤:指出是哪個插槽、哪個點位",
+  "ref": "手冊 10",
+  "steps": [
+   "`plc-st hw check` 檢查有 4 種錯誤的點位表",
+   "`plc-st hw address` 依機架自動配置沒有位址的點位表"
+  ],
+  "expect": [
+   "每個錯誤說明原因",
+   "自動配置的位址都在機架通道上"
+  ],
+  "actual": [
+   "檢查:機架組態 examples/rack/s7_1200_demo.json · 示範機架(原型組合) / Siemens SIMATIC S7-1200(CPU 韌體 V4.x,訂貨號 …40-0XB0) · Profile siemens-s7-1200 · 位址:S7 位元組定址(TIA Portal 寫法)"
+  ],
+  "checks": [
+   {
+    "label": "列出多個問題",
+    "ok": true
+   },
+   {
+    "label": "自動配置後匯出 TIA 標籤表",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st hw check examples/rack/s7_1200_demo.json --tags examples/rack/tank_mistakes.csv",
+    "exit": 0,
+    "out": "機架組態 examples/rack/s7_1200_demo.json · 示範機架(原型組合)\n  Siemens SIMATIC S7-1200(CPU 韌體 V4.x,訂貨號 …40-0XB0) · Profile siemens-s7-1200 · 位址:S7 位元組定址(TIA Portal 寫法)\n  位置      型號                I/O    位址             依據\n  CPU 內建  CPU 1214C DC/DC/DC  DI 14  %I0.0 – %I1.5    手冊\n                                DQ 10  %Q0.0 – %Q1.1    手冊\n                                AI 2   %IW64 – %IW66    手冊\n  插槽 2    SM 1221 DI16        DI 16  %I8.0 – %I9.7    手冊\n  插槽 3    SM 1222 DQ16        DQ 16  %Q12.0 – %Q13.7  推定\n  插槽 4    SM 1231 AI4         AI 4   %IW128 – %IW134  推定\n  插槽 5    SM 1232 AQ2         AQ 2   %QW144 – %QW146  推定\n  通道合計:DI 30 · DQ 26 · AI 6 · AQ 2\n  類比通道(量程 = 組態 analog;「預設」= 型錄第一個量程,待實機):\n…(共 35 列)\n  warning: line 12: hw: AI_Press 的 %IW129 與插槽 4 SM 1231 AI4 的類比通道對不齊:每個類比通道是一個 16 位元字(%IW128、%IW130),請以 INT 讀取 %IW128"
+   },
+   {
+    "cmd": "plc-st tags examples/rack/tank_unassigned.csv --format tia --rack examples/rack/s7_1200_demo.json -o <tmp>/t.xlsx",
+    "exit": 0,
+    "out": "warning: I_StartPB: 點位表未指定位址,依機架配置 %I0.0(CPU 1214C DC/DC/DC 內建 DI 通道 0)\nwarning: I_StopOk: 點位表未指定位址,依機架配置 %I0.1(CPU 1214C DC/DC/DC 內建 DI 通道 1)\nwarning: I_EStopOk: 點位表未指定位址,依機架配置 %I0.2(CPU 1214C DC/DC/DC 內建 DI 通道 2)\nwarning: I_LevelHigh: 點位表未指定位址,依機架配置 %I0.3(CPU 1214C DC/DC/DC 內建 DI 通道 3)\nwarning: I_LevelLow: 點位表未指定位址,依機架配置 %I0.4(CPU 1214C DC/DC/DC 內建 DI 通道 4)\nwarning: Q_Pump: 點位表未指定位址,依機架配置 %Q0.0(CPU 1214C DC/DC/DC 內建 DQ 通道 0)\nwarning: Q_Valve: 點位表未指定位址,依機架配置 %Q0.1(CPU 1214C DC/DC/DC 內建 DQ 通道 1)\nwarning: level: INT 輸入未指定位址,暫放 %MW0:依機架只自動配置 BOOL 數位點(數值點可能是 HMI 設定值或計數);若是類比輸入請在點位表填位址(機架空的 AI 通道:%IW64、%IW66、%IW128、%IW130…)\nwarning: sp_level: 點位表未指定位址,自動配置 %MW2\nwarning: sp_level: PLC 變數表沒有初值欄,初值 800 未匯出(請在啟動 OB100 指派)\nwrote <tmp>/t.xlsx (2319 bytes, 10 warnings)"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.8
+ },
+ {
+  "id": "AT-9.1",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "題庫 BM-02:情境全部通過,互鎖在每個週期檢查",
+  "ref": "手冊 8、14",
+  "steps": [
+   "載入正逆轉互鎖參考程式與情境",
+   "按「執行情境」"
+  ],
+  "expect": [
+   "PASS,顯示步驟數與檢查數",
+   "不變式(fwd 與 rev 不可同時)每個掃描週期檢查"
+  ],
+  "actual": [
+   "PASS · 14/14 步驟 · 26 項檢查;🛡 全域不變式 2 條(每個掃描週期檢查)"
+  ],
+  "checks": [
+   {
+    "label": "PASS",
+    "ok": true
+   },
+   {
+    "label": "有全域不變式",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "09_1_pass.png",
+    "caption": "情境測試通過 ① 步驟:設定 → 等待 → 預期 ② 測試結果 ③ 每個週期都檢查的不變式"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.4
+ },
+ {
+  "id": "AT-9.2",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "互鎖寫錯:指出哪個不變式、第幾個週期",
+  "ref": "手冊 8",
+  "steps": [
+   "把參考程式的互鎖條件拿掉(正轉中可直接逆轉)",
+   "執行同一份情境"
+  ],
+  "expect": [
+   "FAIL,指出違反的不變式與週期、不符的步驟"
+  ],
+  "actual": [
+   "FAIL step 正轉中按逆轉無效: ⚠ 正逆轉互鎖 違反 @第 9 週期 FAIL step 正轉中按逆轉無效: rev expected false got true FAIL step 放開逆轉: ⚠ 正逆轉互鎖 違反 @第 12 週期 FAIL step 等待中按逆轉無效: rev expected false got true FAIL step 等待中按逆轉無效: wait_lamp expected true got false FAIL step 兩方向同時按都不啟動: ⚠ 正逆轉互鎖 違反 @第"
+  ],
+  "checks": [
+   {
+    "label": "已改錯",
+    "ok": true
+   },
+   {
+    "label": "FAIL",
+    "ok": true
+   },
+   {
+    "label": "指出違反的不變式與週期",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "09_2_fail.png",
+    "caption": "互鎖寫錯被抓到 ① 違反的不變式與不符的步驟"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.4
+ },
+ {
+  "id": "AT-9.3",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "表格編輯與 JSON 來回,內容不遺失",
+  "ref": "手冊 8",
+  "steps": [
+   "表格新增一步並填寫",
+   "切到 JSON,再切回表格"
+  ],
+  "expect": [
+   "JSON 出現新步驟,其他欄位(不變式、回授)保留"
+  ],
+  "actual": [
+   "步驟 15 → 16;回授規則 4 條保留"
+  ],
+  "checks": [
+   {
+    "label": "多一步",
+    "ok": true
+   },
+   {
+    "label": "回授規則保留",
+    "ok": true
+   },
+   {
+    "label": "原有步驟內容不變",
+    "ok": true
+   },
+   {
+    "label": "回到表格仍是 16 步",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-9.4",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "CASE 狀態覆蓋率:列出沒走到的狀態並可跳到該行",
+  "ref": "手冊 8.1",
+  "steps": [
+   "夾具續作範例,只跑正常流程的情境",
+   "看覆蓋率卡片,點未覆蓋的狀態"
+  ],
+  "expect": [
+   "情境 PASS 但覆蓋率只有 5/7,列出 RESUME、ALARM",
+   "點一下跳到該分支"
+  ],
+  "actual": [
+   "PASS · 6/6 步驟 · 12 項檢查;CASE 狀態覆蓋率 ⚠ 5/7 個標籤 · 71.4% 2 個未覆蓋 整個情境期間每個 CASE 走過的標籤與 ELSE;FUNCTION_BLOCK 內的 CASE 合併所有實例。未覆蓋的狀態請補情境步驟(例如 restart 或設定輸入直接進入該狀態)。 clamp_resume 第 46 行;行 75,欄 1"
+  ],
+  "checks": [
+   {
+    "label": "情境 PASS",
+    "ok": true
+   },
+   {
+    "label": "覆蓋率 5/7",
+    "ok": true
+   },
+   {
+    "label": "列出 RESUME 與 ALARM",
+    "ok": true
+   },
+   {
+    "label": "跳到 RESUME 分支",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "09_4_coverage.png",
+    "caption": "CASE 狀態覆蓋率 ① 沒走到的狀態 ② 點狀態跳到該分支"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.4
+ },
+ {
+  "id": "AT-9.5",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "設備回授:煞車打開回授由規則模擬,停用規則 = 模擬故障",
+  "ref": "手冊 8.2",
+  "steps": [
+   "升降機煞車範例:Q_Brake → 延遲 → 回授輸入",
+   "執行情境(含停用回授的故障步驟)"
+  ],
+  "expect": [
+   "回授自動出現,情境通過",
+   "停用回授後程式逾時報警"
+  ],
+  "actual": [
+   "PASS · 15/15 步驟 · 55 項檢查;🔌 設備回授 4 條規則 · 觸發 31 次(煞車放開 13、下降到底 6、上升到頂 8、夾爪夾緊 4);⏩ 長時程:模擬 2 h 0 min 48 s(72,478 個掃描週期,快轉跳過 72,288 個,結果與逐週期相同);規則 4 條"
+  ],
+  "checks": [
+   {
+    "label": "PASS",
+    "ok": true
+   },
+   {
+    "label": "回授規則有觸發",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "09_5_feedback.png",
+    "caption": "設備回授規則 ① PLC 輸出 → 延遲 → 寫回輸入 ② 規則數"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.5
+ },
+ {
+  "id": "AT-9.6",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "指令列:--require-coverage 讓覆蓋率不足時失敗",
+  "ref": "手冊 8.1、13",
+  "steps": [
+   "同一支程式分別跑正常流程與完整情境"
+  ],
+  "expect": [
+   "正常流程 exit 1、完整情境 exit 0"
+  ],
+  "actual": [
+   "⚠ 未覆蓋狀態:clamp_resume 第 46 行 CASE st:E_Clamp#RESUME, E_Clamp#ALARM FAIL coverage: 71.4% < 100%;CASE 覆蓋率 7/7 個標籤(100%)"
+  ],
+  "checks": [
+   {
+    "label": "正常流程 exit 1",
+    "ok": true
+   },
+   {
+    "label": "完整情境 exit 0",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st test examples/clamp_resume.st examples/clamp_resume.happy.json --require-coverage",
+    "exit": 1,
+    "out": "PASS\nCASE 覆蓋率 5/7 個標籤(71.4%)\n⚠ 未覆蓋狀態:clamp_resume 第 46 行 CASE st:E_Clamp#RESUME, E_Clamp#ALARM\nFAIL coverage: 71.4% < 100%"
+   },
+   {
+    "cmd": "plc-st test examples/clamp_resume.st examples/clamp_resume.scenario.json --require-coverage",
+    "exit": 0,
+    "out": "PASS\nCASE 覆蓋率 7/7 個標籤(100%)"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-9.7",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "情境寫錯時先擋下,不會變成沒有檢查的 PASS",
+  "ref": "手冊 8.1、18.2",
+  "steps": [
+   "情境 JSON 把 `expect` 拼成 `expected`",
+   "表格欄位用了全形分號,按「執行情境」與「JSON」"
+  ],
+  "expect": [
+   "指出不認得的欄位並提示正確名稱",
+   "欄位標紅框、不執行、不切換,原本的內容不變"
+  ],
+  "actual": [
+   "① STError: step 啟動: unknown field 'expected' (did you mean 'expect'?); allowed: name, set, e",
+   "② STError: step 啟動: unknown field 'expected' (did you mean 'expect'?); allowed: name, set, expect, cycles, ms, observe, feedback, restart, invariants, todo (a name starting with _ is a comment)"
+  ],
+  "checks": [
+   {
+    "label": "提示正確欄位名稱",
+    "ok": true
+   },
+   {
+    "label": "仍在表格模式、內容不變、沒有執行",
+    "ok": true
+   },
+   {
+    "label": "說明有欄位格式錯誤",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "09_7_invalid.png",
+    "caption": "情境表格 ① 紅框:分號要用半形"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.8
+ },
+ {
+  "id": "AT-9.8",
+  "area": "情境測試與覆蓋率",
+  "order": 9,
+  "title": "改了程式之後,舊的 PASS 會標示過期",
+  "ref": "手冊 8.1",
+  "steps": [
+   "情境通過後修改程式",
+   "再執行一次"
+  ],
+  "expect": [
+   "狀態列改為「結果已過期」",
+   "重跑後顯示新的結果"
+  ],
+  "actual": [
+   "✔ 情境 PASS 4/4 → ⚠ 情境結果已過期,請重跑 → ✘ 情境 FAIL 1"
+  ],
+  "checks": [
+   {
+    "label": "先通過",
+    "ok": true
+   },
+   {
+    "label": "標示過期",
+    "ok": true
+   },
+   {
+    "label": "重跑後不通過",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "09_8_stale.png",
+    "caption": "改程式之後 ① 狀態列:結果已過期 ② 舊結果變淡並註明"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.6
+ },
+ {
+  "id": "AT-10.1",
+  "area": "匯出到各廠牌",
+  "order": 10,
+  "title": "六種格式可用性與下載內容",
+  "ref": "手冊 9",
+  "steps": [
+   "載入正逆轉互鎖程式,開「匯出」頁",
+   "逐一下載 6 種格式"
+  ],
+  "expect": [
+   "每張卡片顯示可匯出或警告數",
+   "檔案內容是各廠牌的格式"
+  ],
+  "actual": [
+   "plcopen ✔ 可匯出、scl ✔ 可匯出、l5x ⚠ 2 警告、gxworks ✔ 可匯出、sysmac ✔ 可匯出、st ✔ 可匯出;program.xml 1,833 bytes、program.scl 1,222 bytes、program.L5X 2,605 bytes、program.txt 726 bytes、program.txt 703 bytes、program.st 600 bytes"
+  ],
+  "checks": [
+   {
+    "label": "6 種格式都可匯出",
+    "ok": true
+   },
+   {
+    "label": "plcopen 內容正確",
+    "ok": true
+   },
+   {
+    "label": "scl 內容正確",
+    "ok": true
+   },
+   {
+    "label": "l5x 內容正確",
+    "ok": true
+   },
+   {
+    "label": "gxworks 內容正確",
+    "ok": true
+   },
+   {
+    "label": "sysmac 內容正確",
+    "ok": true
+   },
+   {
+    "label": "st 內容正確",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "10_1_cards.png",
+    "caption": "匯出頁 ① 六種格式:可匯出、警告數、方言說明 ② 現場假設檢核卡"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.6
+ },
+ {
+  "id": "AT-10.2",
+  "area": "匯出到各廠牌",
+  "order": 10,
+  "title": "Siemens SCL:PROGRAM 轉成 FB + 背景資料塊 + OB",
+  "ref": "手冊 9.1",
+  "steps": [
+   "按 SCL 卡片的「預覽」"
+  ],
+  "expect": [
+   "預覽含 FUNCTION_BLOCK、DATA_BLOCK、ORGANIZATION_BLOCK",
+   "計時器改為 TON_TIME / IEC_TIMER 寫法"
+  ],
+  "actual": [
+   "預覽 program.scl(49 行);FUNCTION_BLOCK \"FwdRevInterlock_FB\"、DATA_BLOCK \"FwdRevInterlock_DB\"、ORGANIZATION_BLOCK \"FwdRevInterlock\""
+  ],
+  "checks": [
+   {
+    "label": "FB + DB + OB",
+    "ok": true
+   },
+   {
+    "label": "計時器為 TOF_TIME",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "10_2_scl.png",
+    "caption": "SCL 預覽 ① TIA Portal 可匯入的 SCL"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.5
+ },
+ {
+  "id": "AT-10.3",
+  "area": "匯出到各廠牌",
+  "order": 10,
+  "title": "PLCopen XML 通過 TC6 官方 XSD 驗證",
+  "ref": "手冊 9",
+  "steps": [
+   "匯出 5 支程式(含多 POU、列舉、結構)為 PLCopen XML 並驗證"
+  ],
+  "expect": [
+   "5 支都通過 XSD"
+  ],
+  "actual": [
+   "5 / 5 支通過 PLCopen TC6 XSD"
+  ],
+  "checks": [
+   {
+    "label": "reference.st",
+    "ok": true
+   },
+   {
+    "label": "lift4.st",
+    "ok": true
+   },
+   {
+    "label": "enum_station.st",
+    "ok": true
+   },
+   {
+    "label": "struct_export.st",
+    "ok": true
+   },
+   {
+    "label": "geothermal.st",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st export plc_st/benchmark_tasks/02_fwd_rev_interlock/reference.st --format plcopen --validate -o <tmp>/x.xml",
+    "exit": 0,
+    "out": "schema: OK (PLCopen TC6 v2.01)"
+   },
+   {
+    "cmd": "plc-st export examples/multiaxis/lift4.st --format plcopen --validate -o <tmp>/x.xml",
+    "exit": 0,
+    "out": "schema: OK (PLCopen TC6 v2.01)\ninfo: 程式列出 6 項現場電氣 / 接線假設,匯入實機前請逐項確認(plc-st assumptions examples/multiaxis/lift4.st)"
+   },
+   {
+    "cmd": "plc-st export examples/enum_station.st --format plcopen --validate -o <tmp>/x.xml",
+    "exit": 0,
+    "out": "schema: OK (PLCopen TC6 v2.01)"
+   },
+   {
+    "cmd": "plc-st export examples/struct_export.st --format plcopen --validate -o <tmp>/x.xml",
+    "exit": 0,
+    "out": "schema: OK (PLCopen TC6 v2.01)"
+   },
+   {
+    "cmd": "plc-st export examples/geothermal/geothermal.st --format plcopen --validate -o <tmp>/x.xml",
+    "exit": 0,
+    "out": "schema: OK (PLCopen TC6 v2.01)\ninfo: 程式列出 23 項現場電氣 / 接線假設,匯入實機前請逐項確認(plc-st assumptions examples/geothermal/geothermal.st)"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-10.4",
+  "area": "匯出到各廠牌",
+  "order": 10,
+  "title": "不能匯出的格式:說明原因,不輸出錯的檔案",
+  "ref": "手冊 9.3",
+  "steps": [
+   "載入四柱升降平台(FB 實例陣列)",
+   "看 L5X、GX Works3、Sysmac 卡片"
+  ],
+  "expect": [
+   "標示不支援並說明原因,下載鈕停用",
+   "SCL、PLCopen 仍可匯出"
+  ],
+  "actual": [
+   "l5x:export l5x: 標籤 ax 陣列須 ≤3 維且下界為 0(Logix 陣列從 0 起算);gxworks:export gxworks: 含自訂 FUNCTION/FUNCTION_BLOCK,此格式尚未支援(TYPE STRUCT 已支援;FUNCTION/FUN;sysmac:export sysmac: 含自訂 FUNCTION/FUNCTION_BLOCK,此格式尚未支援(TYPE STRUCT 已支援;FUNCTION/FUNC"
+  ],
+  "checks": [
+   {
+    "label": "SCL、PLCopen 可匯出",
+    "ok": true
+   },
+   {
+    "label": "不支援的格式都有原因",
+    "ok": true
+   },
+   {
+    "label": "下載鈕停用",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "10_4_unsupported.png",
+    "caption": "不支援的格式 ① 不支援的原因 ② 仍可匯出的格式"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.8
+ },
+ {
+  "id": "AT-10.5",
+  "area": "匯出到各廠牌",
+  "order": 10,
+  "title": "現場電氣 / 接線假設檢核卡:邏輯改變要重新確認",
+  "ref": "手冊 9.4",
+  "steps": [
+   "載入有假設註解的輸送線程式",
+   "全部勾選,重新整理頁面",
+   "改一行邏輯"
+  ],
+  "expect": [
+   "勾選會記住",
+   "程式邏輯改變 → 勾選全部清除"
+  ],
+  "actual": [
+   "6 / 6 已確認 → 重新整理保留 → 改 T#3s 為 T#4s 後 0 / 6 已確認"
+  ],
+  "checks": [
+   {
+    "label": "6 / 6 已確認",
+    "ok": true
+   },
+   {
+    "label": "重新整理後保留",
+    "ok": true
+   },
+   {
+    "label": "改邏輯後 0 / 6",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "10_5_assumptions.png",
+    "caption": "現場假設檢核卡 ① 匯入實機前逐項確認"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 4.5
+ },
+ {
+  "id": "AT-10.6",
+  "area": "匯出到各廠牌",
+  "order": 10,
+  "title": "位址依機架:匯出頁核對程式位址,標籤表附量程",
+  "ref": "手冊 9.2、10",
+  "steps": [
+   "地熱輔機程式 + 機架組態,匯出 TIA 標籤表與 SCL(指令列)"
+  ],
+  "expect": [
+   "標籤表 24 點,位址都在機架通道",
+   "SCL 檔頭附現場假設"
+  ],
+  "actual": [
+   "交叉檢查:沒有問題(位址都在模組的通道上、種類與型別相符、沒有重複);SCL 467 行"
+  ],
+  "checks": [
+   {
+    "label": "位址檢查 0 問題",
+    "ok": true
+   },
+   {
+    "label": "標籤表為 xlsx",
+    "ok": true
+   },
+   {
+    "label": "SCL 附安全責任說明",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geothermal/rack.json -o <tmp>/g.xlsx",
+    "exit": 0,
+    "out": "wrote <tmp>/g.xlsx (3477 bytes, 0 warnings)"
+   },
+   {
+    "cmd": "plc-st hw check examples/geothermal/rack.json --tags examples/geothermal/geothermal.csv",
+    "exit": 0,
+    "out": "機架組態 examples/geothermal/rack.json · 小型地熱發電示範機組輔機控制(匿名示範)\n  Siemens SIMATIC S7-1200(CPU 韌體 V4.x,訂貨號 …40-0XB0) · Profile siemens-s7-1200 · 位址:S7 位元組定址(TIA Portal 寫法)\n  位置      型號                I/O    位址             依據\n  CPU 內建  CPU 1214C DC/DC/DC  DI 14  %I0.0 – %I1.5    手冊\n…(共 22 列)\n交叉檢查:沒有問題(位址都在模組的通道上、種類與型別相符、沒有重複)"
+   },
+   {
+    "cmd": "plc-st export examples/geothermal/geothermal.st --format scl -o <tmp>/g.scl",
+    "exit": 0,
+    "out": "warning: line 41: enumeration E_Plant: TIA Portal has no user-defined enumeration types; the SCL export writes each value as an integer literal with the name in a comment (alternatively define the values as constants in the PLC tag table)\nwarning: line 47: enumeration E_Pump: TIA Portal has no user-defined enumeration types; the SCL export writes each value as an integer literal with the name in a comment (alternatively define the values as constants in the PLC tag table)\nwarning: line 373: in TIA Portal absolute addresses belong in the PLC tag table; the SCL export moves located variables there\ninfo: 程式列出 23 項現場電氣 / 接線假設,匯入實機前請逐項確認(plc-st assumptions examples/geothermal/geothermal.st)"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-10.7",
+  "area": "匯出到各廠牌",
+  "order": 10,
+  "title": "Rockwell L5X:運轉中斷電再上電,馬達不會自己重新啟動",
+  "ref": "手冊 9.2、實機驗證清單 HV-R13",
+  "steps": [
+   "匯出急停復歸程式(BM-10)為 L5X 並預覽",
+   "以「標籤斷電保留」的條件,在 29 題題庫的情境中逐步斷電再上電,和 IEC 程式比對"
+  ],
+  "expect": [
+   "`MainRoutine` 開頭有第一次掃描設回初值的區塊",
+   "復電後每個輸出都和 IEC 程式相同"
+  ],
+  "actual": [
+   "IF S:FS THEN safety_ok := 0; motor := 0; estop_lamp := 0; flash := 0; END_IF;;題庫斷電比對:Ran 3 tests OK"
+  ],
+  "checks": [
+   {
+    "label": "safety_ok、motor 設回 0",
+    "ok": true
+   },
+   {
+    "label": "題庫逐步斷電比對全部相同",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "10_7_l5x_first_scan.png",
+    "caption": "Rockwell L5X ① L5X 預覽:第一次掃描把非 RETAIN 變數設回初值"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 2.3
+ },
+ {
+  "id": "AT-11.1",
+  "area": "廠內文件檢索(RAG)",
+  "order": 11,
+  "title": "範例廠內 SOP:載入、查詢命中正確段落",
+  "ref": "手冊 11",
+  "steps": [
+   "「文件」頁 →「載入範例廠內 SOP」",
+   "查詢「堵料光電遮斷多久要停機?」"
+  ],
+  "expect": [
+   "2 份文件加入索引",
+   "第一筆命中包含「5 秒」的規定"
+  ],
+  "actual": [
+   "0.193 [SOP-CV-02_二號輸送線啟停.md] …- **堵料**:CV2 運轉中 `I_JamPE` 連續遮斷 **5 s** → 視為堵料,全線立即停止並警報;遮斷未滿 5 s 就恢復則重新計時。 - **警報保持**:原因消失後警報仍保持;排除原因後按復歸才清除並回到停止狀態,須再按啟動依序啟動(不自動再啟動)。 - 堵料停機後光電仍被遮斷表示物料尚未清除,此時按復歸**無效**;"
+  ],
+  "checks": [
+   {
+    "label": "兩份文件",
+    "ok": true
+   },
+   {
+    "label": "第一筆提到堵料與 5 秒",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "11_1_rag.png",
+    "caption": "文件檢索 ① 已索引的文件 ② 檢索結果與來源、相似度"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-11.2",
+  "area": "廠內文件檢索(RAG)",
+  "order": 11,
+  "title": "上傳 Markdown、Word、Big5 文字檔;損壞的檔案說明原因",
+  "ref": "手冊 11",
+  "steps": [
+   "一次選 4 個檔案上傳(其中一個損壞)",
+   "查詢只出現在 Word 檔的內容"
+  ],
+  "expect": [
+   "3 份加入、1 份說明原因",
+   "查得到 Word 檔內容"
+  ],
+  "actual": [
+   "索引共 3 個片段 · 1 份沒有加入 — 損壞.docx:不是有效的 Word 文件(.docx):檔案損壞、有密碼保護,或其實是舊版 .doc;請用 Word 另存成 .docx;命中:0.587 [軸承溫度.docx] 軸承溫度高於 75 度時,循環水泵必須立即停機。"
+  ],
+  "checks": [
+   {
+    "label": "測試用 Word 檔已建立",
+    "ok": true
+   },
+   {
+    "label": "3 份加入、1 份說明",
+    "ok": true
+   },
+   {
+    "label": "命中 Word 檔內容",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "11_2_upload.png",
+    "caption": "上傳文件 ① 哪一份沒有加入、為什麼 ② 成功加入的文件 ③ Word 檔內容可檢索"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.4
+ },
+ {
+  "id": "AT-12.1",
+  "area": "綜合範例",
+  "order": 12,
+  "title": "四柱同步升降平台:三個 POU 驗證、38 步整合情境、機架與 SCL",
+  "ref": "手冊 15",
+  "steps": [
+   "工作區範例「四柱同步升降平台」→ 逐一驗證",
+   "「測試」頁再跑一次",
+   "「匯出」頁看 SCL"
+  ],
+  "expect": [
+   "單元 14/14、整合 38/38、CASE 14/14",
+   "52 點點位表與機架一起套用"
+  ],
+  "actual": [
+   "E_AxisState、FB_Axis 14 步 PASS、Lift4 38 步 PASS;PASS · 38/38 步驟 · 298 項檢查;🔌 設備回授 21 條規則 · 觸發 438 次(鎖銷1 30、伺服1 30、煞車1 30、上極限1 9、下極限1 11、鎖銷2 30、伺服2 30、煞車2 28、上極限2 7、下極限2 11、鎖銷3 30、伺服3 30、煞車3 30、上極限3 9、下極限3 11、鎖銷4 30、伺服4 30、煞車4 30、上極限4 9、下極限4 11、給油壓力;機架 已綁定 52 / 62"
+  ],
+  "checks": [
+   {
+    "label": "合併 = examples/multiaxis/lift4.st",
+    "ok": true
+   },
+   {
+    "label": "整合情境 PASS 38/38",
+    "ok": true
+   },
+   {
+    "label": "機架通道已綁定",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "12_1_lift4.png",
+    "caption": "四柱升降平台 ① TYPE / FB / PROGRAM 全部通過 ② 整合情境 38 步"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 3.8
+ },
+ {
+  "id": "AT-12.2",
+  "area": "綜合範例",
+  "order": 12,
+  "title": "地熱輔機:依控制規格驗證、模擬 8 小時、改錯的程式被抓到",
+  "ref": "手冊 16",
+  "steps": [
+   "工作區範例「小型地熱輔機」→ 逐一驗證",
+   "指令列對合併檔套用規格互鎖再測",
+   "把「先停泵才關主汽閥」的錯誤版本拿來測"
+  ],
+  "expect": [
+   "4 個 FB + 主程式全部通過,模擬 8 h 以上",
+   "錯誤版本不通過"
+  ],
+  "actual": [
+   "FB_Separator 20 步、FB_PlantMaster 48 步、FB_CoolingWaterPumpSet 23 步、FB_CoolingTower 16 步、GeoAux 67 步;模擬 8 h 17 min 49 s(298,690 個掃描週期;快轉跳過 298,209 個 = 99.84%)· 耗時 0.14 s;錯誤版本 exit 1"
+  ],
+  "checks": [
+   {
+    "label": "合併 = geothermal.st",
+    "ok": true
+   },
+   {
+    "label": "含規格互鎖 PASS",
+    "ok": true
+   },
+   {
+    "label": "設定值 85 → 95 的版本不通過",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st test examples/geothermal/geothermal.st examples/geothermal/geothermal.scenario.json --spec examples/geothermal/03_final.spec.json --require-coverage",
+    "exit": 0,
+    "out": "模擬 8 h 17 min 49 s(298,690 個掃描週期;快轉跳過 298,209 個 = 99.84%)· 耗時 0.14 s\n設備回授 5 條規則 · 觸發 57 次(主汽閥開到位 16、主汽閥關到位 19、泵1建壓 18、泵2建壓 2、補水後水位恢復 2)\n類比通道:SeparatorLevel 4-20mA(0…27648 = 4…20 mA) → 0…100 %;SeparatorPressure 4-20mA(0…27648 = 4…20 mA) → 0…10 bar;ReturnWaterTemperature 4-20mA(0…27648 = 4…20 mA) → 0…100 °C\nPASS\nCASE 覆蓋率 10/10 個標籤(100%)\n說明:[PlantMaster] 互鎖「AlarmLampOnAnyAlarm」引用晚一個掃描週期的單元間訊號(CoolingTowerAlarm、CoolingWaterPumpAlarm),整合情境不逐週期檢查(單元情境仍會檢查)"
+   },
+   {
+    "cmd": "plc-st test <tmp>/bad.st examples/geothermal/geothermal.scenario.json --spec examples/geothermal/03_final.spec.json",
+    "exit": 1,
+    "out": "模擬 8 h 17 min 49 s(298,690 個掃描週期;快轉跳過 298,246 個 = 99.85%)· 耗時 0.13 s\n設備回授 5 條規則 · 觸發 50 次(主汽閥開到位 14、主汽閥關到位 16、泵1建壓 16、泵2建壓 2、補水後水位恢復 2)\n類比通道:SeparatorLevel 4-20mA(0…27648 = 4…20 mA) → 0…100 %;SeparatorPressure 4-20mA(0…27648 = 4…20 mA) → 0…10 bar;ReturnWaterTemperature 4-20mA(0…27648 = 4…20 mA) → 0…100 °C\nFAIL step 液位升到 86 %:同一個週期關主汽閥、開排水閥、警報: ⚠ 水不能進汽輪機:高高液位 / 高壓時主汽閥必關(需求第 1 點,跨單元) violated at cycle 289482\nFAIL step 液位升到 86 %:同一個週期關主汽閥、開排水閥、警報: ⚠ 規格:Separator:TripOnHighLevelOrPressure violated at cycle 289482\n…(共 22 列)\n說明:[PlantMaster] 互鎖「AlarmLampOnAnyAlarm」引用晚一個掃描週期的單元間訊號(CoolingTowerAlarm、CoolingWaterPumpAlarm),整合情境不逐週期檢查(單元情境仍會檢查)"
+   }
+  ],
+  "shots": [
+   {
+    "file": "12_2_geo.png",
+    "caption": "地熱輔機工作區 ① 四個 FB + 自動接線主程式 ② 整合情境 67 步、模擬 8 小時"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 3
+ },
+ {
+  "id": "AT-13.1",
+  "area": "版面、主題與可用性",
+  "order": 13,
+  "title": "手機(Pixel 7):所有頁籤都不必左右捲動,可切換程式碼",
+  "ref": "手冊 12",
+  "steps": [
+   "以手機尺寸與觸控開啟",
+   "逐一開啟 7 個頁籤",
+   "切到「程式碼」並執行模擬"
+  ],
+  "expect": [
+   "每一頁寬度都在畫面內",
+   "模擬與 I/O 面板可用"
+  ],
+  "actual": [
+   "412×839:7 頁都沒有水平溢出;觸控切換 start → motor = TRUE"
+  ],
+  "checks": [
+   {
+    "label": "7 個頁籤都沒有水平溢出",
+    "ok": true
+   },
+   {
+    "label": "觸控切換輸入有效",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "13_1_mobile.png",
+    "caption": "手機版 ① 觸控開關與燈號 ② 下方導覽列"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 3.9
+ },
+ {
+  "id": "AT-13.2",
+  "area": "版面、主題與可用性",
+  "order": 13,
+  "title": "寬螢幕雙頁籤:模擬與測試並排",
+  "ref": "手冊 12",
+  "steps": [
+   "1920 × 1080 開啟,按「雙頁籤」",
+   "右欄選「測試」"
+  ],
+  "expect": [
+   "兩個頁籤同時顯示、不重疊"
+  ],
+  "actual": [
+   "模擬 725–1310 px、測試 1322–1908 px"
+  ],
+  "checks": [
+   {
+    "label": "兩欄並排不重疊",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "13_2_dual.png",
+    "caption": "雙頁籤(1920 × 1080) ① 左:模擬 ② 右:測試 ③ 雙頁籤開關"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.1
+ },
+ {
+  "id": "AT-13.3",
+  "area": "版面、主題與可用性",
+  "order": 13,
+  "title": "深色主題:文字對比符合 WCAG AA(4.5:1)",
+  "ref": "手冊 12",
+  "steps": [
+   "切換為深色主題",
+   "計算主要文字與背景的對比"
+  ],
+  "expect": [
+   "每一組都 ≥ 4.5,重新整理後保留"
+  ],
+  "actual": [
+   "#tab_gen h2 14.18、#tab_gen label 7.02、#tab_gen .hint 7.02、#gutter div 14.18、#nav button.on 6.06、#nav button:not(.on):not(.mcode) 7.02、#gensafe 12.26、#st_chk 7.22",
+   "最低 6.06:1(8 組)"
+  ],
+  "checks": [
+   {
+    "label": "對比都 ≥ 4.5",
+    "ok": true
+   },
+   {
+    "label": "重新整理後仍是深色",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "13_3_dark.png",
+    "caption": "深色主題"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 1.6
+ },
+ {
+  "id": "AT-13.4",
+  "area": "版面、主題與可用性",
+  "order": 13,
+  "title": "只用鍵盤操作:編輯、檢查、模擬",
+  "ref": "手冊 12、18.3",
+  "steps": [
+   "游標在編輯器,Tab 縮排、Ctrl + / 註解",
+   "Ctrl + Shift + Enter 檢查、Ctrl + Enter 執行",
+   "Esc 後 Tab 離開編輯器"
+  ],
+  "expect": [
+   "每個快捷鍵都有作用,焦點不會被困在編輯器"
+  ],
+  "actual": [
+   "註解 / 取消註解、檢查、執行都可用鍵盤完成;焦點可離開編輯器"
+  ],
+  "checks": [
+   {
+    "label": "Ctrl + / 註解",
+    "ok": true
+   },
+   {
+    "label": "Ctrl + Enter 執行並切到模擬頁",
+    "ok": true
+   },
+   {
+    "label": "Esc 後 Tab 離開編輯器",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.7
+ },
+ {
+  "id": "AT-13.5",
+  "area": "版面、主題與可用性",
+  "order": 13,
+  "title": "隱私:取消「記住程式碼草稿」立即清除;API Key 從不儲存",
+  "ref": "手冊 12",
+  "steps": [
+   "輸入程式、規格需求與 API Key",
+   "取消「記住程式碼草稿」並重新整理"
+  ],
+  "expect": [
+   "瀏覽器儲存空間沒有程式、需求與金鑰"
+  ],
+  "actual": [
+   "取消勾選後 localStorage 沒有程式碼、需求文字與金鑰"
+  ],
+  "checks": [
+   {
+    "label": "勾選時會記住程式草稿",
+    "ok": true
+   },
+   {
+    "label": "金鑰沒有存",
+    "ok": true
+   },
+   {
+    "label": "取消後程式與需求都清除",
+    "ok": true
+   },
+   {
+    "label": "重新整理後不還原",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 2.3
+ },
+ {
+  "id": "AT-13.6",
+  "area": "版面、主題與可用性",
+  "order": 13,
+  "title": "手機上編輯並執行情境:每一步直式顯示",
+  "ref": "手冊 8、12",
+  "steps": [
+   "以手機尺寸開啟「測試」頁",
+   "改步驟 1 的設定輸入,執行情境",
+   "把步驟 2 的預期輸出改成錯的,再執行一次"
+  ],
+  "expect": [
+   "名稱、設定輸入、等待、預期輸出都看得到也改得了",
+   "全部通過",
+   "步驟 2 下方顯示失敗與實際值"
+  ],
+  "actual": [
+   "欄寬 238 / 262 / 58 / 262 px;步驟 2:失敗 @700 ms✘ motor=FALSE (預期 TRUE)"
+  ],
+  "checks": [
+   {
+    "label": "名稱、設定輸入、預期輸出欄都有 180 px 以上",
+    "ok": true
+   },
+   {
+    "label": "沒有水平捲動",
+    "ok": true
+   },
+   {
+    "label": "修改後的情境通過",
+    "ok": true
+   },
+   {
+    "label": "步驟 2 顯示失敗與實際值",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [
+   {
+    "file": "13_6_mobile_test.png",
+    "caption": "手機版情境測試 ① 一步一塊:名稱、設定輸入、等待、預期輸出 ② 這一步的結果"
+   }
+  ],
+  "pass": true,
+  "error": null,
+  "sec": 5
+ },
+ {
+  "id": "AT-14.1",
+  "area": "指令列與實務題庫",
+  "order": 14,
+  "title": "從需求到匯出:一條龍指令列流程",
+  "ref": "手冊 13",
+  "steps": [
+   "`tags` 轉 VAR",
+   "`generate`(mock)",
+   "`check` → `test` → `export`"
+  ],
+  "expect": [
+   "每一步 exit 0,最後得到 SCL"
+  ],
+  "actual": [
+   "generate(mock,離線示範)→ check → test PASS → export SCL,全部 exit 0"
+  ],
+  "checks": [
+   {
+    "label": "情境通過",
+    "ok": true
+   },
+   {
+    "label": "SCL 有內容",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st generate \"按 start 啟動 motor 並自保持,按 stop 停止\" --tags <tmp>/p.csv --provider mock --scenario <tmp>/s.json -o <tmp>/m.st",
+    "exit": 0,
+    "out": "info: auto-repair used 1 round(s)"
+   },
+   {
+    "cmd": "plc-st check <tmp>/m.st",
+    "exit": 0,
+    "out": ""
+   },
+   {
+    "cmd": "plc-st test <tmp>/m.st <tmp>/s.json",
+    "exit": 0,
+    "out": "PASS"
+   },
+   {
+    "cmd": "plc-st export <tmp>/m.st --format scl -o <tmp>/m.scl",
+    "exit": 0,
+    "out": "info: 程式列出 3 項現場電氣 / 接線假設,匯入實機前請逐項確認(plc-st assumptions <tmp>/m.st)"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.9
+ },
+ {
+  "id": "AT-14.2",
+  "area": "指令列與實務題庫",
+  "order": 14,
+  "title": "`run`:輸入事件與週期記錄",
+  "ref": "手冊 13",
+  "steps": [
+   "執行 60 週期,指定輸入事件並輸出 CSV"
+  ],
+  "expect": [
+   "CSV 每列一個週期,數值正確;型別不符的值被拒絕"
+  ],
+  "actual": [
+   "cycle,time_ms,start,stop,motor,cnt ;第 3 週期 3,30,True,False,True,0 ;error: start is BOOL; cannot set it to 'on'"
+  ],
+  "checks": [
+   {
+    "label": "61 列(含表頭)",
+    "ok": true
+   },
+   {
+    "label": "第 3 週期 motor = True",
+    "ok": true
+   },
+   {
+    "label": "start=on 被拒絕並說明",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st run examples/motor.st --cycles 60 --at 2:start=TRUE --at 40:start=FALSE --trace <tmp>/r.csv",
+    "exit": 0,
+    "out": ""
+   },
+   {
+    "cmd": "plc-st run examples/motor.st --cycles 1 --set start=on",
+    "exit": 1,
+    "out": "error: start is BOOL; cannot set it to 'on'"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.6
+ },
+ {
+  "id": "AT-14.3",
+  "area": "指令列與實務題庫",
+  "order": 14,
+  "title": "實務工控題庫 30 題:參考解全部通過",
+  "ref": "手冊 14",
+  "steps": [
+   "`plc-st bench`"
+  ],
+  "expect": [
+   "30 / 30 通過(點位一致、檢查、情境含逐週期互鎖、≥ 3 種廠牌匯出)"
+  ],
+  "actual": [
+   "30 題;通過 30,失敗 0"
+  ],
+  "checks": [
+   {
+    "label": "30 題通過、失敗 0",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st bench",
+    "exit": 0,
+    "out": "PASS  BM-01  馬達啟停自保持 + 過載跳脫與復歸  [匯出 5/5: plcopen✓ scl✓ l5x✓ gxworks✓ sysmac✓]\nPASS  BM-02  馬達正逆轉互鎖 + 換向停頓時間  [匯出 5/5: plcopen✓ scl✓ l5x✓ gxworks✓ sysmac✓]\nPASS  BM-03  星-三角降壓啟動  [匯出 5/5: plcopen✓ scl✓ l5x✓ gxworks✓ sysmac✓]\nPASS  BM-04  十字路口交通號誌 + 夜間閃黃  [匯出 5/5: plcopen✓ scl✓ l5x✓ gxworks✓ sysmac✓]\nPASS  BM-05  水塔液位回差控制 + 高低警報與感測器故障  [匯出 5/5: plcopen✓ scl✓ l5x✓ gxworks✓ sysmac✓]\nPASS  BM-06  輸送帶金屬件分揀(FIFO 追蹤)  [匯出 5/5: plcopen✓ scl✓ l5x✓ gxworks✓ sysmac✓]\n…(共 32 列)\n30 題;通過 30,失敗 0"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.1
+ },
+ {
+  "id": "AT-14.4",
+  "area": "指令列與實務題庫",
+  "order": 14,
+  "title": "評測工具流程(mock)與現場假設清單",
+  "ref": "手冊 13、14",
+  "steps": [
+   "`plc-st eval --provider mock` 跑一題",
+   "`plc-st assumptions` 列出現場假設"
+  ],
+  "expect": [
+   "產生報告檔(mock 只驗證流程,不算評測結果)",
+   "列出 6 項假設與行號"
+  ],
+  "actual": [
+   "eval 流程完成(mock provider 只驗證流程);現場電氣 / 接線假設 6 項(上機前請逐項到現場確認接線與設定):"
+  ],
+  "checks": [
+   {
+    "label": "報告檔已產生",
+    "ok": true
+   },
+   {
+    "label": "6 項假設",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st eval --provider mock --model demo --cases TC-01 --out <tmp>/e.md",
+    "exit": 0,
+    "out": "demo: 1/1 PASS\nreport: <tmp>/e.md/20261224_095720/report.md\n[demo] run 1/1 TC-01 PASS rounds=1 0.0s"
+   },
+   {
+    "cmd": "plc-st assumptions examples/sop_conveyor.st",
+    "exit": 0,
+    "out": "現場電氣 / 接線假設 6 項(上機前請逐項到現場確認接線與設定):\n  [ ] 第 10 行  啟動、復歸按鈕為常開(NO)接點:按下 = TRUE\n  [ ] 第 11 行  停止按鈕為常閉(NC)接線:未按 = TRUE,按下或斷線 = FALSE → 全線依序停止\n  [ ] 第 12 行  急停由安全繼電器以硬體切斷三台馬達電源;I_EStopOk 接安全繼電器輔助接點,正常 = TRUE\n  [ ] 第 13 行  三台過載繼電器的輔助接點為常閉:正常 = TRUE,跳脫或斷線 = FALSE\n  [ ] 第 14 行  堵料光電為遮光動作(遮斷 = TRUE),輸出型式(PNP / NPN)與 PLC 輸入模組相符\n  [ ] 第 15 行  馬達接觸器沒有回授接點:程式以輸出狀態代表運轉,不偵測接觸器熔著或未吸合"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.4
+ },
+ {
+  "id": "AT-14.5",
+  "area": "指令列與實務題庫",
+  "order": 14,
+  "title": "錯誤輸入:說明清楚、exit 1,沒有 Python 錯誤堆疊",
+  "ref": "手冊 17",
+  "steps": [
+   "不存在的檔案、壞掉的 JSON、資料夾當檔案、二進位檔、未知 Profile"
+  ],
+  "expect": [
+   "都以 error: 開頭說明,沒有 Traceback"
+  ],
+  "actual": [
+   "error: 找不到檔案:no_such_file.st / error: bad scenario JSON: Expecting value: line 1 column 12 (char 11) / error: examples 是資料夾,需要檔案 / error: pic.csv:無法辨識文字編碼或不是文字檔(支援 UTF-8、有 BOM 的 UTF-16、Big5);請另存成 UTF-8 / error: unknown profile 'abb'; available: iec, codesys, siemens-s7-1200 / error: 機架組態不是合法的 JSON:Expecting value: line 1 column 12 (char 11) / error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)"
+  ],
+  "checks": [
+   {
+    "label": "check no_such_file.st",
+    "ok": true
+   },
+   {
+    "label": "test examples/motor.st",
+    "ok": true
+   },
+   {
+    "label": "check examples",
+    "ok": true
+   },
+   {
+    "label": "tags /tmp/plcst-at-YYqe4K/pic.csv",
+    "ok": true
+   },
+   {
+    "label": "check examples/motor.st",
+    "ok": true
+   },
+   {
+    "label": "hw check",
+    "ok": true
+   },
+   {
+    "label": "spec check",
+    "ok": true
+   }
+  ],
+  "cmds": [
+   {
+    "cmd": "plc-st check no_such_file.st",
+    "exit": 1,
+    "out": "error: 找不到檔案:no_such_file.st"
+   },
+   {
+    "cmd": "plc-st test examples/motor.st <tmp>/bad.json",
+    "exit": 1,
+    "out": "error: bad scenario JSON: Expecting value: line 1 column 12 (char 11)"
+   },
+   {
+    "cmd": "plc-st check examples",
+    "exit": 1,
+    "out": "error: examples 是資料夾,需要檔案"
+   },
+   {
+    "cmd": "plc-st tags <tmp>/pic.csv",
+    "exit": 1,
+    "out": "error: pic.csv:無法辨識文字編碼或不是文字檔(支援 UTF-8、有 BOM 的 UTF-16、Big5);請另存成 UTF-8 再試"
+   },
+   {
+    "cmd": "plc-st check examples/motor.st --profile abb",
+    "exit": 1,
+    "out": "error: unknown profile 'abb'; available: iec, codesys, siemens-s7-1200, siemens-s7-1500, rockwell, mitsubishi, omron, strict, saturate"
+   },
+   {
+    "cmd": "plc-st hw check <tmp>/bad.json",
+    "exit": 1,
+    "out": "error: 機架組態不是合法的 JSON:Expecting value: line 1 column 12 (char 11)"
+   },
+   {
+    "cmd": "plc-st spec check <tmp>/bad.json",
+    "exit": 1,
+    "out": "error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)"
+   }
+  ],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 1.2
+ },
+ {
+  "id": "AT-15.1",
+  "area": "強健性與安全",
+  "order": 15,
+  "title": "API 收到錯誤型別 / 結構:一律回 400 並說明",
+  "ref": "手冊 17",
+  "steps": [
+   "對 12 個端點各送 6 種錯誤型別的欄位(72 筆)"
+  ],
+  "expect": [
+   "沒有 5xx、沒有斷線、訊息不含 Python 內部錯誤"
+  ],
+  "actual": [
+   "72 筆請求:200 × 4、400 × 68"
+  ],
+  "checks": [
+   {
+    "label": "只有 200 / 400",
+    "ok": true
+   },
+   {
+    "label": "沒有內部訊息",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.6
+ },
+ {
+  "id": "AT-15.2",
+  "area": "強健性與安全",
+  "order": 15,
+  "title": "其他網站的網頁不能操作本機伺服器",
+  "ref": "手冊 1.1",
+  "steps": [
+   "帶其他網站的 Origin、偽造 Host 送出請求"
+  ],
+  "expect": [
+   "回 403;自己的頁面照常使用"
+  ],
+  "actual": [
+   "跨來源 403、偽造 Host 403、同來源 200;請求來自其他網站(http://evil.example),已拒絕。請直接開啟 plc-st serve 顯示的網址;經"
+  ],
+  "checks": [
+   {
+    "label": "跨來源 403",
+    "ok": true
+   },
+   {
+    "label": "偽造 Host 403",
+    "ok": true
+   },
+   {
+    "label": "同來源 200",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.5
+ },
+ {
+  "id": "AT-15.3",
+  "area": "強健性與安全",
+  "order": 15,
+  "title": "惡意內容只當文字顯示,不會執行",
+  "ref": "手冊 6.5、8",
+  "steps": [
+   "匯入含 HTML / 腳本的規格、點位表、情境",
+   "逐頁顯示"
+  ],
+  "expect": [
+   "沒有任何腳本被執行"
+  ],
+  "actual": [
+   "規格、點位表、情境共 9 處帶腳本的欄位都只顯示為文字"
+  ],
+  "checks": [
+   {
+    "label": "沒有執行腳本",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 2.4
+ },
+ {
+  "id": "AT-15.4",
+  "area": "強健性與安全",
+  "order": 15,
+  "title": "靜態檔案:不能讀到套件以外的檔案",
+  "ref": "手冊 17",
+  "steps": [
+   "以 ../ 與編碼後的路徑讀取"
+  ],
+  "expect": [
+   "全部 404 / 400,規格 JSON 裡的檔案路徑也被拒絕"
+  ],
+  "actual": [
+   "狀態碼 404、404、404、404、404;STError: spec: Web UI 不讀取伺服器上的點位表檔案(tags),請把點位寫進單元的 io"
+  ],
+  "checks": [
+   {
+    "label": "路徑穿越都被拒絕",
+    "ok": true
+   },
+   {
+    "label": "規格不能指向伺服器檔案",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 0.5
+ },
+ {
+  "id": "AT-15.5",
+  "area": "強健性與安全",
+  "order": 15,
+  "title": "大型程式:2,000 行的檢查、模擬、匯出時間",
+  "ref": "手冊 17",
+  "steps": [
+   "產生 400 台馬達、約 2,000 行的程式",
+   "檢查、執行 1,000 個週期、匯出 PLCopen"
+  ],
+  "expect": [
+   "各步驟在 10 秒內完成"
+  ],
+  "actual": [
+   "2,009 行、1200 個變數:檢查 0.4 s、模擬 1,000 週期 1.7 s、匯出 PLCopen 0.1 s"
+  ],
+  "checks": [
+   {
+    "label": "0 錯",
+    "ok": true
+   },
+   {
+    "label": "模擬完成",
+    "ok": true
+   },
+   {
+    "label": "匯出完成",
+    "ok": true
+   },
+   {
+    "label": "每一步 < 10 秒",
+    "ok": true
+   }
+  ],
+  "cmds": [],
+  "shots": [],
+  "pass": true,
+  "error": null,
+  "sec": 2.7
+ }
+]

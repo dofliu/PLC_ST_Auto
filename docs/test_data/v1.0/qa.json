@@ -1,0 +1,869 @@
+{
+ "areas": [
+  {
+   "name": "產生、設定、多 POU 工作區、文件",
+   "done": "瀏覽器操作 55 個案例(LLM 用本機固定回覆端點),另有 3 支後端探查腳本",
+   "ok": [
+    "修正輪、差異、套用、停止、重複按、切換頁籤時的行為",
+    "12 萬字需求、1,500 行程式、特殊字元",
+    "LLM 只回文字、沒有程式碼、HTTP 500、回應被截斷",
+    "工作區 12 個 POU、逐一產生中途失敗後續做"
+   ],
+   "defects": 17
+  },
+  {
+   "name": "模擬與波形",
+   "done": "11 支瀏覽器探查腳本 + API 探查:事件值 53 種寫法、掃描週期 15 種、執行期錯誤 9 類 × 2 種執行方式",
+   "ok": [
+    "×1 速度誤差 4 % 以內(掃描週期 1–200 ms)",
+    "576 萬次迴圈的程式執行中,暫停、重設與其他頁面仍可用",
+    "19 種型別的輸入欄位、強制與取消"
+   ],
+   "defects": 8
+  },
+  {
+   "name": "ST 語言、檢查器、情境測試",
+   "done": "與獨立編譯器 matiec 逐一比對:運算子 27,000 次、隨機程式 210 支(260,400 個值)、字串函式 5,200 次;隨機情境 274 份(103 萬週期)快轉與逐週期比對;88,386 支故意改壞的程式",
+   "ok": [
+    "計時器、計數器、邊緣偵測、SR / RS、型別轉換邊界值",
+    "檢查器對 88,386 支改壞的程式沒有丟出例外",
+    "列舉、AT 重疊、RETAIN 暖 / 冷啟動、VAR_IN_OUT"
+   ],
+   "defects": 27
+  },
+  {
+   "name": "匯出、點位表、機架與類比",
+   "done": "類比換算與獨立計算比對 795,360 點、瀏覽器與 Python 換算比對 3,276,800 點;PLCopen 匯出再匯入 75 支程式(140,693 個值);約 35 種錯誤機架;5,000 點標籤表",
+   "ok": [
+    "類比換算 0 差異(含斷線、上下衝範圍)",
+    "PLCopen 再匯入後逐週期結果相同,情境 43/43",
+    "指令列與網頁輸出逐位元組相同",
+    "8 模組機架畫面約 58 fps"
+   ],
+   "defects": 26
+  },
+  {
+   "name": "控制規格(檢查、訪談、簽核、用規格產生)",
+   "done": "回答寫法 162 種、規格 JSON 型別錯誤 10,897 次指令、停止邏輯寫法 26 種(正確 / 寫反各一版)、互鎖運算式 40 種、瀏覽器操作 21 項檢查;另以 120 份真實 LLM 產出的程式稽核極性檢查",
+   "ok": [
+    "沒有來源的內容一律改回 TBD(固定回覆夾帶的 19 項都改回)",
+    "簽核雜湊:重新排版、鍵的順序不影響,內容改變即失效",
+    "10 MB 規格(100 單元、4 萬點位)1 秒內完成檢查"
+   ],
+   "defects": 13
+  },
+  {
+   "name": "安全、穩定性、效能、安裝",
+   "done": "異常 API 請求 1,484 種;HTML / 屬性注入 265 項(程式碼、情境、點位表、機架、文件、工作區、LLM 回覆、規格);金鑰儲存與外送、伺服器檔案讀取、來源檢查;打包與安裝",
+   "ok": [
+    "異常請求沒有斷線或卡住,最慢 0.06 秒",
+    "金鑰不進瀏覽器儲存空間與錯誤訊息",
+    "路徑跳脫、任意檔案讀取的嘗試全部被拒絕"
+   ],
+   "defects": 6
+  },
+  {
+   "name": "畫面版面",
+   "done": "5 種寬度(390–1440 px)× 24 個畫面狀態自動掃描:文字重疊、被擠扁的輸入欄、整頁水平捲動(`tests/ui_f2d.js`);另逐張檢查手冊、報告與影片的畫面",
+   "ok": [
+    "規格、產生、模擬、匯出、文件、設定頁在 5 種寬度都沒有重疊",
+    "整頁沒有水平捲動;較寬的表格只在自己的框內捲動"
+   ],
+   "defects": 2
+  }
+ ],
+ "defects": [
+  {
+   "id": "RE-01",
+   "severity": "critical",
+   "area": "匯出",
+   "title": "L5X:運轉中斷電再上電,馬達會自己重新啟動(Logix 標籤斷電保留,匯出檔沒有歸零)",
+   "status": "fixed",
+   "note": "MainRoutine 開頭加 `IF S:FS THEN` 初始化區塊、AOI 加 Prescan 常式;30 題題庫逐步斷電比對;實機待確認列為 HV-R13"
+  },
+  {
+   "id": "RE-02",
+   "severity": "critical",
+   "area": "機架與類比",
+   "title": "自動配置位址與 TIA 標籤表會把 WORD / BYTE 點位已佔用的通道再分給別的點位",
+   "status": "fixed",
+   "note": "配置時先扣除字組點位佔用的每個通道"
+  },
+  {
+   "id": "RE-03",
+   "severity": "major",
+   "area": "匯出",
+   "title": "L5X 把 LREAL、UINT、UDINT、WORD… 換成較小的型別,完全沒有提示",
+   "status": "fixed",
+   "note": "每一種縮小的型別都列出警告與範圍"
+  },
+  {
+   "id": "RE-04",
+   "severity": "major",
+   "area": "匯出",
+   "title": "GX Works3 匯出把 64 位元整數截成 32 位元,並用了不存在的型別名稱",
+   "status": "fixed",
+   "note": "拒絕匯出並說明"
+  },
+  {
+   "id": "RE-05",
+   "severity": "major",
+   "area": "匯出",
+   "title": "SCL:多參數標準函式沒有寫參數名稱,TIA 無法編譯",
+   "status": "fixed",
+   "note": "改寫為具名參數;EXPT、ADD… 改成運算子"
+  },
+  {
+   "id": "RE-06",
+   "severity": "major",
+   "area": "匯出",
+   "title": "WSTRING 文字在匯出檔中變成空字串",
+   "status": "fixed",
+   "note": "文字內容原樣保留"
+  },
+  {
+   "id": "RE-07",
+   "severity": "major",
+   "area": "匯出",
+   "title": "L5X:STRUCT 成員與 AOI 的 STRING[n] 變成無效型別",
+   "status": "fixed",
+   "note": "改用 Logix 的 STRING 並提醒長度"
+  },
+  {
+   "id": "RE-08",
+   "severity": "major",
+   "area": "匯出",
+   "title": "L5X:BOOL 陣列長度不是 32 的倍數,Logix 不接受",
+   "status": "fixed",
+   "note": "補到 32 的倍數,整個陣列的複製改為逐元素"
+  },
+  {
+   "id": "RE-09",
+   "severity": "major",
+   "area": "匯出",
+   "title": "`ARRAY OF STRING[n]` 無法匯出到四種格式",
+   "status": "fixed",
+   "note": "可以匯出"
+  },
+  {
+   "id": "RE-10",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "WORD_TO_INT 等四個轉換直接用在運算式時沒有環繞到目標型別",
+   "status": "fixed",
+   "note": "同 LT-03,一併修正"
+  },
+  {
+   "id": "RE-11",
+   "severity": "major",
+   "area": "機架與類比",
+   "title": "機架交叉檢查對共用通道的輸出 WORD / BYTE 點位顯示「沒有重複」",
+   "status": "fixed",
+   "note": "字組點位也逐通道比對"
+  },
+  {
+   "id": "RE-12",
+   "severity": "major",
+   "area": "點位表與標籤表",
+   "title": "Excel 存出的 Big5 點位表中文變亂碼;有 BOM 的 .st 與情境檔讀不進來",
+   "status": "fixed",
+   "note": "UTF-8 / UTF-16 / Big5 自動辨識,看不懂時說明"
+  },
+  {
+   "id": "RE-13",
+   "severity": "minor",
+   "area": "機架與類比",
+   "title": "類比點位宣告成 WORD / UINT 時,斷線與負值顯示成上溢",
+   "status": "fixed",
+   "note": "依 16 位元原始值判讀"
+  },
+  {
+   "id": "RE-14",
+   "severity": "minor",
+   "area": "機架與類比",
+   "title": "`test --rack` 接受有錯誤的機架並顯示 PASS",
+   "status": "fixed",
+   "note": "先列出組態錯誤,exit 1"
+  },
+  {
+   "id": "RE-15",
+   "severity": "minor",
+   "area": "機架與類比",
+   "title": "強制值超出變數範圍時,繞回變成相反方向的故障",
+   "status": "fixed",
+   "note": "拒絕並說明可輸入範圍"
+  },
+  {
+   "id": "RE-16",
+   "severity": "minor",
+   "area": "匯出",
+   "title": "有語法錯誤的程式仍可匯出",
+   "status": "fixed",
+   "note": "六種格式都先檢查語法"
+  },
+  {
+   "id": "RE-17",
+   "severity": "minor",
+   "area": "匯出",
+   "title": "SCL 匯出改寫了字串與註解裡的 `STRING(n)`",
+   "status": "fixed",
+   "note": "只改宣告"
+  },
+  {
+   "id": "RE-18",
+   "severity": "minor",
+   "area": "點位表與標籤表",
+   "title": "點位註解有換行(Excel Alt+Enter)時,CODESYS / GX Works3 / Sysmac 標籤表壞掉",
+   "status": "fixed",
+   "note": "換行換成空白"
+  },
+  {
+   "id": "RE-19",
+   "severity": "minor",
+   "area": "匯出",
+   "title": "註解含控制字元時產生損壞的檔案",
+   "status": "fixed",
+   "note": "去掉 XML 不允許的字元"
+  },
+  {
+   "id": "RE-20",
+   "severity": "minor",
+   "area": "機架與類比",
+   "title": "錯誤的情境、回授、機架或槽號輸入顯示 Python 內部訊息",
+   "status": "fixed",
+   "note": "指出是哪個欄位、該怎麼寫"
+  },
+  {
+   "id": "RE-21",
+   "severity": "minor",
+   "area": "點位表與標籤表",
+   "title": "點位表有空白列或多行註解時,錯誤訊息的行號不對",
+   "status": "fixed",
+   "note": "用檔案的實際行號"
+  },
+  {
+   "id": "RE-22",
+   "severity": "minor",
+   "area": "機架與類比",
+   "title": "自己設定的機架被示範或範例取代、清除時沒有確認",
+   "status": "fixed",
+   "note": "先確認,按取消時不變"
+  },
+  {
+   "id": "RE-23",
+   "severity": "ux",
+   "area": "機架與類比",
+   "title": "清空「組態 JSON」就刪掉機架並收起面板",
+   "status": "fixed",
+   "note": "清空只提示,貼上新內容後生效"
+  },
+  {
+   "id": "RE-24",
+   "severity": "ux",
+   "area": "機架與類比",
+   "title": "小量程的工程值看不出變化(半量程顯示 0.00 MPa)",
+   "status": "fixed",
+   "note": "依量程決定小數位數"
+  },
+  {
+   "id": "RE-25",
+   "severity": "ux",
+   "area": "匯出",
+   "title": "匯出頁:編輯器空白時顯示內部訊息;程式有檢查錯誤時沒有提醒",
+   "status": "fixed",
+   "note": "說明要做什麼;最上面提示檢查錯誤"
+  },
+  {
+   "id": "RE-26",
+   "severity": "minor",
+   "area": "匯出",
+   "title": "匯出預覽只顯示前 400 行,較長的 SCL 看不到檔尾的背景 DB 與主程式 OB",
+   "status": "fixed",
+   "note": "上限提高到 5,000 行"
+  },
+  {
+   "id": "LT-01",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "計時器以「呼叫次數」計時:同一週期呼叫兩次就走兩倍快,錯誤的程式可能通過測試",
+   "status": "fixed",
+   "note": "改用 PLC 時鐘差;快轉結果同步驗證"
+  },
+  {
+   "id": "LT-02",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "功能塊實例的初值被忽略,沒有任何提示",
+   "status": "fixed",
+   "note": "支援;不能套用的寫法報錯"
+  },
+  {
+   "id": "LT-03",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "WORD_TO_INT、DINT_TO_INT、REAL_TO_INT、REAL_TO_DINT 的結果會超出目標型別",
+   "status": "fixed",
+   "note": "環繞到目標型別,與先指派再使用的結果相同"
+  },
+  {
+   "id": "LT-04",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "標準函式的具名引數依「位置」而不是名稱對應",
+   "status": "fixed",
+   "note": "依名稱對應;名稱錯誤報錯"
+  },
+  {
+   "id": "LT-05",
+   "severity": "major",
+   "area": "情境測試",
+   "title": "情境 JSON 欄位拼錯時檢查整個消失,卻顯示 PASS;型別錯誤顯示 Python 訊息",
+   "status": "fixed",
+   "note": "不認得的欄位報錯並提示正確名稱"
+  },
+  {
+   "id": "LT-06",
+   "severity": "major",
+   "area": "情境測試",
+   "title": "情境表格有格式錯誤的格子時,那一步的設定或預期被清空",
+   "status": "fixed",
+   "note": "標紅框,保留原內容,不能執行"
+  },
+  {
+   "id": "LT-07",
+   "severity": "major",
+   "area": "情境測試",
+   "title": "含分號、負索引的情境不能用表格模式執行,還會從 JSON 被刪掉",
+   "status": "fixed",
+   "note": "來回轉換內容不變"
+  },
+  {
+   "id": "LT-08",
+   "severity": "major",
+   "area": "情境測試",
+   "title": "載入有語法錯誤的情境檔時,畫面仍顯示並執行舊的情境",
+   "status": "fixed",
+   "note": "切到 JSON 模式顯示那份檔案"
+  },
+  {
+   "id": "LT-09",
+   "severity": "major",
+   "area": "情境測試",
+   "title": "情境沒有 scan_ms 或指定 profile 時,網頁與指令列的判定相反",
+   "status": "fixed",
+   "note": "兩邊用同樣的預設與 profile"
+  },
+  {
+   "id": "LT-10",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "宣告的初值與陣列上下界從不檢查",
+   "status": "fixed",
+   "note": "檢查型別、範圍與上下界,指出行號"
+  },
+  {
+   "id": "LT-11",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "運算元型別錯誤到執行時才出現,而且是 Python 內部訊息",
+   "status": "fixed",
+   "note": "靜態檢查先報;執行期訊息可讀並附行號"
+  },
+  {
+   "id": "LT-12",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "FB / FUNCTION 的引數型別沒有檢查",
+   "status": "fixed",
+   "note": "檢查"
+  },
+  {
+   "id": "LT-13",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "對合法的 IEC 程式報錯(TIME * REAL、BOOL := 1)",
+   "status": "fixed",
+   "note": "接受"
+  },
+  {
+   "id": "LT-14",
+   "severity": "major",
+   "area": "情境測試",
+   "title": "數值溢位成無限大時,情境結果的 JSON 無法解析,瀏覽器什麼都不顯示",
+   "status": "fixed",
+   "note": "以文字傳送,正常顯示"
+  },
+  {
+   "id": "LT-15",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "FB 以位置引數呼叫時當掉;STRUCT 參數被錯誤拒絕",
+   "status": "fixed",
+   "note": "支援;陣列型 STRUCT 整體傳遞仍不支援(v1.1)"
+  },
+  {
+   "id": "LT-16",
+   "severity": "major",
+   "area": "情境測試",
+   "title": "CASE 覆蓋率在 `--pou` 與空的 ELSE 時計算錯誤",
+   "status": "fixed",
+   "note": "只算受測的 POU;空的 ELSE 也算一個分支"
+  },
+  {
+   "id": "LT-17",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "RIGHT(s, n) 在 n 大於字串長度時結果錯誤",
+   "status": "fixed",
+   "note": "修正"
+  },
+  {
+   "id": "LT-18",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "LINT / ULINT 的除法與 MOD 經過浮點,大數值不準",
+   "status": "fixed",
+   "note": "整數運算"
+  },
+  {
+   "id": "LT-19",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "`a ** b ** c` 由右往左計算",
+   "status": "fixed",
+   "note": "依 IEC 由左往右"
+  },
+  {
+   "id": "LT-20",
+   "severity": "minor",
+   "area": "ST 語言與檢查器",
+   "title": "IF、迴圈與宣告的錯誤沒有行號",
+   "status": "fixed",
+   "note": "附行號"
+  },
+  {
+   "id": "LT-21",
+   "severity": "minor",
+   "area": "ST 語言與檢查器",
+   "title": "檢查器漏掉 matiec 會報的錯誤:負索引、縮小指派、寫入 FB 輸出、改寫迴圈變數",
+   "status": "fixed",
+   "note": "補上(可能遺失資料的列為警告)"
+  },
+  {
+   "id": "LT-22",
+   "severity": "minor",
+   "area": "ST 語言與檢查器",
+   "title": "合法寫法被拒絕:`&`、小寫型別前綴、CONTINUE、檔頭 BOM",
+   "status": "fixed",
+   "note": "接受"
+  },
+  {
+   "id": "LT-23",
+   "severity": "minor",
+   "area": "ST 語言與檢查器",
+   "title": "STRING(n) 的長度上限在 STRUCT 欄位、參數與強制值沒有作用",
+   "status": "fixed",
+   "note": "一律套用"
+  },
+  {
+   "id": "LT-24",
+   "severity": "minor",
+   "area": "情境測試",
+   "title": "情境執行沒有時間上限;程式改過之後仍顯示舊結果的 PASS",
+   "status": "fixed",
+   "note": "逾時停止並說明;標示「結果已過期」"
+  },
+  {
+   "id": "LT-25",
+   "severity": "ux",
+   "area": "情境測試",
+   "title": "變數晶片漏掉有位址的變數;回授規則名稱重複;重新整理後情境消失",
+   "status": "fixed",
+   "note": "修正;情境會保留"
+  },
+  {
+   "id": "LT-26",
+   "severity": "major",
+   "area": "ST 語言與檢查器",
+   "title": "`start AND level` 這種 BOOL 與數值混用(少寫比較)通過檢查,執行時只看數值的第 0 位元",
+   "status": "fixed",
+   "note": "報錯(matiec 同樣拒絕)"
+  },
+  {
+   "id": "GN-01",
+   "severity": "major",
+   "area": "產生與設定",
+   "title": "切換 Provider 時沿用上一家的 API Key:OpenAI 的金鑰會送到 Google",
+   "status": "fixed",
+   "note": "金鑰、模型、Base URL 各家分開;Embedder 也一樣"
+  },
+  {
+   "id": "GN-02",
+   "severity": "major",
+   "area": "產生與設定",
+   "title": "產生或合併會直接換掉編輯器裡手動修改過的程式,無法復原",
+   "status": "fixed",
+   "note": "時間軸與合併結果提供「還原原本的程式」"
+  },
+  {
+   "id": "GN-03",
+   "severity": "major",
+   "area": "產生與設定",
+   "title": "重新整理後需求文字與點位表消失;工作區重新產生主程式時少了點位表,也沒有提示",
+   "status": "fixed",
+   "note": "和程式碼草稿一起保留"
+  },
+  {
+   "id": "GN-04",
+   "severity": "major",
+   "area": "產生與設定",
+   "title": "「測試」頁情境 JSON 打錯字時,錯誤送給 LLM 修正,白白呼叫 4 次",
+   "status": "fixed",
+   "note": "送出前先檢查並說明"
+  },
+  {
+   "id": "GN-05",
+   "severity": "major",
+   "area": "產生與設定",
+   "title": "LLM 用 ```iec 這類標籤並附第二個區塊時,說明文字被當成程式放進編輯器",
+   "status": "fixed",
+   "note": "依內容挑出 ST 程式"
+  },
+  {
+   "id": "GN-06",
+   "severity": "minor",
+   "area": "產生與設定",
+   "title": "修正輪數沒有上限(填 25 就呼叫 26 次)",
+   "status": "fixed",
+   "note": "超過上限時拒絕"
+  },
+  {
+   "id": "GN-07",
+   "severity": "minor",
+   "area": "產生與設定",
+   "title": "按「停止」之後還會多送一次修正呼叫",
+   "status": "fixed",
+   "note": "進行中的呼叫結束就停"
+  },
+  {
+   "id": "GN-08",
+   "severity": "minor",
+   "area": "產生與設定",
+   "title": "Base URL 結尾斜線、前後空白或漏寫 http:// 時失敗,訊息看不懂",
+   "status": "fixed",
+   "note": "自動整理;缺少通訊協定時說明"
+  },
+  {
+   "id": "GN-09",
+   "severity": "minor",
+   "area": "點位表與標籤表",
+   "title": "從 Excel 複製貼上的點位表(TAB 分隔)或少了表頭時,每一列都報「缺少 name」",
+   "status": "fixed",
+   "note": "自動辨識分隔符號;少了表頭時直接說明"
+  },
+  {
+   "id": "GN-10",
+   "severity": "minor",
+   "area": "產生與設定",
+   "title": "mock 離線示範不使用有位址的點位表",
+   "status": "fixed",
+   "note": "使用"
+  },
+  {
+   "id": "GN-11",
+   "severity": "minor",
+   "area": "產生與設定",
+   "title": "多份文件其中一份損壞時全部中止;Big5 文件變成亂碼卻顯示成功",
+   "status": "fixed",
+   "note": "其他文件照常加入,並說明哪一份失敗"
+  },
+  {
+   "id": "GN-12",
+   "severity": "ux",
+   "area": "產生與設定",
+   "title": "需求空白時顯示內部訊息",
+   "status": "fixed",
+   "note": "說明要填什麼,游標移到該欄"
+  },
+  {
+   "id": "GN-13",
+   "severity": "major",
+   "area": "多 POU 工作區",
+   "title": "主程式由 LLM 產生後改了點位表,仍顯示「已驗證」,再按一次也不更新位址",
+   "status": "fixed",
+   "note": "回到未驗證並說明"
+  },
+  {
+   "id": "GN-14",
+   "severity": "minor",
+   "area": "多 POU 工作區",
+   "title": "POU 可以取名 IF、TON、BOOL,LLM 白白呼叫 4 次",
+   "status": "fixed",
+   "note": "產生前擋下"
+  },
+  {
+   "id": "GN-15",
+   "severity": "minor",
+   "area": "多 POU 工作區",
+   "title": "主程式分頁改名後,合併出來的程式仍是舊名稱,沒有提示",
+   "status": "fixed",
+   "note": "列為警告"
+  },
+  {
+   "id": "GN-17",
+   "severity": "major",
+   "area": "產生與設定",
+   "title": "產生的程式漏掉點位表的點位,或改了名稱、型別、位址時,沒有任何提示,直接顯示通過",
+   "status": "fixed",
+   "note": "每一輪核對,回饋 LLM 正確的名稱;自己編的位址列為警告"
+  },
+  {
+   "id": "GN-18",
+   "severity": "minor",
+   "area": "產生與設定",
+   "title": "LLM 在註解裡夾帶程式碼區塊時,註解的後半段被當成程式開頭",
+   "status": "fixed",
+   "note": "去掉落單的註解"
+  },
+  {
+   "id": "GN-16",
+   "severity": "ux",
+   "area": "多 POU 工作區",
+   "title": "用到排在後面的功能塊時,訊息說「平台不支援這個型別」",
+   "status": "fixed",
+   "note": "直接說要調整順序"
+  },
+  {
+   "id": "SP-01",
+   "severity": "critical",
+   "area": "控制規格",
+   "title": "規格以 JSON 文字送到伺服器時,`tags` 欄位可以讀出伺服器上任意檔案的內容",
+   "status": "fixed",
+   "note": "只接受內容,不讀伺服器檔案(PR #119)"
+  },
+  {
+   "id": "SP-02",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "162 種回答寫法有 55 種寫回錯誤的值(「1,500 rpm」→ 1、「不是 NC,是 NO」→ NC、「是錯的」→ 已確認)",
+   "status": "fixed",
+   "note": "只有一種解讀才寫回,其餘列為未採用並說明;重測 0 種寫錯"
+  },
+  {
+   "id": "SP-03",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "極性檢查把 6 種正確寫法報成錯誤(警示燈、失電煞車、故障狀態等急停恢復),產生時 LLM 會被要求改成錯的",
+   "status": "fixed",
+   "note": "判斷輸出是不是「跳脫時才亮」、狀態是不是「因跳脫而進入」"
+  },
+  {
+   "id": "SP-04",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "看不懂的互鎖被略過後,`test --spec` 仍顯示 PASS;結果不是 TRUE / FALSE 的互鎖要到執行才出錯",
+   "status": "fixed",
+   "note": "規格檢查先報;驗證時停止"
+  },
+  {
+   "id": "SP-05",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "規格有錯誤(例逾時 -5 秒)時,指令列照樣送給 LLM",
+   "status": "fixed",
+   "note": "列出錯誤,exit 1,不呼叫 LLM"
+  },
+  {
+   "id": "SP-06",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "手改或 LLM 產生的規格欄位型別不對,88 種組合讓指令列當掉",
+   "status": "fixed",
+   "note": "指出單元與欄位"
+  },
+  {
+   "id": "SP-07",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "題目沒有題號、或兩個單元都有 Q1 時,回答寫到別題或無法回答",
+   "status": "fixed",
+   "note": "自動編成不同題號"
+  },
+  {
+   "id": "SP-08",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "「JSON 編輯」改了還沒套用就簽核:簽到舊內容,修改也消失",
+   "status": "fixed",
+   "note": "先擋下並保留修改"
+  },
+  {
+   "id": "SP-09",
+   "severity": "major",
+   "area": "控制規格",
+   "title": "AI 擬稿 / 整理期間輸入的回答、表格修改或匯入的規格,被晚到的結果蓋掉",
+   "status": "fixed",
+   "note": "期間鎖定;規格被換掉時不套用結果"
+  },
+  {
+   "id": "SP-10",
+   "severity": "minor",
+   "area": "控制規格",
+   "title": "回答檔只認得一種寫法;續行、null、物件被默默丟掉或存成文字",
+   "status": "fixed",
+   "note": "接受常見寫法;沒採用的行列出來"
+  },
+  {
+   "id": "SP-11",
+   "severity": "minor",
+   "area": "控制規格",
+   "title": "規格有單元在程式裡找不到時沒有提示;`--unit` 在 check 與 test 接受的名稱不同",
+   "status": "fixed",
+   "note": "列為警告;兩邊相同"
+  },
+  {
+   "id": "SP-12",
+   "severity": "minor",
+   "area": "控制規格",
+   "title": "常數寫成 `60.0 / 2.0`、`LTIME#90s` 時說「沒有初值」,無法比對",
+   "status": "fixed",
+   "note": "可計算的常數都比對"
+  },
+  {
+   "id": "SP-13",
+   "severity": "minor",
+   "area": "控制規格",
+   "title": "逾時 0 秒或 1e12 秒、負的回差、重複題號、2026-02-31 的簽核日期通過檢查",
+   "status": "fixed",
+   "note": "報錯"
+  },
+  {
+   "id": "SM-01",
+   "severity": "major",
+   "area": "模擬",
+   "title": "連按兩次「執行」或執行中斷電重啟,出現假的執行期錯誤",
+   "status": "fixed",
+   "note": "同一個模擬的請求依序執行"
+  },
+  {
+   "id": "SM-02",
+   "severity": "major",
+   "area": "模擬",
+   "title": "掃描週期空白、0 或負值時計時器停住,仍顯示執行成功",
+   "status": "fixed",
+   "note": "說明要填 1 以上的整數"
+  },
+  {
+   "id": "SM-03",
+   "severity": "major",
+   "area": "模擬",
+   "title": "輸入值被默默改掉:`TRUE;` → FALSE、70000 → 4464、字串 → None、ULINT 最大值 → 384",
+   "status": "fixed",
+   "note": "依變數型別解析,放不下就說明範圍"
+  },
+  {
+   "id": "SM-04",
+   "severity": "major",
+   "area": "模擬",
+   "title": "REAL 溢位時整份批次結果無法顯示",
+   "status": "fixed",
+   "note": "照常顯示 +∞ 並說明"
+  },
+  {
+   "id": "SM-05",
+   "severity": "minor",
+   "area": "模擬",
+   "title": "×1「即時」速度不準:20 ms 快 20 %、35 ms 慢 30 %",
+   "status": "fixed",
+   "note": "依實際經過時間補足;誤差 4 % 以內"
+  },
+  {
+   "id": "SM-06",
+   "severity": "minor",
+   "area": "模擬",
+   "title": "IF / CASE / 迴圈條件出錯時沒有行號,編輯器標不到位置",
+   "status": "fixed",
+   "note": "附行號"
+  },
+  {
+   "id": "SM-07",
+   "severity": "minor",
+   "area": "模擬",
+   "title": "執行中按單步鍵,之後又自己繼續跑",
+   "status": "fixed",
+   "note": "停下來前進一個週期"
+  },
+  {
+   "id": "SM-08",
+   "severity": "ux",
+   "area": "模擬",
+   "title": "時間長度 1.1h 多算 1 個週期;超過上限時的訊息看不出怎麼調整",
+   "status": "fixed",
+   "note": "修正;說明要縮短時間或加大掃描週期"
+  },
+  {
+   "id": "NF-01",
+   "severity": "major",
+   "area": "安全與穩定性",
+   "title": "其他網站的網頁可以對本機伺服器送出請求(沒有檢查來源)",
+   "status": "fixed",
+   "note": "只服務自己的頁面,其餘回 HTTP 403;可用 `--allow-host` 放行"
+  },
+  {
+   "id": "NF-02",
+   "severity": "major",
+   "area": "安全與穩定性",
+   "title": "伺服器環境變數的 API 金鑰會送到使用者填的任意網址;錯誤訊息可能帶出金鑰",
+   "status": "fixed",
+   "note": "環境變數金鑰只送官方網址;訊息遮蔽金鑰"
+  },
+  {
+   "id": "NF-03",
+   "severity": "major",
+   "area": "安全與穩定性",
+   "title": "別人給的規格或情境檔可以夾帶腳本在頁面執行(規格 5 個欄位、情境的預期 / 實際值)",
+   "status": "fixed",
+   "note": "一律跳脫;265 項注入測試通過"
+  },
+  {
+   "id": "NF-04",
+   "severity": "minor",
+   "area": "安全與穩定性",
+   "title": "1,484 種異常請求有 191 種回 HTTP 502 與 Python 內部訊息",
+   "status": "fixed",
+   "note": "回 400 並指出欄位;重測 0 種"
+  },
+  {
+   "id": "NF-05",
+   "severity": "minor",
+   "area": "安全與穩定性",
+   "title": "格式錯誤的 HTTP 請求(Content-Length、非 JSON、巢狀太深)沒有明確回應",
+   "status": "fixed",
+   "note": "回 400"
+  },
+  {
+   "id": "NF-06",
+   "severity": "minor",
+   "area": "安全與穩定性",
+   "title": "全選 360 行縮排約 9 秒",
+   "status": "fixed",
+   "note": "2 秒以內"
+  },
+  {
+   "id": "UI-01",
+   "severity": "minor",
+   "area": "畫面版面",
+   "title": "手機寬度(或右欄拉窄)時,情境表格的「設定輸入」「預期輸出」只剩 9 px,看不到也改不了",
+   "status": "fixed",
+   "note": "每一步改成直式,欄位 240 px"
+  },
+  {
+   "id": "UI-02",
+   "severity": "minor",
+   "area": "畫面版面",
+   "title": "機架通道表的類比「量程」說明疊在「來源」連結上,兩邊都看不清楚",
+   "status": "fixed",
+   "note": "欄寬依內容調整"
+  }
+ ]
+}

@@ -7,6 +7,8 @@ from plc_st.export import export, to_l5x
 from plc_st.interpreter import VirtualPLC
 from plc_st.lexer import STError
 
+from l5x_lines import without_reset
+
 HERE = os.path.dirname(__file__)
 with open(os.path.join(HERE, "..", "examples", "aoi_l5x.st"), encoding="utf-8") as f:
     SRC = f.read()
@@ -22,7 +24,7 @@ def prog(decl, body, fb=FB):
 
 def lines(root, routine):
     r = root.find(f".//Routine[@Name='{routine}']")
-    return [ln.text for ln in r.findall("STContent/Line")]
+    return without_reset([ln.text for ln in r.findall("STContent/Line")])
 
 
 class AoiDefinitionTests(unittest.TestCase):

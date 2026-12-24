@@ -68,7 +68,8 @@ class _Rule:
 
 
 class FeedbackModel:
-    def __init__(self, plc, rules, where="feedback"):
+    def __init__(self, plc, rules, where="feedback", analog=None):
+        """analog:{變數小寫: analog.Channel}(情境 / 機架的類比通道);value / off_value 可寫 {"eng": 50}、"wire_break"。"""
         if rules is None:
             rules = []
         if not isinstance(rules, list):
@@ -107,7 +108,9 @@ class FeedbackModel:
             targets[key] = x.name
             x.delay = duration_ms(r.get("delay", 0), f"{where} rule {x.name!r}: delay")
             x.off_delay = duration_ms(r.get("off_delay", 0), f"{where} rule {x.name!r}: off_delay")
-            x.value, x.off_value = r.get("value", True), r.get("off_value", False)
+            ch = (analog or {}).get(key)
+            x.value, x.off_value = (self._value(v, ch, f"{where} rule {x.name!r}: {k}", x.target, plc.types.get(key.split("[")[0]))
+                                    for k, v in (("value", r.get("value", True)), ("off_value", r.get("off_value", False))))
             cur = plc.get(x.target)
             if not isinstance(cur, bool) and ("value" not in r or "off_value" not in r):
                 raise STError(f"{where} rule {x.name!r}: {x.target} is not BOOL; give both 'value' and 'off_value'")
@@ -120,6 +123,19 @@ class FeedbackModel:
             x.enabled, x.out, x.since, x.fires = en, None, None, 0
             self.rules.append(x)
         self._by_name = {x.name: x for x in self.rules}
+
+    @staticmethod
+    def _value(v, ch, what, target, typ):
+        """value / off_value:類比通道接受與情境 set 相同的寫法(換算成原始值);其他變數只接受單一值。"""
+        if ch is not None and not isinstance(v, bool):
+            from .analog import raw_for, value_raw
+            return raw_for(value_raw(ch, v, what), typ)
+        if isinstance(v, dict):
+            raise STError(f"{what}: {v!r} is an engineering value, but {target} has no analog range "
+                          "(give the raw number, or define the range in the scenario's \"analog\")")
+        if v is None or isinstance(v, (list, tuple)):
+            raise STError(f"{what}: must be TRUE / FALSE, a number or a text, got {v!r}")
+        return v
 
     def _check_target(self, target, name, where):
         plc = self.plc

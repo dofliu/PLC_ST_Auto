@@ -277,7 +277,7 @@ class Api(unittest.TestCase):
         self.assertEqual((out["bound"], out["addressing"]), (0, "iec"))
         code, out = handle("POST", "/api/hw/rack", {"rack": ex["rack"], "code": 5}, None)
         self.assertEqual(code, 400)
-        self.assertIn("code must be a string", out["error"])
+        self.assertIn("field code must be text", out["error"])
         code, out = handle("POST", "/api/hw/rack", {"rack": {"cpu": "CPU 9999"}, "code": "", "profile": "iec"}, None)
         self.assertEqual(code, 400)
         self.assertIn("型錄中沒有硬體型號", out["error"])
@@ -296,7 +296,7 @@ class Ui(unittest.TestCase):
     def test_static(self):
         html = _read("plc_st", "web", "index.html")
         for s in ('id="rackcard"', 'id="rk_cpu"', 'id="rkslots"', 'id="rkjson"', 'id="rkstage"', 'id="rkch"',
-                  "api('/api/hw/catalog')", "api('/api/hw/rack'", "rackShow()", "rk.zoom='fit';rackClear()",
+                  "api('/api/hw/catalog')", "api('/api/hw/rack'", "rackShow()", "rk.zoom='fit';rackClear(true)",
                   "mem.set('rack',c)", "data-tline", '<symbol id="i-rack"'):
             self.assertIn(s, html, s)
         sim = html.index('id="tab_sim"')

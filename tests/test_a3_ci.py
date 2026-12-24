@@ -33,6 +33,10 @@ class CiWorkflow(unittest.TestCase):
             if line.startswith("node tests/"):
                 self.assertTrue(os.path.exists(os.path.join(ROOT, line.split()[1])), line)
 
+    def test_every_ui_script_runs_in_ci(self):
+        for f in sorted(glob.glob(os.path.join(ROOT, "tests", "ui_*.js"))):      # F2:ui_e2e、M34–M43、ui_ui8 原本只在本機跑
+            self.assertIn(f"node tests/{os.path.basename(f)} ", self.yml)
+
     def test_no_tabs(self):  # YAML 不允許 tab 縮排
         self.assertNotIn("\t", self.yml)
 

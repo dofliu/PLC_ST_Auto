@@ -158,6 +158,8 @@ class Channel:
 
     def read(self, raw):
         """原始值 → {raw, state, state_text, fault, signal, unit, eng, eng_unit, text}。"""
+        if 32767 < raw <= 65535:  # 宣告為 WORD / UINT 的類比變數:同一個 16 位元字的負值
+            raw -= 65536
         st = self.state(raw)
         sig = eng = None
         unit = self.rng["unit"]
@@ -244,6 +246,11 @@ def channel(range_name, direction="in", scale=None, unit="", cat=None, allowed=N
 
 # ---------------------------------------------------------------- 情境 / 模擬寫入值
 _SIG_KEYS = ("mA", "V", "signal")
+
+
+def raw_for(raw, typ):
+    """類比原始值寫進 UINT / WORD 變數:負值(下衝、斷線 -32768)是同一個 16 位元字的無號寫法。"""
+    return raw + 65536 if raw < 0 and (typ or "").upper() in ("UINT", "WORD") else raw
 
 
 def value_raw(ch, v, what):

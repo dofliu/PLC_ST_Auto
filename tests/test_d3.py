@@ -296,7 +296,7 @@ class L5xArrayInit(unittest.TestCase):
         self.assertEqual(arr.get("Radix"), "Float")
         self.assertEqual([v for _, v in el], ["1.5", "0.0", "0.0"])
         self.assertEqual([v for _, v in self.elems(self.tag(src, "t"))[1]], ["1000", "250"])
-        self.assertEqual([v for _, v in self.elems(self.tag(src, "b"))[1]], ["1", "0"])
+        self.assertEqual([v for _, v in self.elems(self.tag(src, "b"))[1]], ["1"] + ["0"] * 31)  # F2:Logix 的 BOOL 陣列長度是 32 的倍數
         self.assertEqual([v for _, v in self.elems(self.tag(src, "w"))[1]], ["16", "5"])
 
     def test_constant_array_now_exportable(self):

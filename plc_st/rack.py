@@ -355,6 +355,9 @@ def build(config, cat=None):
     bad = [k for k in config if k not in CONFIG_KEYS]
     if bad:
         raise STError(f"機架組態有未知欄位 {', '.join(map(repr, bad))}(可用:{', '.join(CONFIG_KEYS)})")
+    for k in ("catalog", "name", "note"):
+        if not isinstance(config.get(k, ""), (str, type(None))):
+            raise STError(f"機架組態的 {k} 必須是文字,收到 {json.dumps(config[k], ensure_ascii=False)[:60]}")
     cat = cat or load(config.get("catalog") or "s7_1200")
     pi = cat.data["process_image_bytes"]
     rack = Rack(cat, config)
@@ -483,13 +486,15 @@ def check_points(rack, points, addressing="s7", lang="zh", type_check=True, coun
             return "none" if lang == "en" else "無"
         return ("; " if lang == "en" else "、").join(f"{wh(r)} {r['kind']} {span(r, addressing)}" for r in rows)
 
-    def dup(p, key):
-        o = seen.get(key)
-        if o is None:
-            seen[key] = p
-            return
-        other = o["name"] + ((f" (line {o['line']})" if lang == "en" else f"(第 {o['line']} 行)") if o.get("line") else "")
-        add(p, "duplicate", other=other)
+    def dup(p, *keys):
+        hits = []
+        for key in keys:
+            o = seen.setdefault(key, p)
+            if o is not p and o not in hits:
+                hits.append(o)
+        for o in hits:
+            other = o["name"] + ((f" (line {o['line']})" if lang == "en" else f"(第 {o['line']} 行)") if o.get("line") else "")
+            add(p, "duplicate", other=other)
 
     for p in points:
         r = _resolve(p.get("address"), addressing)
@@ -549,6 +554,8 @@ def check_points(rack, points, addressing="s7", lang="zh", type_check=True, coun
         missing = [b for b, o in zip(bs, owners) if o is None]
         if missing:
             add(p, "partial", bytes=("、" if L else ", ").join(f"%{area}B{b}" for b in missing))
+        dup(p, *([(area, b, k) for b in bs for k in range(8) if (area, b, k) in rack._bit] if area == "Q"
+                 else [("group", area, start, nb)]))
 
     if count:
         for kind, area, d in (("DI", "I", "IN"), ("DQ", "Q", "OUT")):
@@ -813,8 +820,11 @@ def assign(rack, csv_text, addressing="s7"):
     used = set()
     for p in pts:
         r = _resolve(p["address"], addressing)
-        if r is not None and r[2] == 0:
-            used.add((r[0], r[1], r[3]))
+        if r is None:
+            continue
+        area, start, nb, bit = r
+        used.update([(area, start, bit)] if nb == 0 else
+                    [(area, b, k) for b in range(start, start + nb) for k in range(8)])
     free = {k: [c for c in rack.channels if c["kind"] == k and (c["area"], c["byte"], c["bit"]) not in used]
             for k in ("DI", "DQ")}
     plan, done, skipped = {}, [], []
@@ -840,20 +850,21 @@ def assign(rack, csv_text, addressing="s7"):
 
 def _write_addresses(csv_text, plan):
     """依 preview_tags 的行號(第 2 列起、略過空白列)把位址寫進 address 欄(沒有就新增)。"""
-    rows = list(csv.reader(io.StringIO(csv_text)))
+    from .tags import delimiter
+    rd = csv.reader(io.StringIO(csv_text), delimiter=delimiter(csv_text))
+    rows = [(rd.line_num - sum(c.count("\n") for c in r), r) for r in rd]
     if not rows:
         return csv_text
-    header = rows[0]
+    header = rows[0][1]
     names = [h.strip().lower() for h in header]
     col = next((names.index(n) for n in ("address", "addr", "位址") if n in names), None)
     if col is None:
         header = header + ["address"]
         col = len(header) - 1
-    out, k = [header], 1
-    for r in rows[1:]:
+    out = [header]
+    for k, r in rows[1:]:
         if r == []:
             continue
-        k += 1
         r = r + [""] * (len(header) - len(r))
         if k in plan:
             r[col] = plan[k]

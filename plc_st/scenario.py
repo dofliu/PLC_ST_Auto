@@ -29,10 +29,12 @@ E11 H4 類比通道:情境頂層 `"analog": {"AI_Level": {"range": "4-20mA", "sc
 (訊號值)、`{"raw": 13824}` 或 `"wire_break"` / `"overflow"` / `"underflow"`(斷線 / 上溢 / 下溢,也可寫中文);
 數字仍是原始值。expect 可寫 `{"eng": 50, "tol": 0.5}`(容差預設額定範圍 0.5 %)、`{"mA": 12}` 或狀態字串。
 換算見 plc_st.analog(數字摘自 S7-1200 系統手冊,待實機)。`run_scenario_full` 另回傳 `analog`:{變數: 量程說明}。"""
+import difflib
 import json
 import math
+import time
 
-from .analog import SPECIALS, expect_check, scenario_channels, value_raw
+from .analog import SPECIALS, expect_check, raw_for, scenario_channels, value_raw
 from .coverage import report as case_report
 from .feedback import FeedbackModel
 from .interpreter import VirtualPLC, STError, time_literal
@@ -50,10 +52,55 @@ def _load(spec):
     return spec
 
 
+TOP_KEYS = ("name", "description", "scan_ms", "profile", "invariants", "steps", "feedback", "analog", "fast_forward", "spec")
+STEP_KEYS = ("name", "set", "expect", "cycles", "ms", "observe", "feedback", "restart", "invariants", "todo")
+
+
+def _known(o, allowed, where):
+    """未知欄位報錯:把 expect 拼成 expected、invariants 拼成 invariant 時,檢查會整個消失卻顯示 PASS。`_` 開頭的欄位是註解。"""
+    for k in o:
+        if k not in allowed and not k.startswith("_"):
+            near = difflib.get_close_matches(k.lower(), allowed, 1)
+            raise STError(f"{where}: unknown field {k!r}" + (f" (did you mean {near[0]!r}?)" if near else "")
+                          + f"; allowed: {', '.join(allowed)} (a name starting with _ is a comment)")
+
+
+def check_shape(spec):
+    """不需要程式就能檢查的部分:JSON、步驟結構、ms / cycles、不變式語法。產生前先檢查,使用者打錯字不會耗掉 LLM 的修正輪。
+    回傳解析後的 dict;錯誤丟 STError(附 step_index)。"""
+    spec = _load(spec)
+    _known(spec, TOP_KEYS, "scenario")
+    _invariants(spec.get("invariants"), "scenario")
+    for i, st in enumerate(spec["steps"]):
+        try:
+            if not isinstance(st, dict):
+                raise STError(f"step #{i + 1}: must be an object")
+            label = st.get("name", f"#{i + 1}")
+            _known(st, STEP_KEYS, f"step {label}")
+            for k, eg in (("set", '{"start": true}'), ("expect", '{"motor": true}'), ("observe", '{"seq": [0, 10]}')):
+                if st.get(k) is not None and not isinstance(st[k], dict):
+                    raise STError(f"step {label}: {k} must be an object like {eg}")
+            if st.get("restart") is not None and st["restart"] not in ("warm", "cold"):
+                raise STError(f"step {label}: restart must be 'warm' or 'cold'")
+            ms, cyc = st.get("ms", 0), st.get("cycles", 0)
+            if isinstance(ms, bool) or not isinstance(ms, (int, float)) or not 0 <= ms <= MAX_STEP_MS \
+                    or isinstance(cyc, bool) or not isinstance(cyc, int) or cyc < 0:
+                raise STError(f"step {label}: invalid cycles/ms")
+            _invariants(st.get("invariants"), f"step {label}")
+        except STError as e:
+            raise _at(e, i)
+    return spec
+
+
+MAX_STEP_MS = 1e13  # 一步最長約 300 年;擋掉 Infinity / NaN
+
+
 def _same(a, b):
     if isinstance(a, float) or isinstance(b, float):
         if isinstance(a, bool) or isinstance(b, bool):
             return a is b
+        if not isinstance(a, (int, float)) or not isinstance(b, (int, float)):
+            return False
         return math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-9)
     return a == b and isinstance(a, bool) == isinstance(b, bool)
 
@@ -106,10 +153,20 @@ def _analog_want(want):
                                       (want.strip().lower() in SPECIALS or want.strip() in SPECIALS))
 
 
-def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True, analog=None):
+def json_safe(o):
+    """JSON 沒有 Infinity / NaN(瀏覽器會整份解析失敗):換成同名文字,UI 顯示為 ∞ / NaN。REAL 溢位時會出現。"""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else "NaN" if o != o else "Infinity" if o > 0 else "-Infinity"
+    if isinstance(o, dict):
+        return {k: json_safe(v) for k, v in o.items()}
+    return [json_safe(v) for v in o] if isinstance(o, (list, tuple)) else o
+
+
+def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False, fast=True, analog=None, budget_s=None):
     """{"steps": 同 run_scenario_detail, "coverage": CASE 狀態覆蓋率(E4,見 plc_st.coverage.report),
-    "fast_forward": 快轉統計(E6), "analog": 類比通道(E11 H4)}。analog:{變數小寫: analog.Channel}(機架組態)。"""
-    spec = _load(spec)
+    "fast_forward": 快轉統計(E6), "analog": 類比通道(E11 H4)}。analog:{變數小寫: analog.Channel}(機架組態);
+    budget_s:執行時間上限(秒,Web API 用),超過時報錯並附步驟。"""
+    spec = check_shape(spec)
     scan_ms = scan_ms or spec.get("scan_ms", 10)
     if not isinstance(scan_ms, int) or isinstance(scan_ms, bool) or scan_ms <= 0:
         raise STError("scan_ms must be a positive integer")
@@ -119,18 +176,16 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
     ff = ff and fast
     plc = VirtualPLC(source, scan_ms=scan_ms, profile=profile or spec.get("profile", "iec"))
     plc.coverage = {}
+    if budget_s:
+        plc.deadline = time.monotonic() + budget_s
     inv_all = _invariants(spec.get("invariants"), "scenario")
     achs = scenario_channels(spec, plc, analog)  # E11 H4:類比通道(工程值 / 斷線 / 上溢)
-    fbm = FeedbackModel(plc, spec.get("feedback"), "scenario feedback").start()
+    fbm = FeedbackModel(plc, spec.get("feedback"), "scenario feedback", achs).start()
     out, total = [], 0
     for i, st in enumerate(spec["steps"]):
-        if not isinstance(st, dict):
-            raise _at(STError(f"step #{i + 1}: must be an object"), i)
         label = st.get("name", f"#{i + 1}")
         try:
             if st.get("restart") is not None:  # 斷電再上電:warm 保留 RETAIN,cold 全部回初值
-                if st["restart"] not in ("warm", "cold"):
-                    raise STError(f"step {label}: restart must be 'warm' or 'cold'")
                 plc.restart(warm=st["restart"] == "warm")
                 fbm.apply()  # 設備狀態不受 PLC 斷電影響
             if st.get("feedback") is not None:
@@ -143,22 +198,15 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                                   f'disable it first with "feedback": {{"{rule}": false}}')
                 ach = achs.get(str(n).lower())
                 if ach is not None:
-                    raw = value_raw(ach, v, f"step {label}: {n}")
+                    raw = raw_for(value_raw(ach, v, f"step {label}: {n}"), plc.types.get(str(n).lower().split("[")[0]))
                     if raw != v:
                         set_raw[n] = raw
                     v = raw
                 elif _analog_want(v) and (isinstance(v, dict) or not (
                         plc.enum_of(str(n)) or (plc.types.get(str(n).lower()) or "").upper() in ("STRING", "WSTRING"))):
-                    raise STError(_no_range(label, n, v))  # 列舉成員 OVERFLOW、字串值照舊交給 set_input
+                    raise STError(_no_range(label, n, v, plc, analog))  # 列舉成員 OVERFLOW、字串值照舊交給 set_input
                 plc.set_input(n, v)
-            if "ms" in st:
-                if not isinstance(st["ms"], (int, float)) or isinstance(st["ms"], bool) or st["ms"] < 0:
-                    raise STError(f"step {label}: invalid cycles/ms")
-                cycles = math.ceil(st["ms"] / scan_ms)
-            else:
-                cycles = st.get("cycles", 1)
-            if not isinstance(cycles, int) or isinstance(cycles, bool) or cycles < 0:
-                raise STError(f"step {label}: invalid cycles/ms")
+            cycles = math.ceil(st["ms"] / scan_ms) if "ms" in st else st.get("cycles", 1)
             invs = inv_all + _invariants(st.get("invariants"), f"step {label}")
             obs = st.get("observe") or {}
             if not isinstance(obs, dict) or not all(isinstance(v, list) and v for v in obs.values()):
@@ -208,7 +256,7 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
                     raise STError(f"step {label}: unknown variable {n}")
                 ach = achs.get(str(n).lower())
                 if ach is None and isinstance(want, dict):
-                    raise STError(_no_range(label, n, want))
+                    raise STError(_no_range(label, n, want, plc, analog))
                 if ach is not None and _analog_want(want):  # E11 H4:工程值 / 訊號值(容差)或斷線等狀態
                     try:
                         ok, text = expect_check(ach, want, got)
@@ -241,10 +289,14 @@ def run_scenario_full(source, spec, profile=None, scan_ms=None, probe_late=False
             "analog": {_disp_name(plc, n): c.describe() for n, c in achs.items()}}
 
 
-def _no_range(label, n, v):
+def _no_range(label, n, v, plc, rack):
+    addr = str((plc.meta.get(str(n).lower().split("[")[0]) or {}).get("addr") or "").upper()
+    why = "has no analog range" if rack is None else \
+        f"({addr or 'no AT address'}) is not on an analog channel of this rack (see plc-st hw check)"
+    hint = " (or run with the rack config: plc-st test --rack rack.json)" if rack is None else ""
     return (f"step {label}: {n}: {json.dumps(v, ensure_ascii=False)} is an analog value (eng / mA / V / wire_break …) "
-            f'but {n} has no analog range — add it to the scenario: "analog": {{"{n}": {{"range": "4-20mA", '
-            f'"scale": [0, 100], "unit": "%"}}}} (or run with the rack config: plc-st test --rack rack.json)')
+            f'but {n} {why} — add it to the scenario: "analog": {{"{n}": {{"range": "4-20mA", '
+            f'"scale": [0, 100], "unit": "%"}}}}{hint}')
 
 
 def _disp_name(plc, key):
