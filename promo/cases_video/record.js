@@ -16,7 +16,7 @@ const split = (R, p) => R.pg.evaluate(x => setSplit(x), p);
 const code = (R, s) => R.pg.evaluate(x => { document.getElementById('code').value = x; document.getElementById('code').dispatchEvent(new Event('input', { bubbles: true })); }, s);
 const scn = (R, s) => R.pg.evaluate(x => { document.getElementById('scn').value = x; scnFromJson(true); document.getElementById('tstout').textContent = ''; }, s);
 const prof = (R, p) => R.pg.selectOption('#profile', p);
-const genIdle = R => R.pg.waitForFunction(() => genCtl === null && document.getElementById('genstop').hidden, null, { timeout: 420000 });
+const genIdle = R => R.pg.waitForFunction(() => genCtl === null && document.getElementById('genstop').hidden, null, { timeout: 1200000 });
 const testDone = () => /PASS|FAIL|✘/.test(document.getElementById('tstout').textContent);
 const fill = async (R, c, o = {}) => { await setTab(R, 'gen'); await R.pg.fill('#req', read(`${C}${c}/${c}.req.txt`)); await R.pg.fill('#tags', read(`${C}${c}/${c}.csv`)); await scn(R, read(`${C}${c}/${c}.scenario.json`)); await prof(R, o.profile); await R.pg.waitForTimeout(500); await R.pg.evaluate(() => { document.activeElement.blur(); ['req', 'tags'].forEach(i => { document.getElementById(i).scrollTop = 0; }); }); };
 const tl = R => R.pg.evaluate(() => ({ ok: genTL.length > 0 && genTL[genTL.length - 1].errors === 0, n: genTL.length - 1 }));
