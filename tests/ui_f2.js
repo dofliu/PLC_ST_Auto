@@ -19,7 +19,8 @@ const read = p => fs.readFileSync(R + p, 'utf8');
   const T = t => pg.click(`#nav button[data-t=${t}]`);
   const ready = () => pg.waitForFunction("document.querySelectorAll('#profile option').length>3");
   const txt = sel => pg.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText : ''; }, sel);
-  const setCode = async c => { await pg.fill('#code', c); await pg.waitForTimeout(80); };
+  // 一次設定整段(等同貼上);Playwright 的 fill 會逐行插入,361 行在較慢的 CI 機器上超過 30 秒(使用者貼上只要 0.1 秒)
+  const setCode = async c => { await pg.evaluate(x => { const e = document.getElementById('code'); e.value = x; e.dispatchEvent(new Event('input', { bubbles: true })); }, c); await pg.waitForTimeout(80); };
   const toasts = () => txt('#toasts');
   const clear = () => pg.evaluate(() => { document.getElementById('toasts').innerHTML = ''; });
   const shot = async (name, sel) => { if (sel) await pg.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await pg.waitForTimeout(150); await pg.screenshot({ path: S + name }); };

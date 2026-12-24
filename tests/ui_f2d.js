@@ -52,7 +52,7 @@ const SCAN = () => {
   fs.mkdirSync(OUT, { recursive: true });
   const b = await chromium.launch(), errs = [];
   const SIZES = [[1440, 900], [1180, 800], [1024, 768], [820, 1180], [390, 844]];
-  await Promise.all(SIZES.map(async ([W, H]) => {
+  const one = async ([W, H]) => {
     const cx = await b.newContext({ viewport: { width: W, height: H }, locale: 'zh-TW', deviceScaleFactor: W < 500 ? 2 : 1 }), pg = await cx.newPage(), bad = []; let states = 0;
     pg.setDefaultTimeout(60000); pg.on('dialog', d => d.accept()); pg.on('pageerror', e => errs.push(`${W}: ${e}`));
     const T = async t => { await pg.evaluate(x => tab(x), t); await pg.waitForTimeout(250); };
@@ -81,7 +81,8 @@ const SCAN = () => {
     }
     ok(`F2UI-${60 + SIZES.findIndex(s => s[0] === W)} 寬 ${W} px:${states} 個畫面狀態沒有文字重疊、過窄欄位或整頁水平捲動`, !bad.length, bad.slice(0, 4).join(' | '));
     await cx.close();
-  }));
+  };
+  const todo = [...SIZES]; await Promise.all([0, 1].map(async () => { while (todo.length) await one(todo.shift()); }));      // 一次 2 個視窗:全部同時開在較慢的 CI 機器上會逾時
   ok('F2UI-66 全程沒有 JS 例外', errs.length === 0, errs.join(' / '));
   const n = res.filter(r => r.pass).length; console.log(`\n${n}/${res.length} PASS`);
   await b.close(); process.exit(n === res.length ? 0 : 1);
