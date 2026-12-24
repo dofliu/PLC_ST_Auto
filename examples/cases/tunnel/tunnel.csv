@@ -1,0 +1,16 @@
+name,type,direction,init,comment,address,contact,active,fail_state,safety
+co_raw,INT,IN,,CO 濃度計原始值(4-20 mA = 0–300 ppm),%IW96,,,-32768,
+auto_mode,BOOL,IN,,自動模式選擇開關,%I0.0,NO,自動,FALSE,none
+fire_ok,BOOL,IN,,火警受信總機接點,%I0.1,NC,沒有火警,FALSE,backup
+reset_pb,BOOL,IN,,復歸按鈕,%I0.2,NO,按下,FALSE,none
+fan1_ok,BOOL,IN,,風機 1 馬達保護,%I0.3,NC,未跳脫,FALSE,backup
+fan2_ok,BOOL,IN,,風機 2 馬達保護,%I0.4,NC,未跳脫,FALSE,backup
+fan3_ok,BOOL,IN,,風機 3 馬達保護,%I0.5,NC,未跳脫,FALSE,backup
+fan1,BOOL,OUT,,風機 1 接觸器,%Q0.0,,,,
+fan2,BOOL,OUT,,風機 2 接觸器,%Q0.1,,,,
+fan3,BOOL,OUT,,風機 3 接觸器,%Q0.2,,,,
+co_alarm,BOOL,OUT,,CO 過高警報,%Q0.3,,,,
+fault_lamp,BOOL,OUT,,設備故障燈,%Q0.4,,,,
+fire_mode,BOOL,OUT,,火警排煙模式燈,%Q0.5,,,,
+sensor_fault,BOOL,OUT,,CO 濃度計故障,,,,,
+co_ppm,REAL,OUT,,CO 濃度 ppm,,,,,

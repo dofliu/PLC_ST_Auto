@@ -1,0 +1,36 @@
+{
+ "_comment": "殺菌釜:完整批次(約 40 分鐘)、降溫暫停累計、急停、升溫逾時、殺菌中斷電",
+ "scan_ms": 100,
+ "invariants": [
+  {"name": "有壓力時門一定鎖住", "expr": "press < 0.1 OR door_lock"},
+  {"name": "蒸汽與冷卻水不同時開", "expr": "NOT (steam_valve AND water_valve)"},
+  {"name": "急停時蒸汽關閉", "expr": "estop_ok OR NOT steam_valve"},
+  {"name": "門沒關時蒸汽關閉", "expr": "door_closed OR NOT steam_valve"}
+ ],
+ "steps": [
+  {"name": "待機", "set": {"start_pb": false, "stop_ok": true, "estop_ok": true, "reset_pb": false, "door_closed": true, "temp": 25.0, "press": 0.0}, "ms": 500, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": false, "door_lock": false, "run_lamp": false, "done_lamp": false, "alarm_lamp": false}},
+  {"name": "門沒關時按啟動 → 不啟動", "set": {"door_closed": false, "start_pb": true}, "ms": 300, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": false, "door_lock": false, "run_lamp": false}},
+  {"name": "關門後重新按啟動 → 升溫", "set": {"door_closed": true, "start_pb": false}, "ms": 200},
+  {"name": "升溫:開蒸汽、鎖門", "set": {"start_pb": true}, "ms": 300, "expect": {"steam_valve": true, "water_valve": false, "vent_valve": false, "door_lock": true, "run_lamp": true}},
+  {"name": "升溫 10 分鐘到 110 °C", "set": {"start_pb": false, "temp": 110.0, "press": 1.2}, "ms": 600000, "expect": {"steam_valve": true, "water_valve": false, "vent_valve": false, "door_lock": true, "run_lamp": true, "alarm_lamp": false}},
+  {"name": "到達 121.2 °C → 開始殺菌,累計 60 秒", "set": {"temp": 121.2, "press": 2.0}, "ms": 60500, "expect": {"steam_valve": true, "water_valve": false, "vent_valve": false, "door_lock": true, "hold_s": 60}},
+  {"name": "升到 123.5 °C → 關蒸汽", "set": {"temp": 123.5}, "ms": 300, "expect": {"steam_valve": false}},
+  {"name": "降到 122 °C(中間區)→ 維持關閉", "set": {"temp": 122.0}, "ms": 239500, "expect": {"steam_valve": false}},
+  {"name": "降到 120.4 °C:開蒸汽,暫停累計 5 分鐘", "set": {"temp": 120.4}, "ms": 300000, "expect": {"steam_valve": true, "run_lamp": true}},
+  {"name": "回到 121.3 °C:接著累計,還沒滿 900 秒", "set": {"temp": 121.3}, "ms": 590000, "expect": {"steam_valve": true, "water_valve": false}},
+  {"name": "滿 900 秒 → 冷卻", "ms": 15000, "expect": {"steam_valve": false, "water_valve": true, "vent_valve": false, "door_lock": true, "hold_s": 900}},
+  {"name": "降到 38 °C → 洩壓", "set": {"temp": 38.0, "press": 0.6}, "ms": 300, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": true, "door_lock": true}},
+  {"name": "壓力 0 → 完成,門解鎖", "set": {"press": 0.0}, "ms": 300, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": false, "door_lock": false, "done_lamp": true, "run_lamp": false}},
+  {"name": "復歸 → 待機,保留累計時間", "set": {"reset_pb": true}, "ms": 300, "expect": {"done_lamp": false, "hold_s": 900}},
+  {"name": "第二批啟動 → 累計歸零", "set": {"reset_pb": false, "start_pb": true}, "ms": 300, "expect": {"steam_valve": true, "water_valve": false, "vent_valve": false, "door_lock": true, "hold_s": 0}},
+  {"name": "升溫中急停 → 關蒸汽、洩壓、警報", "set": {"start_pb": false, "press": 0.8, "estop_ok": false}, "ms": 100, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": true, "door_lock": true, "alarm_lamp": true}},
+  {"name": "急停解除但壓力還在 → 復歸無效", "set": {"estop_ok": true, "reset_pb": true}, "ms": 500, "expect": {"alarm_lamp": true, "door_lock": true}},
+  {"name": "壓力洩完再復歸 → 待機", "set": {"reset_pb": false, "press": 0.0}, "ms": 300},
+  {"name": "復歸", "set": {"reset_pb": true}, "ms": 300, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": false, "door_lock": false, "alarm_lamp": false}},
+  {"name": "第三批升溫 20 分鐘到不了 → 警報", "set": {"reset_pb": false, "start_pb": true, "temp": 90.0}, "ms": 1201000, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": true, "door_lock": false, "alarm_lamp": true}},
+  {"name": "復歸", "set": {"start_pb": false, "reset_pb": true}, "ms": 300, "expect": {"alarm_lamp": false}},
+  {"name": "第四批啟動", "set": {"reset_pb": false, "start_pb": true}, "ms": 300, "expect": {"run_lamp": true}},
+  {"name": "殺菌 120 秒", "set": {"start_pb": false, "temp": 121.4, "press": 2.0}, "ms": 120500, "expect": {"hold_s": 120, "run_lamp": true}},
+  {"name": "殺菌中斷電 → 上電後警報,不可接著做", "ms": 500, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": true, "door_lock": true, "alarm_lamp": true, "run_lamp": false, "hold_s": 120}, "restart": "warm", "set": {"start_pb": false, "stop_ok": true, "estop_ok": true, "reset_pb": false, "door_closed": true, "temp": 121.4, "press": 2.0}}
+ ]
+}

@@ -188,7 +188,7 @@ def check_tags(decls, code):
     decls:給 LLM 的 VAR 區塊(tags_to_var_blocks 的輸出);看不懂時(自由文字)不檢查。
     F2:原本 prompt 要求照點位表宣告,卻從不檢查 —— LLM 把 `stop` 寫成 `stop_btn`、漏掉一點、自己編位址,都顯示通過。"""
     from .checker import Issue
-    from .parser import parse
+    from .parser import parse, parse_addr
     from .spec import _const_num, _has_program
     try:
         tab, prog = parse(f"PROGRAM TagTable\n{decls}\nEND_PROGRAM"), parse(code)
@@ -225,6 +225,17 @@ def check_tags(decls, code):
         a, b = (_const_num(x.get("init"), m) for x, m in ((t, want), (d, have))) if t.get("const") else (None, None)
         if a is not None and b is not None and a != b:
             out.append(Issue("error", ln, f"tag table: constant `{nm}` is {a} in the tag table, but the program uses {b}"))
+    # 點位表的兩個不同點位宣告在同一個位址:寫其中一個就蓋掉另一個,情境只會顯示看不出原因的「輸出不對」(點位表自己就共用位址時不算)
+    at_ = {}
+    for key, t in want.items():
+        p = parse_addr(have[key]["addr"]) if key in have and have[key].get("addr") else None
+        if p:
+            at_.setdefault((p["area"], p["size"], p["index"], p["bit"]), []).append((have[key], bool(t.get("addr"))))
+    for ds in at_.values():
+        if len(ds) > 1 and not all(given for _, given in ds):
+            names = " and ".join(f"`{d['name']}`" for d, _ in ds)
+            out.append(Issue("error", ds[1][0].get("line") or 0, f"tag table: {names} are different points but the program puts them at the same address {ds[0][0]['addr']} — "
+                                                              "writing one overwrites the other; remove the AT address (the tag table gives none) or give each point its own"))
     if made:
         out.append(Issue("warning", 0, f"tag table: the tag table has no address for {', '.join(made[:6])}{' …' if len(made) > 6 else ''}; "
                                        "the program made these up — check them against the wiring"))

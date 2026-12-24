@@ -1,0 +1,33 @@
+{
+ "_comment": "隧道通風:回差、分段啟動間隔、換機、感測器斷線、火警鎖定",
+ "scan_ms": 100,
+ "analog": {"co_raw": {"range": "4-20mA", "scale": [0, 300], "unit": "ppm"}},
+ "invariants": [
+  {"name": "跳脫的風機不得運轉", "expr": "NOT ((fan1 AND NOT fan1_ok) OR (fan2 AND NOT fan2_ok) OR (fan3 AND NOT fan3_ok))"},
+  {"name": "火警時一定亮排煙燈", "expr": "fire_ok OR fire_mode"},
+  {"name": "感測器故障一定亮故障燈", "expr": "NOT sensor_fault OR fault_lamp"}
+ ],
+ "steps": [
+  {"name": "CO 10 ppm:全部停止", "set": {"co_raw": {"eng": 10}, "auto_mode": true, "fire_ok": true, "reset_pb": false, "fan1_ok": true, "fan2_ok": true, "fan3_ok": true}, "ms": 1000, "expect": {"fan1": false, "fan2": false, "fan3": false, "co_alarm": false, "fault_lamp": false, "fire_mode": false, "sensor_fault": false}},
+  {"name": "升到 60 ppm → 第 1 台立即啟動", "set": {"co_raw": {"eng": 60}}, "ms": 200, "expect": {"fan1": true, "fan2": false, "fan3": false}},
+  {"name": "降到 45 ppm(回差內)→ 維持 1 台", "set": {"co_raw": {"eng": 45}}, "ms": 6000, "expect": {"fan1": true, "fan2": false, "fan3": false}},
+  {"name": "降到 35 ppm → 停止", "set": {"co_raw": {"eng": 35}}, "ms": 200, "expect": {"fan1": false, "fan2": false, "fan3": false}},
+  {"name": "直接升到 160 ppm → 先啟動 1 台", "set": {"co_raw": {"eng": 160}}, "ms": 200, "expect": {"fan1": true, "fan2": false, "fan3": false}},
+  {"name": "4.5 秒後仍只有 1 台", "ms": 4300, "expect": {"fan1": true, "fan2": false, "fan3": false}},
+  {"name": "5 秒後第 2 台", "ms": 900, "expect": {"fan1": true, "fan2": true, "fan3": false}},
+  {"name": "再 5 秒後第 3 台", "ms": 5500, "expect": {"fan1": true, "fan2": true, "fan3": true}},
+  {"name": "CO 過高超過 10 秒 → 警報", "ms": 1000, "expect": {"fan1": true, "fan2": true, "fan3": true, "co_alarm": true}},
+  {"name": "降到 145 ppm(回差內)→ 維持 3 台與警報", "set": {"co_raw": {"eng": 145}}, "ms": 1000, "expect": {"fan1": true, "fan2": true, "fan3": true, "co_alarm": true}},
+  {"name": "降到 130 ppm → 2 台,警報熄滅", "set": {"co_raw": {"eng": 130}}, "ms": 200, "expect": {"fan1": true, "fan2": true, "fan3": false, "co_alarm": false}},
+  {"name": "降到 95 ppm → 維持 2 台", "set": {"co_raw": {"eng": 95}}, "ms": 6000, "expect": {"fan1": true, "fan2": true, "fan3": false}},
+  {"name": "風機 1 跳脫 → 立即停,距上次啟動超過 5 秒 → 立即改用風機 3", "set": {"fan1_ok": false}, "ms": 300, "expect": {"fan1": false, "fan2": true, "fan3": true, "fault_lamp": true}},
+  {"name": "風機 1 恢復 → 5 秒內不啟動", "set": {"fan1_ok": true}, "ms": 2000, "expect": {"fan1": false, "fan2": true}},
+  {"name": "5 秒後回到風機 1、2", "ms": 5000, "expect": {"fan1": true, "fan2": true, "fan3": false, "fault_lamp": false}},
+  {"name": "CO 濃度計斷線 → 固定 2 台並亮故障燈", "set": {"co_raw": "wire_break"}, "ms": 500, "expect": {"fan1": true, "fan2": true, "fan3": false, "sensor_fault": true, "fault_lamp": true, "co_ppm": 0.0}},
+  {"name": "修復後 20 ppm → 停止", "set": {"co_raw": {"eng": 20}}, "ms": 6000, "expect": {"fan1": false, "fan2": false, "fan3": false, "sensor_fault": false, "fault_lamp": false}},
+  {"name": "手動模式火警 → 仍啟動排煙", "set": {"auto_mode": false, "fire_ok": false}, "ms": 6000, "expect": {"fan1": true, "fan2": true, "fan3": false, "fire_mode": true}},
+  {"name": "三台全開", "ms": 5000, "expect": {"fan1": true, "fan2": true, "fan3": true}},
+  {"name": "火警接點恢復但沒按復歸 → 維持", "set": {"fire_ok": true}, "ms": 3000, "expect": {"fan1": true, "fan2": true, "fan3": true, "fire_mode": true}},
+  {"name": "復歸 → 解除,手動模式全部停止", "set": {"reset_pb": true}, "ms": 300, "expect": {"fan1": false, "fan2": false, "fan3": false, "fire_mode": false}}
+ ]
+}

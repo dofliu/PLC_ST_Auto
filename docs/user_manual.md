@@ -1958,6 +1958,7 @@ plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geot
 | 「Base URL 要以 http:// 或 https:// 開頭」/「使用自訂 Base URL 時請在「API Key」欄填入該服務的金鑰」 | 見 [第 4 節](#4-步驟二設定-llm):補上通訊協定;自訂服務要用自己的金鑰,伺服器環境變數的金鑰只送官方網址 |
 | HTTP 403「請求來自其他網站」/「不是本機位址」 | 直接開啟 `plc-st serve` 顯示的網址;經反向代理或轉址服務使用時加 `--allow-host 主機名稱`(見 [1.3](#13-確認安裝)) |
 | 「無法辨識文字編碼或不是文字檔」 | 檔案不是文字(圖片、試算表 `.xlsx`……),或編碼不是 UTF-8 / UTF-16(有 BOM)/ Big5;在 Excel 另存成 CSV 再上傳 |
+| 產生失敗「服務在 300 秒內沒有回應完」 | 較強的推理模型一次回應可能要好幾分鐘:稍後再試、換較快的模型,或在啟動前設環境變數 `PLC_ST_LLM_TIMEOUT=600`(秒) |
 | `serve` 啟動失敗:位址已被使用 | 換埠:`plc-st serve --port 8766` |
 | 介面設定怪怪的 | 「設定 → 介面記憶 → 清除記憶」 |
 
@@ -2001,7 +2002,7 @@ plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geot
 | `steps[].cycles` / `ms` | 掃描幾個週期,或幾毫秒(向上取整);都沒寫為 1 週期 |
 | `steps[].expect` | 這一步結束時的預期值(可比對 FB 成員 `t.Q`;列舉可寫成員名稱) |
 | `steps[].observe` | 這一步期間變數必須**出現過**清單中的每個值(閃爍、脈波) |
-| `steps[].restart` | `"warm"`(保留 RETAIN)或 `"cold"`,模擬斷電再上電 |
+| `steps[].restart` | `"warm"`(保留 RETAIN)或 `"cold"`,模擬斷電再上電。**現場輸入也回到初值**(BOOL = FALSE、數值 = 0),仍然成立的輸入要在同一步的 `set` 重新寫一次(例 `"estop_ok": true`);由設備回授規則驅動的輸入會自動寫回 |
 | `fast_forward` | 預設 `true`:計時器快轉(長時程情境數秒內跑完,結果與逐週期相同,見 [7.3](#73-長時程模擬計時器快轉));`false` 改為逐週期執行 |
 | `feedback` | 設備回授規則清單 `[{"name", "when", "target", "delay", "off_delay"}]`(見 [8.5](#85-設備回授模型)) |
 | `steps[].feedback` | `{"規則名稱": false}` 停用 / `true` 啟用回授規則(模擬設備故障 / 修復) |

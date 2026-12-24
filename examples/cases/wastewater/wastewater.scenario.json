@@ -1,0 +1,31 @@
+{
+ "_comment": "廢水處理站整合情境(類比以 pH 值寫入;規格互鎖在每個掃描週期檢查)",
+ "scan_ms": 100,
+ "analog": {"ph_ai": {"range": "4-20mA", "scale": [0, 14], "unit": "pH"}},
+ "invariants": [
+  {"name": "急停時全部停止", "expr": "estop_ok OR NOT (pump1_run_cmd OR pump2_run_cmd OR acid_pump_run_cmd OR base_pump_run_cmd OR mixer_run_cmd OR discharge_valve_cmd)"},
+  {"name": "加藥時不放流", "expr": "NOT ((acid_pump_run_cmd OR base_pump_run_cmd) AND discharge_valve_cmd)"}
+ ],
+ "steps": [
+  {"name": "手動待機", "set": {"collection_level_low": true, "collection_level_high": false, "overhigh_ok": true, "ph_ai": {"eng": 7}, "auto_enable": false, "alarm_reset": false, "estop_ok": true, "pump1_ok": true, "pump2_ok": true}, "ms": 500, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "mixer_run_cmd": false, "discharge_valve_cmd": false, "run_lamp": false, "alarm_lamp": false}},
+  {"name": "切自動 → 攪拌機運轉", "set": {"auto_enable": true}, "ms": 300, "expect": {"mixer_run_cmd": true, "run_lamp": true}},
+  {"name": "高水位進酸性廢水 pH 4.5 → 1 號泵抽水、加鹼", "set": {"collection_level_low": true, "collection_level_high": true, "overhigh_ok": true, "ph_ai": {"eng": 4.5}}, "ms": 500, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": false, "base_pump_run_cmd": true, "discharge_valve_cmd": false}},
+  {"name": "加藥後 pH 6.5", "set": {"ph_ai": {"eng": 6.5}}, "ms": 30000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "discharge_valve_cmd": false}},
+  {"name": "連續合格 60 秒 → 放流", "ms": 32000, "expect": {"discharge_valve_cmd": true}},
+  {"name": "抽到低水位 → 停泵,繼續放流", "set": {"collection_level_low": false, "collection_level_high": false, "overhigh_ok": true}, "ms": 500, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "discharge_valve_cmd": true}},
+  {"name": "下一批鹼性廢水 pH 10.5 → 2 號泵、關放流閥、加酸", "set": {"collection_level_low": true, "collection_level_high": true, "overhigh_ok": true, "ph_ai": {"eng": 10.5}}, "ms": 200, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": true, "acid_pump_run_cmd": true, "discharge_valve_cmd": false}},
+  {"name": "抽水中 2 號跳脫 → 換 1 號,警報燈亮", "set": {"pump2_ok": false}, "ms": 300, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": false, "alarm_lamp": true, "run_lamp": true}},
+  {"name": "暴雨到過高水位 → 只剩 1 號可用", "set": {"collection_level_low": true, "collection_level_high": true, "overhigh_ok": false}, "ms": 500, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": false, "alarm_lamp": true}},
+  {"name": "2 號復歸 → 兩台一起抽", "set": {"pump2_ok": true}, "ms": 300, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": true}},
+  {"name": "急停 → 同一個週期全部停止", "set": {"estop_ok": false}, "ms": 100, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "acid_pump_run_cmd": false, "mixer_run_cmd": false, "run_lamp": false, "alarm_lamp": true}},
+  {"name": "急停解除但沒有復歸 → 不會自己恢復", "set": {"estop_ok": true}, "ms": 2000, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "mixer_run_cmd": false, "alarm_lamp": true}},
+  {"name": "水位正常後復歸 → 恢復自動", "set": {"collection_level_low": true, "collection_level_high": false, "overhigh_ok": true, "ph_ai": {"eng": 7.5}, "alarm_reset": true}, "ms": 500, "expect": {"mixer_run_cmd": true, "alarm_lamp": false}},
+  {"name": "合格 61 秒 → 放流", "set": {"alarm_reset": false}, "ms": 61000, "expect": {"discharge_valve_cmd": true}},
+  {"name": "放流中 pH 計斷線 → 關閥、停止加藥、警報", "set": {"ph_ai": "wire_break"}, "ms": 300, "expect": {"discharge_valve_cmd": false, "acid_pump_run_cmd": false, "base_pump_run_cmd": false, "alarm_lamp": true}},
+  {"name": "修復後復歸", "set": {"ph_ai": {"eng": 7}, "alarm_reset": true}, "ms": 500, "expect": {"alarm_lamp": false, "discharge_valve_cmd": false}},
+  {"name": "加藥管路堵塞:pH 4 超過 30 分鐘 → 停止加藥並警報", "set": {"ph_ai": {"eng": 4}, "alarm_reset": false}, "ms": 1830000, "expect": {"base_pump_run_cmd": false, "alarm_lamp": true, "discharge_valve_cmd": false}, "observe": {"base_pump_run_cmd": [true, false]}},
+  {"name": "修復後復歸 → 重新加鹼", "set": {"alarm_reset": true}, "ms": 1000, "expect": {"base_pump_run_cmd": true, "alarm_lamp": false}},
+  {"name": "夜間待機 8 小時,pH 7、低水位 → 只有攪拌機與放流", "set": {"collection_level_low": false, "collection_level_high": false, "overhigh_ok": true, "ph_ai": {"eng": 7}, "alarm_reset": false}, "ms": 28800000, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "mixer_run_cmd": true, "discharge_valve_cmd": true, "alarm_lamp": false}},
+  {"name": "切手動 → 全部停止", "set": {"auto_enable": false}, "ms": 200, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "mixer_run_cmd": false, "discharge_valve_cmd": false, "run_lamp": false}}
+ ]
+}

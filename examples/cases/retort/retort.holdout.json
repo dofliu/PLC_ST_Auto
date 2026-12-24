@@ -1,0 +1,29 @@
+{
+ "_comment": "保留情境(沒有給 LLM 看過)",
+ "scan_ms": 100,
+ "invariants": [
+  {"name": "有壓力時門一定鎖住", "expr": "press < 0.1 OR door_lock"},
+  {"name": "蒸汽與冷卻水不同時開", "expr": "NOT (steam_valve AND water_valve)"},
+  {"name": "急停時蒸汽關閉", "expr": "estop_ok OR NOT steam_valve"},
+  {"name": "門沒關時蒸汽關閉", "expr": "door_closed OR NOT steam_valve"}
+ ],
+ "steps": [
+  {"name": "有殘壓時啟動 → 不啟動,門鎖住", "set": {"start_pb": true, "stop_ok": true, "estop_ok": true, "reset_pb": false, "door_closed": true, "temp": 25.0, "press": 0.3}, "ms": 300, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": false, "door_lock": true, "run_lamp": false}},
+  {"name": "待機中斷電 → 仍是待機", "set": {"start_pb": false, "stop_ok": true, "estop_ok": true, "reset_pb": false, "door_closed": true, "temp": 25.0, "press": 0.0}, "ms": 300, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": false, "door_lock": false, "alarm_lamp": false, "run_lamp": false}, "restart": "warm"},
+  {"name": "啟動", "set": {"start_pb": true}, "ms": 300, "expect": {"run_lamp": true}},
+  {"name": "升溫中開門 → 警報", "set": {"start_pb": false, "door_closed": false}, "ms": 100, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": true, "door_lock": false, "alarm_lamp": true}},
+  {"name": "門沒關就復歸 → 無效", "set": {"reset_pb": true}, "ms": 300, "expect": {"alarm_lamp": true}},
+  {"name": "關門,放開復歸鈕", "set": {"door_closed": true, "reset_pb": false}, "ms": 300, "expect": {"alarm_lamp": true}},
+  {"name": "重新按復歸", "set": {"reset_pb": true}, "ms": 300, "expect": {"alarm_lamp": false}},
+  {"name": "再啟動", "set": {"reset_pb": false, "start_pb": true, "temp": 100.0}, "ms": 300, "expect": {"run_lamp": true, "hold_s": 0}},
+  {"name": "殺菌溫度在 120.9 / 121.1 之間跳動:達標 30 秒", "set": {"start_pb": false, "temp": 121.1, "press": 2.0}, "ms": 30500, "expect": {"run_lamp": true, "hold_s": 30}},
+  {"name": "120.9:暫停", "set": {"start_pb": false, "temp": 120.9}, "ms": 30000, "expect": {"steam_valve": true}},
+  {"name": "121.1:再累計 30 秒", "set": {"temp": 121.1}, "ms": 30300},
+  {"name": "再 846 秒 → 滿 900 秒,開始冷卻", "ms": 846000, "expect": {"water_valve": true, "steam_valve": false}},
+  {"name": "冷卻中按停止 → 警報", "set": {"stop_ok": false}, "ms": 100, "expect": {"steam_valve": false, "water_valve": false, "vent_valve": true, "door_lock": true, "alarm_lamp": true}},
+  {"name": "停止鈕恢復、壓力洩完,復歸", "set": {"stop_ok": true, "press": 0.0, "reset_pb": true, "temp": 40.0}, "ms": 300, "expect": {"alarm_lamp": false}},
+  {"name": "再做一批到冷卻", "set": {"reset_pb": false, "start_pb": true, "temp": 122.0}, "ms": 300, "expect": {"run_lamp": true}},
+  {"name": "殺菌", "set": {"start_pb": false}, "ms": 905000, "expect": {"water_valve": true}},
+  {"name": "冷卻中斷電 → 警報", "ms": 300, "expect": {"alarm_lamp": true, "water_valve": false, "run_lamp": false}, "restart": "warm", "set": {"start_pb": false, "stop_ok": true, "estop_ok": true, "reset_pb": false, "door_closed": true, "temp": 122.0, "press": 0.0}}
+ ]
+}

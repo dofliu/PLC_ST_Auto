@@ -1,0 +1,38 @@
+{
+ "_comment": "取出手臂:一次完整循環、每次開模只取一次、真空失敗重試與警報、動作逾時、急停後復歸(氣缸與真空以設備回授模擬)",
+ "scan_ms": 50,
+ "invariants": [
+  {"name": "手臂不在上限時不可允許合模", "expr": "ls_up OR NOT mold_close_ok"},
+  {"name": "下降中不可允許合模", "expr": "NOT (sv_down AND mold_close_ok)"},
+  {"name": "急停時撤銷允許合模", "expr": "estop_ok OR NOT mold_close_ok"},
+  {"name": "吹氣與真空不同時", "expr": "NOT (sv_blow AND sv_vacuum)"}
+ ],
+ "feedback": [
+  {"name": "上限", "when": "NOT sv_down", "target": "ls_up", "delay": "800ms", "off_delay": "100ms", "initial": true},
+  {"name": "下限", "when": "sv_down", "target": "ls_down", "delay": "800ms", "off_delay": "100ms", "initial": false},
+  {"name": "輸送帶側", "when": "sv_out", "target": "ls_out", "delay": "1s", "off_delay": "100ms", "initial": false},
+  {"name": "模具側", "when": "NOT sv_out", "target": "ls_in", "delay": "1s", "off_delay": "100ms", "initial": true},
+  {"name": "真空", "when": "sv_vacuum AND ls_down OR (vac_ok AND sv_vacuum)", "target": "vac_ok", "delay": "400ms", "off_delay": "200ms", "initial": false}
+ ],
+ "steps": [
+  {"name": "上電待機", "set": {"auto_on": false, "mold_open": false, "estop_ok": true, "reset_pb": false}, "ms": 2000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "mold_close_ok": true, "alarm_lamp": false, "part_count": 0}},
+  {"name": "開模但沒有切自動 → 不動", "set": {"mold_open": true}, "ms": 1000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false}},
+  {"name": "切自動 → 下降,撤銷允許合模", "set": {"auto_on": true}, "ms": 300, "expect": {"sv_down": true, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "mold_close_ok": false}},
+  {"name": "到下限 → 開真空", "ms": 800, "expect": {"sv_vacuum": true, "sv_down": true}},
+  {"name": "真空確認 → 上升,真空保持", "ms": 500, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": true, "sv_blow": false}},
+  {"name": "到上限 → 橫移到輸送帶側,允許合模", "ms": 1000, "expect": {"sv_down": false, "sv_out": true, "sv_vacuum": true, "sv_blow": false, "mold_close_ok": true}},
+  {"name": "到位 → 關真空並吹氣 0.5 秒,然後回模具側", "ms": 2500, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "part_count": 1}, "observe": {"sv_blow": [true, false]}},
+  {"name": "模具還沒關 → 不再取第二次", "ms": 3000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "part_count": 1}},
+  {"name": "關模再開模 → 開始第二次", "set": {"mold_open": false}, "ms": 1000, "expect": {"sv_down": false}},
+  {"name": "第二次循環中關掉自動 → 仍做完這一次", "set": {"mold_open": true}, "ms": 1000, "expect": {"sv_down": true}},
+  {"name": "做完後停在待機位置", "set": {"auto_on": false}, "ms": 7000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "part_count": 2}},
+  {"name": "第三次:吸盤破損,真空一直沒有確認", "set": {"auto_on": true, "mold_open": false}, "ms": 500, "feedback": {"真空": false}},
+  {"name": "第一次失敗 → 上升後重試", "set": {"mold_open": true}, "ms": 4500, "expect": {"alarm_lamp": false, "part_count": 2}, "observe": {"sv_vacuum": [true, false], "sv_down": [true, false]}},
+  {"name": "重試也失敗 → 警報,手臂在上限", "ms": 3500, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "alarm_lamp": true, "ls_up": true, "part_count": 2}},
+  {"name": "換吸盤後復歸 → 待機", "set": {"reset_pb": true}, "ms": 3000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "alarm_lamp": false}, "feedback": {"真空": true}},
+  {"name": "模具重新開啟 → 取第三件", "set": {"reset_pb": false, "mold_open": false}, "ms": 500},
+  {"name": "氣缸卡住,橫移不到輸送帶側", "set": {"mold_open": true}, "ms": 2500, "expect": {"sv_vacuum": true}, "feedback": {"輸送帶側": false}},
+  {"name": "超過 4 秒 → 警報,停在當下、真空保持", "ms": 5000, "expect": {"sv_down": false, "sv_out": true, "sv_vacuum": true, "sv_blow": false, "alarm_lamp": true}},
+  {"name": "復歸 → 回到模具側才關真空,不計數", "set": {"reset_pb": true}, "ms": 4000, "expect": {"sv_down": false, "sv_out": false, "sv_vacuum": false, "sv_blow": false, "alarm_lamp": false, "part_count": 2}, "feedback": {"輸送帶側": true}}
+ ]
+}

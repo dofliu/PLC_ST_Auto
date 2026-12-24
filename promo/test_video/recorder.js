@@ -85,6 +85,7 @@ class Recorder {
 
   async scene(sc) {
     const file = path.join(this.out, sc.id + '.mkv'), pg = this.pg;
+    fs.rmSync(path.join(this.out, sc.id + '.json'), { force: true });   // 重錄失敗或還沒錄完時不留舊的事件檔:否則合成會把舊字幕配上新畫面
     if (sc.setup) await sc.setup(this);
     this.pos = [860, 34]; await pg.mouse.move(...this.pos);       // 準備階段的滑鼠停在哪裡都不影響開場畫面
     await pg.evaluate(() => { const t = document.getElementById('toasts'); if (t) t.innerHTML = ''; });

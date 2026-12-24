@@ -1,0 +1,19 @@
+食品殺菌釜(調理包高溫殺菌)批次控制(PROGRAM Retort),以列舉型別狀態機撰寫,狀態依序為
+IDLE(待機)→ COMEUP(升溫)→ HOLD(殺菌)→ COOL(冷卻)→ VENT(洩壓)→ DONE(完成),異常時進入 ALARM。
+
+1. 待機時按 `start_pb`,而且 `door_closed`、`estop_ok`、`stop_ok` 都是 TRUE、`press` < 0.1 bar → 進入 COMEUP。
+   `estop_ok`、`stop_ok` 為常閉接點(FALSE = 按下或斷線)。
+2. COMEUP:開 `steam_valve`,`temp` 到達 121.0 °C 就進入 HOLD;20 分鐘內沒有到達 → ALARM。
+3. HOLD:`steam_valve` 做兩點控制 —— 溫度低於 121.5 °C 開、高於 123.0 °C 關、中間維持原狀。
+   有效殺菌時間 `hold_s`(DINT,秒)只在溫度 ≥ 121.0 °C 時累計;低於 121.0 °C 時暫停累計(不歸零),回溫後接著計。
+   累計滿 900 秒 → COOL。`hold_s` 在每一批啟動時歸零,批次結束後保留顯示。
+4. COOL:關蒸汽、開 `water_valve`,溫度 ≤ 40.0 °C → VENT。
+5. VENT:關冷卻水、開 `vent_valve`,`press` < 0.1 bar → DONE。
+6. DONE:`done_lamp` 亮;按 `reset_pb` 回到 IDLE。
+7. 任何運轉中狀態(COMEUP、HOLD、COOL、VENT)遇到 `estop_ok`、`stop_ok` 或 `door_closed` 為 FALSE → 同一個掃描週期進入 ALARM。
+8. ALARM:關蒸汽與冷卻水、開 `vent_valve` 洩壓、`alarm_lamp` 亮。`press` < 0.1 bar 而且 `estop_ok`、`stop_ok`、`door_closed` 都恢復後,按 `reset_pb` 才回到 IDLE。
+9. `door_lock`(門鎖):COMEUP、HOLD、COOL、VENT 狀態,或任何時候 `press` ≥ 0.1 bar,都必須鎖住。
+10. 食品安全:運轉中(COMEUP、HOLD、COOL、VENT)斷電,重新上電後必須進入 ALARM,這一批視為不合格,不可以接著做;
+    `hold_s` 斷電保持(RETAIN),供品管查詢。待機或完成時斷電,重新上電後回到 IDLE。
+11. `run_lamp`:COMEUP、HOLD、COOL、VENT 時亮。
+12. 程式在 100 ms 的循環任務執行;`hold_s` 的累計誤差不可超過 1 %(注意:用每秒自動重設的計時器累計,每次會多花一個掃描週期)。

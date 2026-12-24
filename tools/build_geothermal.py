@@ -24,6 +24,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 DIR = os.path.join(ROOT, "examples", "geothermal")
+NAME, RACK_NAME = "geothermal", "小型地熱發電示範機組輔機控制(匿名示範)"      # tools/build_wastewater.py 以同一套流程重建另一個範例(改這幾個常數)
 PROGRAM, SIGNER, DATE = "GeoAux", "示範工程師", "2026-12-23"
 FBS = {"Separator": "fb_separator.st", "PlantMaster": "fb_plant_master.st", "CoolingWaterPumpSet": "fb_pump_set.st", "CoolingTower": "fb_cooling_tower.st"}
 
@@ -113,7 +114,7 @@ def final_spec():
     spec, _ = replan(spec)
     spec, _ = settle_questions(spec)
     rack = spec["plan"]["rack"]
-    rack["name"] = "小型地熱發電示範機組輔機控制(匿名示範)"
+    rack["name"] = RACK_NAME
     addr = {r["name"]: r["address"] for u in spec["units"] for r in u["io"] if r.get("address")}
     used = {addr[nm]: cfg for nm, cfg in analog.items()}
     for c in build(rack).channels:                        # 類比通道 → 位址 → 量程與工程值;沒用到的通道標「備用」
@@ -135,7 +136,7 @@ def outputs():
     code = merge([(f, read(f)) for f in FBS.values()] + [("main.st", main)])
     code = apply_headers(code, spec, spec["units"])
     dump = lambda x: json.dumps(x, ensure_ascii=False, indent=1) + "\n"  # noqa: E731
-    return {"03_final.spec.json": dump(spec), "rack.json": dump(spec["plan"]["rack"]), "geothermal.csv": ws["tags_csv"], "main.st": main, "geothermal.st": code}
+    return {"03_final.spec.json": dump(spec), "rack.json": dump(spec["plan"]["rack"]), f"{NAME}.csv": ws["tags_csv"], "main.st": main, f"{NAME}.st": code}
 
 
 def main(argv=None):
@@ -149,12 +150,12 @@ def main(argv=None):
         if old == text:
             print(f"{name} 一致")
         elif a.check:
-            print(f"{name} 不一致:請執行 python tools/build_geothermal.py", file=sys.stderr)
+            print(f"{name} 不一致:請執行 python tools/build_{NAME}.py", file=sys.stderr)
             bad += 1
         else:
             with open(p, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
-            print(f"已寫入 examples/geothermal/{name}")
+            print(f"已寫入 {os.path.relpath(p, ROOT)}")
     return 1 if bad else 0
 
 

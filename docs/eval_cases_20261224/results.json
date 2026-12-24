@@ -1,0 +1,487 @@
+{
+ "runs": [
+  {
+   "case": "tunnel",
+   "title": "公路隧道通風",
+   "provider": "gemini",
+   "model": "gemini-2.5-flash",
+   "profile": "siemens-s7-1200",
+   "seconds": 18.3,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 16694,
+   "tokens_out": 9336,
+   "calls": 4,
+   "errors": [
+    "scenario step 升到 60 ppm → 第 1 台立即啟動: fan1 expected True but program produced False",
+    "scenario step 直接升到 160 ppm → 先啟動 1 台: fan1 expected True but program produced False",
+    "scenario step 4.5 秒後仍只有 1 台: fan1 expected True but program produced False",
+    "scenario step 5 秒後第 2 台: fan3 expected False but program produced True",
+    "scenario step 風機 1 跳脫 → 立即停,距上次啟動超過 5 秒 → 立即改用風機 3: fan3 expected True but program produced False",
+    "scenario step 手動模式火警 → 仍啟動排煙: fan3 expected False but program produced True"
+   ]
+  },
+  {
+   "case": "tunnel",
+   "title": "公路隧道通風",
+   "provider": "gemini",
+   "model": "gemini-2.5-pro",
+   "profile": "siemens-s7-1200",
+   "seconds": 90.5,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 2154,
+   "tokens_out": 12159,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "tunnel",
+   "title": "公路隧道通風",
+   "provider": "openai",
+   "model": "gpt-5.4",
+   "profile": "siemens-s7-1200",
+   "seconds": 62.7,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 15452,
+   "tokens_out": 8837,
+   "calls": 4,
+   "errors": [
+    "scenario step 5 秒後第 2 台: fan3 expected False but program produced True",
+    "scenario step 風機 1 恢復 → 5 秒內不啟動: fan1 expected False but program produced True",
+    "scenario step 手動模式火警 → 仍啟動排煙: fan3 expected False but program produced True"
+   ]
+  },
+  {
+   "case": "tunnel",
+   "title": "公路隧道通風",
+   "provider": "openai",
+   "model": "gpt-5.4-mini",
+   "profile": "siemens-s7-1200",
+   "seconds": 27.0,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 15594,
+   "tokens_out": 8338,
+   "calls": 4,
+   "errors": [
+    "scenario step 降到 45 ppm(回差內)→ 維持 1 台: fan1 expected True but program produced False",
+    "scenario step 直接升到 160 ppm → 先啟動 1 台: fan2 expected False but program produced True",
+    "scenario step 4.5 秒後仍只有 1 台: fan2 expected False but program produced True",
+    "scenario step 5 秒後第 2 台: fan3 expected False but program produced True",
+    "scenario step 降到 145 ppm(回差內)→ 維持 3 台與警報: fan3 expected True but program produced False",
+    "scenario step 降到 95 ppm → 維持 2 台: fan2 expected True but program produced False"
+   ]
+  },
+  {
+   "case": "retort",
+   "title": "食品殺菌釜",
+   "provider": "gemini",
+   "model": "gemini-2.5-flash",
+   "profile": "rockwell",
+   "seconds": 14.8,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 15543,
+   "tokens_out": 7130,
+   "calls": 4,
+   "errors": [
+    "scenario step 到達 121.2 °C → 開始殺菌,累計 60 秒: hold_s expected 60 but program produced 0",
+    "scenario step 滿 900 秒 → 冷卻: steam_valve expected False but program produced True",
+    "scenario step 滿 900 秒 → 冷卻: water_valve expected True but program produced False",
+    "scenario step 滿 900 秒 → 冷卻: hold_s expected 900 but program produced 0",
+    "scenario step 降到 38 °C → 洩壓: steam_valve expected False but program produced True",
+    "scenario step 降到 38 °C → 洩壓: vent_valve expected True but program produced False"
+   ]
+  },
+  {
+   "case": "retort",
+   "title": "食品殺菌釜",
+   "provider": "gemini",
+   "model": "gemini-2.5-pro",
+   "profile": "rockwell",
+   "seconds": 120.0,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 2238,
+   "tokens_out": 19228,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "retort",
+   "title": "食品殺菌釜",
+   "provider": "openai",
+   "model": "gpt-5.4",
+   "profile": "rockwell",
+   "seconds": 45.8,
+   "generated": true,
+   "repair_rounds": 2,
+   "tokens_in": 11169,
+   "tokens_out": 5679,
+   "calls": 3,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "retort",
+   "title": "食品殺菌釜",
+   "provider": "openai",
+   "model": "gpt-5.4-mini",
+   "profile": "rockwell",
+   "seconds": 41.0,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 16137,
+   "tokens_out": 7843,
+   "calls": 4,
+   "errors": [
+    "scenario step 到達 121.2 °C → 開始殺菌,累計 60 秒: hold_s expected 60 but program produced 0",
+    "scenario step 滿 900 秒 → 冷卻: steam_valve expected False but program produced True",
+    "scenario step 滿 900 秒 → 冷卻: water_valve expected True but program produced False",
+    "scenario step 滿 900 秒 → 冷卻: hold_s expected 900 but program produced 0",
+    "scenario step 降到 38 °C → 洩壓: steam_valve expected False but program produced True",
+    "scenario step 降到 38 °C → 洩壓: vent_valve expected True but program produced False"
+   ]
+  },
+  {
+   "case": "coldroom",
+   "title": "冷凍庫壓縮機與除霜",
+   "provider": "gemini",
+   "model": "gemini-2.5-flash",
+   "profile": "codesys",
+   "seconds": 118.0,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 13050,
+   "tokens_out": 8446,
+   "calls": 4,
+   "errors": [
+    "scenario step 自動運轉 24 小時:至少除霜 2 次: defrost_count expected 2 but program produced 1"
+   ]
+  },
+  {
+   "case": "coldroom",
+   "title": "冷凍庫壓縮機與除霜",
+   "provider": "gemini",
+   "model": "gemini-2.5-pro",
+   "profile": "codesys",
+   "seconds": 106.3,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 1626,
+   "tokens_out": 15513,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "coldroom",
+   "title": "冷凍庫壓縮機與除霜",
+   "provider": "openai",
+   "model": "gpt-5.4",
+   "profile": "codesys",
+   "seconds": 43.2,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 1645,
+   "tokens_out": 1779,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": false,
+    "failures": [
+     "step 斷電再上電 → 重新等 3 分鐘: compressor expected False got True"
+    ]
+   }
+  },
+  {
+   "case": "coldroom",
+   "title": "冷凍庫壓縮機與除霜",
+   "provider": "openai",
+   "model": "gpt-5.4-mini",
+   "profile": "codesys",
+   "seconds": 54.3,
+   "generated": true,
+   "repair_rounds": 3,
+   "tokens_in": 12461,
+   "tokens_out": 6637,
+   "calls": 4,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": false,
+    "failures": [
+     "step 蒸發器一直降不到 -10 °C → 運轉 3 分鐘後仍開風扇: evap_fan expected True got False"
+    ]
+   }
+  },
+  {
+   "case": "takeout",
+   "title": "射出機取出手臂(規定在廠內 SOP)",
+   "provider": "gemini",
+   "model": "gemini-2.5-flash",
+   "profile": "mitsubishi",
+   "seconds": 25.9,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 28048,
+   "tokens_out": 14572,
+   "calls": 4,
+   "errors": [
+    "scenario step 換吸盤後復歸 → 待機: sv_out expected False but program produced True",
+    "scenario step 換吸盤後復歸 → 待機: sv_vacuum expected False but program produced True",
+    "scenario step 氣缸卡住,橫移不到輸送帶側: sv_vacuum expected True but program produced False",
+    "scenario step 超過 4 秒 → 警報,停在當下、真空保持: sv_out expected True but program produced False",
+    "scenario step 超過 4 秒 → 警報,停在當下、真空保持: sv_vacuum expected True but program produced False",
+    "scenario step 超過 4 秒 → 警報,停在當下、真空保持: alarm_lamp expected True but program produced False"
+   ]
+  },
+  {
+   "case": "takeout",
+   "title": "射出機取出手臂(規定在廠內 SOP)",
+   "provider": "gemini",
+   "model": "gemini-2.5-pro",
+   "profile": "mitsubishi",
+   "seconds": 289.4,
+   "generated": true,
+   "repair_rounds": 1,
+   "tokens_in": 10087,
+   "tokens_out": 45020,
+   "calls": 2,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "takeout",
+   "title": "射出機取出手臂(規定在廠內 SOP)",
+   "provider": "openai",
+   "model": "gpt-5.4",
+   "profile": "mitsubishi",
+   "seconds": 80.3,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 23667,
+   "tokens_out": 10944,
+   "calls": 4,
+   "errors": [
+    "scenario step 氣缸卡住,橫移不到輸送帶側: sv_vacuum expected True but program produced False",
+    "scenario step 超過 4 秒 → 警報,停在當下、真空保持: sv_out expected True but program produced False",
+    "scenario step 超過 4 秒 → 警報,停在當下、真空保持: sv_vacuum expected True but program produced False",
+    "scenario step 超過 4 秒 → 警報,停在當下、真空保持: alarm_lamp expected True but program produced False"
+   ]
+  },
+  {
+   "case": "takeout",
+   "title": "射出機取出手臂(規定在廠內 SOP)",
+   "provider": "openai",
+   "model": "gpt-5.4-mini",
+   "profile": "mitsubishi",
+   "seconds": 31.2,
+   "generated": false,
+   "repair_rounds": 3,
+   "tokens_in": 23686,
+   "tokens_out": 9865,
+   "calls": 4,
+   "errors": [
+    "scenario step 到位 → 關真空並吹氣 0.5 秒,然後回模具側: sv_down expected False but program produced True",
+    "scenario step 模具還沒關 → 不再取第二次: sv_out expected False but program produced True",
+    "scenario step 模具還沒關 → 不再取第二次: sv_blow expected False but program produced True",
+    "scenario step 做完後停在待機位置: part_count expected 2 but program produced 3",
+    "scenario step 第一次失敗 → 上升後重試: part_count expected 2 but program produced 3",
+    "scenario step 重試也失敗 → 警報,手臂在上限: sv_down expected False but program produced True"
+   ]
+  },
+  {
+   "case": "wastewater",
+   "title": "食品廠廢水處理(4 個單元)",
+   "provider": "gemini",
+   "model": "gemini-2.5-flash",
+   "profile": "siemens-s7-1200",
+   "seconds": 17.5,
+   "generated": true,
+   "repair_rounds": 2,
+   "tokens_in": 23723,
+   "tokens_out": 7376,
+   "calls": 6,
+   "errors": [],
+   "units": [
+    {
+     "name": "FB_EmergencyStopAndPanel",
+     "ok": true
+    },
+    {
+     "name": "FB_CollectionPumpStation",
+     "ok": true
+    },
+    {
+     "name": "FB_NeutralizationAndDosing",
+     "ok": true
+    },
+    {
+     "name": "FB_DischargeValveControl",
+     "ok": true
+    }
+   ],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "wastewater",
+   "title": "食品廠廢水處理(4 個單元)",
+   "provider": "gemini",
+   "model": "gemini-2.5-pro",
+   "profile": "siemens-s7-1200",
+   "seconds": 387.6,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 13467,
+   "tokens_out": 62394,
+   "calls": 4,
+   "errors": [],
+   "units": [
+    {
+     "name": "FB_EmergencyStopAndPanel",
+     "ok": true
+    },
+    {
+     "name": "FB_CollectionPumpStation",
+     "ok": true
+    },
+    {
+     "name": "FB_NeutralizationAndDosing",
+     "ok": true
+    },
+    {
+     "name": "FB_DischargeValveControl",
+     "ok": true
+    }
+   ],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "wastewater",
+   "title": "食品廠廢水處理(4 個單元)",
+   "provider": "openai",
+   "model": "gpt-5.4",
+   "profile": "siemens-s7-1200",
+   "seconds": 68.4,
+   "generated": true,
+   "repair_rounds": 5,
+   "tokens_in": 31518,
+   "tokens_out": 7984,
+   "calls": 9,
+   "errors": [],
+   "units": [
+    {
+     "name": "FB_EmergencyStopAndPanel",
+     "ok": true
+    },
+    {
+     "name": "FB_CollectionPumpStation",
+     "ok": true
+    },
+    {
+     "name": "FB_NeutralizationAndDosing",
+     "ok": true
+    },
+    {
+     "name": "FB_DischargeValveControl",
+     "ok": true
+    }
+   ],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "wastewater",
+   "title": "食品廠廢水處理(4 個單元)",
+   "provider": "openai",
+   "model": "gpt-5.4-mini",
+   "profile": "siemens-s7-1200",
+   "seconds": 16.1,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 12163,
+   "tokens_out": 3691,
+   "calls": 4,
+   "errors": [],
+   "units": [
+    {
+     "name": "FB_EmergencyStopAndPanel",
+     "ok": true
+    },
+    {
+     "name": "FB_CollectionPumpStation",
+     "ok": true
+    },
+    {
+     "name": "FB_NeutralizationAndDosing",
+     "ok": true
+    },
+    {
+     "name": "FB_DischargeValveControl",
+     "ok": true
+    }
+   ],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   }
+  }
+ ],
+ "date": "2026-12-24 14:57",
+ "rounds": 3
+}

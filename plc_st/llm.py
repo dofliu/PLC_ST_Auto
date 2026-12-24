@@ -122,7 +122,17 @@ def _http_error_detail(e):
     return " ".join(msg.split())[:200]
 
 
-def http_post_json(url, headers, payload, timeout=120):
+def llm_timeout():
+    """單次呼叫最多等幾秒(環境變數 PLC_ST_LLM_TIMEOUT,預設 300):較強的推理模型一次回應常超過 2 分鐘,原本固定 120 秒會白白丟掉已計費的回應。"""
+    try:
+        v = float(os.environ.get("PLC_ST_LLM_TIMEOUT") or 300)
+    except ValueError:
+        return 300.0
+    return v if 0 < v < 86400 else 300.0
+
+
+def http_post_json(url, headers, payload, timeout=None):
+    timeout = timeout or llm_timeout()
     req = urllib.request.Request(url, json.dumps(payload).encode("utf-8"),
                                  {"Content-Type": "application/json", **headers})
     try:
@@ -132,6 +142,9 @@ def http_post_json(url, headers, payload, timeout=120):
         detail = _http_error_detail(e)
         raise LLMError(_redact(f"LLM request failed: HTTP {e.code} {e.reason}" + (f" — {detail}" if detail else ""), headers))
     except Exception as e:  # URLError / timeout / JSON
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+            raise LLMError(f"LLM request failed: 服務在 {timeout:g} 秒內沒有回應完 — 模型較慢或服務忙碌:稍後再試、換較快的模型,"
+                           "或以環境變數 PLC_ST_LLM_TIMEOUT 設定更長的秒數") from None
         raise LLMError(_redact(f"LLM request failed: {e}", headers)) from None
 
 

@@ -1,0 +1,22 @@
+{
+ "_comment": "抽水站單元情境:輪流、過高水位、跳脫換泵、警報保持",
+ "scan_ms": 100,
+ "steps": [
+  {"name": "空池", "set": {"collection_level_low": false, "collection_level_high": false, "overhigh_ok": true, "RunEnable": true, "pump1_ok": true, "pump2_ok": true, "alarm_reset": false}, "ms": 300, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "PumpAlarm": false}},
+  {"name": "水位在低與高之間 → 不啟動", "set": {"collection_level_low": true, "collection_level_high": false, "overhigh_ok": true}, "ms": 300, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false}},
+  {"name": "到高水位 → 1 號", "set": {"collection_level_low": true, "collection_level_high": true, "overhigh_ok": true}, "ms": 300, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": false}},
+  {"name": "降到中間 → 繼續抽", "set": {"collection_level_low": true, "collection_level_high": false, "overhigh_ok": true}, "ms": 2000, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": false}},
+  {"name": "低於低水位 → 停", "set": {"collection_level_low": false, "collection_level_high": false, "overhigh_ok": true}, "ms": 300, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false}},
+  {"name": "第二次 → 輪到 2 號", "set": {"collection_level_low": true, "collection_level_high": true, "overhigh_ok": true}, "ms": 300, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": true}},
+  {"name": "2 號跳脫 → 同一個週期改用 1 號並警報", "set": {"pump2_ok": false}, "ms": 100, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": false, "PumpAlarm": true}},
+  {"name": "跳脫還在 → 復歸無效", "set": {"alarm_reset": true}, "ms": 300, "expect": {"PumpAlarm": true}},
+  {"name": "抽到低水位停止", "set": {"collection_level_low": false, "collection_level_high": false, "overhigh_ok": true, "alarm_reset": false}, "ms": 300, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false}},
+  {"name": "2 號在盤內復歸,按警報復歸", "set": {"pump2_ok": true, "alarm_reset": true}, "ms": 300, "expect": {"PumpAlarm": false}},
+  {"name": "過高水位 → 兩台一起抽並警報", "set": {"collection_level_low": true, "collection_level_high": true, "overhigh_ok": false, "alarm_reset": false}, "ms": 300, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": true, "PumpAlarm": true}},
+  {"name": "降到高浮球以下 → 兩台繼續抽到低水位", "set": {"collection_level_low": true, "collection_level_high": false, "overhigh_ok": true}, "ms": 2000, "expect": {"pump1_run_cmd": true, "pump2_run_cmd": true, "PumpAlarm": true}},
+  {"name": "低水位 → 停,警報保持", "set": {"collection_level_low": false, "collection_level_high": false, "overhigh_ok": true}, "ms": 300, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "PumpAlarm": true}},
+  {"name": "復歸", "set": {"alarm_reset": true}, "ms": 300, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false, "PumpAlarm": false}},
+  {"name": "抽水中撤銷運轉允許 → 立即停", "set": {"collection_level_low": true, "collection_level_high": true, "overhigh_ok": true, "alarm_reset": false}, "ms": 500, "expect": {"PumpAlarm": false}},
+  {"name": "撤銷", "set": {"RunEnable": false}, "ms": 100, "expect": {"pump1_run_cmd": false, "pump2_run_cmd": false}}
+ ]
+}

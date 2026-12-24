@@ -1,0 +1,17 @@
+{
+ "_comment": "放流閥單元情境",
+ "scan_ms": 100,
+ "analog": {"ph_ai": {"range": "4-20mA", "scale": [0, 14], "unit": "pH"}},
+ "steps": [
+  {"name": "pH 7 開始計時", "set": {"ph_ai": {"eng": 7}, "RunEnable": true}, "ms": 55000, "expect": {"discharge_valve_cmd": false}},
+  {"name": "滿 60 秒 → 開", "ms": 6000, "expect": {"discharge_valve_cmd": true}},
+  {"name": "pH 9.2 → 同一個週期關", "set": {"ph_ai": {"eng": 9.2}}, "ms": 100, "expect": {"discharge_valve_cmd": false}},
+  {"name": "回到 pH 8:重新計時", "set": {"ph_ai": {"eng": 8}}, "ms": 55000, "expect": {"discharge_valve_cmd": false}},
+  {"name": "中途瞬間 5.8 → 又要重新計時", "set": {"ph_ai": {"eng": 5.8}}, "ms": 100, "expect": {"discharge_valve_cmd": false}},
+  {"name": "再 55 秒", "set": {"ph_ai": {"eng": 8}}, "ms": 55000, "expect": {"discharge_valve_cmd": false}},
+  {"name": "滿 60 秒 → 開", "ms": 6000, "expect": {"discharge_valve_cmd": true}},
+  {"name": "pH 計斷線 → 關", "set": {"ph_ai": "wire_break"}, "ms": 100, "expect": {"discharge_valve_cmd": false}},
+  {"name": "恢復 61 秒 → 開", "set": {"ph_ai": {"eng": 7}}, "ms": 61000, "expect": {"discharge_valve_cmd": true}},
+  {"name": "撤銷運轉允許 → 關", "set": {"RunEnable": false}, "ms": 100, "expect": {"discharge_valve_cmd": false}}
+ ]
+}

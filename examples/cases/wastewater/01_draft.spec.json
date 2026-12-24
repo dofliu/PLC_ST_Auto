@@ -1,0 +1,906 @@
+{
+ "spec_version": 1,
+ "project": "小型食品加工廠廢水處理站",
+ "requirement": "(自行撰寫的匿名範例需求。設備為虛構,所有數值都是示範值,不是任何實際專案)\n\n小型食品加工廠廢水處理站:控制需求\n\n1. 收集池有三個浮球:低、高、過高。兩台抽水泵把廢水抽到中和槽:高水位啟動一台,抽到低水位停;兩台每次輪流用。到過高水位就兩台一起抽,並且警報。一台跳脫就自動用另一台。\n2. 中和槽有一支 pH 計。pH 低於 6.0 就加鹼,高於 9.0 就加酸;一次加 3 秒,停 20 秒等它混合,再看要不要繼續加。加酸和加鹼絕對不可以同時。加藥超過 30 分鐘 pH 還調不回來,就停止加藥並警報。攪拌機在自動運轉時一直轉。\n3. pH 在 6.0 到 9.0 之間連續 60 秒,才可以開放流閥;一超出範圍馬上關。\n4. 控制盤有自動開關、警報復歸按鈕、運轉燈、警報燈。按急停時泵、加藥泵、攪拌機全停,放流閥關閉。\n5. pH 計是 4-20 mA,對應 pH 0 到 14。訊號斷線時不可以加藥,也不可以放流。\n6. 急停由安全繼電器以硬線切斷動力,PLC 只讀輔助接點做備援。\n",
+ "units": [
+  {
+   "name": "CollectionPumpStation",
+   "description": "收集池有三個浮球，兩台抽水泵把廢水抽到中和槽；高水位啟動一台，抽到低水位停；兩台每次輪流用。到過高水位就兩台一起抽，並且警報。一台跳脫就自動用另一台。",
+   "functions": [
+    "依收集池液位自動啟停兩台抽水泵",
+    "兩台抽水泵輪流投入",
+    "過高液位時兩台同時抽水並觸發警報",
+    "單台跳脫時自動切換到另一台",
+    "運轉燈顯示抽水泵運轉狀態",
+    "警報燈顯示收集池過高液位警報"
+   ],
+   "io": [
+    {
+     "name": "auto_enable",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "控制盤自動開關",
+     "address": "%I0.0"
+    },
+    {
+     "name": "collection_level_low",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "收集池低水位浮球",
+     "address": "%I0.1"
+    },
+    {
+     "name": "collection_level_high",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "收集池高水位浮球",
+     "address": "%I0.2"
+    },
+    {
+     "name": "collection_level_overhigh",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "收集池過高水位浮球",
+     "address": "%I0.3"
+    },
+    {
+     "name": "pump1_trip",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "抽水泵 TBD 跳脫回授",
+     "address": "%I0.4"
+    },
+    {
+     "name": "pump2_trip",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "抽水泵 TBD 跳脫回授",
+     "address": "%I0.5"
+    },
+    {
+     "name": "pump1_run_cmd",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "抽水泵 TBD 啟動命令",
+     "address": "%Q0.0"
+    },
+    {
+     "name": "pump2_run_cmd",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "抽水泵 TBD 啟動命令",
+     "address": "%Q0.1"
+    },
+    {
+     "name": "pump1_run_feedback",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "抽水泵 TBD 運轉回授",
+     "address": "%I0.6"
+    },
+    {
+     "name": "pump2_run_feedback",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "抽水泵 TBD 運轉回授",
+     "address": "%I0.7"
+    },
+    {
+     "name": "run_lamp",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "運轉燈",
+     "address": "%Q0.2"
+    },
+    {
+     "name": "alarm_lamp",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "警報燈",
+     "address": "%Q0.3"
+    }
+   ],
+   "setpoints": [],
+   "timeouts": [],
+   "sequences": [
+    {
+     "name": "auto_start_stop",
+     "steps": [
+      "當 auto_enable 允許且 collection_level_high 成立時，投入一台抽水泵；兩台每次輪流用。",
+      "當 collection_level_overhigh 成立時，兩台抽水泵一起投入，並觸發警報。",
+      "當 collection_level_low 成立時，停止抽水泵。",
+      "當其中一台 pump_trip 成立時，自動改用另一台。",
+      "急停時兩台抽水泵停止。"
+     ]
+    }
+   ],
+   "interlocks": [
+    {
+     "name": "pump1_and_pump2_not_simultaneous_in_normal_mode",
+     "expr": "NOT (pump1_run_cmd AND pump2_run_cmd) OR collection_level_overhigh",
+     "source": "tbd"
+    },
+    {
+     "name": "overhigh_alarm_condition",
+     "expr": "TBD",
+     "source": "tbd"
+    }
+   ],
+   "safety_functions": [
+    {
+     "name": "emergency_stop_backup",
+     "description": "急停時抽水泵由安全繼電器硬線切斷動力，PLC 只讀輔助接點做備援。",
+     "responsibility": "plc_backup",
+     "io": [
+      "auto_enable"
+     ]
+    }
+   ],
+   "open_questions": [
+    {
+     "question": "收集池低、高、過高三個浮球的實際接點型式與動作邏輯是甚麼？",
+     "id": "Q1"
+    },
+    {
+     "question": "抽水泵跳脫後的復歸方式是人工復歸還是可自動復歸？",
+     "id": "Q2"
+    },
+    {
+     "question": "輪流用的切換規則是每次啟動交替，還是每次完成一個抽水週期交替？",
+     "id": "Q3"
+    },
+    {
+     "question": "過高水位時兩台同時抽水的警報是否需要保持到液位恢復或人工復歸？",
+     "id": "Q4"
+    },
+    {
+     "id": "Q5",
+     "question": "輸入 auto_enable(控制盤自動開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "auto_enable"
+     }
+    },
+    {
+     "id": "Q6",
+     "question": "輸入 collection_level_low(收集池低水位浮球)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "collection_level_low"
+     }
+    },
+    {
+     "id": "Q7",
+     "question": "輸入 collection_level_high(收集池高水位浮球)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "collection_level_high"
+     }
+    },
+    {
+     "id": "Q8",
+     "question": "輸入 collection_level_overhigh(收集池過高水位浮球)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "collection_level_overhigh"
+     }
+    },
+    {
+     "id": "Q9",
+     "question": "輸入 pump1_trip(抽水泵 TBD 跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "pump1_trip"
+     }
+    },
+    {
+     "id": "Q10",
+     "question": "輸入 pump2_trip(抽水泵 TBD 跳脫回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "pump2_trip"
+     }
+    },
+    {
+     "id": "Q11",
+     "question": "輸入 pump1_run_feedback(抽水泵 TBD 運轉回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "pump1_run_feedback"
+     }
+    },
+    {
+     "id": "Q12",
+     "question": "輸入 pump2_run_feedback(抽水泵 TBD 運轉回授)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "pump2_run_feedback"
+     }
+    },
+    {
+     "id": "Q13",
+     "question": "互鎖「pump1_and_pump2_not_simultaneous_in_normal_mode」:NOT (pump1_run_cmd AND pump2_run_cmd) OR collection_level_overhigh 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+     "target": {
+      "kind": "interlock",
+      "name": "pump1_and_pump2_not_simultaneous_in_normal_mode"
+     }
+    },
+    {
+     "id": "Q14",
+     "question": "互鎖「overhigh_alarm_condition」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+     "target": {
+      "kind": "interlock",
+      "name": "overhigh_alarm_condition"
+     }
+    }
+   ]
+  },
+  {
+   "name": "NeutralizationAndDosing",
+   "description": "中和槽有一支 pH 計。pH 低於 6.0 就加鹼，高於 9.0 就加酸；一次加 3 秒，停 20 秒等它混合，再看要不要繼續加。加酸和加鹼絕對不可以同時。加藥超過 30 分鐘 pH 還調不回來，就停止加藥並警報。攪拌機在自動運轉時一直轉。",
+   "functions": [
+    "依 pH 值判斷加酸或加鹼",
+    "加藥採 3 秒脈衝投加",
+    "每次投加後停 20 秒等待混合",
+    "加酸與加鹼禁止同時動作",
+    "加藥累積超過 30 分鐘仍無法回到範圍時停止加藥並警報",
+    "攪拌機在自動運轉時持續運轉",
+    "pH 計斷線時禁止加藥"
+   ],
+   "io": [
+    {
+     "name": "auto_enable",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "控制盤自動開關",
+     "address": "%I0.0"
+    },
+    {
+     "name": "ph_ai",
+     "type": "REAL",
+     "direction": "IN",
+     "kind": "AI",
+     "comment": "pH 計 4-20 mA 對應的 pH 值",
+     "address": "%IW96"
+    },
+    {
+     "name": "ph_signal_break",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "pH 計訊號斷線狀態",
+     "address": "%I1.0"
+    },
+    {
+     "name": "acid_pump_run_cmd",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "加酸泵啟動命令",
+     "address": "%Q0.4"
+    },
+    {
+     "name": "base_pump_run_cmd",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "加鹼泵啟動命令",
+     "address": "%Q0.5"
+    },
+    {
+     "name": "mixer_run_cmd",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "攪拌機啟動命令",
+     "address": "%Q0.6"
+    },
+    {
+     "name": "alarm_lamp",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "警報燈",
+     "address": "%Q0.3"
+    }
+   ],
+   "setpoints": [
+    {
+     "name": "PH_LOW_LIMIT",
+     "value": 6.0,
+     "source": "doc",
+     "unit": "pH",
+     "comment": "低於此值加鹼",
+     "hysteresis": "TBD"
+    },
+    {
+     "name": "PH_HIGH_LIMIT",
+     "value": 9.0,
+     "source": "doc",
+     "unit": "pH",
+     "comment": "高於此值加酸",
+     "hysteresis": "TBD"
+    }
+   ],
+   "timeouts": [
+    {
+     "name": "DOSING_PULSE_TIME",
+     "seconds": 3,
+     "source": "doc",
+     "comment": "一次加藥時間"
+    },
+    {
+     "name": "MIXING_DELAY_TIME",
+     "seconds": 20,
+     "source": "doc",
+     "comment": "加藥後等待混合時間"
+    },
+    {
+     "name": "DOSING_MAX_TIME",
+     "seconds": 1800,
+     "source": "doc",
+     "comment": "加藥累積最長允許時間"
+    }
+   ],
+   "sequences": [
+    {
+     "name": "auto_ph_control",
+     "steps": [
+      "當 auto_enable 允許時，攪拌機持續運轉。",
+      "若 ph_signal_break 成立，禁止加酸與加鹼。",
+      "若 ph_ai 低於 PH_LOW_LIMIT，投入加鹼 3 秒，然後停止 20 秒等待混合，再重新判斷。",
+      "若 ph_ai 高於 PH_HIGH_LIMIT，投入加酸 3 秒，然後停止 20 秒等待混合，再重新判斷。",
+      "加酸與加鹼絕對不可以同時投入。",
+      "若加藥累積時間超過 30 分鐘且 pH 仍未回到範圍內，停止所有加藥並警報。",
+      "急停時攪拌機與加藥泵停止。"
+     ]
+    }
+   ],
+   "interlocks": [
+    {
+     "name": "no_simultaneous_acid_and_base",
+     "expr": "NOT (acid_pump_run_cmd AND base_pump_run_cmd)",
+     "source": "tbd"
+    },
+    {
+     "name": "no_dosing_on_ph_signal_break",
+     "expr": "TBD",
+     "source": "tbd",
+     "quote": "訊號斷線時不可以加藥"
+    }
+   ],
+   "safety_functions": [
+    {
+     "name": "emergency_stop_backup",
+     "description": "急停時加藥泵與攪拌機由安全繼電器硬線切斷動力，PLC 只讀輔助接點做備援。",
+     "responsibility": "plc_backup",
+     "io": [
+      "auto_enable"
+     ]
+    }
+   ],
+   "open_questions": [
+    {
+     "question": "pH 介於 6.0 到 9.0 時，是否要立即停止加酸或加鹼，還是允許等混合結束後再判斷？",
+     "id": "Q15"
+    },
+    {
+     "question": "超過 30 分鐘的警報是否需要鎖定到人工復歸後才可再加藥？",
+     "id": "Q16"
+    },
+    {
+     "question": "酸與鹼的切換是否需要死區或最小切換等待時間？",
+     "id": "Q17"
+    },
+    {
+     "question": "pH 計斷線的判定方式是模擬量低於 4 mA、超量程、還是由變送器故障接點提供？",
+     "id": "Q18"
+    },
+    {
+     "id": "Q19",
+     "question": "設定值 PH_LOW_LIMIT(低於此值加鹼)的數值與單位?有回差嗎(回差 = ?)",
+     "target": {
+      "kind": "setpoint",
+      "name": "PH_LOW_LIMIT"
+     }
+    },
+    {
+     "id": "Q20",
+     "question": "設定值 PH_HIGH_LIMIT(高於此值加酸)的數值與單位?有回差嗎(回差 = ?)",
+     "target": {
+      "kind": "setpoint",
+      "name": "PH_HIGH_LIMIT"
+     }
+    },
+    {
+     "id": "Q21",
+     "question": "輸入 auto_enable(控制盤自動開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "auto_enable"
+     }
+    },
+    {
+     "id": "Q22",
+     "question": "輸入 ph_signal_break(pH 計訊號斷線狀態)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "ph_signal_break"
+     }
+    },
+    {
+     "id": "Q23",
+     "question": "互鎖「no_simultaneous_acid_and_base」:NOT (acid_pump_run_cmd AND base_pump_run_cmd) 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+     "target": {
+      "kind": "interlock",
+      "name": "no_simultaneous_acid_and_base"
+     }
+    },
+    {
+     "id": "Q24",
+     "question": "互鎖「no_dosing_on_ph_signal_break」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+     "target": {
+      "kind": "interlock",
+      "name": "no_dosing_on_ph_signal_break"
+     }
+    }
+   ]
+  },
+  {
+   "name": "DischargeValveControl",
+   "description": "pH 在 6.0 到 9.0 之間連續 60 秒，才可以開放流閥；一超出範圍馬上關。",
+   "functions": [
+    "監看 pH 是否位於允許放流範圍",
+    "pH 連續 60 秒在範圍內後開放流閥",
+    "pH 一旦超出範圍立即關閉放流閥",
+    "pH 斷線時禁止放流",
+    "急停時放流閥關閉"
+   ],
+   "io": [
+    {
+     "name": "auto_enable",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "控制盤自動開關",
+     "address": "%I0.0"
+    },
+    {
+     "name": "ph_ai",
+     "type": "REAL",
+     "direction": "IN",
+     "kind": "AI",
+     "comment": "pH 計 4-20 mA 對應的 pH 值",
+     "address": "%IW96"
+    },
+    {
+     "name": "ph_signal_break",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "pH 計訊號斷線狀態",
+     "address": "%I1.0"
+    },
+    {
+     "name": "discharge_valve_cmd",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "放流閥開啟命令",
+     "address": "%Q0.7"
+    }
+   ],
+   "setpoints": [
+    {
+     "name": "PH_DISCHARGE_LOW",
+     "value": 6.0,
+     "source": "doc",
+     "unit": "pH",
+     "comment": "允許放流下限",
+     "hysteresis": "TBD"
+    },
+    {
+     "name": "PH_DISCHARGE_HIGH",
+     "value": 9.0,
+     "source": "doc",
+     "unit": "pH",
+     "comment": "允許放流上限",
+     "hysteresis": "TBD"
+    }
+   ],
+   "timeouts": [
+    {
+     "name": "PH_IN_RANGE_CONFIRM_TIME",
+     "seconds": 60,
+     "source": "doc",
+     "comment": "pH 連續在允許範圍內的確認時間"
+    }
+   ],
+   "sequences": [
+    {
+     "name": "discharge_permit_sequence",
+     "steps": [
+      "當 auto_enable 允許且 ph_ai 介於 PH_DISCHARGE_LOW 與 PH_DISCHARGE_HIGH 之間連續 60 秒後，開放放流閥。",
+      "只要 ph_ai 超出範圍，立即關閉放流閥。",
+      "若 ph_signal_break 成立，不得開放放流閥。",
+      "急停時放流閥關閉。"
+     ]
+    }
+   ],
+   "interlocks": [
+    {
+     "name": "no_discharge_on_ph_signal_break",
+     "expr": "TBD",
+     "source": "tbd",
+     "quote": "訊號斷線時不可以加藥,也不可以放流"
+    },
+    {
+     "name": "no_discharge_out_of_range",
+     "expr": "TBD",
+     "source": "tbd"
+    }
+   ],
+   "safety_functions": [
+    {
+     "name": "emergency_stop_backup",
+     "description": "急停時放流閥由安全繼電器硬線切斷動力，PLC 只讀輔助接點做備援。",
+     "responsibility": "plc_backup",
+     "io": [
+      "auto_enable"
+     ]
+    }
+   ],
+   "open_questions": [
+    {
+     "question": "放流閥是失電關閉型嗎？",
+     "id": "Q25"
+    },
+    {
+     "question": "pH 超出範圍時，已開啟的放流閥是否要維持關閉直到重新連續 60 秒合格？",
+     "id": "Q26"
+    },
+    {
+     "question": "連續 60 秒的計時在 pH 接近邊界時是否需要去抖或採樣濾波？",
+     "id": "Q27"
+    },
+    {
+     "id": "Q28",
+     "question": "設定值 PH_DISCHARGE_LOW(允許放流下限)的數值與單位?有回差嗎(回差 = ?)",
+     "target": {
+      "kind": "setpoint",
+      "name": "PH_DISCHARGE_LOW"
+     }
+    },
+    {
+     "id": "Q29",
+     "question": "設定值 PH_DISCHARGE_HIGH(允許放流上限)的數值與單位?有回差嗎(回差 = ?)",
+     "target": {
+      "kind": "setpoint",
+      "name": "PH_DISCHARGE_HIGH"
+     }
+    },
+    {
+     "id": "Q30",
+     "question": "輸入 auto_enable(控制盤自動開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "auto_enable"
+     }
+    },
+    {
+     "id": "Q31",
+     "question": "輸入 ph_signal_break(pH 計訊號斷線狀態)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "ph_signal_break"
+     }
+    },
+    {
+     "id": "Q32",
+     "question": "互鎖「no_discharge_on_ph_signal_break」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+     "target": {
+      "kind": "interlock",
+      "name": "no_discharge_on_ph_signal_break"
+     }
+    },
+    {
+     "id": "Q33",
+     "question": "互鎖「no_discharge_out_of_range」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+     "target": {
+      "kind": "interlock",
+      "name": "no_discharge_out_of_range"
+     }
+    }
+   ]
+  },
+  {
+   "name": "EmergencyStopAndPanel",
+   "description": "控制盤有自動開關、警報復歸按鈕、運轉燈、警報燈。按急停時泵、加藥泵、攪拌機全停,放流閥關閉。",
+   "functions": [
+    "讀取控制盤自動開關",
+    "讀取警報復歸按鈕",
+    "顯示運轉燈",
+    "顯示警報燈",
+    "在急停條件成立時讓各設備進入安全狀態",
+    "提供警報復歸功能"
+   ],
+   "io": [
+    {
+     "name": "auto_enable",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "控制盤自動開關",
+     "address": "%I0.0"
+    },
+    {
+     "name": "alarm_reset",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "警報復歸按鈕",
+     "address": "%I1.1"
+    },
+    {
+     "name": "e_stop_aux",
+     "type": "BOOL",
+     "direction": "IN",
+     "kind": "DI",
+     "comment": "急停安全繼電器輔助接點",
+     "safety": "backup",
+     "source": "doc",
+     "address": "%I1.2"
+    },
+    {
+     "name": "run_lamp",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "運轉燈",
+     "address": "%Q0.2"
+    },
+    {
+     "name": "alarm_lamp",
+     "type": "BOOL",
+     "direction": "OUT",
+     "kind": "DQ",
+     "comment": "警報燈",
+     "address": "%Q0.3"
+    }
+   ],
+   "setpoints": [],
+   "timeouts": [],
+   "sequences": [
+    {
+     "name": "alarm_reset_sequence",
+     "steps": [
+      "按下 alarm_reset 時，清除已解除條件的警報狀態。",
+      "急停成立時，所有受控設備停止，放流閥關閉。",
+      "急停解除後，是否恢復自動運轉依系統模式與現場狀態決定。"
+     ]
+    }
+   ],
+   "interlocks": [
+    {
+     "name": "e_stop_forces_safe_state",
+     "expr": "TBD",
+     "source": "tbd",
+     "quote": "按急停時泵、加藥泵、攪拌機全停,放流閥關閉"
+    }
+   ],
+   "safety_functions": [
+    {
+     "name": "emergency_stop_hardwired",
+     "description": "急停由安全繼電器以硬線切斷動力，PLC 只做輔助監視與備援控制。",
+     "responsibility": "safety_relay",
+     "io": [
+      "e_stop_aux"
+     ]
+    }
+   ],
+   "open_questions": [
+    {
+     "question": "警報復歸按鈕是否只清除歷史警報，還是也允許解除鎖定狀態？",
+     "id": "Q34"
+    },
+    {
+     "question": "運轉燈的定義是任何設備運轉即亮，還是僅在自動模式且有設備運轉時亮？",
+     "id": "Q35"
+    },
+    {
+     "question": "警報燈是常亮直到人工復歸，還是有可自動消失的警報類型？",
+     "id": "Q36"
+    },
+    {
+     "id": "Q37",
+     "question": "輸入 auto_enable(控制盤自動開關)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "auto_enable"
+     }
+    },
+    {
+     "id": "Q38",
+     "question": "輸入 alarm_reset(警報復歸按鈕)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "alarm_reset"
+     }
+    },
+    {
+     "id": "Q39",
+     "question": "輸入 e_stop_aux(急停安全繼電器輔助接點)的接點型式 NO / NC?TRUE 代表什麼?NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?",
+     "target": {
+      "kind": "io",
+      "name": "e_stop_aux"
+     }
+    },
+    {
+     "id": "Q40",
+     "question": "互鎖「e_stop_forces_safe_state」:TBD 每週期都必須成立,是否正確?(回答「確認」,或寫出正確的條件 expr: …)",
+     "target": {
+      "kind": "interlock",
+      "name": "e_stop_forces_safe_state"
+     }
+    }
+   ]
+  }
+ ],
+ "plan": {
+  "scope": "控制系統(製程設計、設備選型與計算、預算、工期、法規許可不在範圍內)",
+  "external_inputs": [
+   "廢水處理流程設計、設備容量與選型",
+   "抽水泵、加酸泵、加鹼泵、攪拌機、放流閥的實際規格與控制方式",
+   "中和槽與收集池的液位元件選型與安裝位置",
+   "酸、鹼藥液濃度與投加量需求",
+   "安全繼電器與急停回路的硬線設計",
+   "警報訊號接點、遠端監控與復歸邏輯需求",
+   "現場電氣盤體、I/O 配置與端子排規劃"
+  ],
+  "io_estimate": {
+   "DI": 11,
+   "DQ": 8,
+   "AI": 1,
+   "AQ": 0
+  },
+  "spare_percent": 20,
+  "io_with_spare": {
+   "DI": 14,
+   "DQ": 10,
+   "AI": 2,
+   "AQ": 0
+  },
+  "rack": {
+   "name": "小型食品加工廠廢水處理站 控制系統建議機架(E15 規劃,待確認)",
+   "catalog": "s7_1200",
+   "cpu": "CPU 1214C DC/DC/DC",
+   "slots": {
+    "2": {
+     "model": "SM 1231 AI4",
+     "analog": {
+      "AI.0": {
+       "range": "4-20mA",
+       "note": "量程待確認"
+      },
+      "AI.1": {
+       "range": "4-20mA",
+       "note": "量程待確認"
+      },
+      "AI.2": {
+       "range": "4-20mA",
+       "note": "量程待確認"
+      },
+      "AI.3": {
+       "range": "4-20mA",
+       "note": "量程待確認"
+      }
+     }
+    }
+   }
+  },
+  "rack_totals": {
+   "DI": 14,
+   "DQ": 10,
+   "AI": 6,
+   "AQ": 0
+  },
+  "rack_notes": []
+ },
+ "draft": {
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "round": 1,
+  "reverted": [
+   {
+    "unit": "CollectionPumpStation",
+    "item": "io pump1_trip",
+    "field": "comment",
+    "llm_value": "1",
+    "reason": "文字中的數字在需求原文與回答中都找不到"
+   },
+   {
+    "unit": "CollectionPumpStation",
+    "item": "io pump2_trip",
+    "field": "comment",
+    "llm_value": "2",
+    "reason": "文字中的數字在需求原文與回答中都找不到"
+   },
+   {
+    "unit": "CollectionPumpStation",
+    "item": "io pump1_run_cmd",
+    "field": "comment",
+    "llm_value": "1",
+    "reason": "文字中的數字在需求原文與回答中都找不到"
+   },
+   {
+    "unit": "CollectionPumpStation",
+    "item": "io pump2_run_cmd",
+    "field": "comment",
+    "llm_value": "2",
+    "reason": "文字中的數字在需求原文與回答中都找不到"
+   },
+   {
+    "unit": "CollectionPumpStation",
+    "item": "io pump1_run_feedback",
+    "field": "comment",
+    "llm_value": "1",
+    "reason": "文字中的數字在需求原文與回答中都找不到"
+   },
+   {
+    "unit": "CollectionPumpStation",
+    "item": "io pump2_run_feedback",
+    "field": "comment",
+    "llm_value": "2",
+    "reason": "文字中的數字在需求原文與回答中都找不到"
+   },
+   {
+    "unit": "CollectionPumpStation",
+    "item": "interlock overhigh_alarm_condition",
+    "field": "expr",
+    "llm_value": "collection_level_overhigh",
+    "reason": "互鎖只引用輸入 / 常數,程式無法保證它每週期成立;應寫成輸出與條件的關係(例 NOT (pump AND low_level)),改回 TBD"
+   },
+   {
+    "unit": "NeutralizationAndDosing",
+    "item": "interlock no_dosing_on_ph_signal_break",
+    "field": "expr",
+    "llm_value": "NOT ph_signal_break",
+    "reason": "互鎖只引用輸入 / 常數,程式無法保證它每週期成立;應寫成輸出與條件的關係(例 NOT (pump AND low_level)),改回 TBD"
+   },
+   {
+    "unit": "DischargeValveControl",
+    "item": "interlock no_discharge_on_ph_signal_break",
+    "field": "expr",
+    "llm_value": "NOT ph_signal_break",
+    "reason": "互鎖只引用輸入 / 常數,程式無法保證它每週期成立;應寫成輸出與條件的關係(例 NOT (pump AND low_level)),改回 TBD"
+   },
+   {
+    "unit": "DischargeValveControl",
+    "item": "interlock no_discharge_out_of_range",
+    "field": "expr",
+    "llm_value": "(ph_ai >= PH_DISCHARGE_LOW) AND (ph_ai <= PH_DISCHARGE_HIGH)",
+    "reason": "互鎖只引用輸入 / 常數,程式無法保證它每週期成立;應寫成輸出與條件的關係(例 NOT (pump AND low_level)),改回 TBD"
+   },
+   {
+    "unit": "EmergencyStopAndPanel",
+    "item": "interlock e_stop_forces_safe_state",
+    "field": "expr",
+    "llm_value": "NOT e_stop_aux",
+    "reason": "互鎖只引用輸入 / 常數,程式無法保證它每週期成立;應寫成輸出與條件的關係(例 NOT (pump AND low_level)),改回 TBD"
+   }
+  ]
+ }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "隧道通風控制盤(示範)",
+  "note": "CPU 1214C DC/DC/DC + SM 1231 AI4;CO 濃度計 4–20 mA 接 AI.0(%IW112)。自行撰寫的示範案例,接線與型號需依現場確認",
+  "catalog": "s7_1200",
+  "cpu": "CPU 1214C DC/DC/DC",
+  "sb": null,
+  "slots": {
+    "2": {"model": "SM 1231 AI4", "analog": {
+      "AI.0": {"range": "4-20mA", "scale": [0, 300], "unit": "ppm", "note": "CO 濃度計"},
+      "AI.1": {"range": "4-20mA", "note": "備用"}}}
+  }
+}

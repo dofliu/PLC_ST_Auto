@@ -165,12 +165,35 @@ def audio(total, path):
     os.remove(raw)
 
 
+def spans(a, parts, nframes, out):
+    """依場景開始的格數切成大致等長的段,各用一個子程序算圖,再無損接起來。"""
+    starts, cuts = [int(round(s * FPS)) for s, _, _ in parts], [0]
+    for k in range(1, a.jobs):
+        c = min(starts, key=lambda x: abs(x - nframes * k / a.jobs))
+        if c > cuts[-1]:
+            cuts.append(c)
+    cuts.append(nframes)
+    files = [f"{a.out}.{i}.mp4" for i in range(len(cuts) - 1)]
+    ps = [subprocess.Popen([sys.executable, os.path.abspath(__file__), a.work, "--out", f, "--span", f"{x}:{y}"], stdout=subprocess.DEVNULL)
+          for f, x, y in zip(files, cuts, cuts[1:])]
+    if any([p.wait() for p in ps]):
+        sys.exit("分段算圖失敗")
+    lst = a.out + ".txt"
+    with open(lst, "w", encoding="utf-8") as f:
+        f.writelines(f"file '{os.path.abspath(x)}'\n" for x in files)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", out], check=True)
+    for x in [*files, lst]:
+        os.remove(x)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("work")
     ap.add_argument("--out", required=True)
     ap.add_argument("--no-audio", action="store_true")
     ap.add_argument("--preview", type=int, default=1, help="只輸出每 N 格(快速預覽)")
+    ap.add_argument("--jobs", type=int, default=1, help="平行程序數:依場景邊界切段算圖後接起來")
+    ap.add_argument("--span", help=argparse.SUPPRESS)          # 子程序:只算 [a, b) 格的無聲畫面
     ap.add_argument("--states", action="store_true", help="只輸出 cards/bands.json(給 cards.js)")
     a = ap.parse_args(argv)
     work = os.path.abspath(a.work)
@@ -262,7 +285,13 @@ def main(argv=None):
             dr.text((W - tw - 50, 33), "加速播放:" + badge, font=font, fill=(255, 196, 84, 255))
         return fr
 
-    for i in range(0, nframes, a.preview):
+    lo, hi = (int(x) for x in a.span.split(":")) if a.span else (0, nframes)
+    if a.jobs > 1 and not a.span and a.preview == 1:
+        enc.stdin.close()
+        enc.wait()
+        spans(a, parts, nframes, silent)
+        lo = hi = 0
+    for i in range(lo, hi, a.preview):
         tout = i / FPS
         act = [(s, d, o) for s, d, o in parts if s <= tout < s + d] or [parts[-1]]
         img = render(act[0][2], act[0][0], tout)
@@ -278,11 +307,12 @@ def main(argv=None):
         enc.stdin.write(img.tobytes())
         if i % (FPS * 10) == 0:
             print(f"\r  合成 {tout:5.1f} / {total:.1f} s", end="", flush=True)
-    enc.stdin.close()
-    if enc.wait():
-        sys.exit("編碼失敗")
+    if not enc.stdin.closed:
+        enc.stdin.close()
+        if enc.wait():
+            sys.exit("編碼失敗")
     print()
-    if a.no_audio or a.preview > 1:
+    if a.span or a.no_audio or a.preview > 1:
         os.replace(silent, a.out)
     else:
         aud = a.out + ".m4a"

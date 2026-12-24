@@ -1,0 +1,23 @@
+{
+ "_comment": "中和加藥單元情境:3 秒 / 20 秒間歇、30 分鐘逾時鎖定、pH 計斷線",
+ "scan_ms": 100,
+ "analog": {"ph_ai": {"range": "4-20mA", "scale": [0, 14], "unit": "pH"}},
+ "steps": [
+  {"name": "pH 7:只有攪拌機", "set": {"ph_ai": {"eng": 7}, "RunEnable": true, "alarm_reset": false}, "ms": 1000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true, "DosingAlarm": false}},
+  {"name": "pH 5 → 加鹼", "set": {"ph_ai": {"eng": 5}}, "ms": 500, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": true, "mixer_run_cmd": true}},
+  {"name": "3 秒後停止等混合", "ms": 3000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true}},
+  {"name": "20 秒內不再加", "ms": 15000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true}},
+  {"name": "20 秒後 pH 5.5 仍偏低 → 再加一次", "set": {"ph_ai": {"eng": 5.5}}, "ms": 6500, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": true, "mixer_run_cmd": true}},
+  {"name": "回到 pH 7 → 不再加", "set": {"ph_ai": {"eng": 7}}, "ms": 30000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true, "DosingAlarm": false}},
+  {"name": "pH 10 → 加酸", "set": {"ph_ai": {"eng": 10}}, "ms": 500, "expect": {"acid_pump_run_cmd": true, "base_pump_run_cmd": false, "mixer_run_cmd": true}},
+  {"name": "加酸途中 pH 計斷線 → 同一個週期停止並警報", "set": {"ph_ai": "wire_break"}, "ms": 100, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true, "DosingAlarm": true}},
+  {"name": "訊號還沒恢復 → 復歸無效", "set": {"alarm_reset": true}, "ms": 500, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true, "DosingAlarm": true}},
+  {"name": "恢復 pH 7,放開復歸鈕 → 警報保持", "set": {"ph_ai": {"eng": 7}, "alarm_reset": false}, "ms": 300, "expect": {"DosingAlarm": true, "acid_pump_run_cmd": false}},
+  {"name": "重新按復歸", "set": {"alarm_reset": true}, "ms": 500, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true, "DosingAlarm": false}},
+  {"name": "pH 4 一直調不回來:29 分鐘時還在加藥循環", "set": {"ph_ai": {"eng": 4}, "alarm_reset": false}, "ms": 1740000, "expect": {"DosingAlarm": false, "acid_pump_run_cmd": false}, "observe": {"base_pump_run_cmd": [true, false]}},
+  {"name": "超過 30 分鐘 → 停止加藥並警報", "ms": 90000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true, "DosingAlarm": true}},
+  {"name": "鎖定中不再加藥", "ms": 60000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": true, "DosingAlarm": true}, "observe": {"base_pump_run_cmd": [false]}},
+  {"name": "復歸 → 重新開始加鹼", "set": {"alarm_reset": true}, "ms": 1000, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": true, "mixer_run_cmd": true, "DosingAlarm": false}},
+  {"name": "撤銷運轉允許 → 全部停止", "set": {"alarm_reset": false, "RunEnable": false}, "ms": 100, "expect": {"acid_pump_run_cmd": false, "base_pump_run_cmd": false, "mixer_run_cmd": false}}
+ ]
+}

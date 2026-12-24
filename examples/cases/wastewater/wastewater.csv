@@ -1,0 +1,18 @@
+name,type,direction,init,comment,address,contact,active,fail_state,safety
+auto_enable,BOOL,IN,,控制盤自動開關,%I0.0,NO,自動,FALSE,none
+alarm_reset,BOOL,IN,,警報復歸按鈕,%I0.1,NO,按下,FALSE,none
+estop_ok,BOOL,IN,,急停安全繼電器輔助接點,%I0.2,NC,急停迴路正常,FALSE,hardwired
+run_lamp,BOOL,OUT,,運轉燈,%Q0.0,,,,
+alarm_lamp,BOOL,OUT,,警報燈,%Q0.1,,,,
+collection_level_low,BOOL,IN,,收集池低水位浮球,%I0.3,NO,水位在低浮球以上,FALSE,none
+collection_level_high,BOOL,IN,,收集池高水位浮球,%I0.4,NO,水位到達高浮球,FALSE,none
+overhigh_ok,BOOL,IN,,收集池過高水位浮球(常閉),%I0.5,NC,未到過高水位,FALSE,none
+pump1_ok,BOOL,IN,,抽水泵 1 熱繼電器(95-96),%I0.6,NC,未跳脫,FALSE,backup
+pump2_ok,BOOL,IN,,抽水泵 2 熱繼電器(95-96),%I0.7,NC,未跳脫,FALSE,backup
+pump1_run_cmd,BOOL,OUT,,抽水泵 1 接觸器,%Q0.2,,,,
+pump2_run_cmd,BOOL,OUT,,抽水泵 2 接觸器,%Q0.3,,,,
+ph_ai,INT,IN,,"pH 計 4-20 mA,pH 0–14 = 原始值 0…27648",%IW96,,,-32768,
+acid_pump_run_cmd,BOOL,OUT,,加酸泵啟動命令,%Q0.4,,,,
+base_pump_run_cmd,BOOL,OUT,,加鹼泵啟動命令,%Q0.5,,,,
+mixer_run_cmd,BOOL,OUT,,攪拌機啟動命令,%Q0.6,,,,
+discharge_valve_cmd,BOOL,OUT,,放流閥開啟命令,%Q0.7,,,,

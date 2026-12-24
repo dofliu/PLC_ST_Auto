@@ -1,0 +1,16 @@
+{
+ "_comment": "控制盤單元情境",
+ "scan_ms": 100,
+ "steps": [
+  {"name": "手動", "set": {"auto_enable": false, "alarm_reset": false, "estop_ok": true, "PumpAlarm": false, "DosingAlarm": false}, "ms": 200, "expect": {"RunEnable": false, "run_lamp": false, "alarm_lamp": false}},
+  {"name": "切自動 → 運轉允許", "set": {"auto_enable": true}, "ms": 100, "expect": {"RunEnable": true, "run_lamp": true, "alarm_lamp": false}},
+  {"name": "抽水站警報 → 只亮燈,不停機", "set": {"PumpAlarm": true}, "ms": 100, "expect": {"RunEnable": true, "alarm_lamp": true}},
+  {"name": "警報消失", "set": {"PumpAlarm": false}, "ms": 100, "expect": {"alarm_lamp": false}},
+  {"name": "加藥警報", "set": {"DosingAlarm": true}, "ms": 100, "expect": {"RunEnable": true, "alarm_lamp": true}},
+  {"name": "急停 → 同一個週期撤銷運轉允許", "set": {"DosingAlarm": false, "estop_ok": false}, "ms": 100, "expect": {"RunEnable": false, "run_lamp": false, "alarm_lamp": true}},
+  {"name": "急停中按復歸 → 無效", "set": {"alarm_reset": true}, "ms": 200, "expect": {"RunEnable": false, "alarm_lamp": true}},
+  {"name": "急停解除,沒有按復歸 → 不會自己恢復", "set": {"alarm_reset": false, "estop_ok": true}, "ms": 1000, "expect": {"RunEnable": false, "alarm_lamp": true}},
+  {"name": "復歸 → 恢復自動", "set": {"alarm_reset": true}, "ms": 200, "expect": {"RunEnable": true, "alarm_lamp": false}},
+  {"name": "切回手動", "set": {"alarm_reset": false, "auto_enable": false}, "ms": 100, "expect": {"RunEnable": false, "run_lamp": false}}
+ ]
+}
