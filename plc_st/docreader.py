@@ -5,13 +5,28 @@ import zipfile
 import zlib
 import xml.etree.ElementTree as ET
 
+from .lexer import STError
+from .textio import read_text
+
+
+class DocError(STError, ValueError):
+    """文件讀不了(格式不支援、損壞、沒有文字)。同時是 ValueError:函式庫既有的呼叫端以它判斷「不支援的類型」。"""
+
+
+MAX_DOCX_XML = 100_000_000  # 解壓縮後的上限(避免壓縮炸彈)
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 DOC_EXT = {".docx", ".pdf"}
+TEXT_EXT = {".txt", ".md", ".st", ".csv", ".xml", ".json", ".rst"}
 
 
 def read_docx(path):
-    with zipfile.ZipFile(path) as z:
-        root = ET.fromstring(z.read("word/document.xml"))
+    try:
+        with zipfile.ZipFile(path) as z:
+            if z.getinfo("word/document.xml").file_size > MAX_DOCX_XML:
+                raise DocError("Word 文件太大(解壓縮後超過 100 MB)")
+            root = ET.fromstring(z.read("word/document.xml"))
+    except (zipfile.BadZipFile, KeyError, ET.ParseError):
+        raise DocError("不是有效的 Word 文件(.docx):檔案損壞、有密碼保護,或其實是舊版 .doc;請用 Word 另存成 .docx") from None
     paras = []
     for p in root.iter(W + "p"):
         text = "".join(t.text or "" for t in p.iter(W + "t"))
@@ -65,9 +80,29 @@ def _read_pdf_stdlib(path):
 
 
 def read_document(path):
+    """.docx / .pdf / 文字檔(UTF-8、UTF-16、Big5)→ 文字;讀不到任何文字時報錯(不留下「成功但沒有內容」的索引)。"""
     ext = os.path.splitext(path)[1].lower()
     if ext == ".docx":
-        return read_docx(path)
-    if ext == ".pdf":
-        return read_pdf(path)
-    raise ValueError(f"unsupported document type: {ext or path}")
+        text = read_docx(path)
+    elif ext == ".pdf":
+        text = read_pdf(path)
+        if not text.strip():
+            raise DocError("PDF 沒有可擷取的文字:" + ("可能是掃描影像,請先做文字辨識(OCR)或改用 Word / 文字檔" if _has_pypdf() else
+                          "這個 PDF 需要 pypdf 才能讀取(pip install pypdf),或是掃描影像"))
+    elif ext in TEXT_EXT:
+        text = read_text(path)
+    elif ext == ".doc":
+        raise DocError("不支援舊版 Word .doc,請另存成 .docx")
+    else:
+        raise DocError(f"不支援的文件類型 {ext or '(沒有副檔名)'};可用 {' '.join(sorted(TEXT_EXT | DOC_EXT))}")
+    if not text.strip():
+        raise DocError("文件沒有文字內容")
+    return text
+
+
+def _has_pypdf():
+    try:
+        import pypdf  # noqa: F401
+        return True
+    except Exception:  # noqa: BLE001
+        return False

@@ -5,12 +5,16 @@ GET /api/profiles、/api/version、/api/spec/examples、/api/workspace/example[/
 GET /hw/<型錄>/<檔名>:模組正視圖模型庫(E11 H0,plc_st/web/hw/,只限 .webp / .json)。
 handle() 與 HTTP 分離,方便單元測試。"""
 import base64
+import copy
 import json
 import os
 import platform
 import re
 import secrets
+import select
+import socket
 import tempfile
+import threading
 import time
 from collections import OrderedDict
 from dataclasses import replace
@@ -18,13 +22,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__
 from .checker import check
-from .interpreter import VirtualPLC, STError
+from .interpreter import MAX_SCAN_MS, VirtualPLC, STError
 from .dialect import prompt_rules
 from .feedback import FeedbackModel, rules_of
-from .llm import DEFAULT_MODELS, UsageMeter, get_provider, generate_checked
+from .llm import DEFAULT_MODELS, KEY_ENV, LLMError, UsageMeter, get_provider, generate_checked
 from .profiles import PROFILES
 from .rag import VectorStore, sample_sop
-from .scenario import failures, run_scenario_full
+from .scenario import check_shape, failures, json_safe, run_scenario_full
 from .spec import spec_hash as spec_hash_of
 from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
@@ -66,7 +70,58 @@ def hw_asset(path):
 class State:
     def __init__(self):
         self.store = VectorStore()
-        self.sims = OrderedDict()
+        self.sims = OrderedDict()       # 互動模擬 session:id → (plc, 欄位, 回授, 鎖)
+        self.lock = threading.Lock()    # 保護 sims;每個 session 另有自己的鎖,同一個虛擬 PLC 不會被兩個請求同時掃描
+
+
+# 所有端點共用的文字欄位:送成其他型別時指出是哪個欄位(原本是 502 + Python 的 AttributeError)
+_TEXT_FIELDS = frozenset(
+    "code profile csv tags_csv requirement provider model api_key base_url format addressing verified pou_kind pou_name kind name unit by "
+    "date query text base64 embedder embed_model embed_api_key embed_base_url id op into".split())
+_EMPTY_HINT = {"code": "程式碼是空的", "csv": "點位表是空的", "scenario": "情境是空的", "query": "沒有輸入查詢文字", "requirement": "需求是空的"}
+
+
+def _clean(p):
+    """請求欄位的共同檢查:null 等於沒有給;文字欄位必須是文字。內層結構(events、pous、spec、rack……)由各功能檢查。"""
+    out = {k: v for k, v in p.items() if v is not None}
+    for k in _TEXT_FIELDS & out.keys():
+        if not isinstance(out[k], str):
+            raise STError(f"field {k} must be text, got {type(out[k]).__name__}")
+    return out
+
+
+def _int(p, key, default, lo, hi):
+    """整數欄位;空字串 = 預設值。1.0 視為 1,1.5 / "abc" / 超出範圍 → 說明可用範圍。"""
+    v = p.get(key, default)
+    if isinstance(v, str) and not v.strip():
+        v = default
+    try:
+        n = int(float(v)) if not isinstance(v, bool) and float(v).is_integer() else None
+    except (TypeError, ValueError, OverflowError):
+        n = None
+    if n is None or not lo <= n <= hi:
+        raise STError(f"{key} must be an integer {lo}..{hi}, got {v!r}")
+    return n
+
+
+def _scan(p, default=10):
+    return _int(p, "scan_ms", default, 1, MAX_SCAN_MS)
+
+
+def _llm(p, default="ollama"):
+    """請求的 provider 設定 → Provider。自訂 Base URL 而沒有給金鑰時拒絕:伺服器環境變數的金鑰只送到官方網址,
+    否則任何能連到這個伺服器的人都能填自己的網址把金鑰要走。"""
+    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
+    name = p.get("provider", default)
+    _own_key_only(name, kw)
+    return get_provider(name, **kw)
+
+
+def _own_key_only(name, kw):
+    env = KEY_ENV.get({"gpt": "openai", "anthropic": "claude"}.get(str(name).lower(), str(name).lower()))
+    if env and kw.get("base_url") and not kw.get("api_key") and os.environ.get(env):
+        raise STError("使用自訂 Base URL 時請在「API Key」欄填入該服務的金鑰(不需要金鑰的本機服務可填任意文字);"
+                      "伺服器環境變數的金鑰只會送到官方網址")
 
 
 def _issues(items):
@@ -76,7 +131,7 @@ def _issues(items):
 def _need(p, key):
     v = p.get(key)
     if not isinstance(v, str) or not v.strip():
-        raise STError(f"missing field: {key}")
+        raise STError(f"missing field: {key}" + (f"({_EMPTY_HINT[key]})" if key in _EMPTY_HINT else ""))
     return v
 
 
@@ -100,7 +155,7 @@ def _meta(plc, cols):
 def _cycles(p, default=50, limit=MAX_CYCLES):
     try:
         cycles = int(p.get("cycles", default))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise STError(f"cycles must be an integer 1..{limit}, got {p.get('cycles')!r}")
     if not 0 < cycles <= limit:
         hint = "; use long mode for longer runs" if limit == MAX_CYCLES else ""
@@ -111,6 +166,19 @@ def _cycles(p, default=50, limit=MAX_CYCLES):
 def _row(plc, cols):
     snap = plc.snapshot()
     return [plc.cycles, plc.time_ms] + [snap[k] for k in cols]
+
+
+_INT64 = ("LINT", "ULINT", "LWORD")
+
+
+def _exact(plc, cols, rows):
+    """64 位元整數超過 2^53 時改以文字傳送:瀏覽器的 JSON 數值是浮點數,原本 18446744073709551615 會顯示成 …552000。"""
+    big = [k + 2 for k, c in enumerate(cols) if plc.types.get(re.sub(r"\[[^\]]*\]", "", c.lower())) in _INT64]
+    for r in rows if big else ():
+        for k in big:
+            if isinstance(r[k], int) and abs(r[k]) > 9007199254740991:
+                r[k] = str(r[k])
+    return rows
 
 
 def _feedback(plc, p):
@@ -130,27 +198,34 @@ def _no_driven(fbm, name, where=""):
 
 
 def _sim_start(p, state):
-    plc = VirtualPLC(_need(p, "code"), scan_ms=int(p.get("scan_ms", 10)), profile=p.get("profile", "iec"))
+    plc = VirtualPLC(_need(p, "code"), scan_ms=_scan(p), profile=p.get("profile", "iec"))
     fbm = _feedback(plc, p)
     cols = list(plc.snapshot())
     sid = secrets.token_hex(8)
-    state.sims[sid] = (plc, cols, fbm)
-    while len(state.sims) > MAX_SIMS:
-        state.sims.popitem(last=False)
-    return {"id": sid, "columns": ["cycle", "time_ms"] + cols, "meta": _meta(plc, cols), "row": _row(plc, cols),
+    with state.lock:
+        state.sims[sid] = (plc, cols, fbm, threading.Lock())
+        while len(state.sims) > MAX_SIMS:
+            state.sims.popitem(last=False)
+    return {"id": sid, "columns": ["cycle", "time_ms"] + cols, "meta": _meta(plc, cols), "row": _exact(plc, cols, [_row(plc, cols)])[0],
             "feedback": _fb_info(fbm)}
 
 
 def _sim_get(p, state):
     sid = p.get("id")
-    if sid not in state.sims:
-        raise STError("simulation session not found (expired or stopped); press reset")
-    state.sims.move_to_end(sid)
-    return state.sims[sid]
+    with state.lock:
+        if sid not in state.sims:
+            raise STError("simulation session not found (expired or stopped); press reset")
+        state.sims.move_to_end(sid)
+        return state.sims[sid]
 
 
 def _sim_step(p, state):
-    plc, cols, fbm = _sim_get(p, state)
+    plc, cols, fbm, lock = _sim_get(p, state)
+    with lock:                                   # 連按「執行」、執行中按斷電重啟時請求會重疊:逐一執行,狀態才不會錯亂
+        return _sim_advance(p, plc, cols, fbm)
+
+
+def _sim_advance(p, plc, cols, fbm):
     sets = p.get("set") or {}
     if not isinstance(sets, dict):
         raise STError("set must be an object {name: value}")
@@ -170,14 +245,22 @@ def _sim_step(p, state):
         plc.scan(1)
         rows.append(_row(plc, cols))  # 波形取樣:這個週期讀到的輸入與產生的輸出(回授寫入在下一列出現)
         fbm.after_scan()
-    return {"rows": rows}
+    return {"rows": _exact(plc, cols, rows)}
+
+
+def _events(p):
+    """批次輸入事件 [{cycle, name, value}] → [(週期, 名稱, 值)];值可為文字,由虛擬 PLC 依變數型別解析。"""
+    evs = p.get("events", [])
+    if not isinstance(evs, list) or not all(isinstance(e, dict) and isinstance(e.get("name"), str) and "value" in e for e in evs):
+        raise STError('events must be a list of {"cycle": 0, "name": "start", "value": true}')
+    return [(_int(e, "cycle", 0, 0, MAX_LONG_CYCLES), e["name"], e["value"]) for e in evs]
 
 
 def _run(p):
-    plc = VirtualPLC(_need(p, "code"), scan_ms=int(p.get("scan_ms", 10)), profile=p.get("profile", "iec"))
+    plc = VirtualPLC(_need(p, "code"), scan_ms=_scan(p), profile=p.get("profile", "iec"))
     long_mode = bool(p.get("long"))
     cycles = _cycles(p, limit=MAX_LONG_CYCLES if long_mode else MAX_CYCLES)
-    events = [(int(e.get("cycle", 0)), e["name"], e["value"]) for e in p.get("events", [])]
+    events = _events(p)
     fbm = _feedback(plc, p)
     for c, n, v in events:
         _no_driven(fbm, n, f"event {c}:")
@@ -192,7 +275,7 @@ def _run(p):
         plc.scan(1)
         rows.append(_row(plc, cols))
         fbm.after_scan()
-    out = {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols)}
+    out = {"columns": ["cycle", "time_ms"] + cols, "rows": _exact(plc, cols, rows), "meta": _meta(plc, cols)}
     if fbm:
         out["feedback"] = _fb_info(fbm)
     return out
@@ -238,7 +321,7 @@ def _run_long(plc, cols, cycles, events, fbm=None):
         rows.append([plc.cycles, plc.time_ms] + cur)
     info = {"cycles": plc.cycles, "time_ms": plc.time_ms, "rows": len(rows), **plc.ff_stats,
             "seconds": round(time.monotonic() - t0, 3), "truncated": truncated, "stopped_at": stopped}
-    out = {"columns": ["cycle", "time_ms"] + cols, "rows": rows, "meta": _meta(plc, cols), "long": info}
+    out = {"columns": ["cycle", "time_ms"] + cols, "rows": _exact(plc, cols, rows), "meta": _meta(plc, cols), "long": info}
     if fbm:
         out["feedback"] = _fb_info(fbm)
     return out
@@ -266,10 +349,12 @@ def _generate(p, state, emit=None):
         text = unit_tags_csv(unit)
         validate_tags(text)
         tags = tags_to_var_blocks(text)
-    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
-    prov = get_provider(p.get("provider", "ollama"), **kw)
-    ctx = state.store.context(req, int(p.get("top_k", 4))) if p.get("use_rag") and state.store.docs else None
+    max_rounds = _int(p, "max_rounds", 3, 0, 20)
     scenario = p.get("scenario") or None
+    if scenario is not None:
+        check_shape(scenario)  # 情境 JSON 打錯字是使用者要改的,不要送給 LLM 修正(原本會白白呼叫 1 + max_rounds 次)
+    prov = _llm(p)
+    ctx = state.store.context(req, _int(p, "top_k", 4, 1, 50)) if p.get("use_rag") and state.store.docs else None
     spec_text = extra_chk = None
     if spec:  # 同 CLI generate --spec(E14)
         from .spec import check_program
@@ -285,7 +370,6 @@ def _generate(p, state, emit=None):
             extra_chk = pou_check(spec, pou[1], unit and unit["name"])
         else:
             extra_chk = lambda code: check_program(spec, code, unit=unit["name"])  # noqa: E731
-    max_rounds = int(p.get("max_rounds", 3))
     timeline, t0 = [], [time.monotonic()]
     meter = UsageMeter(prov)  # U3a:每輪與總計 input/output tokens(服務端回報值)
     last = [meter.totals()]
@@ -349,11 +433,11 @@ def _pou_spec(p):
     """/api/generate 的 pou_kind / pou_name(E8a):回傳 (kind, name) 或 None(一般單一 PROGRAM 產生)。"""
     if not p.get("pou_kind"):
         return None
-    from .workspace import kind_of
+    from .workspace import kind_of, pou_name_error
     kind = kind_of(p["pou_kind"])
     name = str(p.get("pou_name") or ("Main" if kind == "program" else "")).strip()
-    if not re.fullmatch(r"[A-Za-z_]\w*", name):
-        raise STError(f"pou_name {name!r} is not a valid identifier")
+    if pou_name_error(name):
+        raise STError(f"pou_name: {pou_name_error(name)}")
     return kind, name
 
 
@@ -445,15 +529,26 @@ def _ws_generate(p, state):
         validate_tags(p["tags_csv"])
         tags = tags_to_var_blocks(p["tags_csv"])
     pous = p.get("pous")
+    if not isinstance(pous, list):
+        raise STError("pous must be a non-empty list of {kind, name, requirement | code}")
     need = any(isinstance(x, dict) and not x.get("code") for x in pous or [])
-    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
-    prov = get_provider(p.get("provider", "ollama"), **kw) if need else None
-    ctx = ((lambda req: state.store.context(req, int(p.get("top_k", 4))))
-           if p.get("use_rag") and state.store.docs else None)
+    for k, x in enumerate(pous):
+        if isinstance(x, dict) and x.get("scenario"):
+            try:
+                check_shape(x["scenario"])
+            except STError as e:
+                raise STError(f"pous[{k}] {x.get('name') or ''}: {e}") from None
+    spec = _spec_in(p) if p.get("spec") else None
+    if spec:
+        from .spec import refuse_errors
+        refuse_errors(spec)
+    prov = _llm(p) if need else None
+    top_k = _int(p, "top_k", 4, 1, 50)
+    ctx = (lambda req: state.store.context(req, top_k)) if p.get("use_rag") and state.store.docs else None
     meter = UsageMeter(prov) if prov else None
     try:
-        res = generate_workspace(prov, pous, tags, p.get("profile", "iec"), ctx, int(p.get("max_rounds", 3)),
-                                 spec=_spec_in(p) if p.get("spec") else None)  # E16:單元規格 → POU prompt / 不變式
+        res = generate_workspace(prov, pous, tags, p.get("profile", "iec"), ctx, _int(p, "max_rounds", 3, 0, 20),
+                                 spec=spec)  # E16:單元規格 → POU prompt / 不變式
     except Exception as e:
         if meter:
             e.usage = meter.totals()
@@ -488,10 +583,13 @@ def _spec_out(spec, **extra):
     """規格 + 完整度檢查 + 雜湊 + 待確認問題(依單元) + 每個單元的摘要計數(UI 規格頁一次重畫)。
     plan_stale(E16b):表格改過點位後,I/O 估算 / 建議機架已過時。"""
     from .spec import spec_check, spec_hash
+    from .spec_draft import ensure_ids
     from .spec_edit import plan_stale
     res = spec_check(spec)
     st, msg = res["signoff"]
-    qs = [dict(q, unit=u["name"]) for u in spec["units"] for q in u["open_questions"]]
+    view = copy.deepcopy(spec)
+    ensure_ids(view)  # 已簽核的規格不改內容(雜湊會變),沒有題號 / 題號重複時只在畫面上編號(refine 用同樣的規則)
+    qs = [dict(q, unit=u["name"]) for u in view["units"] for q in u["open_questions"]]
     units = [{"name": u["name"], "pou": u.get("pou") or u["name"], "description": u.get("description", ""),
               "functions": u.get("functions") or [],
               "counts": {k: len(u[k]) for k in ("io", "setpoints", "timeouts", "sequences", "interlocks",
@@ -507,7 +605,11 @@ def _spec_out(spec, **extra):
 
 def _spec_check(p):
     """完整度 / 簽核狀態;settle(E16b):表格已補好的欄位,對應的待確認問題自動結案。"""
+    from .spec import signoff_state
+    from .spec_draft import ensure_ids
     spec, notes = _spec_in(p), []
+    if signoff_state(spec)[0] != "valid":
+        ensure_ids(spec)  # 手寫 / 匯入的規格:沒有題號或兩個單元都有 Q1 時,回答會寫到別題
     if p.get("settle"):
         from .spec_edit import settle_questions
         spec, notes = settle_questions(spec)
@@ -540,8 +642,7 @@ def _spec_workspace(p):
 
 
 def _spec_provider(p):
-    kw = {k: p[k] for k in ("model", "api_key", "base_url", "max_tokens") if p.get(k)}
-    return get_provider(p.get("provider", "ollama"), **kw)
+    return _llm(p)
 
 
 def _spec_draft(p):
@@ -550,7 +651,7 @@ def _spec_draft(p):
     prov = _spec_provider(p)
     meter = UsageMeter(prov)
     try:
-        spec, reverted = draft(prov, _need(p, "requirement"), int(p.get("spare", DEFAULT_SPARE)))
+        spec, reverted = draft(prov, _need(p, "requirement"), _int(p, "spare", DEFAULT_SPARE, 0, 200))
     except Exception as e:
         e.usage = meter.totals()
         raise
@@ -559,11 +660,11 @@ def _spec_draft(p):
 
 def _spec_refine(p):
     """帶入回答再整理:answers = {"Q1": "…"};use_llm 為真時也請 LLM 依回答更新(同樣經來源把關)。"""
-    from .spec_draft import refine
+    from .spec_draft import clean_answers, refine
     answers = p.get("answers") or {}
     if not isinstance(answers, dict):
-        raise TypeError("answers must be an object {\"Q1\": \"…\"}")
-    answers = {str(k).strip(): str(v).strip() for k, v in answers.items() if str(v).strip()}
+        raise STError("answers must be an object {\"Q1\": \"…\"}")
+    answers = clean_answers(answers)
     prov = _spec_provider(p) if p.get("use_llm") else None
     if not answers and prov is None:
         raise STError("spec refine: 沒有回答(至少回答一題),或勾選「也請 LLM 依回答更新規格」")
@@ -583,7 +684,11 @@ def _spec_sign(p):
     import datetime as _dt
     from .spec import sign
     date = str(p.get("date") or _dt.date.today().isoformat()).strip()
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+    try:
+        ok = re.fullmatch(r"\d{4}-\d{2}-\d{2}", date) and _dt.date.fromisoformat(date)
+    except ValueError:
+        ok = None
+    if not ok:
         raise STError(f"spec sign: 日期格式應為 YYYY-MM-DD(得到 {date!r})")
     return _spec_out(sign(_spec_in(p), p.get("by"), date))
 
@@ -598,7 +703,7 @@ def _spec_assets(p):
     unit = pick_unit(spec, p.get("unit") or None)
     out = {"unit": unit["name"], "pou": unit.get("pou") or unit["name"], "requirement": requirement_text(unit),
            "tags_csv": unit_tags_csv(unit) if unit["io"] else "", "prompt": prompt_section(spec, unit),
-           "scenario": scenario_skeleton(spec, unit, int(p.get("scan_ms", 100))), "invariants": invariants(unit),
+           "scenario": scenario_skeleton(spec, unit, _scan(p, 100)), "invariants": invariants(unit),
            "header": header_block(spec, unit), "rack": (spec.get("plan") or {}).get("rack")}
     code = p.get("code")
     if isinstance(code, str) and code.strip():
@@ -615,11 +720,15 @@ def _gen_spec(p):
     """/api/generate 的 spec(+ unit):回傳 (spec, unit) 或 (None, None)。"""
     if not p.get("spec"):
         return None, None
+    from .spec import refuse_errors
     from .spec_assets import find_unit, pick_unit
     spec = _spec_in(p)
     if p.get("pou_kind") and not p.get("unit"):              # 工作區 POU 沒有指定單元:依名稱對應;主程式 / 輔助 FB 沒有對應單元
-        return spec, find_unit(spec, p.get("pou_name") or "")
-    return spec, pick_unit(spec, p.get("unit") or None)
+        unit = find_unit(spec, p.get("pou_name") or "")
+    else:
+        unit = pick_unit(spec, p.get("unit") or None)
+    refuse_errors(spec, unit)                                # UI 也會先擋;直接呼叫 API 時同樣不把錯的規格送給 LLM
+    return spec, unit
 
 
 def _usage_delta(meter, last):
@@ -636,19 +745,19 @@ def generate_stream(payload, state, write):
     write 丟出 OSError(用戶端斷線)時中止,不再呼叫 LLM。錯誤以 {"type":"error"} 事件回報。"""
     def emit(ev):
         try:
-            write((json.dumps(ev, ensure_ascii=False) + "\n").encode("utf-8"))
+            write((_dumps(ev) + "\n").encode("utf-8"))
         except OSError as e:
             raise Cancelled(str(e))
     try:
-        out = _generate(payload, state, emit)
+        out = _generate(_clean(payload), state, emit)
         out["timeline"] = [{k: v for k, v in t.items() if k != "code"} for t in out["timeline"]]  # 程式碼已在 round 事件送過
         emit({"type": "done", **out})
     except Cancelled:
         return False
     except Exception as e:  # 與 handle() 相同的錯誤分類
-        status = 400 if isinstance(e, (STError, ValueError, KeyError, TypeError, OSError)) else 502
+        status, text = _error(e)
         try:
-            emit({"type": "error", "status": status, "error": f"{type(e).__name__}: {e}", **_err_usage(e)})
+            emit({"type": "error", "status": status, "error": text, **_err_usage(e)})
         except Cancelled:
             return False
     return True
@@ -662,6 +771,7 @@ def _rag_store(p, state):
         from .embed import make_embedder
         spec = {k: p[k] for k in ("embed_model", "embed_api_key", "embed_base_url") if p.get(k)}
         kw = {{"embed_model": "model", "embed_api_key": "api_key", "embed_base_url": "base_url"}[k]: v for k, v in spec.items()}
+        _own_key_only(p["embedder"], kw)
         emb = make_embedder(p["embedder"], **kw)
         cur = state.store.embedder.spec() if state.store.embedder else None
         if not state.store.docs or cur != emb.spec():
@@ -686,9 +796,12 @@ def _rag_summary(state):
 def _rag_add(p, state):
     store = _rag_store(p, state)
     name = os.path.basename(_need(p, "name"))
-    ext = os.path.splitext(name)[1].lower()
-    if p.get("base64"):
-        data = base64.b64decode(p["base64"])
+    ext = os.path.splitext(name)[1].lower()[:20]
+    if "base64" in p:
+        try:
+            data = base64.b64decode(p["base64"], validate=True)
+        except ValueError:
+            raise STError("base64 內容不正確") from None
     else:
         data = _need(p, "text").encode("utf-8")
     with tempfile.TemporaryDirectory() as d:
@@ -753,29 +866,21 @@ def _test(p):
                 analog = analog_map(build(p["rack"]), parse(code), addressing_for(prof) if prof else "s7")
             except STError:
                 analog = None  # 機架組態或程式有錯誤:只用情境自己的 analog(錯誤由機架卡片 / 檢查器顯示)
-        res = run_scenario_full(code, _need(p, "scenario"), profile=p.get("profile") or None, analog=analog)
+        res = run_scenario_full(code, _need(p, "scenario"), profile=p.get("profile") or None, analog=analog, budget_s=LONG_BUDGET_S)
     except STError as e:
         return 400, {"error": f"STError: {e}", "step": getattr(e, "step_index", None)}
+    if p.get("pou"):
+        from .coverage import only
+        res["coverage"] = only(res["coverage"], str(p["pou"]))
     fails = failures(res["steps"])
     return 200, {"passed": not fails, "failures": fails, "steps": res["steps"], "coverage": res["coverage"],
                  "fast_forward": res["fast_forward"], "feedback": res["feedback"], "analog": res["analog"]}
 
 
-# 匯出卡片:格式 → (顯示名稱, 廠牌/軟體, 方言警告所用 profile)
-EXPORT_CARDS = (
-    ("plcopen", "PLCopen XML", "CODESYS / TwinCAT / 通用 TC6", "codesys"),
-    ("scl", "Siemens SCL", "TIA Portal(S7-1200/1500)", "siemens-s7-1500"),
-    ("l5x", "Rockwell L5X", "Studio 5000 Logix Designer", "rockwell"),
-    ("gxworks", "Mitsubishi GX Works3", "MELSEC iQ-R / iQ-F", "mitsubishi"),
-    ("sysmac", "Omron Sysmac Studio", "NJ / NX 系列", "omron"),
-    ("st", "純 ST", "任何 IEC 61131-3 編輯器", None),
-)
-
-
 def export_status(code):
     """每個匯出格式是否可匯出(不可時附原因)、輸出大小與該廠牌的方言警告。"""
     from .dialect import dialect_issues
-    from .export import export, FORMATS
+    from .export import EXPORT_CARDS, FORMATS, export
     from .parser import parse
     try:
         parse(code)
@@ -803,9 +908,30 @@ def export_status(code):
     return out
 
 
+def _dumps(obj):
+    try:
+        return json.dumps(obj, ensure_ascii=False, allow_nan=False)
+    except ValueError:
+        return json.dumps(json_safe(obj), ensure_ascii=False, allow_nan=False)
+
+
+def _error(e):
+    """例外 → (HTTP 狀態, 訊息)。輸入造成的錯誤一律 400;結構不符(少一層、型別不對)不把 Python 的內部訊息丟給使用者。"""
+    if isinstance(e, STError):
+        return 400, f"{type(e).__name__ if isinstance(e, LLMError) else 'STError'}: {e}"
+    if isinstance(e, RecursionError):
+        return 400, "STError: 內容的巢狀層數太深,無法處理"
+    if isinstance(e, (AttributeError, IndexError, KeyError, TypeError)):
+        return 400, f"STError: 請求內容的結構或型別不正確({type(e).__name__}: {e})"
+    if isinstance(e, (ValueError, ArithmeticError, OSError)):
+        return 400, f"{type(e).__name__}: {e}"
+    return 502, f"{type(e).__name__}: {e}"
+
+
 def handle(method, path, payload, state):
     """回傳 (http_status, json_obj)。"""
     try:
+        payload = _clean(payload)
         if method == "GET" and path == "/api/version":
             return 200, {"version": __version__, "python": platform.python_version(),
                          "default_models": {k: v for k, v in DEFAULT_MODELS.items() if k != "mock"}}
@@ -852,7 +978,8 @@ def handle(method, path, payload, state):
         if path == "/api/sim/step":
             return 200, _sim_step(payload, state)
         if path == "/api/sim/stop":
-            state.sims.pop(payload.get("id"), None)
+            with state.lock:
+                state.sims.pop(payload.get("id"), None)
             return 200, {"stopped": True}
         if path == "/api/test":
             return _test(payload)
@@ -863,6 +990,10 @@ def handle(method, path, payload, state):
         if path == "/api/export/status":
             code = _need(payload, "code")
             out = {"formats": export_status(code)}
+            errs = 0 if any("語法錯誤" in (f["error"] or "") for f in out["formats"]) else \
+                sum(i.severity == "error" for i in check(code, payload.get("profile") or "iec"))
+            if errs:                                   # 能轉檔不代表能編譯:未宣告變數、型別不符等照樣會輸出
+                out["check_errors"] = errs
             if payload.get("rack"):  # E11 H5:「匯出」頁「位址依機架」— 程式 AT 位址與機架交叉檢查、類比通道量程
                 from .rack import build, export_summary
                 try:
@@ -921,16 +1052,15 @@ def handle(method, path, payload, state):
         if path == "/api/rag/sample":
             return 200, _rag_sample_load(payload, state)
         if path == "/api/rag/search":
-            hits = state.store.search(_need(payload, "query"), int(payload.get("top_k", 4)))
+            hits = state.store.search(_need(payload, "query"), _int(payload, "top_k", 4, 1, 50))
             return 200, {"hits": [{"score": round(s, 3), "source": src, "text": t} for s, src, t in hits]}
         if path == "/api/rag/clear":
             state.store = VectorStore()
             return 200, _rag_summary(state)
         return 404, {"error": "not found"}
-    except (STError, ValueError, KeyError, TypeError, OSError) as e:
-        return 400, {"error": f"{type(e).__name__}: {e}", **_err_usage(e)}
-    except Exception as e:  # LLM 網路錯誤等
-        return 502, {"error": f"{type(e).__name__}: {e}", **_err_usage(e)}
+    except Exception as e:  # noqa: BLE001 — 伺服器不因單一請求中斷;分類見 _error
+        status, text = _error(e)
+        return status, {"error": text, **_err_usage(e)}
 
 
 def _err_usage(e):
@@ -939,18 +1069,66 @@ def _err_usage(e):
     return {"usage": u} if u and u.get("calls") else {}
 
 
-def make_server(host="127.0.0.1", port=8765):
+def _no_constant(name):
+    raise ValueError(f"{name} is not valid JSON")
+
+
+_LOOPBACK = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
+
+
+def _host_of(value):
+    """Host / Origin 的主機名(去掉埠號與 IPv6 括號),小寫。"""
+    v = value.strip().lower()
+    if v.startswith("["):
+        return v[1:].split("]", 1)[0]
+    return v.rsplit(":", 1)[0] if v.count(":") == 1 else v
+
+
+def refuse_reason(headers, bind_host, allowed=()):
+    """Web UI 沒有登入,只服務自己的頁面:其他網站的網頁送來的請求(Origin 不同)、把別的網域指到本機的請求
+    (DNS rebinding,只綁本機時檢查 Host)一律拒絕。經反向代理或轉址服務使用時以 `serve --allow-host 名稱` 放行。回傳原因或 None。"""
+    allowed = {a.strip().lower() for a in allowed}
+    if "*" in allowed:
+        return None
+    host = headers.get("Host") or ""
+    name = _host_of(host)
+    if bind_host in _LOOPBACK - {"0.0.0.0"} and name and name not in _LOOPBACK | allowed and not name.endswith(".localhost"):
+        return f"Host {name!r} 不是本機位址"
+    origin = headers.get("Origin")
+    if origin:
+        o = origin.split("://", 1)[-1].lower()
+        if o not in {host.strip().lower(), (headers.get("X-Forwarded-Host") or "").strip().lower()} and _host_of(o) not in allowed:
+            return f"請求來自其他網站({origin[:80]})"
+    return None
+
+
+def make_server(host="127.0.0.1", port=8765, allow_hosts=()):
     state = State()
 
     class H(BaseHTTPRequestHandler):
         def _send(self, code, body, ctype="application/json; charset=utf-8"):
             if not isinstance(body, bytes):
-                body = json.dumps(body, ensure_ascii=False).encode("utf-8")
+                body = _dumps(body).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
+
+        def _refused(self):
+            why = refuse_reason(self.headers, host, allow_hosts)
+            if why:
+                self.close_connection = True
+                self._send(403, {"error": f"{why},已拒絕。請直接開啟 plc-st serve 顯示的網址;經代理使用時加 --allow-host"})
+            return bool(why)
+
+        def _gone(self):
+            """瀏覽器已關閉連線(按「停止」或關掉分頁)?不等寫入失敗才發現,省下一次修正輪的 LLM 呼叫。"""
+            try:
+                return bool(select.select([self.connection], [], [], 0)[0]) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
 
         def _stream(self, payload):
             # NDJSON 串流:不設 Content-Length,每個事件寫完即 flush,結束時關閉連線
@@ -963,11 +1141,15 @@ def make_server(host="127.0.0.1", port=8765):
             self.end_headers()
 
             def write(b):
+                if self._gone():
+                    raise BrokenPipeError("client closed the connection")
                 self.wfile.write(b)
                 self.wfile.flush()
             generate_stream(payload, state, write)
 
         def do_GET(self):
+            if self._refused():
+                return
             if self.path in ("/", "/index.html"):
                 with open(INDEX_HTML, "rb") as f:
                     self._send(200, f.read(), "text/html; charset=utf-8")
@@ -981,14 +1163,20 @@ def make_server(host="127.0.0.1", port=8765):
                 self._send(*handle("GET", self.path, {}, state))
 
         def do_POST(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > 50_000_000:
-                return self._send(413, {"error": "payload too large"})
+            if self._refused():
+                return
             try:
-                payload = json.loads(self.rfile.read(n) or b"{}")
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                n = -1
+            if not 0 <= n <= 50_000_000:
+                self.close_connection = True
+                return self._send(*((400, {"error": "invalid Content-Length"}) if n < 0 else (413, {"error": "payload too large"})))
+            try:
+                payload = json.loads(self.rfile.read(n) or b"{}", parse_constant=_no_constant)
                 if not isinstance(payload, dict):
                     raise ValueError
-            except ValueError:
+            except (ValueError, RecursionError):
                 return self._send(400, {"error": "body must be a JSON object"})
             if self.path == "/api/generate/stream":
                 return self._stream(payload)

@@ -9,6 +9,7 @@
 > 2026-12-18 F1a 補齊階段 E 新功能:HV-S13(E12 多軸綜合範例:多 POU 合併的 SCL + 位址依機架的變數表 + 不接回授的 PLCSIM 冒煙測試)、
 > HV-S14 / HV-R12(E10 匯出檔中的現場假設註解與中文註解在 TIA Portal / Studio 5000 匯入後是否保留)、HV-S15(E11 H3 機架視圖燈號與實機對照,STOP 時的輸出);
 > 新增 [1.1 節](#11-不需要實機驗證的功能):CASE 覆蓋率、設備回授、長時程快轉等只存在虛擬 PLC / 本工具裡的功能不需要實機;驗證包附多軸範例 multiaxis/,並執行清單中的 plc-st test 存下虛擬 PLC 參考結果。
+> 2026-12-23 F2 新增 HV-R13(Rockwell:運轉中斷電再上電,馬達不可自己重新啟動);L5X 匯出的 MainRoutine 開頭多了 `IF S:FS THEN … END_IF;`、AOI 多了 Prescan 常式、BOOL 陣列長度補齊到 32 的倍數;SCL 的標準函式呼叫改為具名參數(HV-S15 一併確認)。
 > PLC_ST_Auto 的匯出檔與模擬結果目前只經過三種**非實機**驗證:虛擬 PLC、PLCopen TC6 XSD、matiec(OpenPLC 使用的編譯器,
 > 交叉驗證見 [`docs/differential_report.md`](differential_report.md))。**沒有任何一項在實體 PLC 或廠牌軟體上確認過。**
 > 這份清單把散落在 `todo.md` 與各測試報告中標示「待實機」的項目,整理成可以逐項照做、勾選、回報的步驟。
@@ -90,6 +91,7 @@
 | HV-R10 | Studio 5000 | 列舉 → INT/DINT 標籤 + 數值字面量 | E2b | `examples/enum_station.st` | P3 |
 | HV-R11 | Studio 5000 | 自訂 FB 實例陣列 → AOI 標籤陣列 | E3b | `examples/hw_validation/e3b_fb_array0.st` | P2 |
 | HV-R12 | Studio 5000 | MainRoutine 中的現場假設(ASSUMPTIONS)註解與中文註解是否保留 | E10 | `examples/sop_conveyor.st` | P3 |
+| HV-R13 | Studio 5000 | 運轉中斷電再上電:非保持變數回到初值,馬達不自動重新啟動(`S:FS` 區塊與 AOI Prescan 常式) | F2 | BM-01、BM-10、`examples/aoi_l5x.st` | P1 |
 | HV-M1 | GX Works3 | 基本匯入 BM-01(標籤表 + ST 貼上) | M14 | BM-01 | P1 |
 | HV-M2 | GX Works3 | 計時器 FB 實例 BM-02 | M14 | BM-02 | P1 |
 | HV-M3 | GX Works3 | 結構體定義表、陣列型別寫法 | M42 | `examples/struct_gx_sysmac.st` | P2 |
@@ -352,7 +354,7 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 環境:Studio 5000 V____ ・ 控制器 ________(或 Emulate)・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st export plc_st/benchmark_tasks/01_motor_start_stop/reference.st --format l5x -o hv_r1_bm01.L5X`
   - 預期:匯入 Program `MotorStartStop`(Program 標籤 start/stop/overload/reset/motor/fault_lamp,`Usage` Input/Output)、
-    ST Routine `MainRoutine`;Verify 0 錯誤;執行行為同 HV-S1。
+    ST Routine `MainRoutine`(開頭是 `IF S:FS THEN` 區塊:第一次掃描把 `motor`、`fault_lamp` 設回 0);Verify 0 錯誤;執行行為同 HV-S1。
   - 不符時記錄:匯入錯誤(XML 屬性、SoftwareRevision 版本 `v32.00`)或 Verify 錯誤。
 
 - [ ] **HV-R2 IEC 計時器需改寫:BM-02 → L5X**(P1;來源 M30 方言訊息)
@@ -391,7 +393,8 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
   - 環境:Studio 5000 V____ ・ 日期 ____ ・ 結果 ☐
   - 檔案:`plc-st export examples/aoi_l5x.st --format l5x -o hv_r6_aoi.L5X`
   - 預期:匯入後出現 AOI `Latch`、`Accum`(含 EnableIn/EnableOut、Input/Output、InOut `shared`、LocalTags 與 `DefaultData` 初值,
-    `Accum.buf` 初值 1, 2, 3, 4);`Latch` 內的 `R_TRIG` **預期 Verify 報錯**,需依方言警告改為 `OSRI`。
+    `Accum.buf` 初值 1, 2, 3, 4);兩個 AOI 各有 `Logic` 與 `Prescan` 兩個常式,屬性「Prescan」已勾選;
+    `Latch` 內的 `R_TRIG` **預期 Verify 報錯**,需依方言警告改為 `OSRI`。
   - 不符時記錄:`DefaultData` 格式、InOut 參數的 `Radix` 屬性、AOI 版本屬性的錯誤訊息。
 
 - [ ] **HV-R7 純量 `<Data>` 初值與 Constant 標籤**(P2;來源 M34)
@@ -438,6 +441,18 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
     `(* ASSUMPTIONS (field wiring / electrical; confirm on site before commissioning): … *)` 區塊(6 項),中文沒有亂碼(L5X 是 UTF-8,XML 宣告 `encoding="UTF-8"`);
     這些註解在 Verify 時不產生錯誤(計時器 `tmrStep` 等的 Verify 錯誤屬於 HV-R2,依該項改寫)。
   - 不符時記錄:註解被刪除或亂碼、多行 `(* *)` 註解或 `//` 註解的錯誤訊息。
+
+- [ ] **HV-R13 運轉中斷電再上電:馬達不可自己重新啟動**(P1;來源 F2)
+  - 環境:Studio 5000 V____ ・ 控制器 ________(**要實機**;沒有實機時以 PROGRAM → RUN 切換代替,並註明)・ 日期 ____ ・ 結果 ☐
+  - 為什麼要做:Logix 的標籤斷電後保留舊值(ST 的 `:=` 是保持式指派),和 IEC 的非 RETAIN 變數相反。
+    F2 之前匯出的程式在復電後 `motor` 仍為 1,會自己重新啟動;現在 MainRoutine 開頭以 `IF S:FS THEN` 把非 RETAIN 變數設回初值,AOI 則用 Prescan 常式。
+  - 檔案:HV-R1 的 `hv_r1_bm01.L5X`,以及
+    `plc-st export plc_st/benchmark_tasks/10_estop_reset/reference.st --format l5x -o hv_r13_bm10.L5X`(計時器先依 HV-R2 改寫)
+  - 步驟:**輸出不接實際負載**。① 起動到 `motor` = 1 → 切斷控制器電源 10 秒 → 送電(鑰匙在 RUN)。② 同一支程式在 RUN 中切到 PROGRAM 再切回 RUN。
+    ③ BM-10 在 `safety_ok` = 1、`motor` = 1 時重做 ①②,期間 `estop_ok`、`door_closed` 保持 1。
+  - 預期:送電後第一次掃描起 `motor` = 0、`safety_ok` = 0,要再按復歸 / 啟動才會運轉;`examples/aoi_l5x.st` 匯入後送電,AOI 實例 `l1.q`、`l1.n` = 0。
+  - 虛擬 PLC:BM-10 在情境中加 `"restart": "warm"` 的步驟,`safety_ok`、`motor` 立即回到 FALSE。
+  - 不符時記錄:哪個標籤保留了舊值、控制器韌體版本、AOI 的 Prescan 常式是否有匯入。
 
 ## 4. Mitsubishi GX Works3(iQ-R / iQ-F)
 
@@ -675,6 +690,7 @@ OpenPLC Runtime 以 matiec 編譯 ST,不需要授權,適合在沒有商用軟體
 | HV-S2 / HV-S10 | `TON_TIME` 不被接受(需 `IEC_TIMER`)或多重背景陣列不支援 | 改 `plc_st/export.py` 的 `_SCL_FBTYPE`;多重背景陣列不支援時 SCL 匯出改為展開成獨立實例或明確拒絕 |
 | HV-R11 | AOI 背景標籤不能用變數索引的陣列元素 | L5X 匯出改為明確拒絕自訂 FB 實例陣列(恢復 E3a 前的行為)或展開成獨立 AOI 標籤 |
 | HV-S13 | 多軸範例編譯失敗(HV-S4 / S9 / S10 卻都通過)或冒煙測試的值不同 | 依錯誤訊息修正 SCL 匯出(多 POU 合併的順序、列舉降轉、RETAIN 區段);監看值不同時以 `lift4.scenario.json` 在虛擬 PLC 重現並修正差異 |
+| HV-R13 | 復電後仍有標籤保留舊值 | 改 `plc_st/export.py` 的 `_l5x_reset`(補上遺漏的變數種類);`S:FS` 或 Prescan 常式不如預期時改用 Power-Up Handler 或啟動例行程式,**確認前不要讓匯出的程式直接驅動負載** |
 | HV-S14 / HV-R12 | 假設註解沒有保留,或中文亂碼 | 匯出器把假設改放到廠牌會保留的位置(區塊屬性註解、L5X `Description`);需要 BOM 時 SCL 匯出改為 UTF-8 加 BOM |
 | HV-S15 | STOP 時輸出改為替代值、燈號亮法與機架圖不同 | 機架視圖暫停 / 停止時改顯示替代值,調整 MAINT / ERROR / DIAG 燈號規則(`plc_st/web/` 機架卡片) |
 | HV-C9 | 匯入後 FB 實例陣列型別錯誤 | 改 `to_plcopen` 的陣列型別輸出 |

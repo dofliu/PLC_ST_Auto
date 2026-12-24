@@ -83,6 +83,31 @@ class LLMTruncated(LLMError):
     Gemini finishReason=MAX_TOKENS、Ollama done_reason=length)。程式碼不完整,不送檢查、不進修正輪。"""
 
 
+def clean_key(key, name):
+    """去掉金鑰前後的空白與換行(環境變數來自 CRLF 檔案時常見);中間夾雜控制字元 / 非 ASCII 時報錯,訊息不含金鑰。"""
+    k = str(key or "").strip()
+    if any(not 32 < ord(c) < 127 for c in k):
+        raise STError(f"{name} 的 API Key 含有空白、換行或非英數字元,請重新設定(為安全起見不顯示內容)")
+    return k
+
+
+def clean_base_url(url):
+    """自訂服務網址:只接受 http / https,去掉結尾的 /(否則會組出 //chat/completions)。"""
+    u = str(url or "").strip().rstrip("/")
+    if u and not re.match(r"https?://[^\s/]+", u, re.I):
+        raise STError(f"Base URL 要以 http:// 或 https:// 開頭(例 http://localhost:11434),目前是 {u[:80]!r}")
+    return u or None
+
+
+def _redact(text, headers):
+    """錯誤訊息裡若帶出認證標頭的值,換成 ***。"""
+    for v in headers.values():
+        for part in {str(v), str(v).split(" ", 1)[-1]}:
+            if len(part) >= 8:
+                text = text.replace(part, "***")
+    return text
+
+
 def _http_error_detail(e):
     """從 HTTPError 回應本文取出服務端的錯誤說明(OpenAI / Gemini / Claude 皆為 {"error": {"message": ...}})。"""
     try:
@@ -105,9 +130,9 @@ def http_post_json(url, headers, payload, timeout=120):
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         detail = _http_error_detail(e)
-        raise LLMError(f"LLM request failed: HTTP {e.code} {e.reason}" + (f" — {detail}" if detail else ""))
+        raise LLMError(_redact(f"LLM request failed: HTTP {e.code} {e.reason}" + (f" — {detail}" if detail else ""), headers))
     except Exception as e:  # URLError / timeout / JSON
-        raise LLMError(f"LLM request failed: {e}")
+        raise LLMError(_redact(f"LLM request failed: {e}", headers)) from None
 
 
 class Provider:
@@ -121,8 +146,8 @@ class Provider:
             raise STError(f"max_tokens must be a positive integer, got {max_tokens!r}") from None
         if self.max_tokens is not None and self.max_tokens <= 0:
             raise STError(f"max_tokens must be a positive integer, got {max_tokens!r}")
-        self.api_key = api_key or os.environ.get(KEY_ENV.get(self.name, ""), "")
-        self.base_url = base_url
+        self.api_key = clean_key(api_key or os.environ.get(KEY_ENV.get(self.name, ""), ""), self.name)
+        self.base_url = clean_base_url(base_url)
         self.transport = transport or http_post_json
         if self.name in KEY_ENV and not self.api_key and transport is None:
             raise STError(f"missing API key for {self.name} (set {KEY_ENV[self.name]})")
@@ -420,22 +445,36 @@ _POU_ANY = re.compile(r"\b(TYPE|VAR_GLOBAL|FUNCTION_BLOCK|FUNCTION|PROGRAM)\b", 
 _POU_END = re.compile(r"\bEND_(?:PROGRAM|FUNCTION_BLOCK|FUNCTION|TYPE)\b", re.I)
 
 
+_FENCE = re.compile(r"```([^\n`]*)\n(.*?)```", re.S)
+_ST_TAGS = {"st", "iecst", "pascal", "structured-text", "structuredtext", "structured_text", "iec", "iec-st", "iec61131", "iec61131-3", "scl"}
+_NOT_ST = {"json", "xml", "csv", "python", "yaml", "markdown", "md", "bash", "sh", "mermaid", "diff"}
+
+
+def _drop_tail_comment(code):
+    """註解裡夾帶 ``` 時,取到的區塊可能從註解中間開始(「…說明 *)」接 PROGRAM):去掉第一個 POU 前落單的註解尾巴。"""
+    head = _POU_HEAD.search(code)
+    if head and "*)" in re.sub(r"\(\*.*?\*\)", "", code[:head.start(1)], flags=re.S):
+        return code[head.start(1):]
+    return code
+
+
 def extract_st(text, kind="program"):
     """從 LLM 回覆取出 ST 程式碼(優先 ```st 區塊,否則從第一個 POU 關鍵字到最後一個 END_xxx)。
     E8a:沒有程式碼區塊時也保留 PROGRAM 前後的 FUNCTION_BLOCK / FUNCTION / TYPE;kind 為多 POU 工作區
     要求的 POU 種類(fb / function / program),用於判斷截斷。"""
-    blocks = re.findall(r"```(?:st|iecst|pascal|structured-?text)?[ \t]*\n(.*?)```", text, re.S | re.I)
-    if blocks:
-        word = {"fb": "FUNCTION_BLOCK", "function": "FUNCTION"}.get(kind, "PROGRAM")
-        end = re.compile(rf"\bEND_{word}\b", re.I)
-        if len(blocks) > 1 and not end.search(blocks[0]):
-            # FB 與 PROGRAM 分成多個程式碼區塊回答:合併所有含 POU 的區塊
-            pous = [b for b in blocks if _POU_HEAD.search(b)]
-            if any(end.search(b) for b in pous):
-                return "\n\n".join(b.strip() for b in pous) + "\n"
-        return blocks[0].strip() + "\n"
-    head = _POU_HEAD.search(text) or _POU_ANY.search(text)  # 優先行首的 POU 關鍵字,否則文中任一處(舊行為)
     word = {"fb": "FUNCTION_BLOCK", "function": "FUNCTION"}.get(kind, "PROGRAM")
+    fences = list(_FENCE.finditer(text))  # 先依序配對所有 ``` 區塊再挑:語言標籤不在清單時(```iec、```json),不會把後面的說明文字當成程式
+    if fences:
+        end = re.compile(rf"\bEND_{word}\b", re.I)
+        pous = [m[2] for m in fences if _POU_HEAD.search(m[2]) and m[1].strip().lower() not in _NOT_ST]
+        if any(end.search(b) for b in pous):
+            # 第一個 POU 區塊就完整 → 用它;FB 與 PROGRAM 分成多個區塊回答 → 合併所有含 POU 的區塊
+            return _drop_tail_comment(pous[0] if end.search(pous[0]) else "\n\n".join(b.strip() for b in pous)).strip() + "\n"
+        cut = re.search(rf"```[^\n`]*\n.*?^\s*{word}\s+\w+", text[fences[-1].end():], re.S | re.M | re.I)  # 最後一個區塊寫到一半就中斷
+        st = [m[2] for m in fences if m[1].strip().lower() in _ST_TAGS] or [m[2] for m in fences if not m[1].strip()]
+        if st and not cut:
+            return st[0].strip() + "\n"
+    head = _POU_HEAD.search(text) or _POU_ANY.search(text)  # 優先行首的 POU 關鍵字,否則文中任一處(舊行為)
     if head:
         ends = list(_POU_END.finditer(text, head.start(1)))
         has_main = re.search(rf"\bEND_{word}\b", text[head.start(1):], re.I)
@@ -466,13 +505,19 @@ def build_repair_prompt(user, code, issues, what="PROGRAM"):
             f"Fix all of them and output the complete corrected {what} in one ```st block.")
 
 
+def unknown_hint(e):
+    """情境用到程式沒有的變數:說明要宣告同名變數(原本只說 unknown variable,LLM 連修 3 輪都改不對)。"""
+    m = re.search(r"unknown variable (\w+)", str(e))
+    return f" — the test scenario sets / reads PROGRAM variables by name; declare `{m[1]}` in the PROGRAM with exactly this name" if m else ""
+
+
 def _scenario_issues(code, scenario, vendor):
     """以情境在虛擬 PLC 執行,不符/執行錯誤轉成 error Issue。"""
     from .scenario import run_scenario
     try:
         fails = run_scenario(code, scenario, profile=vendor)
     except STError as e:
-        return [Issue("error", 0, f"scenario could not run: {e}")]
+        return [Issue("error", 0, f"scenario could not run: {e}{unknown_hint(e)}")]
     return [Issue("error", 0, f"scenario step {f['step']}: {f['var']} expected {f['expected']!r} "
                               f"but program produced {f['actual']!r}") for f in fails]
 
@@ -506,9 +551,12 @@ def generate_checked(provider, requirement, tags_text="", vendor="iec", context=
     scenario 為 JSON 字串/dict(見 scenario.py);靜態檢查通過後才執行情境。
     on_round(round_no, code, issues) 於每一輪(含第 0 輪)評估後呼叫,供評測記錄每輪錯誤。
     E14:spec_text 為控制規格 prompt 區段;extra_check(code) → list[Issue](例:spec.check_program 程式與規格一致),
-    其 error 與 check 的 error 一樣回饋修正。
+    其 error 與 check 的 error 一樣回饋修正。沒有規格但有點位表時,檢查是否照點位表宣告(tags.check_tags)。
     回傳 (code, issues, rounds);issues 為最後一輪結果(含 warning)。"""
     system, user = build_prompt(requirement, tags_text, vendor, context, spec_text)
+    if extra_check is None and tags_text.strip():
+        from .tags import check_tags
+        extra_check = lambda code: check_tags(tags_text, code)  # noqa: E731
 
     def evaluate(code):
         issues = check(code, vendor) + _missing_program(code)

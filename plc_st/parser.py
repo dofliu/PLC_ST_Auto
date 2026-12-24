@@ -356,7 +356,7 @@ class Parser:
             if v == "CASE":
                 return self.case_stmt()
             if v == "FOR":
-                self.next()
+                ln = self.next()[2]
                 var = self.expect("id")[1]
                 self.expect("op", ":=")
                 a = self.expr()
@@ -367,31 +367,31 @@ class Parser:
                 body = self.statements({"END_FOR"})
                 self.expect("kw", "END_FOR")
                 self.accept("op", ";")
-                return ("for", var, a, b, step, body)
+                return ("for", var, a, b, step, body, ln)
             if v == "WHILE":
-                self.next()
+                ln = self.next()[2]
                 c = self.expr()
                 self.expect("kw", "DO")
                 body = self.statements({"END_WHILE"})
                 self.expect("kw", "END_WHILE")
                 self.accept("op", ";")
-                return ("while", c, body)
+                return ("while", c, body, ln)
             if v == "REPEAT":
-                self.next()
+                ln = self.next()[2]
                 body = self.statements({"UNTIL"})
-                self.expect("kw", "UNTIL")
+                uln = self.expect("kw", "UNTIL")[2]
                 c = self.expr()
                 self.expect("kw", "END_REPEAT")
                 self.accept("op", ";")
-                return ("repeat", body, c)
+                return ("repeat", body, c, uln, ln)
             if v == "RETURN":
                 self.next()
                 self.accept("op", ";")
                 return ("return",)
-            if v == "EXIT":
-                self.next()
+            if v in ("EXIT", "CONTINUE"):
+                ln = self.next()[2]
                 self.accept("op", ";")
-                return ("exit",)
+                return (v.lower(), ln)
             if v in SECTIONS:  # LLM 常把宣告寫在程式碼中間
                 raise STError(f"line {ln}: unexpected keyword {v}: variable declarations are not allowed inside "
                               f"the code body; move this {v} ... END_VAR block before the first statement")
@@ -529,8 +529,8 @@ class Parser:
 
     def power(self):
         left = self.unary()
-        if self.accept("op", "**"):
-            return ("bin", "**", left, self.power())
+        while self.accept("op", "**"):  # IEC:同優先順序由左至右(2 ** 3 ** 2 = 64)
+            left = ("bin", "**", left, self.unary())
         return left
 
     def unary(self):

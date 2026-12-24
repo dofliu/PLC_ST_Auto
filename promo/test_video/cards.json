@@ -1,0 +1,6 @@
+{
+ "title": {"sec": 5, "kicker": "PLC ST STUDIO · 功能測試影片", "title": "從客戶需求到 PLC 程式", "sub": "11 個測試案例,全部是真實操作畫面", "sub_en": "Eleven test cases, recorded from the running system", "note": "畫面右下的 ✔ 代表腳本已實際檢查過系統狀態;範例設備為自行撰寫的虛構案例。"},
+ "flow": {"sec": 7, "kicker": "操作流程 · WORKFLOW", "title": "六個步驟,每一步都能驗證", "note": "LLM 只負責寫草稿:沒有來源的數值要由人回答,產生的程式一定要通過檢查與情境測試。", "steps": [["規格", "客戶需求 → 結構化控制規格,人工簽核"], ["產生", "LLM 寫 ST,檢查失敗就自動修正"], ["檢查", "語法、型別、工控安全規則"], ["模擬", "虛擬 PLC 與 S7-1200 機架"], ["測試", "情境、設備回授、每週期互鎖"], ["匯出", "TIA SCL、PLCopen XML 等六種"]]},
+ "summary": {"sec": 9, "kicker": "測試結果 · RESULTS", "title": "完整功能測試", "note": "結果來自 docs/test_report_v1.0.md 的自動測試資料;實機驗證(廠牌軟體匯入、上機)仍需在現場執行。", "stats": [["88 / 88", "功能驗收案例通過", "acceptance cases passed"], ["1,858", "單元測試全部通過", "unit tests passed"], ["1,095", "UI 操作檢查通過", "UI end-to-end checks passed"], ["99", "測試中發現並修正的缺陷", "defects found and fixed"]]},
+ "end": {"sec": 5, "kicker": "PLC ST STUDIO", "title": "PLC Structured Text 開發系統", "sub": "使用手冊(中 / 英)與完整測試報告都在 repo 的 docs/", "url": "github.com/dofliu/PLC_ST_Auto", "note": "本工具產生的是一般控制程式,不是安全等級程式;急停與高風險保護必須由認證的安全迴路執行。"}
+}

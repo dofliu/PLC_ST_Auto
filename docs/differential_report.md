@@ -1,7 +1,7 @@
 # 交叉驗證報告:虛擬 PLC vs matiec
 
 > 階段 B(v1.0 衝刺)。以開源 IEC 61131-3 編譯器 **matiec**(beremiz/matiec,OpenPLC 使用;固定 commit `dd35fae`,2026-11-15)
-> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-10(E3a:共 84 支程式)。
+> 作為獨立參考實作,替代目前無法進行的實機驗證。最後更新:2026-12-23(F2:共 96 支程式)。
 
 ## 方法
 - `tools/build_matiec.sh`:clone + autotools 建置 `iec2c`(雲端約 30 秒;需 bison、flex)。
@@ -13,8 +13,8 @@
 
 ## 結果
 
-**總計 84 支程式**:75 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
-其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支);第四批(階段 E)6 支為列舉型別(E2a 2 支 + E2b 匯出降轉 2 支)與功能塊實例陣列(E3a 2 支)。
+**總計 96 支程式**:87 支完全一致、9 支含已知差異或參考實作缺陷(每個不一致都已判定是哪一方錯,見下方)。
+其中第三批 30 支為實務工控題庫參考解(C2 20 支 + C3 10 支);第四批(階段 E)6 支為列舉型別(E2a 2 支 + E2b 匯出降轉 2 支)與功能塊實例陣列(E3a 2 支);第五批 12 支為 F2 完整功能測試發現的語意缺陷,修正後逐一對照。
 
 ### 第一批(B2,13 支,`tests/differential/cases_basic.py`)
 | 案例 | 內容 | 結果 |
@@ -130,6 +130,22 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
   證明每個元素是各自保留狀態的獨立實例,FOR 迴圈變數、運算式索引、二維索引都呼叫 / 讀到正確的元素。
   撰寫時變數 `sel`(標準函式 SEL)、`en`(IEC 關鍵字)被 matiec 拒絕(檢查器本來就會警告),已改名。
 
+### 第五批(F2 完整功能測試,12 支,`tests/differential/cases_f2.py`)
+| 案例 | 內容 | 修正前的虛擬 PLC | 結果 |
+|---|---|---|---|
+| `f2_timer_called_twice_per_scan` | 同一週期對同一個 TON / TOF / TP 呼叫兩次 | 每呼叫一次加一個掃描週期,計時走兩倍快 | 一致 |
+| `f2_timer_skipped_then_resumed` | 計時中有 11 個週期沒有呼叫,之後再呼叫 | 只加一個掃描週期,`Q` 太晚成立、TP 脈波太長 | 一致 |
+| `f2_fb_initial_values` | `t : TON := (PT := T#300ms)`、自訂 FB 的宣告初值 | 宣告初值被忽略(PT = 0) | 一致 |
+| `f2_fb_positional_arguments` | `t(TRUE, T#200ms)`、`f(30, 50)` | 執行期錯誤 | 一致 |
+| `f2_named_arguments_any_order` | `LIMIT(IN := x, MN := 0, MX := 10)`、SEL / SHL / LEFT / MUX 不照順序 | 依書寫順序帶入,上下限沒有作用 | 一致 |
+| `f2_conversion_inside_expression` | `WORD_TO_INT(w) < 0`、`INT_TO_REAL(DINT_TO_INT(d))` | 轉換結果超出目標型別範圍(65535、70000) | 一致 |
+| `f2_lint_division` | LINT 除法與 MOD,含最大值與負數 | 經過浮點,2^53 以上失去精度 | 一致 |
+| `f2_power_left_to_right` | `a ** b ** a`(= 64) | 由右至左(= 512) | 一致 |
+| `f2_string_right_longer_than_text` | `RIGHT(s, n)`,n 大於字串長度 | 少字元 | 一致 |
+| `f2_struct_arguments` | 整個 STRUCT 傳給 FB 與 FUNCTION | 報「used without member」 | 一致 |
+| `f2_continue_and_ampersand` | FOR / WHILE 的 CONTINUE、`&`、`int#5` | 語法錯誤 | 一致 |
+| `f2_time_times_real` | `T#10s * 1.5`、`T#12s / 1.5`、`b := 1` | 檢查器誤報型別不符 | 一致 |
+
 ## 交叉驗證發現並已修正的虛擬 PLC 缺陷
 | 編號 | 缺陷 | 判定 | 修正 |
 |---|---|---|---|
@@ -147,7 +163,7 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 | KD2 | F_TRIG 第一次掃描 | matiec 依 IEC 文字 `M` 初值 FALSE,首次呼叫 CLK=FALSE 時輸出一次 TRUE;VPLC 不輸出(避免開機誤觸發)。**待實機**:各廠牌首次掃描行為 |
 | KD3 | REAL_TO_INT 剛好 .5 | VPLC 遠離零捨入(2.5 → 3、−2.5 → −3);matiec 銀行家捨入(2.5 → 2)。非 .5 值一致。**待實機**:CODESYS / Siemens / Omron 的捨入方式 |
 | KD4 | `WORD + 常數` | matiec 依 IEC 嚴格型別拒絕(ADD 只接受 ANY_NUM);VPLC 與 CODESYS 允許。不影響執行結果,僅可攜性;案例改用 OR |
-| KD5 | STRING 最大長度 | matiec 預設 126 字元(`STR_MAX_LEN`),VPLC 依宣告 / 254。字串案例將避開超長字串(B3) |
+| KD5 | STRING 最大長度 | matiec 預設 126 字元(`STR_MAX_LEN`);VPLC 依宣告長度 `STRING(n)` 截斷(變數、STRUCT 欄位、參數、強制值都一樣),沒有宣告長度時**不限制**。實機預設長度不同(CODESYS 80、TIA 254、Logix 82),長字串請明確宣告長度 |
 | KD6 | `DINT_TO_TIME` / `TIME_TO_DINT` 單位 | matiec 以**秒**為單位(`DINT_TO_TIME(1000)` = 1000 s);VPLC 依 CODESYS / TwinCAT / Siemens 以**毫秒**。IEC 第 3 版未定義整數⇄TIME 轉換,屬實作定義。**待實機**:確認目標廠牌單位(LLM 產生程式常用 `DINT_TO_TIME(ms)`) |
 | KD7 | TIME 解析度 | VPLC 為 1 ms(同 CODESYS `TIME`、Siemens `TIME`),`T#7ms / 4` = `T#1ms`;matiec 以奈秒保存得 1.75 ms。需要次毫秒請用 LTIME |
 | KD9 | 整數中間結果寬度 | `INT_TO_DINT(a * b)`(a、b 為 INT,300 × 300):matiec / Siemens 依 IEC 型別規則在 INT 回繞(24464);VPLC 中間值不回繞、指定時才截斷(90000,同 CODESYS 在 32 位元暫存器運算)。單純 `r := a * b` 兩者一致。**待實機**:Siemens S7-1500 / Omron 中間值行為 |
@@ -164,7 +180,7 @@ BM-29 的 `rtc_tod`(TOD)輸入以字串 `TOD#18:00:00` 寫在情境中,`runner.p
 ## 執行方式
 ```bash
 bash tools/build_matiec.sh             # 一次,約 30 秒(需 bison、flex、gcc)
-python -m unittest tests.test_differential   # 84 支逐週期比對 + M-D5 修正版比對,約 75 秒
+python -m unittest tests.test_differential   # 96 支逐週期比對 + M-D5 修正版比對,約 75 秒
 ```
 新增案例:在 `tests/differential/cases_more.py` 加一個 dict(格式見 `runner.py` 開頭說明)。
 注意 matiec 保留字(M-D2)與嚴格型別(M-D3)。

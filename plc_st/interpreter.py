@@ -2,6 +2,7 @@
 import math
 import struct
 import re
+import time
 from .lexer import STError, DAY_MS
 from .parser import parse, enum_index, enum_value
 from .memory import LocatedVars, ProcessImage
@@ -22,8 +23,10 @@ _UNSIGNED = {"BYTE", "WORD", "DWORD", "LWORD", "USINT", "UINT", "UDINT", "ULINT"
 # LTIME 的解析度在模擬中同為 1 ms(實機為 ns)。
 TIME_TYPES = {"TIME", "LTIME", "TOD", "DATE", "DT"}
 STR_TYPES = {"STRING", "WSTRING", "CHAR"}
+BIT_TYPES = {"BYTE", "WORD", "DWORD", "LWORD"}
 SCALAR_TYPES = {"BOOL", "REAL", "LREAL"} | TIME_TYPES | STR_TYPES
 MAX_LOOP = 100000
+MAX_SCAN_MS = 86_400_000  # 掃描週期上限(1 天);0 或負值會讓計時器停住或倒退
 
 
 class _Exit(Exception):
@@ -31,6 +34,10 @@ class _Exit(Exception):
 
 
 class _Return(Exception):
+    pass
+
+
+class _Continue(Exception):
     pass
 
 
@@ -108,6 +115,74 @@ def time_literal(text):
     if len(toks) != 2 or toks[0][0] not in ("time", "dtlit"):
         raise STError(f"'{text}' is not a time/date literal (e.g. T#5s, TOD#08:00:00, D#2026-11-30)")
     return toks[0][1] if toks[0][0] == "time" else toks[0][1][1]
+
+
+_INT_TEXT = re.compile(r"[+-]?\d[\d_]*(?:\.0*)?(?:[eE]\+?\d+)?|(?:2|8|10|16)#[0-9A-Fa-f_]+")
+_REAL_TEXT = re.compile(r"[+-]?(?:\d[\d_]*(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+
+
+def text_value(t, text, name):
+    """外部給的文字(CLI --set / --at、情境 JSON、Web 事件與 I/O 面板)依型別 t 解析;看不懂就報錯,不猜。
+    BOOL:TRUE / FALSE / 1 / 0;整數:12、1_000、16#FF、INT#5;REAL:1.5、1e3;時間日期:T#5s;字串可加引號。"""
+    s = text.strip()
+    bad = STError(f"{name} is {t}; cannot set it to {text!r}")
+    if t in STR_TYPES:
+        q = s[:1]
+        if q in ("'", '"') and len(s) > 1 and s[-1] == q:
+            from .lexer import tokenize
+            toks = tokenize(s)
+            if len(toks) == 2 and toks[0][0] == "str":
+                return toks[0][1]
+            raise bad
+        return text
+    if t in TIME_TYPES:
+        return time_literal(s)
+    m = re.fullmatch(r"(?i)([A-Z]+)#(.+)", s)
+    if m and m[1].upper() == t:  # INT#5、REAL#1.5、BOOL#TRUE:型別要相同
+        s = m[2]
+    if t == "BOOL":
+        if s.upper() in ("TRUE", "FALSE", "1", "0"):
+            return s.upper() in ("TRUE", "1")
+        raise bad
+    if t in INT_RANGES and _INT_TEXT.fullmatch(s):
+        if "#" in s:
+            base, digits = s.split("#")
+            try:
+                return int(digits.replace("_", ""), int(base))
+            except ValueError:
+                raise bad from None
+        s = s.replace("_", "")
+        return int(s) if re.fullmatch(r"[+-]?\d+", s) else int(float(s))
+    if t in ("REAL", "LREAL") or t in INT_RANGES:
+        if _REAL_TEXT.fullmatch(s):
+            v = float(s.replace("_", ""))
+            if math.isfinite(v):
+                return v
+    raise bad
+
+
+def outside_value(t, value, name):
+    """外部給的值 → 可寫入型別 t 的值:文字依型別解析;整數超出型別範圍、NaN / 無限大、空值一律報錯(不靜默截斷)。"""
+    if isinstance(value, str):
+        value = text_value(t, value, name)
+    if isinstance(value, bool):
+        return _to_str(value) if t in STR_TYPES else value
+    if not isinstance(value, (int, float)):
+        if isinstance(value, str) and t in STR_TYPES:
+            return value
+        what = "an empty value" if value is None else f"a {type(value).__name__}"
+        raise STError(f"{name} is {t}; cannot set it to {what}")
+    if isinstance(value, float) and not math.isfinite(value):
+        raise STError(f"{name} is {t}; cannot set it to {value}")
+    if t == "BOOL" and value not in (0, 1):
+        raise STError(f"{name} is BOOL; cannot set it to {value} (use TRUE / FALSE)")
+    if t in INT_RANGES:
+        lo, hi = INT_RANGES[t]
+        if t in BIT_TYPES:
+            lo = -((hi + 1) // 2)  # 位元串可寫 -1 = 全部為 1
+        if not lo <= rnd(value) <= hi:
+            raise STError(f"{name} is {t} ({INT_RANGES[t][0]}..{hi}); {value} does not fit")
+    return value
 
 
 def fmt_time(t, v):
@@ -210,7 +285,8 @@ class _View:
         n = k.lower()
         if n not in sc["vars"]:
             raise STError(f"{self.fb.d['name']} has no member {k}")
-        sc["vars"][n] = self.fb.plc.wrap(sc["types"][n], val)
+        plc = self.fb.plc
+        sc["vars"][n] = plc._cap(n, plc.wrap(sc["types"][n], val), sc["meta"])
 
 
 class UserFB:
@@ -487,25 +563,24 @@ FUNCS = {
     "ABS": abs, "SQRT": math.sqrt, "SIN": math.sin, "COS": math.cos, "TAN": math.tan,
     "LN": math.log, "LOG": math.log10, "EXP": math.exp,
     "MIN": min, "MAX": max,
-    "TRUNC": lambda x: int(x), "REAL_TO_INT": lambda x: rnd(x),
-    "INT_TO_REAL": float, "DINT_TO_REAL": float, "INT_TO_DINT": int, "DINT_TO_INT": int,
+    "TRUNC": lambda x: int(x),
+    "INT_TO_REAL": float, "DINT_TO_REAL": float,  # 目標是整數的轉換一律用 _make_conv(依目標型別環繞),不在這裡另寫
     "BOOL_TO_INT": int, "INT_TO_BOOL": bool,
     "LIMIT": lambda mn, x, mx: max(mn, min(x, mx)),
     "SEL": lambda g, a, b: b if g else a,
     "ASIN": math.asin, "ACOS": math.acos, "ATAN": math.atan,
     "FLOOR": lambda x: int(math.floor(x)), "CEIL": lambda x: int(math.ceil(x)),
-    "REAL_TO_DINT": lambda x: rnd(x), "DINT_TO_BOOL": bool, "BOOL_TO_DINT": int,
-    "WORD_TO_INT": int, "INT_TO_WORD": lambda x: x & 0xFFFF,
+    "DINT_TO_BOOL": bool, "BOOL_TO_DINT": int,
     "SHL": None, "SHR": None, "ROL": None, "ROR": None,  # 依運算元型別寬度,見 VirtualPLC._shift
     "LEN": len, "CONCAT": lambda *a: "".join(_to_str(x) for x in a),
-    "LEFT": lambda s, n: s[:max(n, 0)], "RIGHT": lambda s, n: s[len(s) - n:] if n > 0 else "",
+    "LEFT": lambda s, n: s[:max(n, 0)], "RIGHT": lambda s, n: s[max(len(s) - n, 0):] if n > 0 else "",
     "MID": lambda s, n, p: _str_pos(s, p) and s[p - 1:p - 1 + max(n, 0)],
     "INSERT": lambda s, t, p: _str_pos(s, p, 0) and s[:p] + t + s[p:],
     "DELETE": lambda s, n, p: _str_pos(s, p) and s[:p - 1] + s[p - 1 + max(n, 0):],
     "REPLACE": lambda s, t, n, p: _str_pos(s, p) and s[:p - 1] + t + s[p - 1 + max(n, 0):],
     "FIND": lambda s, t: s.find(t) + 1 if t else 0,
     "MUX": lambda k, *v: _mux(k, v), "MOVE": lambda x: x,
-    "EXPT": lambda a, b: float(a) ** b, "ATAN2": math.atan2,
+    "EXPT": lambda a, b: _pow(a, b), "ATAN2": math.atan2,
     "ADD_TIME": lambda a, b: a + b, "SUB_TIME": lambda a, b: a - b,
     "ADD_LTIME": lambda a, b: a + b, "SUB_LTIME": lambda a, b: a - b,
     "ADD_TOD_TIME": lambda a, b: (a + b) % DAY_MS, "SUB_TOD_TIME": lambda a, b: (a - b) % DAY_MS,
@@ -522,6 +597,25 @@ FUNCS = {
     "EQ": lambda *a: _chain_cmp("=", a), "LE": lambda *a: _chain_cmp("<=", a),
     "LT": lambda *a: _chain_cmp("<", a), "NE": lambda a, b: a != b,
 }
+
+
+def _idiv(a, b):
+    """整數除法,往零截斷。用整數運算,LINT / ULINT 超過 2^53 時不經過浮點而失去精度。"""
+    q = abs(a) // abs(b)
+    return q if (a < 0) == (b < 0) else -q
+
+
+def _pow(a, b):
+    """EXPT / **:結果不是實數(負底數的小數次方)、除以零或超出範圍時報錯,不讓 Python 例外外露。"""
+    try:
+        r = float(a) ** b
+    except OverflowError:
+        raise STError(f"{a} ** {b} is out of range") from None
+    except ZeroDivisionError:
+        raise STError(f"{a} ** {b}: zero cannot be raised to a negative power") from None
+    if isinstance(r, complex):
+        raise STError(f"{a} ** {b}: a negative base needs an integer exponent")
+    return r
 
 
 def _to_str(x):
@@ -544,6 +638,10 @@ def _mux(k, vals):
     if not isinstance(k, int) or isinstance(k, bool) or not 0 <= k < len(vals):
         raise STError(f"MUX selector K={k} out of range 0..{len(vals) - 1}")
     return vals[k]
+
+
+def _tname(v):
+    return "BOOL" if isinstance(v, bool) else "INT" if isinstance(v, int) else "REAL" if isinstance(v, float) else "STRING"
 
 
 def _binop(op, a, b):
@@ -643,18 +741,50 @@ for _k, _v in _build_conversions().items():
     FUNCS.setdefault(_k, _v)
 
 
+_FUNC_PARAMS = {"LIMIT": "MN IN MX", "SEL": "G IN0 IN1", "LEFT": "IN L", "RIGHT": "IN L", "MID": "IN L P", "LEN": "IN",
+                "INSERT": "IN1 IN2 P", "DELETE": "IN L P", "REPLACE": "IN1 IN2 L P", "FIND": "IN1 IN2",
+                "SHL": "IN N", "SHR": "IN N", "ROL": "IN N", "ROR": "IN N", "ATAN2": "Y X"}
+
+
+def _order_args(name, args):
+    """標準函式的具名引數依 IEC 參數名排回宣告順序(LIMIT(IN := x, MN := 0, MX := 10));MUX / 可延伸函式的 IN0…INn 依編號。
+    原本不看名稱、直接依書寫順序帶入:順序不同時上下限等於沒有作用,而且沒有任何訊息。"""
+    if not any(a[0] for a in args):
+        return args
+    if not all(a[0] for a in args):
+        raise STError(f"{name}: do not mix named and positional arguments")
+    order = _FUNC_PARAMS.get(name, "K IN" if name == "MUX" else "IN").split()
+
+    def key(a):
+        p = a[0].upper()
+        if p in order:
+            return order.index(p), 0
+        m = re.fullmatch(r"IN(\d+)", p)
+        if m and name not in _FUNC_PARAMS:
+            return len(order), int(m[1])
+        raise STError(f"{name} has no input {a[0]}")
+    keys = [key(a) for a in args]
+    if len(set(keys)) < len(keys):
+        raise STError(f"{name}: an input is given twice")
+    return sorted(args, key=key)
+
+
 class VirtualPLC:
     def __init__(self, source, scan_ms=10, profile="iec"):
         self.profile = get_profile(profile)
         self.ast = parse(source)
+        if isinstance(scan_ms, bool) or not isinstance(scan_ms, (int, float)) or not 0 < scan_ms <= MAX_SCAN_MS:
+            raise STError(f"scan_ms must be 1..{MAX_SCAN_MS} (ms), got {scan_ms!r}")
         self.scan_ms = scan_ms
         self.udefs = {**self.ast.get("fbs", {})}
+        self.nest = []  # 建立中的自訂 FB(偵測包含自己的 FB)
         self.structs = dict(self.ast.get("types", {}))
         self.enums = dict(self.ast.get("enums", {}))  # E2a 列舉型別:變數以基底整數型別儲存
         self._enum_idx = enum_index(self.enums)
         self.disp = {}
         self.ufuncs = dict(self.ast.get("functions", {}))
         self.depth = 0
+        self.deadline = None  # time.monotonic() 上限(Web API 用);None = 不限時
         self.coverage = None  # E4:設為 {} 後記錄每個 CASE 走過的標籤(plc_st.coverage)
         self.cycles = 0
         self.time_ms = 0
@@ -696,73 +826,99 @@ class VirtualPLC:
         saved = self._get_scope() if hasattr(self, "vars") else None
         self._set_scope(sc)
         try:
-            for d in decls:
-                n = d["name"].lower()
-                if d["section"] == "external":  # 參照全域變數,不另外配置
-                    if n not in self.gnames:
-                        raise STError(f"VAR_EXTERNAL {d['name']} has no matching VAR_GLOBAL")
-                    if d.get("const") and not self.gdecls[n].get("const"):
-                        raise STError(f"VAR_EXTERNAL CONSTANT {d['name']} refers to a writable VAR_GLOBAL")
-                    continue
-                self.section[n] = d["section"]
-                self.meta[n] = d
-                t = d["type"]
-                if t in FB_TYPES or t.lower() in self.udefs:
-                    def make(t=t):
-                        return FB_TYPES[t]() if t in FB_TYPES else UserFB(self, self.udefs[t.lower()])
-                    if d.get("array"):  # E3a 功能塊實例陣列
-                        if d["init"] is not None:
-                            raise STError(f"array of function blocks {d['name']} cannot have an initialiser")
-                        dims, size = [], 1
-                        for dl, dh in d.get("dims") or [d["array"]]:
-                            lo, hi = self.eval(dl), self.eval(dh)
-                            if hi < lo:
-                                raise STError(f"array {d['name']}: upper bound {hi} < lower bound {lo}")
-                            dims.append((lo, hi))
-                            size *= hi - lo + 1
-                        if size > MAX_LOOP:
-                            raise STError(f"array of function blocks {d['name']} is too large ({size} instances)")
-                        disp = t if t in FB_TYPES else self.udefs[t.lower()]["name"]
-                        self.fbs[n] = FBArray(disp, dims, [make() for _ in range(size)])
-                    else:
-                        self.fbs[n] = make()
-                    self.types[n] = t
-                    continue
-                if t.lower() in self.structs and d.get("array"):
-                    self._struct_array(d)
-                    continue
-                if t.lower() in self.structs:
-                    self._flatten(d["name"], t, d["init"], d["section"])
-                    continue
-                t, dflt = self._base_type(t)
-                if t not in INT_RANGES and t not in SCALAR_TYPES:
-                    raise STError(f"unknown type {t} for {d['name']}")
-                if t not in self.profile.types:
-                    raise STError(f"type {t} of {d['name']} not supported on profile {self.profile.name}")
-                self.types[n] = t
-                if d.get("array"):
-                    dims, size = [], 1
-                    for dl, dh in d.get("dims") or [d["array"]]:
-                        lo, hi = self.eval(dl), self.eval(dh)
-                        if hi < lo:
-                            raise STError(f"array {d['name']}: upper bound {hi} < lower bound {lo}")
-                        dims.append((lo, hi))
-                        size *= hi - lo + 1
-                    if d["init"] is not None and d["init"][0] != "arrinit":
-                        raise STError(f"array {d['name']} needs an initialiser like [1, 2, 3]")
-                    init = d["init"][1] if d["init"] else []
-                    if len(init) > size:
-                        raise STError(f"array {d['name']}: too many initial values")
-                    vals = [self._cap(n, self.wrap(t, self.eval(x))) for x in init]
-                    self.arrays[n] = dims
-                    self.vars[n] = vals + [dflt] * (size - len(vals))
-                else:
-                    self._scalar_init(d["name"], d["init"])
-                    self.vars[n] = self._cap(n, self.wrap(t, self.eval(d["init"]))) if d["init"] else dflt
+            # 常數可以宣告在使用它的陣列之後(TIA 習慣把 VAR CONSTANT 放最後):先建立一次,輪到它時再依原本的順序放回去
+            late = [] if into is not None else \
+                [d for k, d in enumerate(decls) if d.get("const") and d["section"] != "external"
+                 and any(not x.get("const") for x in decls[:k])]
+            again = {id(d) for d in late}
+            for k, d in enumerate([*late, *decls]):
+                if k >= len(late) and id(d) in again:
+                    self.vars.pop(d["name"].lower(), None)
+                try:
+                    self._declare(d)
+                except (STError, TypeError, ValueError, KeyError, ArithmeticError) as e:
+                    if d.get("line") and not str(e).startswith("line "):
+                        raise STError(f"line {d['line']}: {d['name']}: {e}") from None
+                    raise
         finally:
             if saved is not None:
                 self._set_scope(saved)
         return sc
+
+    def _user_fb(self, key):
+        if key in self.nest:
+            raise STError(f"FUNCTION_BLOCK {self.udefs[key]['name']} contains an instance of itself (recursion is not allowed)")
+        self.nest.append(key)
+        try:
+            return UserFB(self, self.udefs[key])
+        finally:
+            self.nest.pop()
+
+    def _declare(self, d):
+        """在目前的 scope 建立一個宣告的變數 / FB 實例 / STRUCT。"""
+        n = d["name"].lower()
+        if d["section"] == "external":  # 參照全域變數,不另外配置
+            if n not in self.gnames:
+                raise STError(f"VAR_EXTERNAL {d['name']} has no matching VAR_GLOBAL")
+            if d.get("const") and not self.gdecls[n].get("const"):
+                raise STError(f"VAR_EXTERNAL CONSTANT {d['name']} refers to a writable VAR_GLOBAL")
+            return
+        self.section[n] = d["section"]
+        self.meta[n] = d
+        t = d["type"]
+        if t in FB_TYPES or t.lower() in self.udefs:
+            def make(t=t):
+                return FB_TYPES[t]() if t in FB_TYPES else self._user_fb(t.lower())
+            if d.get("array"):  # E3a 功能塊實例陣列
+                if d["init"] is not None:
+                    raise STError(f"array of function blocks {d['name']} cannot have an initialiser")
+                dims, size = [], 1
+                for dl, dh in d.get("dims") or [d["array"]]:
+                    lo, hi = self.eval(dl), self.eval(dh)
+                    if hi < lo:
+                        raise STError(f"array {d['name']}: upper bound {hi} < lower bound {lo}")
+                    dims.append((lo, hi))
+                    size *= hi - lo + 1
+                if size > MAX_LOOP:
+                    raise STError(f"array of function blocks {d['name']} is too large ({size} instances)")
+                disp = t if t in FB_TYPES else self.udefs[t.lower()]["name"]
+                self.fbs[n] = FBArray(disp, dims, [make() for _ in range(size)])
+            else:
+                self.fbs[n] = make()
+                self._fb_init(self.fbs[n], d)
+            self.types[n] = t
+            return
+        if t.lower() in self.structs and d.get("array"):
+            self._struct_array(d)
+            return
+        if t.lower() in self.structs:
+            self._flatten(d["name"], t, d["init"], d["section"])
+            return
+        t, dflt = self._base_type(t)
+        if t not in INT_RANGES and t not in SCALAR_TYPES:
+            raise STError(f"unknown type {t} for {d['name']}")
+        if t not in self.profile.types:
+            raise STError(f"type {t} of {d['name']} not supported on profile {self.profile.name}")
+        self.types[n] = t
+        if d.get("array"):
+            dims, size = [], 1
+            for dl, dh in d.get("dims") or [d["array"]]:
+                lo, hi = self.eval(dl), self.eval(dh)
+                if hi < lo:
+                    raise STError(f"array {d['name']}: upper bound {hi} < lower bound {lo}")
+                dims.append((lo, hi))
+                size *= hi - lo + 1
+            if d["init"] is not None and d["init"][0] != "arrinit":
+                raise STError(f"array {d['name']} needs an initialiser like [1, 2, 3]")
+            init = d["init"][1] if d["init"] else []
+            if len(init) > size:
+                raise STError(f"array {d['name']}: too many initial values")
+            vals = [self._cap(n, self.wrap(t, self.eval(x))) for x in init]
+            self.arrays[n] = dims
+            self.vars[n] = vals + [dflt] * (size - len(vals))
+        else:
+            self._scalar_init(d["name"], d["init"])
+            self.vars[n] = self._cap(n, self.wrap(t, self.eval(d["init"]))) if d["init"] else dflt
 
     def _flatten(self, name, tname, init, section, stack=()):
         """STRUCT instance -> scalar variables 'name.field' (nested structs recurse)."""
@@ -798,7 +954,8 @@ class VirtualPLC:
             self.section[n] = section
             self.types[n] = ft
             self.disp[n] = key
-            self.vars[n] = self.wrap(ft, self.eval(fi)) if fi is not None else dflt
+            self.meta[n] = f
+            self.vars[n] = self._cap(n, self.wrap(ft, self.eval(fi))) if fi is not None else dflt
 
     def _base_type(self, t):
         """宣告型別 → (儲存用型別, 預設值);列舉型別以基底整數型別儲存、預設值為其預設成員(IEC:第一個)。"""
@@ -916,7 +1073,7 @@ class VirtualPLC:
                     self.vars[dst][pos * len(v):(pos + 1) * len(v)] = v
                 else:
                     self.vars[dst][pos] = v
-                for tbl in (self.section, self.types, self.disp, self.arrays):
+                for tbl in (self.section, self.types, self.disp, self.arrays, self.meta):
                     tbl.pop(k, None)
 
     def _sa_resolve(self, e):
@@ -1061,12 +1218,17 @@ class VirtualPLC:
                     raise STError(f"function {fn['name']} has no input {name}")
             if key in sc["arrays"]:
                 self._copy_array_in(sc, key, e, fn["name"])
+            elif self._struct_param(sc, key):
+                self._copy_struct_in(sc, key, e, fn["name"])
             else:
-                sc["vars"][key] = self.wrap(sc["types"][key], self.eval(e))
+                sc["vars"][key] = self._cap(key, self.wrap(sc["types"][key], self.eval(e)), sc["meta"])
         self._exec_in(sc, fn["body"])
         for name, e in outs:
-            self.assign(e, sc["vars"][name.lower()])
-        self._write_back(fn["decls"], args, lambda k: sc["vars"][k], ins, fn["name"])
+            if self._struct_param(sc, name.lower()):
+                self._copy_struct_out(sc, name.lower(), e, fn["name"])
+            else:
+                self.assign(e, sc["vars"][name.lower()])
+        self._write_back(fn["decls"], args, lambda k: sc["vars"][k], ins, fn["name"], sc)
         return sc["vars"][fn["name"].lower()]
 
     def _whole_array(self, e):
@@ -1118,6 +1280,34 @@ class VirtualPLC:
         t = sc["types"][key]
         sc["vars"][key] = [self.wrap(t, v) for v in self._arr_get(ref)]
 
+    def _struct_param(self, sc, key):
+        d = sc["meta"].get(key)
+        return d is not None and not d.get("array") and d["type"].lower() in self.structs
+
+    def _struct_arg(self, sc, key, e, owner):
+        """整個 STRUCT 當引數:(呼叫端欄位 {後綴: (鍵, 位置)}, 參數欄位 {後綴: 鍵});型別不同時報錯。"""
+        ref, pre = self._fields_of(e), key + "."
+        dst = {k[len(pre):]: k for k in _prefixed(sc["vars"], pre)}
+        if ref is None or set(ref) != set(dst):
+            raise STError(f"parameter {key} of {owner} is a STRUCT; pass a STRUCT of the same type")
+        return ref, dst
+
+    def _copy_struct_in(self, sc, key, e, owner):
+        ref, dst = self._struct_arg(sc, key, e, owner)
+        for suffix, (k, pos) in ref.items():
+            v = self.vars[k] if pos is None else self.vars[k][pos]
+            sc["vars"][dst[suffix]] = list(v) if isinstance(v, list) else v
+
+    def _copy_struct_out(self, sc, key, e, owner):
+        ref, dst = self._struct_arg(sc, key, e, owner)
+        for suffix, (k, pos) in ref.items():
+            v = sc["vars"][dst[suffix]]
+            v = list(v) if isinstance(v, list) else v
+            if pos is None:
+                self.vars[k] = v
+            else:
+                self.vars[k][pos] = v
+
     def _array_copy(self, target, src):
         """whole-array assignment `a := b` (same shape); True if handled."""
         tr = self._arr_ref(target)
@@ -1133,7 +1323,7 @@ class VirtualPLC:
         self._arr_set(tr, list(self._arr_get(sr)))
         return True
 
-    def _write_back(self, decls, args, getter, ins, owner):
+    def _write_back(self, decls, args, getter, ins, owner, sc):
         """Copy VAR_IN_OUT values back to the caller's variables."""
         io = {d["name"].lower() for d in decls if d["section"] == "inout"}
         if not io:
@@ -1149,6 +1339,10 @@ class VirtualPLC:
             if key in io:
                 if e[0] not in ("var", "index", "member"):
                     raise STError(f"VAR_IN_OUT {key} of {owner} needs a variable argument")
+                if self._struct_param(sc, key):
+                    self._const_guard(e)
+                    self._copy_struct_out(sc, key, e, owner)
+                    continue
                 v = getter(key)
                 if isinstance(v, list):
                     dst = self._arr_ref(e)
@@ -1249,6 +1443,17 @@ class VirtualPLC:
             raise STError(f"{type(fb).__name__} {owner} has no member {m}")
         fb.v[m.upper()] = self.wrap(t, value)
 
+    def _fb_init(self, fb, d):
+        """`t : TON := (PT := T#3s);`:宣告初值寫入 FB 輸入(IEC 表 41 / CODESYS)。"""
+        init = d.get("init")
+        if init is None:
+            return
+        if init[0] != "structinit":
+            raise STError(f"line {d.get('line', 0)}: {d['name']} is a function block instance; "
+                          "its initial value must look like (PT := T#1s)")
+        for m, e in init[1]:
+            self._fb_set(fb, m, self.eval(e), d["name"])
+
     def _fb_member_ref(self, name):
         """外部名稱 `t.Q` / `ax[2].busy` / `grid[1,2].done` → (實例, 成員, 基底名稱);不是 FB 成員傳回 None。"""
         m = _FB_ELEM.match(name)
@@ -1298,27 +1503,18 @@ class VirtualPLC:
                 t = self._fb_mtype(fb, m)
                 if t is None:
                     raise STError(f"{owner} has no member {m}")
-                if isinstance(value, str) and t in TIME_TYPES:
-                    value = time_literal(value)
-                value = self.enum_literal(name, value)
-                if isinstance(value, str) and t not in STR_TYPES:
-                    raise STError(f"{name} is {t}; cannot set it to {value!r}")
-                self._fb_set(fb, m, value, owner)
+                self._fb_set(fb, m, outside_value(self._base_type(t)[0], self.enum_literal(name, value), name), owner)
                 return
             raise STError(f"unknown variable {name}")
-        if isinstance(value, str) and self.types.get(n) in TIME_TYPES:
-            value = time_literal(value)
         value = self.enum_literal(n, value)
-        if isinstance(value, str) and self.types.get(n) not in STR_TYPES:
-            raise STError(f"{name} is {self.types.get(n)}; cannot set it to {value!r}")
         if (self.meta.get(n.split(".")[0]) or {}).get("const"):
             raise STError(f"{name} is CONSTANT and cannot be forced")
         if idx is not None:
-            self.vars[n][self._elem(n, idx)] = self.wrap(self.types[n], value)
+            self.vars[n][self._elem(n, idx)] = self._cap(n, self.wrap(self.types[n], outside_value(self.types[n], value, name)))
         elif n in self.arrays:
             raise STError(f"{name} is an array; use {name}[i]")
         else:
-            self.vars[n] = self.wrap(self.types[n], value)
+            self.vars[n] = self._cap(n, self.wrap(self.types[n], outside_value(self.types[n], value, name)))
 
     def get(self, name):
         m = _FB_ELEM.match(name)
@@ -1406,6 +1602,9 @@ class VirtualPLC:
             raise STError("EXIT used outside of a loop")
         self.cycles += 1
         self.time_ms += self.scan_ms
+        if self.deadline is not None and not self.cycles & 255 and time.monotonic() > self.deadline:
+            raise STError(f"stopped after {self.cycles:,} scans: the time limit is used up; use fewer cycles, "
+                          "a longer scan period, or run it with plc-st test")
 
     # -- E6 長時程模擬:計時器快轉
     # 探測:記下掃描前的完整狀態 → 執行一個真正的掃描週期 →(情境可在此求值不變式 / observe)→ 比對。
@@ -1463,6 +1662,9 @@ class VirtualPLC:
         for fb, d in moving:
             fb.el += k * d
             fb.v["ET"] = fb.el
+        for fb, _ in t1:  # 探測週期有被呼叫的計時器,跳過的週期也都會被呼叫 → 上次呼叫時刻一起前進
+            if getattr(fb, "at", None) == self.time_ms - self.scan_ms:
+                fb.at += k * self.scan_ms
         if self._ff_cov0 is not None:  # CASE 覆蓋率命中次數:每個跳過的週期與探測週期相同
             for sid, rec in self.coverage.items():
                 before = self._ff_cov0.get(sid, {})
@@ -1501,78 +1703,102 @@ class VirtualPLC:
                 # ET 與 el 的差(正常為 0)也列入:程式直接改寫 ET 時不會被誤判為不變
                 out.append(fb.v["ET"] - el if type(fb.v["ET"]) is int and type(el) is int else (fb.v["ET"], el))
             out.append(tuple(x for x in fb.v.items() if x[0] != "ET" or not isinstance(fb, _TIMERS)))
-            out.append(tuple(x for x in vars(fb).items() if x[0] not in ("v", "el")))
+            out.append(tuple(x for x in vars(fb).items() if x[0] not in ("v", "el", "at")))
 
     # -- execution
+    @staticmethod
+    def _stmt_line(s, at):
+        """敘述的行號(錯誤訊息用);at = IF 的第幾個條件。語法樹各敘述的行號位置見 parser。"""
+        op = s[0]
+        if op == "if":
+            return s[3][at] if len(s) > 3 and at < len(s[3]) else 0
+        k = {"assign": 3, "call": 3, "case": 4, "for": 6, "while": 3, "repeat": 3 if at else 4}.get(op, 99)
+        return s[k] if len(s) > k and isinstance(s[k], int) else 0
+
     def run(self, stmts):
         for s in stmts:
-            op = s[0]
-            if op in ("assign", "call"):
-                try:
-                    if op == "call":
-                        self.call_fb(s[1], s[2])
-                    elif not self._array_copy(s[1], s[2]) and not self._struct_copy(s[1], s[2]):
+            at = 0
+            try:
+                op = s[0]
+                if op == "assign":
+                    if not self._array_copy(s[1], s[2]) and not self._struct_copy(s[1], s[2]):
                         self.assign(s[1], self.eval(s[2]))
-                except STError as e:
-                    # 執行期錯誤補上行號(最內層先補,外層不重複),讓 UI 能標記到正確行
-                    if len(s) > 3 and s[3] and not str(e).startswith("line "):
-                        raise STError(f"line {s[3]}: {e}") from None
-                    raise
-            elif op == "if":
-                for cond, body in s[1]:
-                    if self.eval(cond):
-                        self.run(body)
-                        break
-                else:
-                    self.run(s[2])
-            elif op == "case":
-                v = self.eval(s[1])
-                hit = None
-                for ai, (labels, body) in enumerate(s[2]):
-                    for li, (lo, hi) in enumerate(labels):
-                        if (self.eval(lo) <= v <= self.eval(hi)) if hi else v == self.eval(lo):
-                            hit = (ai, li)
+                elif op == "call":
+                    self.call_fb(s[1], s[2])
+                elif op == "if":
+                    for at, (cond, body) in enumerate(s[1]):
+                        if self.eval(cond):
+                            self.run(body)
                             break
-                    if hit:
-                        break
-                if self.coverage is not None:  # E4 CASE 狀態覆蓋率(情境測試時啟用)
-                    record_case(self.coverage, s, hit if hit else ("else" if s[3] else None), v)
-                if hit:
-                    self.run(s[2][hit[0]][1])
-                else:
-                    self.run(s[3])
-            elif op == "for":
-                self.for_loop(s)
-            elif op == "while":
-                n = 0
-                while self.eval(s[1]):
-                    n += 1
-                    if n > MAX_LOOP:
-                        raise STError("WHILE exceeded iteration limit")
-                    try:
+                    else:
                         self.run(s[2])
-                    except _Exit:
-                        break
-            elif op == "repeat":
-                n = 0
-                while True:
-                    n += 1
-                    if n > MAX_LOOP:
-                        raise STError("REPEAT exceeded iteration limit")
-                    try:
-                        self.run(s[1])
-                    except _Exit:
-                        break
-                    if self.eval(s[2]):
-                        break
-            elif op == "exit":
-                raise _Exit()
-            elif op == "return":
-                raise _Return()
+                elif op == "case":
+                    self._case(s)
+                elif op == "for":
+                    self.for_loop(s)
+                elif op == "while":
+                    n = 0
+                    while self.eval(s[1]):
+                        n += 1
+                        if n > MAX_LOOP:
+                            raise STError(f"WHILE exceeded iteration limit ({MAX_LOOP:,} iterations in one scan)")
+                        try:
+                            self.run(s[2])
+                        except _Exit:
+                            break
+                        except _Continue:
+                            pass
+                elif op == "repeat":
+                    n = 0
+                    while True:
+                        n += 1
+                        if n > MAX_LOOP:
+                            raise STError(f"REPEAT exceeded iteration limit ({MAX_LOOP:,} iterations in one scan)")
+                        try:
+                            self.run(s[1])
+                        except _Exit:
+                            break
+                        except _Continue:
+                            pass
+                        at = 1
+                        if self.eval(s[2]):
+                            break
+                        at = 0
+                elif op == "exit":
+                    raise _Exit()
+                elif op == "continue":
+                    raise _Continue()
+                elif op == "return":
+                    raise _Return()
+            except (STError, TypeError, ValueError, KeyError, ArithmeticError) as e:
+                # 執行期錯誤補上行號(最內層先補,外層不重複),讓 UI 能標記到正確行;
+                # 型別不合等 Python 例外(檢查器漏掉的寫法)也轉成 STError,不讓指令列印出 traceback
+                msg = str(e) if isinstance(e, STError) else f"cannot evaluate this statement ({type(e).__name__}: {e})"
+                ln = 0 if msg.startswith("line ") else self._stmt_line(s, at)
+                if ln or not isinstance(e, STError):
+                    raise STError(f"line {ln}: {msg}" if ln else msg) from None
+                raise
+
+    def _case(self, s):
+        """CASE:選擇子只求值一次,依序比對標籤 / 範圍。"""
+        v = self.eval(s[1])
+        hit = None
+        for ai, (labels, _) in enumerate(s[2]):
+            for li, (lo, hi) in enumerate(labels):
+                if (self.eval(lo) <= v <= self.eval(hi)) if hi else v == self.eval(lo):
+                    hit = (ai, li)
+                    break
+            if hit:
+                break
+        if self.coverage is not None:  # E4 CASE 狀態覆蓋率(情境測試時啟用)
+            record_case(self.coverage, s, hit if hit else ("else" if s[3] or s[6] else None), v)  # `ELSE ;` 也算有寫 ELSE
+        self.run(s[2][hit[0]][1] if hit else s[3])
 
     def for_loop(self, s):
-        _, var, a, b, step, body = s
+        var, a, b, step, body = s[1:6]
         n = var.lower()
+        if n not in self.vars:
+            raise STError(f"unknown variable {var}")
         self._const_guard(("var", var))
         i, end, st = self.eval(a), self.eval(b), self.eval(step)
         if st == 0:
@@ -1581,12 +1807,14 @@ class VirtualPLC:
         while (i <= end) if st > 0 else (i >= end):
             count += 1
             if count > MAX_LOOP:
-                raise STError("FOR exceeded iteration limit")
+                raise STError(f"FOR exceeded iteration limit ({MAX_LOOP:,} iterations in one scan)")
             self.vars[n] = self.wrap(self.types[n], i)
             try:
                 self.run(body)
             except _Exit:
                 break
+            except _Continue:
+                pass
             i += st
         else:
             self.vars[n] = self.wrap(self.types[n], i)
@@ -1662,13 +1890,13 @@ class VirtualPLC:
             r = self._sa_resolve(target)
             if r:
                 self._sa_scalar(r)
-                self.vars[r[0]][self._elem(*r)] = self.wrap(self.types[r[0]], value)
+                self.vars[r[0]][self._elem(*r)] = self._cap(r[0], self.wrap(self.types[r[0]], value))
                 return
             p = self._path(target)
             if p in self.arrays:
                 raise STError(f"cannot assign whole array {self.disp.get(p, p)}; use {self.disp.get(p, p)}[i]")
             if p in self.vars:
-                self.vars[p] = self.wrap(self.types[p], value)
+                self.vars[p] = self._cap(p, self.wrap(self.types[p], value))
                 return
             fb = self._fb_ref(target[1]) if target[1][0] in ("var", "index") else None
             if fb is None:
@@ -1682,12 +1910,20 @@ class VirtualPLC:
             return
         if fb is None:
             raise STError(f"{_ref_text(target)} is not a function block instance")
-        outs = []
+        outs, pos = [], 0
         for name, op, e in args:
+            if name is None:  # f(x, y):依宣告順序對應輸入(IEC 非正式呼叫)
+                ins = ([d["name"] for d in fb.d["decls"] if d["section"] in ("input", "inout")] if isinstance(fb, UserFB)
+                       else list(fb.inputs_t))
+                if pos >= len(ins):
+                    raise STError(f"too many arguments for {_ref_text(target)}")
+                name, pos = ins[pos], pos + 1
             if op == "=>":
                 outs.append((name, e))
             elif isinstance(fb, UserFB) and name and name.lower() in fb.sc["arrays"]:
                 self._copy_array_in(fb.sc, name.lower(), e, fb.d["name"])
+            elif isinstance(fb, UserFB) and self._struct_param(fb.sc, name.lower()):
+                self._copy_struct_in(fb.sc, name.lower(), e, fb.d["name"])
             elif isinstance(fb, FB):
                 # 標準 FB:未知參數報錯(舊版靜默新增欄位,例:CTU 的 CODESYS 寫法 RESET 實際沒有作用),
                 # 並依輸入型別截斷(例:PV := 70000 → INT)
@@ -1697,16 +1933,20 @@ class VirtualPLC:
                 fb.v[name.upper()] = self.wrap(t, self.eval(e))
             else:
                 fb.v[name.upper()] = self.eval(e)
-        fb.call(self.scan_ms)
+        last, fb.at = getattr(fb, "at", None), self.time_ms  # 計時器經過時間 = PLC 時鐘差,不是呼叫次數 × 掃描週期
+        fb.call(self.scan_ms if last is None else self.time_ms - last)
         for name, e in outs:
             if isinstance(fb, FB) and (name or "").upper() not in fb.outputs_t:
                 raise STError(f"{type(fb).__name__} has no output {name}")
             if self._et_watch is not None and (name or "").upper() == "ET":
                 self._et_watch.add(id(fb))
+            if isinstance(fb, UserFB) and self._struct_param(fb.sc, name.lower()):
+                self._copy_struct_out(fb.sc, name.lower(), e, fb.d["name"])
+                continue
             self.assign(e, fb.v[name.upper()])
         if isinstance(fb, UserFB):
             ins = [d["name"].lower() for d in fb.d["decls"] if d["section"] in ("input", "inout")]
-            self._write_back(fb.d["decls"], args, lambda k: fb.v[k], ins, fb.d["name"])
+            self._write_back(fb.d["decls"], args, lambda k: fb.v[k], ins, fb.d["name"], fb.sc)
 
     def eval(self, e):
         k = e[0]
@@ -1764,11 +2004,11 @@ class VirtualPLC:
                 return self.call_function(uf, e[2])
             name = e[1].upper()
             if name in ("SHL", "SHR", "ROL", "ROR"):
-                return self._shift(name, e[2])
+                return self._shift(name, _order_args(name, e[2]))
             f = FUNCS.get(name)
             if not f:
                 raise STError(f"unknown function {e[1]}")
-            vals = [self.eval(a[2]) for a in e[2]]
+            vals = [self.eval(a[2]) for a in _order_args(name, e[2])]
             if name in ("TO_STRING", "TO_WSTRING", "ANY_TO_STRING") and len(vals) == 1:
                 t = self._etype(e[2][0][2])
                 if t in TIME_TYPES:  # 通用轉換依引數型別輸出 T#1s500ms / TOD#12:00:00 ……
@@ -1797,9 +2037,9 @@ class VirtualPLC:
             raise STError(f"{ed['name']} has no value {vname} ({', '.join(n for n, _ in ed['values'])})")
         return v
 
-    def _cap(self, n, v):
+    def _cap(self, n, v, meta=None):
         """STRING(n) 宣告的長度上限:超過的部分截斷(與 CODESYS / TIA 相同)。"""
-        d = self.meta.get(n) if isinstance(v, str) else None
+        d = (self.meta if meta is None else meta).get(n) if isinstance(v, str) else None
         lim = d.get("strlen") if d else None
         return v[:lim] if lim else v
 
@@ -1872,29 +2112,36 @@ class VirtualPLC:
 
     @staticmethod
     def binop(op, a, b):
-        if op == "AND":
-            return (a and b) if isinstance(a, bool) else a & b
-        if op == "OR":
-            return (a or b) if isinstance(a, bool) else a | b
-        if op == "XOR":
-            return (a != b) if isinstance(a, bool) else a ^ b
-        if op == "+":
-            return a + b
-        if op == "-":
-            return a - b
-        if op == "*":
-            return a * b
-        if op == "/":
-            if b == 0:
-                raise STError("division by zero")
-            if isinstance(a, int) and isinstance(b, int):
-                return int(a / b)  # truncate toward zero like IEC
-            return a / b
-        if op == "MOD":
-            if b == 0:
-                raise STError("MOD by zero")
-            return a - b * int(a / b)
-        if op == "**":
-            return float(a) ** b
-        return {"=": a == b, "<>": a != b, "<": a < b, ">": a > b,
-                "<=": a <= b, ">=": a >= b}[op]
+        try:
+            if op == "AND":
+                return (a and b) if isinstance(a, bool) else a & b
+            if op == "OR":
+                return (a or b) if isinstance(a, bool) else a | b
+            if op == "XOR":
+                return (a != b) if isinstance(a, bool) else a ^ b
+            if op == "+":
+                return a + b
+            if op == "-":
+                return a - b
+            if op == "*":
+                return a * b
+            if op == "/":
+                if b == 0:
+                    raise STError("division by zero")
+                if isinstance(a, int) and isinstance(b, int):
+                    return _idiv(a, b)  # truncate toward zero like IEC
+                return a / b
+            if op == "MOD":
+                if b == 0:
+                    raise STError("MOD by zero")
+                return a - b * (_idiv(a, b) if isinstance(a, int) and isinstance(b, int) else int(a / b))
+            if op == "**":
+                return _pow(a, b)
+            if isinstance(a, str) != isinstance(b, str):    # 字串和數字比較(`=` 在 Python 會得到 False,不報錯)
+                raise TypeError
+            return {"=": a == b, "<>": a != b, "<": a < b, ">": a > b,
+                    "<=": a <= b, ">=": a >= b}[op]
+        except TypeError:
+            raise STError(f"operator {op} cannot be applied to {_tname(a)} and {_tname(b)}; convert one side explicitly") from None
+        except OverflowError:
+            raise STError(f"operator {op}: the result is out of range") from None

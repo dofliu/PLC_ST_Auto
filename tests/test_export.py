@@ -52,7 +52,8 @@ class TestL5X(unittest.TestCase):
         self.assertEqual(tags["t"].get("DataType"), "TIMER")
         self.assertEqual(tags["start"].get("Usage"), "Input")
         lines = [l.text for l in root.iter("Line")]
-        self.assertTrue(lines[0].startswith("IF start"))
+        self.assertEqual(lines[1], "IF S:FS THEN")  # F2:第一次掃描設回初值
+        self.assertTrue(lines[lines.index("END_IF;") + 1].startswith("IF start"))
         self.assertEqual(root.find(".//Routine").get("Type"), "ST")
 
     def test_cdata_terminator(self):

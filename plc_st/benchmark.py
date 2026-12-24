@@ -67,6 +67,9 @@ def load_tasks(task_dir=TASK_DIR, ids=None):
         seen.add(t.id)
     if ids:
         want = {i.upper() for i in ids}
+        miss = [i for i in ids if i.upper() not in {t.id.upper() for t in tasks} and i not in {t.slug for t in tasks}]
+        if miss:
+            raise STError(f"benchmark: unknown task {', '.join(miss)}")
         tasks = [t for t in tasks if t.id.upper() in want or t.slug in ids]
     return tasks
 

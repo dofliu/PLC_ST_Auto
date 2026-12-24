@@ -107,7 +107,7 @@ def report(ast, cov):
                 n = rec["hits"].get((ai, li), 0)
                 items.append({"label": _fmt(lo) if hi is None else f"{_fmt(lo)}..{_fmt(hi)}",
                               "line": arm_lines[ai] if ai < len(arm_lines) else ln, "covered": n > 0, "hits": n})
-        if s[3]:
+        if s[3] or (len(s) > 6 and s[6]):
             n = rec["hits"].get("else", 0)
             items.append({"label": "ELSE", "line": (s[6] if len(s) > 6 else 0) or ln, "covered": n > 0, "hits": n})
         total += len(items)

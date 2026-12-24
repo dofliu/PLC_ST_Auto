@@ -24,6 +24,7 @@ from xml.sax.saxutils import escape
 from .interpreter import STError
 from .parser import parse_addr
 from .tags import _with_polarity, preview_tags
+from .textio import xml_safe
 
 _ARR = re.compile(r"^ARRAY\s*\[\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*\]\s*OF\s+(\w+)$", re.I)
 _BYTES = {"BOOL": 0, "SINT": 1, "USINT": 1, "BYTE": 1, "CHAR": 1, "INT": 2, "UINT": 2, "WORD": 2,
@@ -66,7 +67,7 @@ def parse_slots(spec):
     """'I=1,Q=2' 或 dict → {"I": 1, "Q": 2};空值回傳 {}。"""
     if not spec:
         return {}
-    items = spec.items() if isinstance(spec, dict) else (x.split("=", 1) for x in str(spec).split(",") if x.strip())
+    items = spec.items() if isinstance(spec, dict) else (x.partition("=")[::2] for x in str(spec).split(",") if x.strip())
     out = {}
     for k, v in items:
         k = str(k).strip().upper()
@@ -167,7 +168,7 @@ def _xlsx(sheets):
         o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
              '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>']
         for ri, row in enumerate(rows, 1):
-            cells = "".join(f'<c r="{col(ci)}{ri}" t="inlineStr"><is><t xml:space="preserve">{escape(str(v))}</t></is></c>'
+            cells = "".join(f'<c r="{col(ci)}{ri}" t="inlineStr"><is><t xml:space="preserve">{escape(xml_safe(str(v)))}</t></is></c>'
                             for ci, v in enumerate(row) if v != "")
             o.append(f'<row r="{ri}">{cells}</row>')
         o.append("</sheetData></worksheet>")
@@ -391,7 +392,11 @@ def to_logix(csv_text, addressing="iec", logix_slots=None, **_):
             lo, hi, _ = a
             if lo != 0:
                 warn.append(f"{n}: Logix 陣列從 0 起算,ARRAY[{lo}..{hi}] 改為 [{hi - lo + 1}],程式索引需減 {lo}")
-            dt = f"{dt}[{hi - lo + 1}]"
+            size = hi - lo + 1
+            if dt == "BOOL" and size % 32:  # Logix 的 BOOL 陣列長度是 32 的倍數
+                size = -(-size // 32) * 32
+                warn.append(f"{n}: Logix 的 BOOL 陣列長度必須是 32 的倍數,{hi - lo + 1} 個元素改為 BOOL[{size}]")
+            dt = f"{dt}[{size}]"
         desc = r["comment"]
         alias = _logix_alias(r, addressing, slots, warn) if r["address"] else None
         if alias:
@@ -445,7 +450,7 @@ def to_gxworks_labels(csv_text, **_):
             warn.append(f"{n}: 請在 Assign 欄指定裝置(X/Y/M/D),IEC 位址 {r['address']} 已寫入註解")
         const = r["init"] if r["direction"] == "CONST" else ""
         init = "" if r["direction"] == "CONST" else r["init"]
-        o.append("\t".join([n, dt, cls, "", init, const, cmt.replace("\t", " ")]))
+        o.append("\t".join([n, dt, cls, "", init, const, " ".join(cmt.split())]))
     return "\r\n".join(o) + "\r\n", warn
 
 
@@ -460,7 +465,7 @@ def to_sysmac_vars(csv_text, **_):
             cmt = (cmt + " " if cmt else "") + f"[IEC {r['address']}]"
             warn.append(f"{n}: Sysmac 的 I/O 請在 I/O Map 指定,IEC 位址 {r['address']} 已寫入註解")
         o.append("\t".join([n, t, r["init"], "", "TRUE" if r["direction"] == "RETAIN" else "FALSE",
-                            "TRUE" if r["direction"] == "CONST" else "FALSE", "Do not publish", cmt.replace("\t", " ")]))
+                            "TRUE" if r["direction"] == "CONST" else "FALSE", "Do not publish", " ".join(cmt.split())]))
     return "\r\n".join(o) + "\r\n", warn
 
 
@@ -491,7 +496,7 @@ def to_gvl(csv_text, addressing="iec", **_):
             line = f"\t{r['name']}{' AT ' + addr[r['name']] if r['address'] else ''} : {r['type']}"
             line += (f" := {r['init']}" if r["init"] else "") + ";"
             if r["comment"]:
-                line += f" // {r['comment']}"
+                line += f" // {' '.join(r['comment'].split())}"
             o.append(line)
         o.append("END_VAR")
     warn += [f"{r['name']}: direction INOUT 在 GVL 中視為一般全域變數" for r in rows if r["direction"] == "INOUT"]

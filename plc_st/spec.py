@@ -36,22 +36,30 @@ E16b(表格可自由輸入 + 依單元建立多 POU 工作區):
 
 極性分析刻意保守(寧可漏報不誤報),只看兩種結構:
 ① 自保持指派 `out := (start OR out) AND <x>`:x 是頂層 AND 條件 → 運轉需要 x 為「正常值」;
-② 同一個 IF 內對同一輸出有 `:= FALSE` 與 `:= TRUE` 的閂鎖:`:= FALSE` 分支條件的頂層 OR 項 `<x>` → x 為「跳脫值」時停止。
+② 同一個 IF 內對同一輸出有 `:= FALSE` 與 `:= TRUE` 的閂鎖(或把狀態機設回初始狀態):`:= FALSE` 分支條件的頂層 OR 項 `<x>`
+   → x 為「跳脫值」時停止。
+`NOT (a OR b)` 先展開成 `NOT a AND NOT b`,狀態值可以是具名常數。
 跳脫值:NC 接點 = FALSE(按下 / 斷線),NO 接點 = TRUE。
+不報的正確寫法(F2 修正;原本會誤報,產生時 LLM 會被要求把對的程式改成錯的):
+- 跳脫時點亮、正常時熄滅的輸出(警示燈、蜂鳴器、失電煞車):只靠跳脫就會變 TRUE、全部正常時為 FALSE;
+- 狀態機在「因跳脫而進入」的狀態(故障、等待停止鈕放開)裡,等輸入恢復正常才回到初始狀態。
 """
 import copy
 import csv
 import hashlib
 import io
 import json
+import math
 import os
 import re
 
-from .checker import _BITS, Issue
-from .interpreter import INT_RANGES, SCALAR_TYPES
+from .checker import _BITS, Issue, check
+from .interpreter import INT_RANGES, SCALAR_TYPES, _idiv
+from .textio import read_text
 from .lexer import KEYWORDS, STError
 from .parser import Parser, parse, parse_addr
 from .safety_lint import _words
+from .tags import tag_reader
 
 SPEC_VERSION = 1
 SOURCES = ("user", "doc", "tbd")
@@ -59,10 +67,55 @@ RESPONSIBILITIES = ("safety_relay", "safety_plc", "plc_backup")
 SAFETY_LEVELS = ("none", "backup", "hardwired")
 CONTACTS = ("NO", "NC")
 _STOP_WORDS = {"stop", "estop", "emg", "emergency", "trip", "kill"}
+_DRIVE_WORDS = {"motor", "pump", "run", "running", "fan", "blower", "conveyor", "conv", "belt", "heater", "compressor", "drive", "contactor", "mixer", "agitator", "fwd", "rev",
+                "forward", "reverse", "spindle", "hoist", "winch", "crusher", "screw", "km"}  # 運轉輸出:按下停止時反而動作一定是寫反(不當成警示燈)
+_LAMP_WORDS = {"lamp", "light", "led", "alarm", "alm", "warn", "warning", "horn", "buzzer", "siren", "beacon", "fault", "err", "error", "brake", "ind", "indicator", "stopped", "not", "no"}
 IO_FIELDS = ("name", "type", "direction", "init", "comment", "address", "contact", "active", "fail_state", "safety")
 
 
 # ---------------------------------------------------------------- 載入 / 雜湊 / 簽核
+def _no_constant(name):
+    raise ValueError(f"{name} 不是有效的 JSON 數值")
+
+
+def _check_shape(spec):
+    """規格的結構與型別(人手改 JSON、LLM 輸出、匯入舊檔都可能不對):指出是哪個單元、哪一項、哪個欄位。
+    只管型別;內容是否齊全、合理由 spec_check 列出。"""
+    for k in ("plan", "draft", "signoff"):
+        if spec.get(k) is None:
+            spec.pop(k, None)
+        elif not isinstance(spec[k], dict):
+            raise STError(f"spec: {k} 必須是物件(得到 {spec[k]!r})")
+    if not isinstance((spec.get("plan") or {}).get("rack") or {}, dict):
+        raise STError("spec: plan.rack 必須是物件(機架組態)")
+    for u in spec["units"]:
+        for k in ("pou", "description"):
+            if u.get(k) is not None and not isinstance(u[k], str):
+                raise STError(f"spec: 單元 {u['name']} 的 {k} 必須是文字(得到 {u[k]!r})")
+        fn = u.get("functions")
+        if fn is not None and not (isinstance(fn, list) and all(isinstance(x, str) for x in fn)):
+            raise STError(f"spec: 單元 {u['name']} 的 functions 必須是文字清單")
+        for key in _ITEM_KEYS:
+            for j, it in enumerate(u[key]):
+                where = f"spec: 單元 {u['name']} 的 {key}[{j}]"
+                if key != "open_questions":
+                    it.setdefault("name", "")
+                for k, v in it.items():
+                    if (key, k) in (("sequences", "steps"), ("safety_functions", "io")):
+                        if v is not None and not (isinstance(v, list) and all(isinstance(x, (str, dict) if k == "steps" else str) for x in v)):
+                            raise STError(f"{where} 的 {k} 必須是清單(得到 {v!r})")
+                    elif (key, k) == ("open_questions", "target"):
+                        if v is not None and not isinstance(v, dict):
+                            raise STError(f"{where} 的 target 必須是物件(得到 {v!r})")
+                    elif isinstance(v, (list, dict)) or k in ("name", "id", "question") and v is not None and not isinstance(v, str):
+                        raise STError(f"{where} 的 {k} 必須是{'文字' if k in ('name', 'id', 'question') else '單一值'}(得到 {v!r})")
+                    elif isinstance(v, float) and not math.isfinite(v):
+                        raise STError(f"{where} 的 {k} 不是有限的數值(得到 {v})")
+
+
+_ITEM_KEYS = ("io", "setpoints", "timeouts", "sequences", "interlocks", "safety_functions", "open_questions")
+
+
 def load_spec(path_or_text, base_dir=None):
     """讀規格(檔案路徑、JSON 文字或 dict)→ 正規化後的 dict;`tags` 指向 CSV 時讀入成 io 列。結構錯誤丟 STError。"""
     if isinstance(path_or_text, dict):
@@ -71,11 +124,10 @@ def load_spec(path_or_text, base_dir=None):
         text = path_or_text
         if not text.lstrip().startswith(("{", "[")):
             base_dir = base_dir or os.path.dirname(os.path.abspath(text))
-            with open(text, encoding="utf-8-sig") as f:
-                text = f.read()
+            text = read_text(text)
         try:
-            spec = json.loads(text)
-        except json.JSONDecodeError as e:
+            spec = json.loads(text, parse_constant=_no_constant)
+        except (ValueError, RecursionError) as e:
             raise STError(f"spec: JSON 格式錯誤:{e}") from None
     if not isinstance(spec, dict):
         raise STError("spec: 最上層必須是 JSON 物件")
@@ -89,8 +141,10 @@ def load_spec(path_or_text, base_dir=None):
             raise STError(f"spec: units[{k}] 需要 name")
         if not isinstance(u["name"], str):
             raise STError(f"spec: units[{k}] 的 name 必須是文字(得到 {u['name']!r})")
-        for key in ("io", "setpoints", "timeouts", "sequences", "interlocks", "safety_functions", "open_questions"):
-            v = u.setdefault(key, [])
+        for key in _ITEM_KEYS:
+            if u.get(key) is None:
+                u[key] = []
+            v = u[key]
             if not isinstance(v, list):
                 raise STError(f"spec: 單元 {u['name']} 的 {key} 必須是清單")
             for j, it in enumerate(v):
@@ -98,10 +152,12 @@ def load_spec(path_or_text, base_dir=None):
                     raise STError(f"spec: 單元 {u['name']} 的 {key}[{j}] 必須是物件")
         if u.get("tags") and not u["io"]:
             p = u["tags"]
+            if not isinstance(p, str):
+                raise STError(f"spec: 單元 {u['name']} 的 tags 必須是點位表 CSV 的檔名(得到 {p!r})")
             if base_dir and not os.path.isabs(p):
                 p = os.path.join(base_dir, p)
-            with open(p, encoding="utf-8-sig") as f:
-                u["io"] = [{k2: v2 for k2, v2 in r.items() if k2} for r in csv.DictReader(f)]
+            u["io"] = [{k2.strip().lower(): v2 for k2, v2 in r.items() if k2} for r in tag_reader(read_text(p))]
+    _check_shape(spec)
     return spec
 
 
@@ -339,6 +395,44 @@ def _expr_names(expr_text):
     return names
 
 
+def _interlock_types(u):
+    """名稱都存在的互鎖:結果是不是 BOOL、函式與運算子用得對不對 → {索引: 訊息}。
+    把單元的點位與常數宣告成一支小程式交給 check;原本 `level`、`FOO(level)` 要到跑情境才出錯,`check --spec` 還會略過。"""
+    decls, known = [], set()
+    for r in u["io"]:
+        nm, t = str(r.get("name") or "").strip(), base_type(r.get("type"))
+        if not name_error(nm) and nm.lower() not in known and t and known_type(t):
+            decls.append(f"{nm} : {str(r.get('type')).strip()};")
+            known.add(nm.lower())
+    for kind, key in (("setpoints", "value"), ("timeouts", "seconds")):
+        for s in u[kind]:
+            nm, v = str(s.get("name") or "").strip(), const_value(s, key)
+            if not name_error(nm) and nm.lower() not in known:
+                decls.append(f"{nm} : {'TIME' if kind == 'timeouts' else 'DINT' if isinstance(v, int) else 'REAL'};")
+                known.add(nm.lower())
+    lines, at = [], {}
+    head = "PROGRAM P\nVAR\n" + "\n".join(decls + ["ilk_result_ : BOOL;"]) + "\nEND_VAR\n"
+    for k, it in enumerate(u["interlocks"]):
+        ex = " ".join(re.sub(r"\(\*[\s\S]*?\*\)|//[^\n]*", " ", str(it.get("expr") or "")).split())
+        try:
+            if re.fullmatch(r"[\d_.]+", ex):  # `1` 指派給 BOOL 合法,當互鎖條件沒有意義
+                at[0] = at.get(0, []) + [k]
+            elif ex and ex.upper() != "TBD" and _expr_names(ex) <= known:
+                at[head.count("\n") + len(lines) + 1] = k
+                lines.append(f"ilk_result_ := ({ex});")
+        except STError:
+            pass
+    out = {k: "互鎖必須是 TRUE / FALSE 的條件,不能只寫數字" for k in at.pop(0, [])}
+    for i in check(head + "\n".join(lines) + "\nEND_PROGRAM\n", "iec") if lines else []:
+        if i.severity == "error" and i.line in at:
+            m = re.search(r"type mismatch: (\w+) assigned to BOOL", i.msg)
+            out.setdefault(at[i.line], f"互鎖必須是 TRUE / FALSE 的條件,這個運算式的結果是 {m[1]}" if m else f"互鎖運算式有誤:{i.msg}")
+    return out
+
+
+MAX_TIMEOUT_S = 2147483.647  # S7 / IEC TIME 為 32 位元毫秒
+
+
 def spec_check(spec):
     """完整度檢查。回傳 {"percent", "filled", "total", "issues": [{severity, unit, item, msg}], "signoff": (狀態, 說明)}。
     severity:error = 規格本身有錯(引用不存在的點位、欄位值不合法);todo = 待補(TBD、沒有數值 / 來源、待確認問題);
@@ -366,6 +460,7 @@ def spec_check(spec):
         else:
             need(True, unit, item, "")
 
+    seen_q = {}  # 問題編號 → 單元
     driven = {}  # 輸出名稱 → 驅動它的單元(E16b:單元間訊號、雙線圈)
     for u in spec["units"]:
         for r in u["io"]:
@@ -440,13 +535,18 @@ def spec_check(spec):
                 v = s.get(key)
                 if v is not None and not _num(v) and str(v).upper() != "TBD":
                     add("error", un, item, f"{key} 應為數字或 \"TBD\"(得到 {v!r})")
+                elif kind == "timeouts" and _num(v) and not 0.001 <= v <= MAX_TIMEOUT_S:
+                    add("error", un, item, f"逾時 {v:g} 秒不合理:必須大於 0(至少 1 ms),且不超過 TIME 上限 24.8 天")
                 sourced(s, un, item, _num(v))
                 if kind == "setpoints":
                     need(bool(str(s.get("unit") or "").strip()), un, item, "設定值沒有單位 unit")
                     if "hysteresis" in s:
                         h = s.get("hysteresis")
                         need(_num(h), un, item + " 回差", "回差 hysteresis 待確認")
+                        if _num(h) and h < 0:
+                            add("error", un, item + " 回差", f"回差不能是負數(得到 {h:g});方向由上限 / 下限的用法決定")
         known = set(io_names) | set(consts)
+        wrong = _interlock_types(u)
         for k, it in enumerate(u["interlocks"]):
             item = f"interlock {it.get('name') or '#' + str(k + 1)}"
             ex = str(it.get("expr") or "").strip()
@@ -461,6 +561,8 @@ def spec_check(spec):
             bad = sorted(refs - known)
             if bad:
                 add("error", un, item, f"互鎖引用不存在的點位 / 常數:{', '.join(bad)}")
+            elif k in wrong:
+                add("error", un, item, wrong[k])
             sourced(it, un, item, True)
         for k, sq in enumerate(u["sequences"]):
             item = f"sequence {sq.get('name') or '#' + str(k + 1)}"
@@ -479,6 +581,10 @@ def spec_check(spec):
                 add("info", un, item, "由認證安全裝置實作;主控 PLC 程式只能是功能層備援,不可取代")
         for k, q in enumerate(u["open_questions"]):
             item = f"question {q.get('id') or '#' + str(k + 1)}"
+            if q.get("id") and q["id"].strip().upper() in seen_q:
+                add("error", un, item, f"問題編號重複(單元 {seen_q[q['id'].strip().upper()]} 也有):回答時無法分辨是哪一題,請改成不同編號")
+            elif q.get("id"):
+                seen_q[q["id"].strip().upper()] = un
             ans = q.get("answer")
             need(ans is not None and str(ans).strip() != "", un, item, f"待確認:{q.get('question', '')}")
     for nm, rows in address_conflicts(spec):
@@ -499,6 +605,19 @@ def spec_check(spec):
     tot = cnt["total"] or 1
     return {"percent": round(100 * cnt["filled"] / tot, 1), "filled": cnt["filled"], "total": cnt["total"],
             "issues": issues, "signoff": st}
+
+
+def spec_errors(spec, unit=None, item=""):
+    """規格本身的錯誤 → ["[單元] 項目: 說明"];unit:只看這個單元(dict);item:項目開頭(例 "interlock")。"""
+    return [f"[{i['unit']}] {i['item']}: {i['msg']}" for i in spec_check(spec)["issues"]
+            if i["severity"] == "error" and i["item"].startswith(item) and (unit is None or i["unit"] in ("", unit["name"]))]
+
+
+def refuse_errors(spec, unit=None, item="", what="產生"):
+    """規格有錯誤就停止(同 Web UI):錯的數值或看不懂的互鎖送給 LLM / 拿來驗證,結果一樣是錯的,還可能被當成通過。"""
+    errs = spec_errors(spec, unit, item)
+    if errs:
+        raise STError(f"spec: 控制規格有 {len(errs)} 處錯誤,請先修正再{what}(plc-st spec check):\n  " + "\n  ".join(errs[:10]))
 
 
 def format_spec_check(res):
@@ -524,6 +643,8 @@ def _lit_value(n):
         return n[1]
     if n[0] == "bool":
         return n[1]
+    if n[0] == "enum":
+        return n[3]
     return None
 
 
@@ -542,6 +663,70 @@ def _literal(e):
             s = 1 if b[1] else -1
             return a[1].lower(), sign * s * (1 if e[1] == "=" else -1)
     return None
+
+
+def _const_num(e, dmap, depth=0):
+    """常數的初值 → 數值(時間用毫秒);可含加減乘除與其他常數(`60.0 / 2.0`、`T#1m + T#30s`、`BASE * 2`),算不出來 → None。"""
+    if not isinstance(e, tuple) or depth > 20:
+        return None
+    if e[0] == "dtlit" and e[1] in ("TIME", "LTIME"):
+        return e[2]
+    if e[0] == "var":
+        d = dmap.get(e[1].lower())
+        return _const_num(d.get("init"), dmap, depth + 1) if d and d.get("const") else None
+    if e[0] == "neg":
+        v = _const_num(e[1], dmap, depth + 1)
+        return -v if _num(v) else None
+    if e[0] == "bin" and e[1] in ("+", "-", "*", "/"):
+        a, b = _const_num(e[2], dmap, depth + 1), _const_num(e[3], dmap, depth + 1)
+        if not _num(a) or not _num(b) or (e[1] == "/" and b == 0):
+            return None
+        if e[1] == "/":
+            return _idiv(a, b) if isinstance(a, int) and isinstance(b, int) else a / b
+        return a + b if e[1] == "+" else a - b if e[1] == "-" else a * b
+    return _lit_value(e)
+
+
+def _nnf(e, neg=False):
+    """把 NOT 推到最內層(NOT (a OR b) → NOT a AND NOT b):停止條件寫成一組再反相,也看得出每一項。"""
+    if e[0] == "not":
+        return _nnf(e[1], not neg)
+    if e[0] == "bin" and e[1] in ("AND", "OR"):
+        op = e[1] if not neg else {"AND": "OR", "OR": "AND"}[e[1]]
+        return ("bin", op, _nnf(e[2], neg), _nnf(e[3], neg))
+    return ("not", e) if neg else e
+
+
+def _bval(e, env):
+    """布林運算式的值:env 有的變數用它的值,其他一律當 FALSE(沒有人按、沒有成立)。"""
+    if e[0] == "bool":
+        return e[1]
+    if e[0] == "not":
+        return not _bval(e[1], env)
+    if e[0] == "bin" and e[1] in ("AND", "OR", "XOR"):
+        a, b = _bval(e[2], env), _bval(e[3], env)
+        return a and b if e[1] == "AND" else a or b if e[1] == "OR" else a != b
+    lit = _literal(e)
+    return env.get(lit[0], False) == (lit[1] > 0) if lit else False
+
+
+def _run(stmts, env):
+    """粗略執行一個掃描週期:只看 BOOL 指派與 IF(CASE、迴圈、功能塊略過)。"""
+    for s in stmts:
+        if s[0] == "assign" and s[1][0] == "var":
+            env[s[1][1].lower()] = _bval(s[2], env)
+        elif s[0] == "if":
+            _run(next((b for c, b in s[1] if _bval(c, env)), s[2]), env)
+
+
+def _on_when_tripped(body, trips, one, out):
+    """跳脫時自己會亮、正常時不亮的輸出(警示燈、煞車…)。one:只有這個輸入跳脫,或全部一起跳脫,任一種會亮就算。"""
+    def lit(tripped):
+        env = {n: tv == (n in tripped) for n, (tv, _) in trips.items()}
+        for _ in range(2):
+            _run(body, env)
+        return env.get(out, False)
+    return (lit({one}) or lit(set(trips))) and not lit(set())
 
 
 def _chain(e, op):
@@ -632,17 +817,18 @@ def check_program(spec, src, unit=None, pou=None):
     except STError as e:
         return [Issue("error", 0, f"syntax: {e}")]
     units = spec["units"]
-    if unit:
-        units = [u for u in units if u["name"].lower() == unit.lower()]
+    if unit:  # 單元名稱,或單元的 pou(同 `test --spec --unit`)
+        units = [u for u in units if unit.lower() in (u["name"].lower(), str(u.get("pou") or "").lower())]
         if not units:
             raise STError(f"spec: 找不到單元 {unit}(有:{', '.join(u['name'] for u in spec['units'])})")
     issues, scales = [], analog_scales(spec)
-    matched, wired = 0, []  # wired:不是由 PROGRAM 本身實作的單元(在 FB 裡,或這份程式沒有它)
+    matched, lost, wired = 0, [], []  # lost:程式裡沒有的單元;wired:不是由 PROGRAM 本身實作的單元(在 FB 裡,或這份程式沒有它)
     for u in units:
         found = _find_pou(prog, u, single=len(spec["units"]) == 1 or bool(unit), pou=pou)
         if not found or found[3]:
             wired.append(u)
         if not found:
+            lost.append(u["name"])
             continue
         matched += 1
         issues += _check_unit(u, *found, scales=scales)
@@ -651,7 +837,10 @@ def check_program(spec, src, unit=None, pou=None):
         issues.append(Issue("error", 0, f"spec: 程式中找不到 POU {pou}(規格單元 {names})" if pou else
                             f"spec: 程式中找不到規格單元 {names} 對應的 PROGRAM / FUNCTION_BLOCK"
                             f"(單元的 pou 欄位可指定 POU 名稱)"))
-    elif wired and _has_program(prog):
+    elif lost and not pou:
+        issues.append(Issue("warning", 0, f"spec: 規格單元 {', '.join(lost)} 在程式中沒有對應的 PROGRAM / FUNCTION_BLOCK,這次沒有檢查"
+                                          "(只想檢查其中一個單元請用 --unit)"))
+    if matched and wired and _has_program(prog):
         issues += _wiring(wired, prog)
     st = signoff_state(spec)
     if st[0] == "stale":
@@ -903,7 +1092,7 @@ def _check_unit(u, pou_name, decls, body, fb=False, scales=None):
             d = dmap.get(nm.lower())
             what = "設定值" if kind == "setpoints" else "逾時"
             if v is None:  # E16b:規格仍是 TBD,程式卻有數值 = 有人(或 LLM)自行假設
-                got = _lit_value(d.get("init")) if d else None
+                got = _const_num(d.get("init"), dmap) if d else None
                 if _num(got) and got != 0:
                     shown = f"{got / 1000:g} s" if scale > 1 else f"{got}"
                     issues.append(Issue("error", d.get("line") or 0, f"{tag}: {what} {nm} 在規格仍是 TBD,程式卻填了 {shown}:"
@@ -914,9 +1103,10 @@ def _check_unit(u, pou_name, decls, body, fb=False, scales=None):
                 issues.append(Issue("warning", 0, f"{tag}: {what} {nm} = {v}{' s' if scale > 1 else ''} 沒有在程式中宣告為常數;"
                                                    f"數值可能直接寫死在程式中,建議宣告 VAR CONSTANT {nm}"))
                 continue
-            got = _lit_value(d.get("init"))
-            if got is None:
-                issues.append(Issue("warning", d.get("line") or 0, f"{tag}: {what} {nm} 沒有初值,無法比對規格的 {v}"))
+            got = _const_num(d.get("init"), dmap)
+            if not _num(got):
+                why = "沒有初值" if d.get("init") is None else "的初值不是可以直接計算的常數"
+                issues.append(Issue("warning", d.get("line") or 0, f"{tag}: {what} {nm} {why},無法比對規格的 {v}"))
                 continue
             want_v = v * scale
             if abs(float(got) - float(want_v)) > 1e-9 * max(1.0, abs(float(want_v))):
@@ -934,7 +1124,7 @@ def _check_unit(u, pou_name, decls, body, fb=False, scales=None):
         if nm and tv is not None and is_trip_input(r) and nm in dmap:
             trips[nm] = (tv, r)
     if trips:
-        issues += _polarity(tag, stmts, trips, dmap)
+        issues += _polarity(tag, body, stmts, trips, dmap)
 
     # ③b 類比原始值不可直接和工程值設定值比較(E17)
     raw = {}
@@ -988,21 +1178,79 @@ def _sets_true(stmts, out):
                for x in _walk(stmts))
 
 
-def _state_resets(stmts, selectors, inits):
-    """分支最上層把 CASE 選擇子設回初值(`state := 0`)→ 選擇子名稱。"""
+def _state_resets(stmts, selectors, inits, const):
+    """分支最上層把 CASE 選擇子設回初值(`state := 0`、`state := S_IDLE`)→ 選擇子名稱。"""
     out = []
     for x in stmts:
         if x[0] == "assign" and x[1][0] == "var" and x[1][1].lower() in selectors:
-            v = _lit_value(x[2])
+            v = const(x[2])
             if v is not None and not isinstance(v, bool) and v == inits.get(x[1][1].lower(), 0):
                 out.append(x[1][1])
     return out
 
 
-def _polarity(tag, stmts, trips, dmap):
-    issues, seen = [], set()
+def _trip_states(body, selectors, trips, const):
+    """因跳脫而進入的狀態 → {(選擇子, 值)}:指派 `state := 99` 的外層 IF 條件含跳脫值(例 `IF NOT estop_ok THEN state := 99`)。"""
+    out = set()
+
+    def tripped(cond):
+        def walk(e):
+            if e[0] == "bin" and e[1] in ("AND", "OR"):
+                return walk(e[2]) or walk(e[3])
+            lit = _literal(e)
+            return bool(lit and lit[0] in trips and (lit[1] > 0) == trips[lit[0]][0])
+        return walk(_nnf(cond))
+
+    def go(stmts, under):
+        for s in stmts:
+            if s[0] == "assign" and under and s[1][0] == "var" and s[1][1].lower() in selectors:
+                out.add((s[1][1].lower(), const(s[2])))
+            elif s[0] == "if":
+                for c, b in s[1]:
+                    go(b, under or tripped(c))
+                go(s[2], under)
+            elif s[0] == "case":
+                for arm in s[2]:
+                    go(arm[1], under)
+                go(s[3], under)
+    go(body, False)
+    return out
+
+
+def _labels(arm, const):
+    """CASE 分支的標號值(範圍取兩端之間)。"""
+    out = set()
+    for lo, hi in arm[0]:
+        a, b = const(lo), const(hi) if hi else None
+        out |= set(range(a, b + 1)) if isinstance(a, int) and isinstance(b, int) and 0 <= b - a <= 1000 else {a}
+    return out
+
+
+def _polarity(tag, body, stmts, trips, dmap):
+    issues, seen, lamps = [], set(), {}
+
+    def const(e):  # 數值或具名常數(VAR CONSTANT、列舉值以外的變數沒有固定值 → None)
+        if e[0] == "var" and dmap.get(e[1].lower(), {}).get("const"):
+            return _lit_value(dmap[e[1].lower()].get("init"))
+        return _lit_value(e)
+
     selectors = {x[1][1].lower() for x in stmts if x[0] == "case" and x[1][0] == "var"}
-    inits = {n: (_lit_value(d.get("init")) or 0) for n, d in dmap.items() if n in selectors}
+    inits = {n: (const(d["init"]) if d.get("init") else 0) for n, d in dmap.items() if n in selectors}
+    entered = _trip_states(body, selectors, trips, const)
+    skip = {}  # id(IF 敘述) → 不檢查「回到初始狀態」的選擇子:它在因跳脫而進入的狀態裡,等輸入恢復正常才離開
+    for x in stmts:
+        if x[0] == "case" and x[1][0] == "var":
+            sel = x[1][1].lower()
+            for arm in x[2]:
+                if any((sel, v) in entered for v in _labels(arm, const)):
+                    for y in _walk(arm[1]):
+                        skip.setdefault(id(y), set()).add(sel)
+
+    def lamp(name, out):
+        if (name, out) not in lamps:
+            ws = set(_words(dmap[out]["name"] if out in dmap else out))
+            lamps[name, out] = not (ws & _DRIVE_WORDS and not ws & _LAMP_WORDS) and _on_when_tripped(body, trips, name, out)
+        return lamps[name, out]
 
     def report(ln, nm, msg):
         if (ln, nm) not in seen:
@@ -1015,12 +1263,12 @@ def _polarity(tag, stmts, trips, dmap):
             out = s[1][1].lower()
             if out in trips or not _mentions(s[2], out):
                 continue
-            for term in _chain(s[2], "AND"):
+            for term in _chain(_nnf(s[2]), "AND"):
                 lit = _literal(term)
                 if lit and lit[0] in trips:
                     tv, r = trips[lit[0]]
                     run_needs = lit[1] > 0  # +1:運轉需要 x = TRUE
-                    if run_needs == tv:
+                    if run_needs == tv and not lamp(lit[0], out):
                         txt = r["name"] if lit[1] > 0 else f"NOT {r['name']}"
                         report(s[3], lit[0], f"{s[1][1]} 的自保持條件含 `{txt}`,但 {_desc(r, tv)}:"
                                              f"正常(未觸發)時 {s[1][1]} 無法運轉;"
@@ -1029,22 +1277,19 @@ def _polarity(tag, stmts, trips, dmap):
         elif s[0] == "if":
             branches, els, lines = s[1], s[2], s[3]
             bodies = [b for _, b in branches] + [els]
-            for k, (cond, body) in enumerate(branches):
-                acts = []
-                for out, val in _bool_assign(body).items():
-                    if val is False and out not in trips and any(
-                            _sets_true(bodies[j], out) for j in range(len(bodies)) if j != k):
-                        acts.append(f"停止 {out}")
-                for sel in _state_resets(body, selectors, inits):
-                    acts.append(f"{sel} 回到初始狀態")
-                if not acts:
+            for k, (cond, arm) in enumerate(branches):
+                stops = [out for out, val in _bool_assign(arm).items() if val is False and out not in trips and any(
+                    _sets_true(bodies[j], out) for j in range(len(bodies)) if j != k)]
+                resets = [f"{sel} 回到初始狀態" for sel in _state_resets(arm, selectors, inits, const) if sel.lower() not in skip.get(id(s), ())]
+                if not stops and not resets:
                     continue
-                for term in _chain(cond, "OR"):
+                for term in _chain(_nnf(cond), "OR"):
                     lit = _literal(term)
                     if lit and lit[0] in trips:
                         tv, r = trips[lit[0]]
                         trig = lit[1] > 0  # +1:x = TRUE 時停止
-                        if trig != tv:
+                        acts = [f"停止 {o}" for o in stops if not lamp(lit[0], o)] + resets
+                        if trig != tv and acts:
                             txt = r["name"] if lit[1] > 0 else f"NOT {r['name']}"
                             report(lines[k], lit[0], f"{acts[0]} 的條件含 `{txt}`,但 {_desc(r, tv)}:"
                                                      f"按下時不會停止、正常時反而停止;"

@@ -195,6 +195,31 @@ def _l5x_init_warning(warn, ln, block, names, decl_type, enums=()):
              "or assign it on the first scan (IF S:FS THEN ... END_IF)")
 
 
+def _bool_array_issues(warn, toks):
+    """F2:Logix 的 BOOL 陣列長度是 32 的倍數,L5X 匯出時往上補齊。"""
+    for i in range(len(toks) - 7):
+        t = [x[:2] for x in toks[i:i + 8]]
+        if t[0] == ("kw", "ARRAY") and t[1] == ("op", "[") and t[2][0] == t[4][0] == "num" and t[5] == ("op", "]") \
+                and t[7][1] == "BOOL":
+            n = int(t[4][1]) - int(t[2][1]) + 1
+            if n % 32:
+                warn(toks[i][2], f"BOOL array of {n} elements is exported as BOOL[{-(-n // 32) * 32}]: "
+                                 "Logix BOOL arrays come in multiples of 32")
+
+
+def _fb_init_issues(warn, fam, toks):
+    """F2:`t : TON := (PT := T#2s);` 是合法的 IEC 宣告初值;SCL / GX Works3 / Sysmac 匯入時能不能帶進實例沒有實機確認。"""
+    from .interpreter import FB_TYPES
+    for i in range(len(toks) - 3):
+        if toks[i][:2] == ("op", ":") and toks[i + 1][0] == "id" and toks[i + 1][1].upper() in FB_TYPES and toks[i + 2][:2] == ("op", ":="):
+            tool = {"siemens": "TIA Portal", "mitsubishi": "GX Works3", "omron": "Sysmac Studio"}[fam]
+            warn(toks[i][2], f"initial value of a {toks[i + 1][1].upper()} instance: {tool} may not import it into the instance data; "
+                             "pass the value in the call instead, e.g. t(IN := x, PT := T#2s)")
+
+
+_L5X_NARROW = {"USINT": "SINT", "UINT": "INT", "UDINT": "DINT", "BYTE": "SINT", "WORD": "INT", "DWORD": "DINT", "LREAL": "REAL"}
+
+
 def dialect_issues(src, profile):
     """Return (line, message) warnings for `profile`; empty for generic profiles."""
     fam = _family(profile)
@@ -210,6 +235,10 @@ def dialect_issues(src, profile):
     enums = _enums(src)
     _enum_issues(warn, fam, enums, toks)
     _fb_array_issues(warn, fam, toks)
+    if fam == "rockwell":
+        _bool_array_issues(warn, toks)
+    if fam in ("siemens", "mitsubishi", "omron"):
+        _fb_init_issues(warn, fam, toks)
 
     reserved = _RESERVED.get(fam, set())
     fb_names = {n.upper() for n in FB_TYPES}
@@ -270,6 +299,12 @@ def dialect_issues(src, profile):
                 names, after_colon = [], False
             elif k == "id" and not after_colon:
                 names.append((v, ln))
+            elif k in ("id", "kw") and fam == "rockwell" and not init_seen and v.upper() in _L5X_NARROW:
+                t = _L5X_NARROW[v.upper()]
+                warn(ln, f"{', '.join(n for n, _ in names)}: {v.upper()} is exported to L5X as {t} "
+                         + ("(32-bit float, about 7 digits); add small steps up in a DINT, a long running REAL total stops growing"
+                            if t == "REAL" else "(signed: large values turn negative); use a wider signed type such as DINT "
+                                                "if the value can exceed it"))
             elif k == "id" and fam == "rockwell" and v.upper() in fb_names:
                 warn(ln, f"Logix has no IEC {v.upper()} block; {_logix_equiv(v.upper())}")
         if fam == "rockwell":
@@ -280,6 +315,11 @@ def dialect_issues(src, profile):
                          "GSV WallClockTime object")
             elif k == "op" and v == "**":
                 warn(ln, "Logix uses XPY(a, b) instead of **")
+            elif k == "kw" and v == "CONTINUE":
+                warn(ln, "Logix ST has no CONTINUE; put the rest of the loop body inside an IF")
+        elif k == "kw" and v == "CONTINUE" and fam in ("mitsubishi", "omron"):
+            warn(ln, "CONTINUE is an IEC 61131-3 3rd edition statement; check that this tool accepts it, "
+                     "or put the rest of the loop body inside an IF")
     # D2-F2:IEC 61131-3 每個敘述(含 IF/CASE/FOR/WHILE/REPEAT)都以 ';' 結尾。本工具與 CODESYS 接受 `END_IF` 後不加分號,
     # matiec/OpenPLC 則編譯失敗(`';' missing at the end of statement`);LLM(例:gpt-5-mini)常這樣寫。
     for i, (k, v, ln) in enumerate(toks):

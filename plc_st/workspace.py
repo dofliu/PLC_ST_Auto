@@ -23,7 +23,8 @@ import json
 import os
 import re
 
-from .lexer import STError, scan
+from .lexer import KEYWORDS, STError, scan
+from .textio import read_text
 
 _START = {"TYPE": ("type", "END_TYPE"), "VAR_GLOBAL": ("global", "END_VAR"), "FUNCTION": ("function", "END_FUNCTION"),
           "FUNCTION_BLOCK": ("fb", "END_FUNCTION_BLOCK"), "PROGRAM": ("program", "END_PROGRAM")}
@@ -450,6 +451,8 @@ def _select(raw, kind, name, verified):
                             f"(it contained: {got})")
     for c in keep:
         c["text"] = c["text"].strip("\n") + "\n"
+    if kind == "program" and target["name"] and target["name"].lower() != name.lower():
+        notes.append(f"the answer names the PROGRAM {target['name']}, but the workspace calls it {name}; merged code and exports use {target['name']}")
     return _join(keep).lstrip("\n"), notes, None
 
 
@@ -480,7 +483,8 @@ def evaluate_pou(code, kind, name, verified="", vendor="iec", scenario=None, not
             result = (run_scenario_full(full, scenario, profile=vendor) if kind == "program"
                       else unit_test(full, name, scenario, profile=vendor))
         except STError as e:
-            issues.append(Issue("error", 0, f"scenario could not run: {e}"))
+            from .llm import unknown_hint
+            issues.append(Issue("error", 0, f"scenario could not run: {e}{unknown_hint(e) if kind == 'program' else ''}"))
         else:
             for f in failures(result["steps"]):
                 if "cycle" in f:
@@ -512,6 +516,9 @@ def generate_pou(provider, kind, name, requirement, verified="", tags_text="", v
     from .llm import build_repair_prompt, extract_st
     kind = kind_of(kind)
     system, user = pou_prompt(kind, name, requirement, verified, tags_text, vendor, context, spec_text)
+    if extra_check is None and kind == "program" and tags_text.strip():
+        from .tags import check_tags
+        extra_check = lambda code: check_tags(tags_text, code)  # noqa: E731
 
     def attempt(prompt):
         code, notes, missing = _select(extract_st(provider.complete(system, prompt), kind), kind, name, verified)
@@ -531,6 +538,20 @@ def generate_pou(provider, kind, name, requirement, verified="", tags_text="", v
     return code, issues, rounds, res
 
 
+def pou_name_error(name):
+    """POU 名稱不能用的原因;可以用 → None。保留字會讓產生的程式無法編譯;與標準型別 / 功能塊同名(例 FUNCTION_BLOCK TON)
+    會蓋掉標準功能,其他 POU 的計時器跟著變樣。"""
+    from .interpreter import FB_TYPES, INT_RANGES, SCALAR_TYPES
+    nm = str(name or "").strip()
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", nm):
+        return f"name {nm!r} is not a valid identifier"
+    if nm.upper() in KEYWORDS:
+        return f"name {nm} is a reserved word"
+    if nm.upper() in set(FB_TYPES) | set(INT_RANGES) | SCALAR_TYPES:
+        return f"name {nm} is a standard type / function block and would hide it"
+    return None
+
+
 def plan_check(pous):
     """驗證工作區計畫:每項有 kind / name、名稱為識別字且不重複、最多一個 PROGRAM 且在最後、有程式碼或需求。"""
     if not isinstance(pous, list) or not pous:
@@ -544,8 +565,8 @@ def plan_check(pous):
             raise STError(f"pous[{n}]: unknown field(s) {', '.join(sorted(bad))}")
         kind = kind_of(p.get("kind"))
         name = str(p.get("name") or ("Main" if kind == "program" else "")).strip()
-        if not re.fullmatch(r"[A-Za-z_]\w*", name):
-            raise STError(f"pous[{n}]: name {name!r} is not a valid identifier")
+        if pou_name_error(name):
+            raise STError(f"pous[{n}]: {pou_name_error(name)}")
         if name.lower() in names:
             raise STError(f"pous[{n}]: duplicate POU name {name}")
         names.add(name.lower())
@@ -563,6 +584,15 @@ def plan_check(pous):
     if progs and progs[0] != len(out) - 1:
         raise STError(f"PROGRAM {out[progs[0]]['name']} must be the last POU (it is assembled from the verified POUs)")
     return out
+
+
+def _order_hint(code, name, plan):
+    """驗證未通過的 POU 用到排在後面的 POU → 直接說要調整順序(原本只看到型別未定義)。"""
+    from .checker import Issue
+    text = re.sub(r"\(\*[\s\S]*?\*\)|//[^\n]*", " ", code)
+    k = next(i for i, p in enumerate(plan) if p["name"] == name)
+    late = [p["name"] for p in plan[k + 1:] if p["kind"] != "program" and re.search(rf"\b{p['name']}\b", text, re.I)]
+    return [Issue("error", 0, f"{name} uses {', '.join(late)}, listed after it in the workspace; list the POUs it uses first")] if late else []
 
 
 def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=None, max_rounds=3, on_event=None,
@@ -611,6 +641,8 @@ def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=N
             code, issues, rounds, res = generate_pou(provider, kind, name, p["requirement"], verified, tags_text,
                                                      vendor, ctx, max_rounds, scen, on_round, spec_text, extra)
             source = "llm"
+        if any(i.severity == "error" for i in issues):
+            issues = _order_hint(code, name, plan) + issues
         item = {"kind": kind, "name": name, "source": source, "code": code, "issues": issues, "rounds": rounds,
                 "scenario": res}
         results.append(item)
@@ -628,20 +660,18 @@ def generate_workspace(provider, pous, tags_text="", vendor="iec", context_for=N
 def load_workspace(path):
     """讀工作區 JSON:`file` / `@需求檔` / 情境檔 / 點位表路徑相對於 JSON 檔,回傳 (設定 dict, pous)。"""
     base = os.path.dirname(os.path.abspath(path))
-    with open(path, encoding="utf-8") as f:
-        try:
-            spec = json.load(f)
-        except json.JSONDecodeError as e:
-            raise STError(f"{path}: invalid JSON: {e}") from None
+    try:
+        spec = json.loads(read_text(path))
+    except json.JSONDecodeError as e:
+        raise STError(f"{path}: invalid JSON: {e}") from None
     if not isinstance(spec, dict):
         raise STError(f"{path}: workspace must be a JSON object with \"pous\"")
     bad = set(spec) - {"profile", "tags", "tags_csv", "max_rounds", "pous", "description", "spec"}
     if bad:
         raise STError(f"{path}: unknown field(s) {', '.join(sorted(bad))}")
 
-    def read(rel, enc="utf-8"):
-        with open(os.path.join(base, rel), encoding=enc) as fh:
-            return fh.read()
+    def read(rel):
+        return read_text(os.path.join(base, rel))
 
     pous = []
     for p in spec.get("pous") or []:
@@ -657,7 +687,7 @@ def load_workspace(path):
     if spec.get("tags_csv"):  # E16b:點位表內容直接寫在 JSON(plc-st spec workspace 產生的單檔工作區)
         spec["tags_text"] = str(spec["tags_csv"])
     if spec.get("tags"):
-        spec["tags_text"] = read(spec["tags"], "utf-8-sig")
+        spec["tags_text"] = read(spec["tags"])
     if spec.get("spec"):  # E14:控制規格(路徑相對於工作區 JSON,或直接內嵌)
         from .spec import load_spec
         sp = spec["spec"]

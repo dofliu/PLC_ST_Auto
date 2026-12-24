@@ -9,6 +9,7 @@ from xml.sax.saxutils import escape, quoteattr
 from .enumlower import enum_defs, enum_notes, lower_enums
 from .lexer import STError, parse_time
 from .parser import Parser
+from .textio import xml_safe
 
 _PROG = re.compile(r"PROGRAM\s+(\w+)(.*?)END_PROGRAM", re.S | re.I)
 _BLOCK = re.compile(r"\b(VAR(?:_INPUT|_OUTPUT|_IN_OUT|_TEMP|_GLOBAL|_EXTERNAL)?)\b((?:\s+(?:CONSTANT|RETAIN|NON_RETAIN|PERSISTENT)\b)*)(.*?)\bEND_VAR\b",
@@ -50,6 +51,10 @@ _SECTION = {"VAR": "localVars", "VAR_INPUT": "inputVars", "VAR_OUTPUT": "outputV
 _LIT = re.compile(r"'(?:\$.|[^'$])*'|\"(?:\$.|[^\"$])*\"|\(\*.*?\*\)|//[^\n]*", re.S)
 
 
+def _cdata(line):
+    return line.replace("]]>", "]]]]><![CDATA[>")
+
+
 def _sub_code(pattern, repl, text, flags=0):
     """只在程式碼上取代:於遮罩文字(註解變空白、字串內容變 '_')比對,套用到原文同一區間。
     比對區間內含註解或字串(原文與遮罩不同)時略過,確保字串與註解內容不被改動。"""
@@ -70,7 +75,7 @@ def _views(src):
     nocom, masked = list(src), list(src)
     for m in _LIT.finditer(src):
         a, b = m.span()
-        if m.group().startswith("'"):
+        if m.group()[0] in "'\"":
             for i in range(a + 1, b - 1):
                 masked[i] = "\n" if src[i] == "\n" else "_"
         else:
@@ -200,7 +205,7 @@ def _array_type(t, where, consts=None):
     t = t.strip()
     if not re.match(r"(?i)ARRAY\b", t):
         return None
-    m = re.fullmatch(r"(?is)ARRAY\s*\[(.*)\]\s*OF\s+(\w+)", t)
+    m = re.fullmatch(r"(?is)ARRAY\s*\[(.*?)\]\s*OF\s+(\w+(?:\s*[\[(]\s*\w+\s*[\])])?)", t)
     if not m:
         raise STError(f"export: {where} 陣列型別 {t!r} 無法解析")
     dims = []
@@ -215,25 +220,24 @@ def _array_type(t, where, consts=None):
     return dims, m.group(2)
 
 
-_STRN = re.compile(r"^\s*STRING\s*[\(\[]\s*(\d+)\s*[\)\]]\s*$", re.I)
-_STRN_ANY = re.compile(r"(?<!\w)STRING\s*[\(\[]\s*(\d+)\s*[\)\]]", re.I)
+_STRN = re.compile(r"^\s*(W?)STRING\s*[\(\[]\s*(\d+)\s*[\)\]]\s*$", re.I)
+_STRN_ANY = re.compile(r"(?<!\w)(W?)STRING\s*[\(\[]\s*(\d+)\s*[\)\]]", re.I)
 
 
 def _strn(t, fmt):
-    """STRING(n) / STRING[n] → 各廠牌寫法;非長度宣告的型別原樣傳回。
+    """STRING(n) / STRING[n] / WSTRING[n](含 `ARRAY[…] OF STRING[n]` 的元素)→ 各廠牌寫法;沒有長度的型別原樣傳回。
     TIA / Sysmac:STRING[n];GX Works3:String(n);Logix:STRING 固定 82 字元(長度宣告無對應)。"""
-    m = _STRN.match(t)
-    if not m:
-        return t
-    n = m.group(1)
-    return {"scl": f"String[{n}]", "sysmac": f"STRING[{n}]", "gxworks": f"String({n})", "l5x": "STRING"}.get(fmt, t)
+    def repl(m):
+        w, n = m.group(1).upper(), m.group(2)
+        return {"scl": f"{w}String[{n}]", "sysmac": f"{w}STRING[{n}]", "gxworks": f"{w}String({n})", "l5x": f"{w}STRING"}.get(fmt, m.group())
+    return _STRN_ANY.sub(repl, t.strip()) if _STRN_ANY.search(t) else t
 
 
 def _tc6_type(t):
     """IEC 型別 → TC6 型別元素;TC6 的 string/wstring 為小寫,其餘基本型別大寫。"""
     m = _STRN.match(t)
     if m:
-        return f'<string length="{m.group(1)}"/>'
+        return f'<{m.group(1).lower()}string length="{m.group(2)}"/>'
     u = {"TIME_OF_DAY": "TOD", "DATE_AND_TIME": "DT"}.get(t.upper(), t.upper())
     if u in ("STRING", "WSTRING"):
         return f"<{u.lower()}/>"
@@ -278,14 +282,16 @@ def _structs(src):
 
 def _split_top(text):
     """依最外層逗號切分(括號/中括號/字串內不切)。"""
-    parts, depth, cur, q, esc = [], 0, [], False, False
+    parts, depth, cur, q, esc = [], 0, [], "", False
     for ch in text:
         if esc:  # $' 等跳脫字元不結束字串
             esc = False
         elif q and ch == "$":
             esc = True
-        elif ch == "'":
-            q = not q
+        elif q:
+            q = "" if ch == q else q
+        elif ch in "'\"":
+            q = ch
         if not q:
             if ch in "([":
                 depth += 1
@@ -506,7 +512,10 @@ def validate_plcopen(xml_text, xsd=TC6_XSD):
     except ImportError:
         raise STError("PLCopen schema 驗證需要 lxml(pip install lxml)") from None
     schema = etree.XMLSchema(etree.parse(xsd))
-    doc = etree.fromstring(xml_text.encode("utf-8"))
+    try:
+        doc = etree.fromstring(xml_text.encode("utf-8"))
+    except (etree.XMLSyntaxError, UnicodeEncodeError) as e:
+        return [f"not well-formed XML: {e}"]
     if schema.validate(doc):
         return []
     return [f"line {e.line}: {e.message}" for e in schema.error_log]
@@ -538,34 +547,77 @@ def _scl_types(src):
 _SCL_ZERO = {"BOOL": "FALSE", "REAL": "0.0", "LREAL": "0.0", "TIME": "T#0s", "STRING": "''"}
 
 
+def _in(n):
+    return [f"IN{k}" for k in range(1, n + 1)]
+
+
+# TIA 標準函式的正式參數(STEP 7 說明 / S7-1200 系統手冊):SCL 呼叫兩個以上參數的函式要寫參數名稱,只有一個參數時可省略。
+# 可擴充輸入的函式依引數個數產生。待以 TIA Portal 編譯確認(HV-S2)。
+_SCL_STD = {"LIMIT": ["MN", "IN", "MX"], "SEL": ["G", "IN0", "IN1"], "SHL": ["IN", "N"], "SHR": ["IN", "N"],
+            "ROL": ["IN", "N"], "ROR": ["IN", "N"], "LEFT": ["IN", "L"], "RIGHT": ["IN", "L"],
+            "MID": ["IN", "L", "P"], "DELETE": ["IN", "L", "P"], "INSERT": ["IN1", "IN2", "P"],
+            "REPLACE": ["IN1", "IN2", "L", "P"], "FIND": ["IN1", "IN2"], "CONCAT": ["IN1", "IN2"],
+            "MIN": _in, "MAX": _in, "MUX": lambda n: ["K"] + [f"IN{k}" for k in range(n - 1)]}
+# 運算的函式形式:SCL 只有運算子(`EXPT(a, b)` → `(a ** b)`、`ADD(a, b, c)` → `(a + b + c)`、`GT(a, b)` → `(a > b)`)
+_SCL_OPS = {"EXPT": "**", "ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/", "MOD": "MOD", "AND": "AND", "OR": "OR", "XOR": "XOR",
+            "GT": ">", "GE": ">=", "EQ": "=", "LE": "<=", "LT": "<", "NE": "<>"}
+
+
 def _scl_calls(text, funcs):
-    """自訂 FUNCTION 呼叫改寫為 TIA 語法:名稱加雙引號、位置引數補成具名(`F(a, 1)` → `"F"(x := a, y := 1)`)。
-    funcs = {小寫名稱: (名稱, [參數名…])};字串與註解內不改寫(引數內的註解會被移除)。"""
-    if not funcs:
-        return text
+    """呼叫改寫為 TIA 語法(字串與註解內不改寫;引數內的註解會被移除):
+    - 自訂 FUNCTION:名稱加雙引號、位置引數補成具名(`F(a, 1)` → `"F"(x := a, y := 1)`);funcs = {小寫名稱: (名稱, [參數名…])}
+    - 標準函式:位置引數補成具名(`LIMIT(0, x, 9)` → `LIMIT(MN := 0, IN := x, MX := 9)`),運算的函式形式改成運算子。"""
     nocom, masked = _views(text)
     out, pos = [], 0
+
+    def arg(a):
+        return _scl_calls(a, funcs)
+
+    def paren(a):
+        a = a.strip()
+        return a if re.fullmatch(r"[\w.#]+", a) else f"({a})"
     for m in re.finditer(r"(?<![\w.\"])(\w+)\s*\(", masked):
+        up = m.group(1).upper()
         f = funcs.get(m.group(1).lower())
-        if m.start() < pos or not f:
+        if m.start() < pos or not (f or up in _SCL_STD or up in _SCL_OPS or up == "MOVE"):
             continue
         depth, j = 1, m.end()
         while j < len(masked) and depth:
             depth += (masked[j] == "(") - (masked[j] == ")")
             j += 1
         if depth:
-            raise STError(f"export scl: {f[0]}( 呼叫括號不成對")
+            raise STError(f"export scl: {m.group(1)}( 呼叫括號不成對")
         args = _split_top(nocom[m.end():j - 1])
-        if len(args) > len(f[1]):
-            raise STError(f"export scl: {f[0]} 呼叫引數 {len(args)} 個,超過參數 {len(f[1])} 個")
+        if not f and up in _SCL_OPS and len(args) < 2:
+            continue  # 中置運算子後面剛好是括號(`a AND (b OR c)`),不是函式形式
+        if not f and (up in _SCL_OPS or up == "MOVE"):
+            vals = [paren(arg(re.sub(r"^\s*\w+\s*:=", "", a))) for a in args]
+            op = f" {_SCL_OPS[up]} " if up in _SCL_OPS else ""
+            if up in ("GT", "GE", "EQ", "LE", "LT") and len(vals) > 2:  # 多引數比較:相鄰兩兩成立
+                txt = "(" + " AND ".join(f"({x}{op}{y})" for x, y in zip(vals, vals[1:])) + ")"
+            else:
+                txt = "(" + op.join(vals) + ")" if op else vals[0]
+            out.append(text[pos:m.start()] + txt)
+            pos = j
+            continue
+        params = f[1] if f else _SCL_STD[up](len(args)) if callable(_SCL_STD[up]) else _SCL_STD[up]
+        if not f and up == "CONCAT" and len(args) > 2:  # CONCAT 只有兩個輸入 → 巢狀呼叫
+            txt = arg(args[0])
+            for a in args[1:]:
+                txt = f"{m.group(1)}(IN1 := {txt}, IN2 := {arg(a)})"
+            out.append(text[pos:m.start()] + txt)
+            pos = j
+            continue
+        if len(args) > len(params):
+            raise STError(f"export scl: {m.group(1)} 呼叫引數 {len(args)} 個,超過參數 {len(params)} 個")
         named = []
         for k, a in enumerate(args):
-            a = _scl_calls(a, funcs)
+            a = arg(a)
             top = re.sub(r"\([^()]*\)", "", _views(a)[1])
             while re.search(r"\([^()]*\)", top):
                 top = re.sub(r"\([^()]*\)", "", top)
-            named.append(a if ":=" in top or "=>" in top else f"{f[1][k]} := {a}")
-        out.append(text[pos:m.start()] + f'"{f[0]}"(' + ", ".join(named) + ")")
+            named.append(a if ":=" in top or "=>" in top else f"{params[k]} := {a}")
+        out.append(text[pos:m.start()] + (f'"{f[0]}"' if f else m.group(1)) + "(" + ", ".join(named) + ")")
         pos = j
     return "".join(out) + text[pos:]
 
@@ -744,12 +796,19 @@ def to_scl(src):
                    f'{decl}\nBEGIN\n{body}\nEND_{block}\n')
     if notes:
         out.insert(0, "\n".join("// " + x for x in notes) + "\n")
-    return _STRN_ANY.sub(lambda m: f"String[{m.group(1)}]", "\n".join(out))
+    return _sub_code(_STRN_ANY.pattern, lambda m: _strn(m.group(), "scl"), "\n".join(out), re.I)
 
 
 _L5X_TYPE = {"TON": "TIMER", "TOF": "TIMER", "TP": "TIMER", "CTU": "COUNTER", "CTD": "COUNTER",
              "CTUD": "COUNTER", "TIME": "DINT", "UINT": "INT", "UDINT": "DINT", "USINT": "SINT",
              "BYTE": "SINT", "WORD": "INT", "DWORD": "DINT", "LREAL": "REAL"}
+
+
+def _l5x_dims(dims, elem):
+    """F2:Logix 的 BOOL 陣列以 DWORD 存放,長度是 32 的倍數 → 一維 BOOL 陣列往上補齊(多出的元素程式不會用到)。其他型別原樣。"""
+    if elem.strip().upper() != "BOOL" or len(dims) != 1 or dims[0][0] != 0:
+        return dims
+    return [(0, -(-(dims[0][1] + 1) // 32) * 32 - 1)]
 
 
 def _l5x_datatypes(src):
@@ -769,7 +828,8 @@ def _l5x_datatypes(src):
                 lo, hi = arr[0][0]
                 if lo != 0:
                     raise STError(f"export l5x: {where} 陣列下界須為 0(Logix 陣列從 0 起算)")
-                dim, typ = hi + 1, arr[1]
+                dim, typ = _l5x_dims([(lo, hi)], arr[1])[0][1] + 1, arr[1]
+            typ = _strn(typ, "l5x")
             dt = _L5X_TYPE.get(typ.upper(), typ.upper() if typ.upper() in _BASE else typ)
             members += [(n, dt, dim) for n in names]
         # 隱藏主機名稱不可與任何欄位撞名(Logix 名稱不分大小寫)
@@ -1008,6 +1068,11 @@ def _l5x_arraycopy(body, blocks, where, consts=None):
         size = 1
         for lo, hi in d[1]:
             size *= hi - lo + 1
+        if d[2] == "BOOL":  # F2:COP 的運算元不含 BOOL(1756-RM003 COP / CPS),BOOL 陣列逐元素指派
+            if len(d[1]) > 1 or size > _TEMP_MAX:
+                raise STError(f"export l5x: {where} 中 {d[0]} := {s_[0]} 為 BOOL 陣列,Logix 的 COP 不支援 BOOL;"
+                              "請改用 FOR 迴圈逐元素指派")
+            return m.group(1) + " ".join(f"{d[0]}[{k}] := {s_[0]}[{k}];" for k in range(size))
         z = ",".join("0" for _ in d[1])
         return f"{m.group(1)}COP({s_[0]}[{z}], {d[0]}[{z}], {size});"
 
@@ -1015,9 +1080,101 @@ def _l5x_arraycopy(body, blocks, where, consts=None):
                      r"(\w+)\s*:=\s*(\w+)\s*;", repl, body)
 
 
-def _l5x_aoi(p, fbs, now):
+_RESET_MAX = 256  # 第一次掃描逐一設回初值時,一個變數最多展開的成員數
+
+
+class _TooMany(Exception):
+    pass
+
+
+def _leaves(name, typ, init, types, consts):
+    """變數的全部純量成員 [(路徑, 型別, 初值文字|None)]:陣列依列優先、STRUCT 逐欄位(含欄位預設值)。"""
+    given, out = {}, []
+
+    def note(path, text, t):
+        if text:
+            given.update((q.replace(" ", "").lower(), v.strip()) for q, v in _flat_init(path, text, t, types, consts))
+
+    def walk(path, t):
+        arr = _array_type(t, path, consts)
+        if arr:
+            dims, elem = arr
+            size = 1
+            for lo, hi in dims:
+                size *= hi - lo + 1
+            if size > _RESET_MAX:
+                raise _TooMany
+            for k in range(size):
+                idx, r = [], k
+                for lo, hi in reversed(dims):
+                    idx.append(lo + r % (hi - lo + 1))
+                    r //= hi - lo + 1
+                walk(f"{path}[{', '.join(map(str, reversed(idx)))}]", elem)
+        elif t.strip().lower() in types:
+            for n, ft, fi in types[t.strip().lower()]:
+                note(f"{path}.{n}", fi, ft)
+                walk(f"{path}.{n}", ft)
+        else:
+            out.append((path, t.strip()))
+            if len(out) > _RESET_MAX:
+                raise _TooMany
+    walk(name, typ)
+    note(name, init, typ)
+    return [(q, t, given.get(q.replace(" ", "").lower())) for q, t in out]
+
+
+def _l5x_reset(blocks, where, types, fbs, consts):
+    """F2:IEC 上電(暖啟動)時只有 RETAIN 變數保留,其餘回到初值;Logix 的標籤一律保留斷電前的值(ST 的 `:=` 是保持式指派,
+    1756-RM003 Structured Text 一節),自保持的輸出會在復電後自己重新啟動。因此匯出時補上「把非保持變數設回初值」的敘述。
+    回傳 (敘述清單, 沒有處理的說明清單)。輸入(VAR_INPUT、%I 位址)由現場更新,不處理;AOI 實例由各自的 Prescan 常式處理。"""
+    from .interpreter import FB_TYPES
+    std = {k.upper() for k in FB_TYPES}
+    out, left = [], []
+    for kind, decls in blocks:
+        if kind not in ("VAR", "VAR_OUTPUT") or kind.mods & {"RETAIN", "PERSISTENT", "CONSTANT"}:
+            continue
+        for n, t, init in decls:
+            arr = _array_type(t, f"{where}.{n}", consts)
+            elem = (arr[1] if arr else t).strip()
+            if kind.addrs.get(n, "").upper().startswith("%I") or elem.lower() in fbs:
+                continue
+            if elem.upper() in std:
+                if "CT" in elem.upper():  # TONR / TOFR 第一次執行時自行清除 .ACC;CTUD 不會
+                    left.append(f"{n} ({elem.upper()}: Logix counters keep .ACC, set .Reset on the first scan)")
+                continue
+            try:
+                rows = _leaves(n, t, init, types, consts)
+            except _TooMany:
+                left.append(f"{n} (more than {_RESET_MAX} elements)")
+                continue
+            for path, typ, v in rows:
+                if re.match(r"(?i)STRING\b", typ):
+                    if v and v.strip() not in ("''", '""'):
+                        left.append(f"{path} (STRING with an initial value)")
+                    else:
+                        out.append(f"{path}.LEN := 0;")
+                    continue
+                dt = _L5X_TYPE.get(typ.upper(), typ.upper())
+                if dt not in _L5X_ATOMIC:
+                    left.append(f"{path} ({typ})")
+                    continue
+                out.append(f"{path} := {(_l5x_value(dt, typ, v, path) or v) if v else '0.0' if dt == 'REAL' else '0'};")
+    return out, left
+
+
+def _body_lines(body):
+    """本體分行:只以換行切(str.splitlines 也切 U+2028、U+0085 等,`//` 註解裡有這些字元時後半會變成程式碼)。"""
+    return body.rstrip("\n").split("\n") if body.strip() else []
+
+
+_L5X_KEEP = ("Logix tags keep their values through a power cycle: non-RETAIN variables go back to their initial values, "
+             "so nothing restarts by itself")
+
+
+def _l5x_aoi(p, fbs, now, types):
     """FUNCTION_BLOCK → <AddOnInstructionDefinition>:VAR_INPUT/OUTPUT → Input/Output 參數(Logix 限基本型別純量),
-    VAR_IN_OUT → InOut 必要參數(可為陣列/UDT/TIMER),VAR/VAR_TEMP/VAR CONSTANT → LocalTags。"""
+    VAR_IN_OUT → InOut 必要參數(可為陣列/UDT/TIMER),VAR/VAR_TEMP/VAR CONSTANT → LocalTags。
+    F2:非 RETAIN 的輸出與區域變數由 Prescan 常式(上電、PROGRAM → RUN 時執行一次)設回初值。"""
     name, where = p["name"], f"FUNCTION_BLOCK {p['name']}"
     consts = _consts(p["blocks"], name)
     sysp = ('<Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="false" '
@@ -1041,7 +1198,9 @@ def _l5x_aoi(p, fbs, now):
                 rs, t = arr
                 if len(rs) > 3 or any(lo != 0 for lo, _ in rs):
                     raise STError(f"export l5x: {name}.{n} 陣列須 ≤3 維且下界為 0(Logix 陣列從 0 起算)")
+                rs = _l5x_dims(rs, t)
                 dimattr = ' Dimensions="' + " ".join(str(hi + 1) for _, hi in rs) + '"'
+            t = _strn(t, "l5x")
             dt = _L5X_TYPE.get(t.upper(), t.upper() if t.upper() in _BASE else t)
             atomic = dt in _L5X_ATOMIC and not arr
             if usage in ("Input", "Output") and not atomic:
@@ -1069,16 +1228,21 @@ def _l5x_aoi(p, fbs, now):
     pre = _temp_init(p["blocks"], name, "AOI 區域標籤會保留上一次掃描的值", consts)
     body = _l5x_fbcalls(p["body"], _l5x_instances(p["blocks"], fbs, name), fbs, where)
     body = _l5x_arraycopy(body, p["blocks"], name, consts)
-    lines = [f'<Line Number="{i}"><![CDATA[{ln.replace("]]>", "]]]]><![CDATA[>")}]]></Line>'
-             for i, ln in enumerate(pre + body.splitlines())]
-    return (f'<AddOnInstructionDefinition Name={quoteattr(name)} Revision="1.0" ExecutePrescan="false" '
+    reset, left = _l5x_reset(p["blocks"], name, types, fbs, consts)
+    scan = [("// " + _L5X_KEEP)] + reset + [f"// not reset here: {x}" for x in left] if reset or left else []
+
+    def routine(rname, rows):
+        return (f'<Routine Name="{rname}" Type="ST"><STContent>'
+                + "".join(f'<Line Number="{i}"><![CDATA[{_cdata(ln)}]]></Line>' for i, ln in enumerate(rows))
+                + "</STContent></Routine>")
+    return (f'<AddOnInstructionDefinition Name={quoteattr(name)} Revision="1.0" ExecutePrescan="{"true" if scan else "false"}" '
             f'ExecutePostscan="false" ExecuteEnableInFalse="false" CreatedDate={quoteattr(now)} '
             f'CreatedBy="PLC_ST_Auto" EditedDate={quoteattr(now)} EditedBy="PLC_ST_Auto" '
             f'SoftwareRevision="v32.00"><Description><![CDATA[Converted from IEC FUNCTION_BLOCK {name}]]></Description>'
             f'<Parameters>{"".join(params)}</Parameters>'
             + (f'<LocalTags>{"".join(locs)}</LocalTags>' if locs else "")
-            + '<Routines><Routine Name="Logic" Type="ST"><STContent>' + "".join(lines)
-            + "</STContent></Routine></Routines></AddOnInstructionDefinition>")
+            + "<Routines>" + routine("Logic", pre + _body_lines(body)) + (routine("Prescan", scan) if scan else "")
+            + "</Routines></AddOnInstructionDefinition>")
 
 
 def to_l5x(src, project="PLC_ST_Auto"):
@@ -1091,7 +1255,8 @@ def to_l5x(src, project="PLC_ST_Auto"):
     now = datetime.now(timezone.utc).strftime("%a %b %d %H:%M:%S %Y")
     pous = split_pous(src) if _FUNCPOU.search(_views(src)[1]) else []
     fbs = _l5x_fbinfo(pous)
-    aois = [_l5x_aoi(p, fbs, now) for p in pous if p["kind"] == "fb"]
+    types = {n.lower(): f for n, f in _struct_defs(src)}
+    aois = [_l5x_aoi(p, fbs, now, types) for p in pous if p["kind"] == "fb"]
     body = _l5x_fbcalls(body, _l5x_instances(blocks, fbs, name), fbs, f"PROGRAM {name}")
     body = _l5x_arraycopy(body, blocks, name, _consts(blocks, name))
     o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
@@ -1104,6 +1269,11 @@ def to_l5x(src, project="PLC_ST_Auto"):
          f'<Program Use="Target" Name={quoteattr(name)} MainRoutineName="MainRoutine"><Tags>']
     consts = _consts(blocks, name)
     pre = ["// " + x for x in notes] + _temp_init(blocks, name, "Logix 區域標籤會保留上一次掃描的值", consts)
+    rows = _body_lines(body)
+    reset, left = _l5x_reset(blocks, name, types, fbs, consts)
+    if reset or left:                                   # 放在本體開頭的註解(現場假設等)之後
+        k = next((i for i, x in enumerate(_views(body)[0].split("\n")) if x.strip()), len(rows))
+        rows[k:k] = ["// " + _L5X_KEEP, "IF S:FS THEN", *("  " + x for x in reset), *(f"  // not reset here: {x}" for x in left), "END_IF;"]
     for kind, decls in blocks:
         usage = {"VAR_INPUT": "Input", "VAR_OUTPUT": "Output", "VAR_IN_OUT": "InOut"}.get(kind, "Local")
         const = "CONSTANT" in kind.mods
@@ -1116,6 +1286,7 @@ def to_l5x(src, project="PLC_ST_Auto"):
                 elem = t
                 if len(rs) > 3 or any(lo != 0 for lo, _ in rs):
                     raise STError(f"export l5x: 標籤 {n} 陣列須 ≤3 維且下界為 0(Logix 陣列從 0 起算)")
+                rs = _l5x_dims(rs, t)
                 # Tag 的 Dimensions 以空白分隔(例 "2 3");尚未以 Studio 5000 實機匯入確認,見 docs/test_report_M29.md
                 dimattr = ' Dimensions="' + " ".join(str(hi + 1) for _, hi in rs) + '"'
             t = _strn(t, "l5x")
@@ -1136,14 +1307,14 @@ def to_l5x(src, project="PLC_ST_Auto"):
                     f'Usage={quoteattr(usage)} Constant="{"true" if const else "false"}" ExternalAccess="Read/Write"')
             o.append(head + (f">{desc}{data or ''}</Tag>" if desc or data else "/>"))
     o += ["</Tags><Routines>", '<Routine Name="MainRoutine" Type="ST"><STContent>']
-    for i, line in enumerate(pre + body.splitlines()):
-        o.append(f'<Line Number="{i}"><![CDATA[{line.replace("]]>", "]]]]><![CDATA[>")}]]></Line>')
+    for i, line in enumerate(pre + rows):
+        o.append(f'<Line Number="{i}"><![CDATA[{_cdata(line)}]]></Line>')
     o += ["</STContent></Routine></Routines></Program></Programs></Controller></RSLogix5000Content>", ""]
     return "\n".join(o)
 
 
 _MELSEC_TYPE = {"BOOL": "Bit", "SINT": "Word [Signed]", "INT": "Word [Signed]", "DINT": "Double Word [Signed]",
-                "LINT": "Double Word [Signed]", "USINT": "Word [Unsigned]/Bit String [16-bit]",
+                "USINT": "Word [Unsigned]/Bit String [16-bit]",
                 "UINT": "Word [Unsigned]/Bit String [16-bit]", "UDINT": "Double Word [Unsigned]/Bit String [32-bit]",
                 "BYTE": "Word [Unsigned]/Bit String [16-bit]", "WORD": "Word [Unsigned]/Bit String [16-bit]",
                 "DWORD": "Double Word [Unsigned]/Bit String [32-bit]", "REAL": "FLOAT (Single Precision)",
@@ -1314,8 +1485,8 @@ _GLOBAL_REASON = {
 
 # 各格式沒有對應的日期時間 / 字元型別(TC6 v2.01 無 LTIME,以 derived 輸出,匯入端需支援 LTIME)
 _NO_TYPES = {
-    "l5x": ("TOD", "TIME_OF_DAY", "DATE", "DT", "DATE_AND_TIME", "LTIME", "WSTRING", "CHAR"),
-    "gxworks": ("TOD", "TIME_OF_DAY", "DATE", "DT", "DATE_AND_TIME", "LTIME", "CHAR"),
+    "l5x": ("TOD", "TIME_OF_DAY", "DATE", "DT", "DATE_AND_TIME", "LTIME", "WSTRING", "CHAR", "LWORD", "ULINT"),
+    "gxworks": ("TOD", "TIME_OF_DAY", "DATE", "DT", "DATE_AND_TIME", "LTIME", "CHAR", "LINT", "ULINT", "LWORD"),
     "sysmac": ("LTIME", "CHAR"),
 }
 
@@ -1350,12 +1521,88 @@ def _carry_assumptions(src, fmt="plcopen"):
     return src[:prog] + "\n" + comment_block(out) + "\n" + src[prog:]
 
 
+# 匯出卡片:格式 → (顯示名稱, 廠牌/軟體, 方言警告所用 profile)
+EXPORT_CARDS = (
+    ("plcopen", "PLCopen XML", "CODESYS / TwinCAT / 通用 TC6", "codesys"),
+    ("scl", "Siemens SCL", "TIA Portal(S7-1200/1500)", "siemens-s7-1500"),
+    ("l5x", "Rockwell L5X", "Studio 5000 Logix Designer", "rockwell"),
+    ("gxworks", "Mitsubishi GX Works3", "MELSEC iQ-R / iQ-F", "mitsubishi"),
+    ("sysmac", "Omron Sysmac Studio", "NJ / NX 系列", "omron"),
+    ("st", "純 ST", "任何 IEC 61131-3 編輯器", None),
+)
+
+
+def _norm_calls(src, fmt):
+    """F2:虛擬 PLC 接受 IEC 的位置引數與不照順序的具名引數,目標軟體比較嚴格 → 匯出前統一寫法(沒有這類呼叫時原文不變):
+    - FB 呼叫的位置引數補上參數名稱(`t(TRUE, T#2s)` → `t(IN := TRUE, PT := T#2s)`)
+    - GX Works3 / Logix 的標準函式只有位置引數 → 具名引數依 IEC 順序改成位置引數(只去掉名稱會讓上下限對調)"""
+    from .interpreter import FB_TYPES, FUNCS, _order_args
+    nocom, masked = _views(src)
+    user = {p["name"].lower(): [n for k, d in p["blocks"] if k in ("VAR_INPUT", "VAR_IN_OUT") for n, _, _ in d]
+            for p in split_pous(src) if p["kind"] == "fb"}
+    glob = global_blocks(src)
+
+    def rewrite(text, inst):
+        nc, mk = _views(text)
+        out, pos = [], 0
+        for m in re.finditer(r"(?<![\w.#])(\w+)\s*(\[(?:[^\[\]]|\[[^\[\]]*\])*\])?\s*\(", mk):
+            params = inst.get(m.group(1).lower())
+            std = params is None and not m.group(2) and fmt in ("gxworks", "l5x") and m.group(1).upper() in FUNCS
+            if m.start() < pos or not (params or std):
+                continue
+            depth, j = 1, m.end()
+            while j < len(mk) and depth:
+                depth += (mk[j] == "(") - (mk[j] == ")")
+                j += 1
+            args = []
+            for a in _split_top(nc[m.end():j - 1]):
+                mm = re.fullmatch(r"\s*(\w+)\s*(:=|=>)(.*)", a, re.S)
+                args.append((mm.group(1), mm.group(2), mm.group(3).strip()) if mm else (None, ":=", a.strip()))
+            named = [a[0] for a in args]
+            if (params and all(named)) or (std and not any(named)):
+                continue                                    # 不必改:裡層的呼叫由後面的比對處理
+            if std:
+                args = [(None, op, v) for _, op, v in _order_args(m.group(1).upper(), args)]
+            else:
+                order = iter(params)
+                args = [(n or next(order, None), op, v) for n, op, v in args]
+            txt = ", ".join((f"{n} {op} " if n else "") + rewrite(v, inst) for n, op, v in args)
+            out.append(text[pos:m.end()] + txt + ")")
+            pos = j
+        return "".join(out) + text[pos:]
+    out, pos = [], 0
+    for m in _POU.finditer(masked):
+        i0, i1 = m.span(3)
+        blocks, last = _blocks(nocom, masked, i0, i1)
+        inst = {}
+        for _, decls in glob + blocks:
+            for n, t, _ in decls:
+                arr = re.match(r"(?is)ARRAY\s*\[.*\]\s*OF\s+(\w+)\s*$", t)
+                elem = arr.group(1) if arr else t.strip()
+                ins = list(FB_TYPES[elem.upper()].inputs_t) if elem.upper() in FB_TYPES else user.get(elem.lower())
+                if ins is not None:
+                    inst[n.lower()] = ins
+                else:
+                    inst.pop(n.lower(), None)
+        out += [src[pos:last], rewrite(src[last:i1], inst)]
+        pos = i1
+    return "".join(out) + src[pos:]
+
+
 def export(src, fmt):
+    from .parser import parse
     from .workspace import normalize
+    parse(src)  # 語法錯誤直接丟 STError(同匯出卡片),不輸出看起來正常的壞檔
+    if fmt in ("plcopen", "l5x"):
+        src = xml_safe(src)
     src = normalize(src)  # E8a:PROGRAM 在前、被呼叫的 FB / TYPE 在後時依相依順序重排(TIA 等要求先定義);順序正確時原文不變
     masked = _views(src)[1]
     if fmt in _NO_TYPES:
         m = re.search(r":\s*(?:ARRAY\s*\[[^\]]*\]\s*OF\s*)?(" + "|".join(_NO_TYPES[fmt]) + r")\b", masked, re.I)
+        if m and m.group(1).upper() in ("LINT", "ULINT", "LWORD"):
+            raise STError(f"export {fmt}: 型別 {m.group(1).upper()} 在此平台沒有對應("
+                          + ("GX Works3 沒有 64 位元整數 / 位元字串" if fmt == "gxworks" else "Logix 的 64 位元型別只有 LINT(有號)")
+                          + "),直接改成較短的型別會截斷數值;請改用 DINT / LREAL 或拆成兩個變數,或改用 plcopen / scl / st")
         if m:
             raise STError(f"export {fmt}: 型別 {m.group(1).upper()} 在此平台沒有對應"
                           "(Logix / GX Works3 沒有 TOD/DATE/DT/LTIME;Sysmac 的 TIME 已是 64 位元 ns,沒有 LTIME),"
@@ -1378,6 +1625,8 @@ def export(src, fmt):
     if fmt == "l5x" and _FUNCONLY.search(masked):
         raise STError("export l5x: 含自訂 FUNCTION;Logix 無可在運算式中呼叫的使用者函式,尚未支援"
                       "(可改寫為 FUNCTION_BLOCK 以 Add-On Instruction 匯出,或改用 plcopen / scl / st)")
+    if fmt != "st":
+        src = _norm_calls(src, fmt)
     if fmt in _CARRY:
         src = _carry_assumptions(src, fmt)
     try:

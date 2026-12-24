@@ -18,7 +18,7 @@ const TANK_ST = rd('examples/rack/tank_s7_1200.st'), TANK_CSV = rd('examples/rac
   const b = await chromium.launch();
   const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const pg = await ctx.newPage();
-  const errs = []; pg.on('pageerror', e => errs.push(String(e)));
+  const errs = []; pg.on('pageerror', e => errs.push(String(e))); pg.on('dialog', d => d.accept());  // F2:取代自己設定的機架前會先確認
   const res = []; const ok = (n, c, d = '') => { res.push({ name: n, pass: !!c, detail: d }); console.log((c ? 'PASS ' : 'FAIL ') + n + (d ? '  [' + d + ']' : '')); };
   const clearToasts = p => p.evaluate(() => { document.getElementById('toasts').innerHTML = ''; });
   // 頁面本身不捲動(頁籤欄內捲動):比視窗高的卡片先暫時把視窗拉高再截圖,截完還原

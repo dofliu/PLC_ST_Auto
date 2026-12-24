@@ -1,6 +1,8 @@
 # PLC ST Auto 使用者操作手冊
 
-適用版本:1.0.0rc1(`plc-st --version`、Web UI「設定」頁「關於」卡片可查詢)· 撰寫日期:2026-12-07 · 逐節稽核:2026-12-18(階段 E 全部功能、截圖更新)
+[English version](user_manual_en.md)(內容相同;兩份由 `tools/manual_sync.py` 檢查同步)
+
+適用版本:1.0.0rc1(`plc-st --version`、Web UI「設定」頁「關於」卡片可查詢)· 撰寫日期:2026-12-07 · 逐節稽核:2026-12-18 · 最近更新:2026-12-23(完整功能測試後修訂)
 
 **依功能找章節**:見 [2.1 功能索引](#21-功能索引依功能找章節)(每個功能的 Web UI 位置、指令列與章節)。
 
@@ -16,7 +18,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 > - 產生的程式**一定要由人審查**,並在廠牌官方工程軟體編譯、在實機或廠牌模擬器上測試後才能上線。本工具的虛擬 PLC 與檢查器
 >   是開發輔助,**目前尚未在任何實體 PLC 上驗證過匯入結果**(待驗證項目整理在 `docs/hardware_validation_checklist.md`)。
 > - 方言警告是保守的啟發式規則,「沒有警告」**不代表**目標 IDE 一定能編譯。
-> - Web UI **沒有登入驗證**,只應在本機或可信任的網路使用。
+> - Web UI **沒有登入驗證**,只應在本機或可信任的網路使用(其他網站的網頁送來的請求會被拒絕,見 [1.3](#13-確認安裝))。
 > - **非安全等級(Non-Safety-Rated)控制邏輯**:本工具產生的是一般控制程式,不是安全等級程式。急停與高風險保護必須實作在
 >   認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援。
 >   「靜態檢查 0 錯、情境全部通過」**不代表**可直接用於實機(工控安全檢查見 [6.1](#61-工控安全檢查safety))。
@@ -52,7 +54,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
     - [16.1 客戶需求 → AI 草稿 → 逐題回答](#161-客戶需求--ai-草稿--逐題回答) · [16.2 人工整理與簽核](#162-人工整理與簽核) · [16.3 依單元建立工作區、逐一驗證](#163-依單元建立工作區逐一驗證) · [16.4 規格能抓到哪些錯誤](#164-規格能抓到哪些錯誤) · [16.5 機架模擬與匯出](#165-機架模擬與匯出)
 17. [疑難排解](#17-疑難排解)
 18. [附錄:檔案格式與快捷鍵](#18-附錄檔案格式與快捷鍵)
-    - [18.1 點位表 CSV](#181-點位表-csv) · [18.2 情境 JSON](#182-情境-json) · [18.3 快捷鍵](#183-快捷鍵)
+    - [18.1 點位表 CSV](#181-點位表-csv) · [18.2 情境 JSON](#182-情境-json) · [18.3 快捷鍵](#183-快捷鍵) · [18.4 介面用語中英對照](#184-介面用語中英對照)
 
 ---
 
@@ -81,10 +83,16 @@ docker run --rm -p 127.0.0.1:8765:8765 -e OPENAI_API_KEY plc-st   # 伺服器端
 
 ### 1.3 確認安裝
 ```
-python tools/check_install.py --bin <venv>/bin/plc-st     # 在 repo 外驗證安裝版(13 項)
-python tools/check_install.py --url http://127.0.0.1:8765 # 驗證執行中的 Web 服務(5 項)
+python tools/check_install.py --bin <venv>/bin/plc-st     # 在 repo 外驗證安裝版
+python tools/check_install.py --url http://127.0.0.1:8765 # 驗證執行中的 Web 服務
 ```
 `serve` 預設只聽 `127.0.0.1`;`--host 0.0.0.0` 會對外開放並印出「無登入驗證」警告,只在容器或可信任網路使用。
+
+**只服務自己的頁面**:其他網站的網頁對本機伺服器送出的請求(瀏覽器會帶不同的 `Origin`)、把別的網域名稱指到本機的請求,一律回 HTTP 403。
+經反向代理或開發環境的轉址服務開啟時,用 `--allow-host` 放行那個主機名稱(可重複):
+```
+plc-st serve --allow-host plc.example.com
+```
 
 ---
 
@@ -102,8 +110,8 @@ python tools/check_install.py --url http://127.0.0.1:8765 # 驗證執行中的 W
 | ⑥ | 問題 / 輸出 | 檢查結果(錯誤 / 警告數)與問題清單,點一行就跳到程式該行 |
 
 ④ 與 ⑤ 中間的分欄把手可拖曳(或聚焦後用 ←/→,雙擊還原)。介面會在瀏覽器記住 provider、model、Base URL、修正輪數、Profile、模擬參數、
-分欄寬度與程式碼草稿,以及控制規格、多 POU 工作區、機架組態、波形的釘選與假設檢核卡的勾選;**API Key 一律不儲存**
-(「設定」頁「介面記憶」卡片可取消「記住程式碼草稿」—— 控制規格與工作區也會立即清掉 —— 或「清除記憶」)。
+分欄寬度與程式碼草稿、需求文字、點位表,以及控制規格、多 POU 工作區、機架組態、波形的釘選與假設檢核卡的勾選;**API Key 一律不儲存**
+(「設定」頁「介面記憶」卡片可取消「記住程式碼草稿」—— 需求文字、點位表、控制規格與工作區也會立即清掉 —— 或「清除記憶」)。
 
 **各頁籤的卡片**(由上而下;連結為本手冊的章節):
 
@@ -118,7 +126,7 @@ python tools/check_install.py --url http://127.0.0.1:8765 # 驗證執行中的 W
 | **設定** | **LLM 設定**:Provider、Model、API Key、Base URL、自動修正輪數、最大輸出 tokens、輸入 / 輸出單價([第 4 節](#4-步驟二設定-llm)) · **介面記憶** · **關於**(版本) |
 
 ### 2.1 功能索引(依功能找章節)
-v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標 E1–E12 的是 v1.0 衝刺階段 E 新增的功能):
+v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標 E1–E17 的是 v1.0 衝刺階段 E 新增的功能):
 
 | 功能 | Web UI 位置 | 指令列 | 手冊 |
 |---|---|---|---|
@@ -161,7 +169,7 @@ v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標
 
 1. **需求文字**:直接打字,或按「選擇檔案」上傳 `.txt` / `.md`(本例上傳 `requirement.md`)。
    寫清楚輸入/輸出名稱、互鎖與安全條件、時間值、上電行為;越具體,LLM 越不需要猜。
-2. **點位表 CSV**:貼上或上傳(本例 `points.csv`)。右下方會即時預覽每一列的方向、位址與錯誤,並統計輸入/輸出數量。
+2. **點位表 CSV**:貼上(可直接從 Excel 複製表格)或上傳(本例 `points.csv`)。右下方會即時預覽每一列的方向、位址與錯誤,並統計輸入/輸出數量。
 3. 需要時可按「**點位表 → VAR 宣告**」把點位表直接轉成宣告貼到編輯器,或在「匯出標籤表」選廠牌下載標籤表(見 [9.3](#93-點位表--各廠牌標籤表))。
 
 卡片右上角的「單一程式 / 多 POU 工作區」:一般程式用「單一程式」(本章的例子);多軸、多泵這類大型設備可切到「多 POU 工作區」,
@@ -169,7 +177,7 @@ v1.0 的每個功能在 Web UI 的位置、對應的指令列與詳細說明(標
 
 ![需求與點位表](screenshots/D2/01_requirement_tags.png)
 
-點位表格式(第一列為表頭):
+點位表格式(第一列為表頭;分隔符號可以是逗號、TAB 或分號,依表頭自動判斷):
 ```
 name,type,direction,init,comment,address
 fwd_btn,BOOL,IN,,正轉按鈕,
@@ -180,6 +188,8 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
   `safety`(`none` / `backup` / `hardwired`)。有填時 VAR 宣告與各廠牌標籤表的註解會帶上 `[NC; TRUE=未按下; 斷線=FALSE; 安全=hardwired]`,
   並可用控制規格檢查極性(見 [6.4](#64-控制規格檢查spec));沒有這些欄位的舊點位表照常可用。
 - 點位預覽的「說明」欄會一併顯示接線極性。已經有控制規格時,「規格」頁的「點位表 → 產生頁」可直接帶入(見 [6.5](#65-ai-規格訪談從客戶需求開始))。
+- 檔案編碼:UTF-8、有 BOM 的 UTF-16、**Big5** 都能讀(繁體中文 Windows 的 Excel「CSV(逗號分隔)」存出來是 Big5);不是文字的檔案會說明,不會顯示亂碼。
+- 名稱是 ST 保留字(例 `IF`)→ 錯誤;型別不是標準 IEC 型別(例 `INTT`)→ 提醒(可能是打錯字,也可能是程式裡自訂的 TYPE)。
 - 註解裡有半形逗號時請用雙引號包起來,例如 `stop,BOOL,IN,,"停止按鈕(NC,紅色)"`。沒加引號時點位預覽會標示「✘ 1 處錯誤」,
   並指出是哪一欄多了逗號、附上加好引號的整列可直接複製。
 - **點位表有錯誤時按「產生 ST」不會呼叫 LLM**:產生頁會列出每一處錯誤(行號 + 原因),選取點位表中出錯的那一行並把預覽捲到錯誤列;
@@ -201,7 +211,10 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 | `ollama` | 不需要 | `llama3.1` | 本機模型,Base URL 預設 `http://localhost:11434` |
 | `mock` | 不需要 | `demo` | **離線示範**,不是真的 LLM:依點位表產生簡單自保持程式,初稿故意少一個宣告以展示修正流程 |
 
-- API Key 只送到你自己啟動的本機伺服器,不會存在瀏覽器;錯誤訊息也不會帶出金鑰。
+- API Key 只送到你自己啟動的本機伺服器,不會存在瀏覽器;錯誤訊息也不會帶出金鑰。切換 Provider 時,金鑰、Model 與 Base URL 會換成那一家填過的值(沒填過就是空白),
+  不會把上一家的金鑰送到另一家;切回去時還原(只留在這個頁面,重新整理後要再填金鑰)。「文件」頁的 Embedder 與 Embedding API Key 也一樣。
+- **自訂 Base URL**:要以 `http://` 或 `https://` 開頭,並在「API Key」欄填入該服務自己的金鑰(不需要金鑰的本機服務可填任意文字)。
+  伺服器環境變數的金鑰只會送到官方網址 —— 否則任何連得到伺服器的人都能填自己的網址把金鑰要走。
 - 「自動修正輪數」(預設 3):檢查或情境不通過時,把錯誤回饋給 LLM 再改的最多次數,0 表示只產生初稿。
 - 「最大輸出 tokens」(空白 = 預設):LLM 單次回應的輸出上限。Claude 預設 16384(v1.0.0rc1 以前固定 4096,約 200 行以上的程式會被截斷;2026-12-18 起由 8192 調高,多狀態機程式在 claude-haiku-5-5 仍會被 8192 截斷);
   OpenAI / Gemini / Ollama 預設沿用服務端設定。回應因達到上限被截斷時,產生頁會直接說明(例:`stop_reason=max_tokens … max_tokens=16384`)
@@ -218,20 +231,23 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 
 - **使用控制規格**(「規格」頁有規格時出現,E16):勾選後 prompt 帶入設定值、接線極性、互鎖與安全責任,每一輪除了靜態檢查也核對程式與規格一致、
   互鎖在每個掃描週期成立,程式檔頭附上規格的極性與簽核狀態。旁邊顯示單元、完整度、簽核狀態與規格雜湊;規格有錯誤時不會呼叫 LLM(見 [6.5](#65-ai-規格訪談從客戶需求開始))。
+- **點位表**(沒有使用控制規格時):每一輪都核對程式是否照點位表宣告。漏掉的點位、改了的名稱、不同的型別 / 位址 / 常數值是錯誤,會要求 LLM 改回來;
+  點位表沒寫位址、程式自己加了位址時是警告,請對照接線確認。
 - **使用 RAG 文件檢索**:勾選後,會從「文件」頁建立的索引取出相關片段放進 prompt(見 [第 11 節](#11-rag-文件庫))。
 - **以「測試」頁情境驗證並修正**(預設勾選):靜態檢查通過後,再用「測試」頁目前的情境在虛擬 PLC 跑一次,不符的步驟也回饋給 LLM 修正。
   第一次產生時測試頁通常還是內建的馬達範例情境;如果情境直接設定/比對的變數(不含 `t.Q` 這類 FB 成員)**既不在點位表、也沒出現在需求文字**,
   系統會自動略過情境驗證並在按鈕旁說明(例:「已略過情境驗證:情境變數 start, motor 不在點位表也不在需求文字」),
   避免修正輪被不相干的情境耗掉。要用情境驗證,請先到「測試」頁載入這個程式的情境(見 [8.3](#83-產生時用情境驗證))。
+  情境 JSON 本身有錯(少括號、不變式語法錯誤……)時直接說明,不會呼叫 LLM。
 
-產生過程以串流顯示在「**產生流程**」時間軸:每完成一輪就更新編輯器、錯誤標記與狀態列,進行中可按「■ 停止」(已完成的輪次會保留)。
+產生過程以串流顯示在「**產生流程**」時間軸:每完成一輪就更新編輯器、錯誤標記與狀態列,進行中可按「■ 停止」(已完成的輪次會保留;正在進行的那一次呼叫服務端仍會算完並計費,之後不再送出)。
 
 ![產生流程時間軸](screenshots/D2/03_generate_timeline.png)
 
 時間軸怎麼讀:
 - 每一列是一輪(初稿、第 1 輪修正…),顯示 ✔ 通過或 ✘ 錯誤數、耗時、行數,以及該輪的錯誤內容。
 - 「**差異**」顯示這一輪相對上一輪改了哪些行(綠色為新增);「**套用**」把那一輪的程式碼放回編輯器。
-- 最後的程式碼會自動放進左側編輯器。
+- 最後的程式碼會自動放進左側編輯器。編輯器裡原本有你自己寫或改過的程式時,時間軸標頭會出現「**還原原本的程式**」,按下就換回來(工作區合併後也有)。
 
 > **截圖說明**:為了讓畫面可重現,本手冊第 5、8.3 節截圖中的 LLM 回應來自 `tests/ui_d2.js` 的本機固定回應端點
 > (Model 顯示為 `demo-fixed-reply`,內容為題庫參考解,初稿故意少宣告 `coast : TOF`)。真實模型的輸出每次都不同,
@@ -302,7 +318,7 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
    ![工作區分頁(載入範例)](screenshots/e8b/01_ws_example.png)
 
 2. **POU 分頁列**:每個分頁顯示種類(`TYPE` / `FB` / `FC` / `PRG`)、名稱與狀態(`○` 未驗證、`⟳` 進行中、`✔` 已驗證、`✘` 驗證未通過)。
-   右側選種類後按 **新增 POU**(TYPE 放最前面、FB / FUNCTION 放在 PROGRAM 之前);分頁內可改種類與名稱(必須是識別字、不可重複)、
+   右側選種類後按 **新增 POU**(TYPE 放最前面、FB / FUNCTION 放在 PROGRAM 之前);分頁內可改種類與名稱(必須是識別字、不可重複,也不可以是保留字或與標準型別 / 功能塊同名,例 `IF`、`TON`)、
    `↑` / `↓` 調整順序、刪除。**分頁順序就是產生順序**:被呼叫的 POU 要在前面,**PROGRAM 只能有一個且固定在最後**。
 3. 每個分頁的內容:
    | 欄位 | 說明 |
@@ -312,7 +328,7 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
    | 程式碼 | 只放這個 POU;LLM 每一輪的結果即時顯示在這裡(不會改動左側編輯器)。TYPE 的名稱請填區塊內任一個型別名稱 |
    | 單元情境 / 整合情境 | 選用,格式同「測試」頁情境 JSON。FB / FUNCTION 為**單元情境**(set / expect 直接用參數名稱,下方晶片列出參數,點一下插入名稱);PROGRAM 為**整合情境**(在主程式 + 前面已驗證的 POU 上執行,可含設備回授規則)。可先在「測試」頁用表格編輯,再按 **從「測試」頁複製** |
 4. 按「LLM 產生」卡片的 **逐一產生 / 驗證**:依分頁順序處理每個尚未驗證的 POU —— 需求 → LLM 產生(含修正輪,情境不符的步驟也回饋修正);
-   既有程式碼 → 只做 check + 情境。**任何一個 POU 未通過就停在那個分頁**,列出問題(點有行號的問題會選取 POU 程式碼該行),後面的 POU 不處理;
+   既有程式碼 → 只做 check + 情境。**任何一個 POU 未通過就停在那個分頁**,列出問題(點有行號的問題會選取 POU 程式碼該行),後面的 POU 不處理;用到排在後面的 POU 時會直接說要調整順序;
    也可以只按分頁內的 **產生此 POU / 驗證此 POU**(前面的 POU 必須已驗證)。產生中可按「停止」,已驗證的 POU 保留。
 
    ![FB 單元情境不符,停在 FB 分頁](screenshots/e8b/03_ws_fail.png)
@@ -330,7 +346,7 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 
 - **變更後重新驗證**:改了某個 POU(名稱、種類、需求、程式碼、情境、順序),或**重新產生**一個已驗證的 POU(「產生此 POU」會換掉程式碼),
   它與**後面所有 POU** 都回到未驗證(後面的 POU 是以前面的已驗證版本為前提;重新產生途中失敗或按「停止」也一樣);
-  變更廠牌 Profile 時全部回到未驗證。再按「逐一產生 / 驗證」會從**第一個未驗證的 POU 起把後面全部重跑**(前面已驗證的略過,不重複花 LLM 費用)。
+  變更廠牌 Profile 時全部回到未驗證;主程式由 LLM 產生時,改了點位表也要重新產生主程式。再按「逐一產生 / 驗證」會從**第一個未驗證的 POU 起把後面全部重跑**(前面已驗證的略過,不重複花 LLM 費用)。
 - 「停止」:中止目前的 LLM 呼叫或驗證,**不會自動合併**,編輯器保持原樣。工作區某個 POU 的時間軸「套用」只會放回那個 POU
   (POU 已刪除或已切回單一程式時只提示,不會覆蓋編輯器)。
 - 點位表只提供給 PROGRAM(FB 的 I/O 一律走參數)。工作區(模式、分頁、需求、程式碼、情境與驗證狀態)記在這台瀏覽器,
@@ -398,16 +414,18 @@ plc-st workspace examples/workspace/tank_ws.json -o tank.st
 
 編輯器在輸入後會自動檢查;也可按「靜態檢查」或 `Ctrl`+`Shift`+`Enter`。結果顯示在狀態列(例:✔ 檢查 0 錯 / 2 警告)與底部「問題 / 輸出」,點一行就跳到該行。
 
-檢查內容:語法、未宣告變數、型別不符、寫入 `VAR_INPUT` 或常數、FB 呼叫參數、陣列索引越界(常數)、整數初值超出範圍、
-直接位址大小/重疊,以及依 Profile 的型別限制與**方言警告**。
+檢查內容:語法、未宣告變數、型別不符(指派、宣告初值、FB / FUNCTION 引數、比較與運算;`start AND level` 這種 BOOL 與數值混用也算,少寫了比較)、寫入 `VAR_INPUT`、常數或 FB 的輸出、
+FB 呼叫參數、陣列索引越界(常數)與上下界、整數初值超出範圍、直接位址大小/重疊,以及依 Profile 的型別限制與**方言警告**。
+可能遺失資料但各廠牌大多接受的寫法只列**警告**:較大的整數指派給較小的型別(`INT := DINT`,請改用 `DINT_TO_INT`)、放不下的常數、在 `FOR` 迴圈內改寫迴圈變數、
+`TIME` 直接和數字比較(`t.ET > 500`,請寫 `T#500ms`)。Profile 為 `rockwell` 時,`PT := 毫秒變數(DINT)` 與時間和數字比較是正常寫法,不報。
 **PROGRAM 標頭與 END_PROGRAM 要成對**:有 `END_PROGRAM` 卻沒有 `PROGRAM <名稱>`(或反過來)→ 語法錯誤,產生時回饋 LLM 補上(2026-12-19 使用者實測 `gpt-5.4-mini` 有 6 題漏寫標頭,原本檢查通過、匯出才失敗);只有 VAR + 敘述的片段仍可模擬,但無法匯出,LLM 產生時也算錯誤。
 **輸出位址重疊**:兩個位址重疊的 `%Q` 變數都被程式寫入(例 `Q_Pump2 AT %QX0.1` 與 `Q_State AT %QW0`,寫 `Q_State := 90` 會把
 Q_Pump2 的實際輸出改成 TRUE)→ **錯誤**,產生時回饋 LLM 修正;狀態字這類內部值請放 `%M` 或一般變數。只讀回整個輸出位元組、
-`%M` 的刻意共用(見 7 節共用記憶體)不受影響。
+`%M` 的刻意共用(兩個變數用重疊的 `%M` 位址,[7.1](#71-互動模擬) 的 I/O 面板會標示共用)不受影響。
 
 ![Rockwell profile 方言警告](screenshots/D2/04_check_profile.png)
 
-上圖把頂列 Profile 切到 `rockwell`:同一支程式出現 2 個方言警告(Logix 沒有 IEC `TOF` 功能塊,要改用 `TIMER` 標籤 + `TOFR` 指令;
+上圖把頂列 Profile 切到 `rockwell`:同一支程式出現 2 個方言警告(Logix 沒有 IEC `TOF` 功能塊,要改用 `FBD_TIMER` 標籤 + `TOFR` 指令;
 Logix 沒有 `T#` 時間常數)。切回 `siemens-s7-1200` 則 0 錯 0 警告。
 
 | Profile | 用途 |
@@ -424,6 +442,10 @@ Logix 沒有 `T#` 時間常數)。切回 `siemens-s7-1200` 則 0 錯 0 警告。
 **可攜性警告(所有 Profile 都會出現)**:例如 `END_IF without ';'`。IEC 61131-3 規定每個敘述(包含 IF/CASE/FOR/WHILE/REPEAT)都以 `;` 結尾;
 CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM 常省略這個分號(見 [14.3](#143-真實模型產生範例bm-02--gpt-5-mini)),看到警告請補上 `END_IF;`。
 其他同類警告:變數名稱是 IEC 關鍵字(`step`、`r_edge`)、與 OpenPLC 標準庫 FB 同名(`integral`、`pid`)等。
+
+**支援的寫法(與 IEC / matiec 一致)**:FB 可用位置引數 `t(TRUE, T#2s)`、宣告時給輸入初值 `t : TON := (PT := T#2s);`,標準函式可用具名引數且順序不拘
+(`LIMIT(IN := x, MN := 0, MX := 10)`,名稱寫錯會報錯),整個 `STRUCT` 可以當 FB / FUNCTION 的引數(型別要相同),迴圈可用 `EXIT` 與 `CONTINUE`,`&` 等於 `AND`。
+`ARRAY OF STRUCT` 整個當引數還不支援,請改傳單一元素或用 `VAR_IN_OUT` 傳基本型別陣列。
 
 ### 6.1 工控安全檢查(safety:)
 
@@ -523,8 +545,9 @@ END_FOR;
   |---|---|
   | PLCopen XML | `<array><baseType><derived name="FB_Axis"/>`(TC6 XSD 通過;CODESYS / TwinCAT 支援 FB 實例陣列) |
   | Siemens SCL | **多重背景陣列**:`ax : ARRAY[1..4] OF "FB_Axis"` 放在 FB 的 Static 區,呼叫寫法不變;`ARRAY OF TON` → `ARRAY OF TON_TIME`。PROGRAM 轉成 FB + 背景 DB + OB(見 [9.1](#91-匯出卡片)) |
-  | Rockwell L5X | 自訂 FB 實例陣列 → **AOI 標籤陣列**,`ax[i](Go := x, Done => d)` 改寫為 `ax[i].Go := x;` / `FB_Cnt(ax[i]);` / `d := ax[i].Done;`;Logix 陣列從 0 起算,下界不是 0 時明確報錯。`ARRAY OF TON` 等標準 FB 陣列明確拒絕(Logix ST 沒有 IEC 計時器呼叫,需改成 `FBD_TIMER` 陣列 + `TONR`) |
+  | Rockwell L5X | 自訂 FB 實例陣列 → **AOI 標籤陣列**,`ax[i](Go := x, Done => d)` 改寫為 `ax[i].Go := x;` / `FB_Axis(ax[i]);` / `d := ax[i].Done;`;Logix 陣列從 0 起算,下界不是 0 時明確報錯。`ARRAY OF TON` 等標準 FB 陣列明確拒絕(Logix ST 沒有 IEC 計時器呼叫,需改成 `FBD_TIMER` 陣列 + `TONR`) |
   | GX Works3 / Sysmac | 明確拒絕(兩家的 FB 實例陣列寫法未經實機確認);請改成獨立實例(`tm_0`、`tm_1`…)或改用 PLCopen / SCL / ST |
+
   選擇 S7-1200/1500、Rockwell、Mitsubishi、Omron Profile 時,靜態檢查會在實例陣列的宣告行提示上述轉換。
   另外,IEC 第 2 版的編譯器(matiec / OpenPLC)**不支援** FB 實例陣列,需手動展開成獨立實例。
 
@@ -561,19 +584,22 @@ plc-st check examples/spec/water_tank.st --spec examples/spec/water_tank.spec.js
 ```
 
 `spec check` 列出:TBD 或沒有來源的數值、設定值沒有單位、BOOL 輸入沒有接點型式 / 沒寫 TRUE 代表什麼、NC 輸入沒寫斷線狀態、
-停止類輸入沒有安全等級、互鎖引用不存在的點位或語法錯誤、安全功能沒有責任歸屬、未回答的待確認問題、簽核狀態;
+停止類輸入沒有安全等級、互鎖引用不存在的點位、語法錯誤或結果不是 TRUE / FALSE(例 `level`、`pump AND LIMIT_SP`)、安全功能沒有責任歸屬、未回答的待確認問題、簽核狀態;
 以及名稱不是合法識別字或是保留字、位址與方向 / 型別矛盾、兩個點位用同一個位址、同一輸出由兩個單元驅動(雙線圈)、常數與點位同名(E16)、**同名點位在兩個單元寫了不同的位址**(同名 = 同一個點位;兩個不同的接點要取不同名稱,否則只會接到其中一個)。
 單元間訊號(其他單元輸出的同名點位)與 HMI / 內部訊號(`kind: "internal"`、沒有位址)沒有現場接線,不要求接點型式與斷線讀值。
+規格有錯誤時,`generate --spec`、`workspace`、`spec prompt`、`spec scenario` 會列出錯誤並 exit 1(不呼叫 LLM);`test --spec` 在互鎖有錯誤時也一樣,不會略過看不懂的互鎖後顯示 PASS。
 
 `check --spec`(訊息以 `spec[單元]:` 開頭)檢查:
 - 規格的點位都有宣告,型別相同(不同 → error),方向 / 位址不同 → warning;
-- 設定值與逾時常數:程式中同名常數的初值與規格不同 → error(`T#10m` 與 600 s 視為相同);沒有宣告 → warning(數值可能寫死在程式中);
+- 設定值與逾時常數:程式中同名常數的初值與規格不同 → error(`T#10m` 與 600 s 視為相同;初值可以是 `60.0 / 2.0`、`BASE * 2` 這類常數運算);沒有宣告 → warning(數值可能寫死在程式中);
 - **停止類輸入的極性**(error):NC 接點按下 / 斷線時為 FALSE,所以停止條件要寫 `NOT estop_ok`、自保持要寫 `AND estop_ok`;
-  NO 接點相反。只檢查兩種明確的結構:自保持指派 `out := (start OR out) AND …` 的 AND 項,以及 IF 中把輸出設回 FALSE(或狀態機回到初始狀態)
-  那個分支條件的 OR 項 —— 警示燈 `lamp := NOT estop_ok` 這類寫法不會報;
+  NO 接點相反。只檢查兩種明確的結構:自保持指派 `out := (start OR out) AND …` 的 AND 項(含 `NOT (stop OR …)` 這種整組反相),以及同一個 IF 中把輸出設回 FALSE
+  (或狀態機回到初始狀態)那個分支條件的 OR 項。跳脫時才亮的警示燈、失電煞車、故障狀態等輸入恢復正常才離開,這些正確寫法不會報;
+  其他寫法(停止與啟動分開兩個 IF、中間變數、RS 正反器、巢狀 IF、最後一行總閘門)**不在檢查範圍**,寫反了也不會報 —— 請用互鎖與情境測試把關;
 - **類比原始值直接和工程值設定值比較** → error(E17;規格的建議機架設定了量程與工程值時檢查):例 `ReturnWaterTemperature > COOLING_FAN_START_TEMP`,
   前者是模組的 0…27648,後者是 32 °C;訊息附換算式;
-- 標成 `hardwired` 的輸出(由安全繼電器驅動)被程式寫入 → error;責任為 `plc_backup` 的安全功能,其輸入在程式中沒有被讀取 → warning。
+- 標成 `hardwired` 的輸出(由安全繼電器驅動)被程式寫入 → error;責任為 `plc_backup` 的安全功能,其輸入在程式中沒有被讀取 → warning;
+- 規格有多個單元、程式裡只有其中幾個 → warning 列出沒有檢查到的單元(只想檢查一個單元請用 `--unit`,可寫單元名稱或它的 POU 名稱)。
 
 題庫 30 題參考解依點位表推定接點型式後 0 誤報;把接點型式反過來,11 個停止類輸入抓到 10 個(另 1 個是「循環停止」請求)。
 
@@ -636,6 +662,9 @@ plc-st hw check loop_rack.json          # 建議的機架(第 10 節)
 互鎖回答「確認」或「expr: NOT (pump AND low_level)」。「確認」只對當時題目上顯示的條件有效:LLM 之後改寫條件時,題目會換成新條件並要求重新回答);②有 `--provider` 時再請 LLM 依回答更新規格(增減點位、功能、新問題),一樣經過上表把關;
 ③保留原本的位址、題目與回答,重新規劃機架(使用中的模組留在原插槽,新模組加在後面,既有位址不會失效;不在機架上的位址列為提醒);④簽核一律移除(規格已改變)。實測紀錄見 `docs/test_report_E15.md`。
 
+回答檔 `--answers` 每行一題:`Q3: 回答`、`Q3 回答`、`- Q3:回答` 都可以(題號不分大小寫,也可用規格裡自訂的題號),同一行可寫多題,回答要分行時後面的行請縮排;`#` 開頭是註解。
+不屬於任何一題的行會列為「略過」。題目沒有題號、或兩個單元用了相同題號時,會自動編成不同的題號。
+
 寫回的原則(E16):**看得懂、而且只有一種解讀才寫** ——「大概 80 到 90」「待確認」「85 或 90」這類回答不寫入,列為「未採用」並說明原因;只寫「這次新增或文字有改變」的回答,先前的回答不會蓋掉你之後在表格改的數值;`--provider` 時 LLM 也不能更改或刪除人已確認的內容(列為「保留」)。
 
 **調整單元、建立工作區(E16)**:LLM 對單元的拆分每次可能不同,由人決定要不要合併;規格確定後可一次建立多 POU 工作區:
@@ -658,14 +687,14 @@ plc-st workspace loop_ws.json --provider openai --model gpt-5.4-mini -o loop.st
 2. **規劃摘要**:單元與功能、I/O 估算(含預留)、建議 S7-1200 機架、需由製程工程師提供的項目,以及「LLM 填了沒有來源的內容 → 已改回 TBD」清單。
 3. **待確認問題**:每題一個輸入框(<kbd>Enter</kbd> 跳下一題),回答格式同 `spec refine`;按 **帶入回答再整理** 後列出確定性寫回的項目、未採用的回答與原因,以及完整度變化。
    已在規格表格填好的欄位,對應的題目自動結案並標示「✔ 已由表格填寫」。
-   勾選「也請 LLM 依回答更新規格」時另外呼叫 LLM(同樣經來源把關,會花 token)。
+   勾選「也請 LLM 依回答更新規格」時另外呼叫 LLM(同樣經來源把關,會花 token)。AI 擬稿與整理期間規格頁會鎖定,完成後恢復。
 4. **完整度**:百分比、進度條與待補清單(錯誤 → 待補 → 警告 → 提醒),同 `plc-st spec check`。**點清單的項目**會切到編輯並聚焦對應的欄位或題目。
 5. **規格內容**:點位與接線極性、設定值、逾時、啟停順序、互鎖、安全功能與責任的表格。右上角切換「檢視 / 編輯」,檢視時按琥珀色的 **TBD** 直接進入該欄位:
    - 數值欄只填數字(單位在旁邊的欄位),填入後來源自動設為「使用者」;清空 = 改回 TBD。格式不對時紅框並說明,不會寫入規格。
    - 名稱在離開欄位時套用,同單元的互鎖條件、安全功能與題目一起改名;其他單元有同名點位(單元間訊號、共用輸入)時會詢問是否一起改。
    - 「實體」取消勾選 = HMI / 通訊 / 內部訊號,不佔 I/O 通道。增刪點位後規劃摘要會提示「點位已改變」,按「重新規劃機架」更新。
    - 每個單元可改名、指定 POU 名稱、「合併到…」其他單元或刪除;「↶ 復原」可逐步還原(包含刪除與合併)。
-   - 「JSON 編輯(進階)」可直接修改後「套用 JSON」。
+   - 「JSON 編輯(進階)」可直接修改後「套用 JSON」;還沒套用就按簽核、產生或下載時會先提醒(也可以「放棄修改」)。
 6. **簽核**:簽核人、日期 → 記錄規格雜湊;之後規格任何改變(表格編輯、再整理、套用 JSON、匯入)簽核即顯示 **簽核失效**,已簽核時再整理會先確認。
 7. **用規格產生**(規格有錯誤時停用;未達 100% 或未簽核會先提醒,TBD 的設定值宣告為 0 並標註,不會由 LLM 猜):
    - **產生此單元(單一程式)**:把需求、點位表、規格與情境骨架帶到「產生」「測試」頁並開始產生,效果同 `generate --spec`;會取代的內容先列出確認。
@@ -691,11 +720,12 @@ plc-st workspace loop_ws.json --provider openai --model gpt-5.4-mini -o loop.st
 
 ### 7.1 互動模擬
 在「**模擬**」頁:
-1. 設定「掃描週期 ms」(本例 100)。
-2. 按「**單步**」執行一個掃描週期,或「**執行**」連續掃描(速度 ×0.2 / ×1 / ×10)、「暫停」、「重設」(變數回初值)、
+1. 設定「掃描週期 ms」(本例 100;要填 1 以上的整數,空白、0 或負值會說明而不執行)。
+2. 按「**單步**」執行一個掃描週期,或「**執行**」連續掃描(速度 ×0.2 / ×1 / ×10,×1 依實際經過時間計算)、「暫停」、「重設」(變數回初值)、
    「**斷電重啟**」(暖啟動:`RETAIN` 變數保留,其餘回初值)。
 3. I/O 面板:BOOL 輸入是開關,輸出是燈號,數值直接顯示。切換或輸入的值先以**琥珀色外框**標示為待寫入,下一個掃描週期才生效(跟真的 PLC 一樣):
    執行中 = 下一個掃描週期、暫停時 = 按「單步」或「執行」之後、還沒開始模擬 = 立即單步一次;改回原值即取消。
+   整數輸入超出型別範圍(例 INT 填 70000)會說明可用範圍,不會寫入。REAL 計算溢位時顯示紅色的 `+∞` / `NaN`。
 
 ![互動模擬:正轉中按逆轉無效](screenshots/D2/05_sim_io.png)
 
@@ -722,7 +752,12 @@ plc-st workspace loop_ws.json --provider openai --model gpt-5.4-mini -o loop.st
 `fwd` 與 `rev` 從未同時為 TRUE。
 訊號多(例:20 個以上的 I/O)時,用波形上方的訊號列只看關注的幾條、把要對照的輸入與輸出釘選在一起,見 [7.4](#74-波形訊號篩選與釘選)。
 
-執行期錯誤(例如陣列越界、除以零)會停止模擬並在編輯器標出行號。
+事件的值依變數型別解析:`TRUE` / `FALSE`、`12`、`16#FF`、`1.5`、`T#5s`、列舉名稱、`'文字'`;看不懂的值(例 `TRUE;`)會指出是哪個變數、什麼型別,不會自動猜。
+
+執行期錯誤(例如陣列越界、除以零、迴圈超過 100,000 次)會停止模擬並在編輯器標出行號,錯誤發生在 `IF` / `CASE` / 迴圈條件時也一樣。
+
+**計時器依 PLC 時鐘計時**,和實機相同:同一個計時器在一個掃描週期內呼叫兩次,時間不會變兩倍;有幾個週期沒有呼叫(例如寫在 `CASE` 分支裡),
+下次呼叫時 `ET` 會一次補上經過的時間,可能立刻到期(見 [6.1](#61-工控安全檢查safety))。
 
 ### 7.3 長時程模擬(計時器快轉)
 保溫 2 h、冷卻 30 min、泵浦每 8 h 輪替這類程式,以 100 ms 掃描逐週期模擬要幾萬到幾十萬個週期,一般批次上限 5,000 週期(10 ms 掃描只有 50 秒)。
@@ -794,8 +829,9 @@ I/O 一多(分揀產線、多段輸送線常見 20 個以上),波形要上下捲
 
 - **組態**:CPU(插槽 1)、訊號板 SB、插槽 2–9 的下拉選單(型錄 S7-1200 全系列:CPU 13 種、擴充模組 18 種、訊號板 9 種);
   CPU 接不了的插槽自動停用(1211C 不能接、1212C 只到插槽 3)。「載入示範機架」= 原型組合;「試用:液位槽範例」另外把
-  `examples/rack/` 的點位表與程式放進「產生」頁與編輯器、Profile 改為 `siemens-s7-1200`(會先確認是否取代)。
-  展開「組態 JSON」可直接貼上 `plc-st hw check` 用的組態檔(含 `start` 自訂起始位址),或「下載 rack.json」給指令列使用;組態會記住。
+  `examples/rack/` 的點位表與程式放進「產生」頁與編輯器、Profile 改為 `siemens-s7-1200`。
+  展開「組態 JSON」可直接貼上 `plc-st hw check` 用的組態檔(含 `start` 自訂起始位址;先清空再貼也可以,清空時不會移除機架),或「下載 rack.json」給指令列使用;組態會記住。
+  自己設定過的機架,在載入示範、試用範例、清除機架或把 CPU 改回「(未設定)」之前都會先確認。
 - **機架圖**:H0 模組正視圖依型錄寬度左右相接,訊號板疊在 CPU 正面,模組下方標示插槽、型號與位址範圍(TIA Portal 預設配置;
   插槽 3–9 與類比模組為推定,待實機 HV-S11)。自行建模的示意外觀,不是廠商照片、不含商標。縮放鈕可放大 / 縮小 / 符合寬度;
   手機或窄欄時機架在框內左右捲動。
@@ -845,7 +881,7 @@ S7-1200 類比模組把訊號換成 16 位元**原始值**:電流 0 / 4–20 mA 
     "AI.1": "4-20mA"}}
   ```
   `range` 為該模組可選的量程(`plc-st hw show "SM 1231 AI4"` 列出;寫 `4–20 mA`、`+-10V` 也認得),`scale` = 額定範圍對應的工程值
-  [下限, 上限](同 S7 的 `NORM_X` + `SCALE_X`),`unit` 為工程單位。量程不在模組清單 → 組態錯誤(該通道先用預設量程)、
+  [下限, 上限] (同 S7 的 `NORM_X` + `SCALE_X`),`unit` 為工程單位。量程不在模組清單 → 組態錯誤(該通道先用預設量程)、
   通道不存在 → 錯誤;SM 1231 / SM 1234 的電壓 / 電流每 2 通道一組選擇,同組不同 → 警告。CPU 內建類比也能寫(`"cpu": {"model": …, "analog": …}`)。
   「載入示範機架」已設好:SM 1231 AI4 通道 0 = 4–20 mA → 0…100 %、SM 1232 AQ2 通道 0 = 4–20 mA → 0…100 %。
 - **通道表「量程」欄**:類比通道的下拉選單改量程(寫進組態 `analog`,保留 scale 與備註);工程值 `scale` 請在組態 JSON 設定。
@@ -881,10 +917,15 @@ S7-1200 類比模組把訊號換成 16 位元**原始值**:電流 0 / 4–20 mA 
 ![情境測試全部通過](screenshots/D2/07_test_pass.png)
 
 - 表格模式:每列是一個步驟(名稱、設定輸入 `變數=值; …`、等待週期或 ms、預期輸出),可直接編輯、上下移動、新增/刪除;
-  點下方變數晶片可插入到目前欄位。「JSON」切換到原始 JSON,兩邊雙向同步。
+  點下方變數晶片可插入到目前欄位(有 `PROGRAM` 時只列主程式的變數)。「JSON」切換到原始 JSON,兩邊雙向同步。
+- 欄位格式錯誤(例如用了全形分號、等待時間是負數)會標**紅框**,滑鼠移上去說明原因;修正之前不能執行、不能切到 JSON,也不能拿來產生程式。
+  文字值含分號或引號時寫成 `"a;b"`。
+- 掃描週期:情境檔沒有寫 `scan_ms` 時用 10 ms。情境檔有寫 `profile` 時以它為準(結果下方會註明),和 `plc-st test` 相同。
+- 情境和程式碼草稿一起記在這個瀏覽器,重新整理後還在(「設定 → 介面記憶」可關閉)。合併多 POU 工作區要換成整合情境時,會先問是否取代你自己載入或改過的情境。
 - 「🛡 全域不變式 2 條(每個掃描週期檢查)」:本例是 `正逆轉互鎖 NOT (fwd AND rev)` 與 `停止優先 NOT (stop AND (fwd OR rev))`。
 - 由控制規格產生的情境骨架([6.5](#65-ai-規格訪談從客戶需求開始))每一步會顯示「📝 待補」說明要補的設定與預期值;補好後按「已補好」移除。
-- 執行後每步顯示 ✔ 通過 / ✘ 失敗、實際值與時間點;狀態列顯示「✔ 情境 PASS 14/14」。
+- 執行後每步顯示 ✔ 通過 / ✘ 失敗、實際值與時間點;狀態列顯示「✔ 情境 PASS 14/14」。之後改了程式或情境,狀態列改為「⚠ 情境結果已過期,請重跑」。
+  單次執行最多 30 秒,超過時停在當時的步驟並說明;更長的測試請用指令列 `plc-st test`(沒有時間限制)。
 
 ### 8.2 失敗時怎麼看
 把互鎖故意寫錯(正轉中也接受逆轉指令)再執行:
@@ -918,6 +959,7 @@ S7-1200 類比模組把訊號換成 16 位元**原始值**:電流 0 / 4–20 mA 
 - 計算方式:每個標籤算一項(`10, 20:` 算兩項;範圍 `100..199:` 算一項,落在範圍內任一值即可);有寫 `ELSE` 時 ELSE 也算一項。
   巢狀 CASE、從未執行到的分支裡的 CASE、FUNCTION 內的 CASE 都會列出;**FUNCTION_BLOCK 內的 CASE 合併所有實例**(含實例陣列每個元素),
   任一實例走過就算涵蓋;宣告了卻從未呼叫的 FB 實例,其 CASE 標籤全部未覆蓋。
+- `ELSE ;`(明確寫出「什麼都不做」)也算有 ELSE。單獨測一個 FB(`plc-st test --pou FB_名稱` 或工作區的單元情境)時,只計算這個 FB 自己的 CASE。
 - 沒有 `ELSE` 時,若選擇子出現不屬於任何標籤的值,另外提示「⚠ 選擇子出現沒有對應標籤的值(無 ELSE,不執行任何分支):7」——
   常見原因是漏寫狀態或寫錯狀態編號。
 
@@ -955,7 +997,7 @@ exit 0
 | `when` | 條件,**ST 布林運算式**(可讀輸出、輸入、FB 成員、其他規則的目標),例 `Q_BrakeRelease`、`Q_MotorDown OR (I_AtBottom AND NOT Q_MotorUp)` |
 | `target` | 被驅動的輸入(或內部變數;程式的輸出不可當目標) |
 | `delay` / `off_delay` | 條件成立 / 不成立後經過多久目標才改變:毫秒數字或 `"500ms"`、`"2s"`、`"1.5min"`、`"1h"`、`"T#1s500ms"`(預設 0) |
-| `value` / `off_value` | 目標在條件成立 / 不成立時的值(預設 TRUE / FALSE;**非 BOOL 目標兩個都要給**,例如類比回授 `80.5` / `20.0`) |
+| `value` / `off_value` | 目標在條件成立 / 不成立時的值(預設 TRUE / FALSE;**非 BOOL 目標兩個都要給**,例如類比回授 `80.5` / `20.0`);接到類比通道的目標可寫工程值 `{"eng": 50}` 或 `"wire_break"` |
 | `initial` | 開始時的回授狀態;省略時以初始狀態求值條件(設備一開始就處於穩態) |
 | `enabled` | `false`:一開始停用 |
 
@@ -1015,14 +1057,15 @@ CASE 覆蓋率 8/8 個標籤(100%)
 「**匯出**」頁開啟時自動檢查每種格式能否匯出,每張卡片顯示:可匯出 / 不支援(附原因)/ 方言警告數(展開可點擊跳行)、檔案大小,
 以及「下載」「預覽」。
 匯出頁與產生頁下方都有「⚠ 非安全等級(Non-Safety-Rated)控制邏輯」提示:匯出的程式不能取代安全 PLC / 安全繼電器。
+程式有靜態檢查錯誤時,頁面最上方會列出錯誤數與「看問題」:檔案仍可下載,但在廠牌軟體裡一樣無法編譯,請先修正。有語法錯誤的程式不能匯出。
 
 ![匯出卡片與 PLCopen 預覽](screenshots/D2/10_export_cards.png)
 
 | 卡片 | 檔案 | 匯入方式(概要,請以實際軟體版本為準) |
 |---|---|---|
 | PLCopen XML | `program.xml` | CODESYS / TwinCAT 等:匯入 PLCopenXML。輸出通過官方 TC6 v2.01 XSD 驗證 |
-| Siemens SCL | `program.scl` | TIA Portal:外部原始檔 → 新增 → 從原始檔產生區塊;有直接位址時檔頭附 PLC 變數表。**PROGRAM 有靜態變數或 FB 實例時輸出 `FUNCTION_BLOCK "P_FB"` + 背景 DB `"P_DB"` + `ORGANIZATION_BLOCK "P"`**(TIA 的 OB 沒有 Static 區;OB 只呼叫 `"P_DB"();`,監看表用 `"P_DB".變數`);`TON` → `TON_TIME`、`CTU` → `CTU_INT` |
-| Rockwell L5X | `program.L5X` | Studio 5000:匯入 Program(L5X 的 TargetType 為 Program);`FUNCTION_BLOCK` 轉 Add-On Instruction |
+| Siemens SCL | `program.scl` | TIA Portal:外部原始檔 → 新增 → 從原始檔產生區塊;有直接位址時檔頭附 PLC 變數表。**PROGRAM 有靜態變數或 FB 實例時輸出 `FUNCTION_BLOCK "P_FB"` + 背景 DB `"P_DB"` + `ORGANIZATION_BLOCK "P"`**(TIA 的 OB 沒有 Static 區;OB 只呼叫 `"P_DB"();`,監看表用 `"P_DB".變數`);`TON` → `TON_TIME`、`CTU` → `CTU_INT`;標準函式補上參數名稱(`LIMIT(MN := …, IN := …, MX := …)`,TIA 要求),`EXPT(a, b)`、`ADD(a, b)` 這類函式寫法改成 `a ** b`、`a + b` |
+| Rockwell L5X | `program.L5X` | Studio 5000:匯入 Program(L5X 的 TargetType 為 Program);`FUNCTION_BLOCK` 轉 Add-On Instruction。**第一次掃描會把非 RETAIN 變數設回初值**,原因見 [9.2](#92-匯出時常見的不支援原因) |
 | Mitsubishi GX Works3 | `program.txt` | 標籤表(Tab 分隔,可貼上)+ ST 本體;裝置需人工指定 |
 | Omron Sysmac Studio | `program.txt` | 變數表(Tab 分隔)+ ST 本體 |
 | 純 ST | `program.st` | 任何 IEC 61131-3 編輯器 |
@@ -1035,17 +1078,25 @@ Siemens SCL 檔頭的 PLC 變數表位址就是程式的 `AT` 位址;PLCopen / L
 
 ![匯出頁:位址依機架提示](screenshots/e11_h5/02_export_rack.png)
 
-匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):58 項,每項有匯入步驟、預期結果與範例檔;
-S7-1200 的建議順序在清單第 0 節,多軸綜合範例是 HV-S13、現場假設註解是否保留是 HV-S14)。CASE 覆蓋率、設備回授、長時程快轉等只存在虛擬 PLC 裡的功能
+匯入各廠牌軟體的實際結果**尚未在實機上確認**;實機驗證清單見 `docs/hardware_validation_checklist.md`([實機驗證清單](hardware_validation_checklist.md):59 項,每項有匯入步驟、預期結果與範例檔;
+S7-1200 的建議順序在清單第 0 節,多軸綜合範例是 HV-S13、現場假設註解是否保留是 HV-S14;Rockwell 請優先做 HV-R13「運轉中斷電再上電」)。CASE 覆蓋率、設備回授、長時程快轉等只存在虛擬 PLC 裡的功能
 不需要實機驗證,清單 1.1 節逐項說明它們與實機的關係。
 `python tools/hw_pack.py -o hw_pack --zip` 會把清單中每一項要匯入的檔案一次產生好(原始碼目錄執行),並附上同一支程式在虛擬 PLC 上的情境結果(`hv_*_test.txt`)當作對照。
 
 ### 9.2 匯出時常見的不支援原因
 - L5X 不支援自訂 `FUNCTION`(Logix 沒有可在運算式內呼叫的使用者函式),請改寫成 `FUNCTION_BLOCK`。
 - 含 TOD/DATE/DT 的程式不能匯出 L5X 與 GX Works3(兩者沒有對應型別),卡片會說明原因。
+- 64 位元型別:GX Works3 沒有 `LINT` / `ULINT` / `LWORD`,Logix 只有 `LINT`;這些變數直接改成較短的型別會截斷數值,所以拒絕匯出。
 - `VAR_GLOBAL` 目前只匯出到 PLCopen(`<globalVars>`)。
 - FB 實例陣列:L5X 只接受下界 0 的自訂 FB 實例陣列;標準 FB 陣列(`ARRAY OF TON`)不能匯出 L5X / GX Works3 / Sysmac(見 [6.3](#63-功能塊實例陣列多軸多泵多工站))。
 - 列舉型別:Sysmac 以成員名稱直接引用,不同列舉有同名成員(或變數與成員同名)時拒絕並說明;其他格式都可匯出(轉換方式見 [6.2](#62-列舉型別enum))。
+
+**Rockwell 與 IEC 的三個差異(匯出時自動處理,請知道發生了什麼)**
+- **斷電後標籤保留舊值**:Logix 的標籤一律保留斷電前的值,IEC 則只有 `RETAIN` 保留、其餘回初值。不處理的話,運轉中停電再送電,自保持的輸出會**自己重新啟動**。
+  匯出的 `MainRoutine` 因此有一段 `IF S:FS THEN … END_IF;`(第一次掃描),把非 `RETAIN` 變數設回初值;Add-On Instruction 則用 `Prescan` 常式做同樣的事。
+  沒有自動處理的變數(有初值的 `STRING`、超過 256 個元素的陣列、計數器)會列在該區塊的註解。請保留這一段,並在實機做 HV-R13 確認。
+- **型別比較窄**:`UINT` / `UDINT` / `WORD` 等會變成有號的 `INT` / `DINT`,`LREAL` 變成 `REAL`。卡片與 `plc-st export` 會逐一列出變數,值可能超出時請先改用較大的型別。
+- **BOOL 陣列長度是 32 的倍數**:`ARRAY[0..9] OF BOOL` 匯出為 `BOOL[32]`,多出來的元素不會用到。
 
 ### 9.3 點位表 → 各廠牌標籤表
 「產生」頁需求卡片的「匯出標籤表」:選格式後按「下載」。下方列出提醒(本例 6 個點位都沒有填位址,TIA 自動配置為 `%I0.0`…`%Q0.2`)。
@@ -1058,6 +1109,8 @@ S7-1200 的建議順序在清單第 0 節,多軸綜合範例是 HV-S13、現場�
 | Rockwell Studio 5000 | 標籤 `.CSV` | 可加 Alias 槽號(`I=1,Q=2` → `Local:1:I.Data.n`) |
 | Mitsubishi GX Works3 / Omron Sysmac | Tab 分隔文字 | 可直接貼上;IEC 位址寫在註解 |
 | CODESYS / TwinCAT | GVL | 保留 `AT` 位址 |
+
+點位註解裡的換行(Excel 的 Alt+Enter)在標籤表裡改成空白,一個點位固定一列。Studio 5000 的 BOOL 陣列長度補到 32 的倍數並提醒。
 
 「位址定址」決定點位表裡的 `%QW2` 指什麼:IEC/CODESYS 是第 2 個 word,Siemens S7 是位元組 2;預設依目前 Profile。
 
@@ -1219,7 +1272,7 @@ plc-st check examples/rack/mixer_1215c/mixer.st --rack examples/rack/mixer_1215c
 1. **點輸入燈 = I/O 面板的開關**:點 CPU 的 DI.1(停止鈕常閉 = TRUE)、DI.2(急停迴路正常)、DI.3(攪拌回授)與
    **SM 1223 的 DI.0(槽蓋關閉)**,待寫入的燈閃琥珀色框,下一個掃描週期生效。
 2. 在機架下方的**類比輸入模擬**輸入槽溫 **25 °C**、流量 **5 m³/h**(換算成原始值 4608 / 6912 寫入)。
-3. 點 DI.0(啟動)→ 單步 → 再點一次放開:**攪拌(CPU DQ.0)**與**加熱器(SM 1223 DQ.0)**亮;CPU 內建 AQ0 的讀值晶片
+3. 點 DI.0(啟動)→ 單步 → 再點一次放開:攪拌(CPU DQ.0)與加熱器(SM 1223 DQ.0)的燈亮;CPU 內建 AQ0 的讀值晶片
    顯示 `16589 900.0 rpm`(滑鼠移過去:原始值 16589 → 12.00 mA · 900.0 rpm)。
 
 ![互動模擬:CPU 與 SM 1223 的燈號跟著變數、讀值晶片顯示槽溫 25 °C / 速度 900 rpm / 流量 5 m³/h,下方類比輸入模擬列](screenshots/e11_h6/04_live.png)
@@ -1256,6 +1309,8 @@ CPU 內建 AI 0–10 V、CPU 內建 AQ 0–20 mA、**SB 1231 AI1 則是 ±10V**�
   (容差預設額定範圍的 0.5 %)或 `{"mA": 12, "tol": 0.01}`。
 - 量程寫在情境頂層 `"analog"`;**刪掉 `analog` 時由機架組態取得**(「測試」頁有機架時自動帶入、指令列加 `--rack`;兩邊都有時情境優先)。
 - 不符時實際值附訊號值與工程值,例:期望 800 rpm → `expected {"eng":800} got "16589(12 mA · 900 rpm)"`。
+- 類比變數建議宣告成 `INT`;宣告成 `WORD` / `UINT` 時,負的原始值(下衝、斷線)以同一個 16 位元字判讀,情境與機架顯示的結果相同。
+- `--rack` 的機架組態有錯誤(例如量程寫錯)時不執行情境,先列出錯誤;變數位址不在機架的類比通道上時,訊息會寫出位址。
 - **換算的量化誤差**:60 °C 換成原始值是 11059,程式換回來是 59.9989 °C(< 60),所以情境用 **61 °C** 測「≥ 60 °C 停止加熱」;
   在邊界值上比對時請留意(或在程式裡用回差 / 容差)。
 
@@ -1305,6 +1360,9 @@ plc-st hw sheet examples/rack/mixer_1215c/rack.json -o hw_sheet.md
 2. 選擇檔案(`.txt .md .st .csv .json .docx .pdf`)→「加入索引」。
 3. 用「檢索測試」確認查得到想要的片段。
 
+一次可選多個檔案;讀不了的檔案(損壞的 Word、掃描影像 PDF、空白檔)會說明原因,其他檔案照常加入。文字檔可用 UTF-8、UTF-16 或 Big5;
+舊版 `.doc` 請另存成 `.docx`。指令列索引整個資料夾時同樣略過並列出讀不了的檔案。
+
 ![RAG 文件庫](screenshots/D2/12_rag.png)
 
 加入後,按鈕下方列出**已索引的文件**與各自的片段數(重新整理頁面也會從伺服器讀回)。檢索結果只顯示每個片段中與查詢最相關的約 240 字(前後以 … 省略)。
@@ -1342,8 +1400,9 @@ plc-st test conveyor.st examples/sop_conveyor.scenario.json
 ## 12. 手機、平板與寬螢幕
 
 - 寬度 ≤ 820px 時改為底部導覽列,「程式碼」與各頁籤一次顯示一個;點問題清單會自動切到編輯器並定位。
+- 情境表格的寬度不到 500px 時(手機,或把右欄拉窄),每一步改成直式:名稱、設定輸入、等待、預期輸出各一行(見下圖)。
 - 寬度 ≥ 1600px 時可按頂列「雙頁籤」,右側同時顯示兩個頁籤(例:模擬看波形 + 測試跑情境)。右欄用上方的下拉選單、`Shift`+點頁籤
-  或 `Alt`+`Shift`+`1`~`6` 指定,可「對調」;視窗變窄時自動回到單頁籤。
+  或 `Alt`+`Shift`+`0`~`6` 指定,可「對調」;視窗變窄時自動回到單頁籤。
 
 ![雙頁籤(1920 px):左欄「模擬」—— 多軸範例批次回放上升途中的機架燈號與釘選波形;右欄「測試」—— 21 條設備回授規則、PASS 38/38、CASE 14/14](screenshots/f1b/02_dual_sim_test.png)
 
@@ -1429,6 +1488,7 @@ plc-st export main.st --format l5x -o main.L5X
 schema: OK (PLCopen TC6 v2.01)
 ```
 `--format`:`plcopen`、`scl`、`l5x`、`gxworks`、`sysmac`、`st`。`--validate` 需要 lxml(`pip install ".[xsd]"`)。
+目標廠牌要注意的地方(型別變窄、需要改寫的寫法)會以 `warning: line n: …` 印在 stderr,和匯出頁卡片的「方言警告」相同;有語法錯誤的程式不會匯出。
 
 **現場假設**(見 [9.4](#94-現場電氣--接線假設檢核卡匯出前確認))
 ```
@@ -1746,7 +1806,7 @@ python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwel
 ![匯出頁:現場假設 6 / 6 已確認、PLCopen / SCL / ST 可匯出,SCL 預覽(列舉對照、PLC 變數表)](screenshots/e12b/04_export_scl_assumptions.png)
 
 ### 15.5 指令列對照
-同一個流程的指令列版本(在任一資料夾執行;`lift4.st` 等輸出寫在目前資料夾):
+同一個流程的指令列版本(在 repo 根目錄執行,範例檔用相對路徑;`lift4.st` 等輸出寫在目前資料夾):
 ```
 plc-st workspace examples/multiaxis/lift4_ws.json -o lift4.st
 plc-st test lift4.st examples/multiaxis/lift4.scenario.json --require-coverage
@@ -1889,11 +1949,15 @@ plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geot
 | 產生失敗「LLM response truncated … 被截斷」 | 回應達到輸出上限(訊息中的 `max_tokens=`),程式只產生一半。到設定頁調高「最大輸出 tokens」(例 16000)、指令列加 `--max-tokens 16000`,或把規格拆小 |
 | 產生失敗「no complete ST code … has PROGRAM but no END_PROGRAM」 | 服務端沒回報截斷原因(部分 OpenAI 相容服務)但程式沒寫完,處理方式同上 |
 | 點位表「too many columns」/ 預覽「這一列有 n 欄、表頭只有 m 欄」 | 某一欄含半形逗號(通常是註解或陣列初值),依訊息示範用雙引號包住該欄 |
+| 點位表「第一列必須是表頭」 | 第一列要寫欄位名稱(至少有 `name`、`type`),例:`name,type,direction,init,comment,address`;從 Excel 複製時要連表頭一起選 |
 | 「點位表有 n 處錯誤,已停止產生(未呼叫 LLM)」 | 依清單修正點位表(多出的逗號、重複名稱、非法識別字、方向/位址不一致)後再產生 |
 | `--validate` 或 XSD 驗證被略過 | 沒裝 lxml:`pip install ".[xsd]"` |
 | 檢查出現 `END_IF without ';'` 等可攜性警告 | 依訊息修正(補分號、改變數名稱);不修正在 CODESYS 可能可用,但 OpenPLC 等嚴格編譯器會失敗 |
 | 巢狀註解 `(* (* *) *)` 報語法錯誤 | 多數 PLC 與 matiec 預設不支援巢狀註解,請改寫 |
 | 匯出卡片「不支援」 | 卡片會寫原因(例:L5X 不支援 FUNCTION、Logix/GX 無 TOD 型別);依建議改寫或換格式 |
+| 「Base URL 要以 http:// 或 https:// 開頭」/「使用自訂 Base URL 時請在「API Key」欄填入該服務的金鑰」 | 見 [第 4 節](#4-步驟二設定-llm):補上通訊協定;自訂服務要用自己的金鑰,伺服器環境變數的金鑰只送官方網址 |
+| HTTP 403「請求來自其他網站」/「不是本機位址」 | 直接開啟 `plc-st serve` 顯示的網址;經反向代理或轉址服務使用時加 `--allow-host 主機名稱`(見 [1.3](#13-確認安裝)) |
+| 「無法辨識文字編碼或不是文字檔」 | 檔案不是文字(圖片、試算表 `.xlsx`……),或編碼不是 UTF-8 / UTF-16(有 BOM)/ Big5;在 Excel 另存成 CSV 再上傳 |
 | `serve` 啟動失敗:位址已被使用 | 換埠:`plc-st serve --port 8766` |
 | 介面設定怪怪的 | 「設定 → 介面記憶 → 清除記憶」 |
 
@@ -1910,6 +1974,10 @@ plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geot
 | `init` | 否 | 初值 |
 | `comment` | 否 | 說明(含逗號要加雙引號) |
 | `address` | 否 | IEC 直接位址 `%IX0.0`、`%QW2`、`%MD10`… |
+| `contact` | 否 | 接點型式 `NO` / `NC`(BOOL 輸入) |
+| `active` | 否 | TRUE 代表什麼,例「未按下」 |
+| `fail_state` | 否 | 斷線時讀到的值:BOOL 填 `TRUE` / `FALSE`,類比填數值 |
+| `safety` | 否 | `none` / `backup` / `hardwired` |
 
 ### 18.2 情境 JSON
 以下為各欄位的寫法示意(變數取自不同題目,不是同一支程式的情境;完整範例見 `plc_st/benchmark_tasks/*/scenario.json`):
@@ -1925,7 +1993,9 @@ plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geot
 ```
 | 欄位 | 說明 |
 |---|---|
-| `scan_ms` | 掃描週期(ms) |
+| `scan_ms` | 掃描週期(ms,1 以上的整數);沒寫為 10 |
+| `name`、`description`、`_…` | 說明用;名稱以 `_` 開頭的欄位是註解,會略過。**其他沒有列在這張表的欄位會報錯**並提示相近的名稱(例:`expected` → `expect`),避免拼錯時檢查整個消失卻顯示 PASS |
+| `profile` | 選用:執行時的廠牌 Profile(影響溢位與位元組順序);沒寫時用畫面上方或 `--profile` 指定的 |
 | `invariants`(頂層或步驟內) | ST 布林運算式,**每個掃描週期結束**都檢查;違反時回報第幾個週期 |
 | `steps[].set` | 這一步開始時設定的輸入(可用 `t.PT`、`a[2]`、`s.f` 等;列舉變數可寫成員名稱 `"WORK"` 或 `"E_Step#WORK"`) |
 | `steps[].cycles` / `ms` | 掃描幾個週期,或幾毫秒(向上取整);都沒寫為 1 週期 |
@@ -1935,6 +2005,8 @@ plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geot
 | `fast_forward` | 預設 `true`:計時器快轉(長時程情境數秒內跑完,結果與逐週期相同,見 [7.3](#73-長時程模擬計時器快轉));`false` 改為逐週期執行 |
 | `feedback` | 設備回授規則清單 `[{"name", "when", "target", "delay", "off_delay"}]`(見 [8.5](#85-設備回授模型)) |
 | `steps[].feedback` | `{"規則名稱": false}` 停用 / `true` 啟用回授規則(模擬設備故障 / 修復) |
+| `analog` | 類比變數的量程與工程值 `{"AI_Level": {"range": "4-20mA", "scale": [0, 100], "unit": "%"}}`(見 [10.4](#104-類比換算與情境));有機架組態時不必寫 |
+| `spec`、`steps[].todo` | 控制規格產生的情境骨架使用(見 [6.5](#65-ai-規格訪談從客戶需求開始)) |
 
 ### 18.3 快捷鍵
 | 按鍵 | 功能 |
@@ -1947,6 +2019,162 @@ plc-st tags examples/geothermal/geothermal.csv --format tia --rack examples/geot
 | `Alt`+`Shift`+`0`~`6` / `Shift`+點頁籤 | 雙頁籤模式指定右欄 |
 | `Enter` | 規格表格:套用並移到下一列同一欄;待確認問題:跳到下一題 |
 | `Alt`+`R` / `Alt`+`P` / `Alt`+`S` | 模擬執行 / 暫停 / 單步 |
+
+### 18.4 介面用語中英對照
+Web UI 只有繁體中文。英文版手冊的介面名稱一律用下表的譯名;最後一段是手冊內文的固定術語。
+
+| 中文標籤 | 英文譯名 | 所在頁籤 |
+|---|---|---|
+| `規格` | Spec | 頁籤 |
+| `產生` | Generate | 頁籤 |
+| `模擬` | Simulate | 頁籤 |
+| `測試` | Test | 頁籤 |
+| `匯出` | Export | 頁籤 |
+| `文件` | Documents | 頁籤 |
+| `設定` | Settings | 頁籤 |
+| `程式碼` | Code | 頁籤 |
+| `廠牌 Profile` | Vendor profile | 頂列 |
+| `雙頁籤` / `對調` | Split view / Swap | 頂列 |
+| `自動` / `亮色` / `暗色` | Auto / Light / Dark | 頂列 |
+| `檢查` / `模擬` / `情境` | Check / Simulation / Scenario | 狀態列 |
+| `尚未執行` | Not run yet | 狀態列 |
+| `ST 程式碼` | ST code | 編輯器 |
+| `靜態檢查` / `下載 .st` | Static check / Download .st | 編輯器 |
+| `問題 / 輸出` | Problems / Output | 編輯器 |
+| `錯誤` / `警告` | Error / Warning | 編輯器 |
+| `客戶需求 → 控制規格` | Customer requirement → Control spec | 規格 |
+| `需求文字` | Requirement text | 規格、產生 |
+| `AI 草稿` / `回答待確認問題` / `用規格產生` | AI draft / Answer open questions / Generate from spec | 規格 |
+| `AI 擬出規格草稿` | Draft spec with AI | 規格 |
+| `載入範例需求` / `載入範例規格` | Load example requirement / Load example spec | 規格 |
+| `匯入 JSON` / `下載規格 JSON` / `清除` | Import JSON / Download spec JSON / Clear | 規格 |
+| `規劃摘要` | Plan summary | 規格 |
+| `建議機架` | Suggested rack | 規格 → 規劃摘要 |
+| `LLM 填了沒有來源的內容 → 已改回 TBD` | Unsourced LLM content → reset to TBD | 規格 → 規劃摘要 |
+| `待確認問題` | Open questions | 規格 |
+| `未回答` / `帶入回答再整理` | Unanswered / Apply answers | 規格 → 待確認問題 |
+| `也請 LLM 依回答更新規格` | Also let the LLM update the spec | 規格 → 待確認問題 |
+| `完整度` | Completeness | 規格 |
+| `待補` / `提醒` | To do / Note | 規格 → 完整度 |
+| `規格內容` | Spec contents | 規格 |
+| `點位與接線極性` | I/O points and wiring polarity | 規格 → 規格內容 |
+| `接點` / `TRUE 代表` / `斷線讀值` / `安全等級` | Contact / TRUE means / Value on wire break / Safety level | 規格 → 規格內容 |
+| `設定值` / `逾時` / `啟停順序` / `互鎖` | Setpoints / Timeouts / Start/stop sequences / Interlocks | 規格 → 規格內容 |
+| `安全功能與責任` / `責任歸屬` | Safety functions and responsibility / Responsibility | 規格 → 規格內容 |
+| `檢視` / `編輯` / `復原` | View / Edit / Undo | 規格 → 規格內容 |
+| `新增單元` / `刪除單元` / `合併到…` | Add unit / Delete unit / Merge into… | 規格 → 規格內容 |
+| `重新規劃機架` | Re-plan rack | 規格 → 規劃摘要 |
+| `JSON 編輯(進階)` / `套用 JSON` / `放棄修改` | JSON editor (advanced) / Apply JSON / Discard changes | 規格 → 規格內容 |
+| `簽核` | Sign-off | 規格 |
+| `簽核人` / `簽核規格` / `重新簽核` / `簽核失效` | Signed off by / Sign off spec / Sign off again / Sign-off invalid | 規格 → 簽核 |
+| `產生此單元(單一程式)` / `檢查編輯器程式` | Generate this unit (single program) / Check editor program | 規格 → 用規格產生 |
+| `情境骨架 → 測試頁` / `點位表 → 產生頁` / `建議機架 → 模擬頁` | Scenario skeleton → Test tab / I/O list → Generate tab / Suggested rack → Simulate tab | 規格 → 用規格產生 |
+| `依單元建立多 POU 工作區` | Create multi-POU workspace by unit | 規格 → 用規格產生 |
+| `需求輸入` | Requirements | 產生 |
+| `使用控制規格` / `規格單元` | Use control spec / Spec unit | 產生 → LLM 產生 |
+| `單一程式` / `多 POU 工作區` | Single program / Multi-POU workspace | 產生 → 需求輸入 |
+| `點位表 CSV` / `點位預覽` | I/O list CSV / I/O preview | 產生 → 需求輸入 |
+| `點位表 → VAR 宣告` | I/O list → VAR declarations | 產生 → 需求輸入 |
+| `匯出標籤表` / `位址定址` | Export tag table / Addressing | 產生 → 需求輸入 |
+| `位址依機架` | Addresses from rack | 產生 → 需求輸入、匯出 |
+| `新增 POU` / `清空工作區` | Add POU / Clear workspace | 產生 → 多 POU 工作區 |
+| `由 LLM 依需求產生` / `使用既有程式碼(只驗證)` | Generate with LLM / Use existing code (verify only) | 產生 → 多 POU 工作區 |
+| `單元情境` / `整合情境` | Unit scenario / Integration scenario | 產生 → 多 POU 工作區 |
+| `從「測試」頁複製` | Copy from Test tab | 產生 → 多 POU 工作區 |
+| `產生此 POU` / `驗證此 POU` | Generate this POU / Verify this POU | 產生 → 多 POU 工作區 |
+| `未驗證` / `進行中` / `已驗證` / `驗證未通過` | Not verified / In progress / Verified / Verification failed | 產生 → 多 POU 工作區 |
+| `合併 → 編輯器` | Merge → editor | 產生 → 多 POU 工作區 |
+| `載入範例` | Load example | 產生 → 多 POU 工作區 |
+| `儲槽轉送站` | Tank transfer station | 產生 → 多 POU 工作區 |
+| `四柱同步升降平台(多軸 · 機架)` | Four-column synchronized lift (multi-axis · rack) | 產生 → 多 POU 工作區 |
+| `小型地熱輔機(控制規格 · 機架)` | Small geothermal auxiliaries (control spec · rack) | 產生 → 多 POU 工作區 |
+| `LLM 產生` | LLM generation | 產生 |
+| `使用 RAG 文件檢索` | Use RAG retrieval | 產生 → LLM 產生 |
+| `以「測試」頁情境驗證並修正` | Verify and repair with the Test tab scenario | 產生 → LLM 產生 |
+| `產生 ST` | Generate ST | 產生 → LLM 產生 |
+| `逐一產生 / 驗證` | Generate / verify all | 產生 → LLM 產生 |
+| `停止` | Stop | 產生 → LLM 產生 |
+| `非安全等級(Non-Safety-Rated)控制邏輯` | Non-safety-rated control logic | 產生 → LLM 產生、匯出 |
+| `產生流程` | Generation timeline | 產生 |
+| `初稿` / `輪修正` | First draft / Repair round | 產生 → 產生流程 |
+| `差異` / `套用` / `還原原本的程式` | Diff / Apply / Restore previous program | 產生 → 產生流程 |
+| `平台規則` / `tokens 未回報` | Platform rules / Tokens not reported | 產生 → 產生流程 |
+| `調高「最大輸出 tokens」` | Raise max output tokens | 產生 → 產生流程 |
+| `現場電氣 / 接線假設` / `現場電氣 / 接線假設確認` | Field wiring assumptions / Confirm field wiring assumptions | 產生、匯出 |
+| `已確認` / `未列出` / `清除勾選` | Confirmed / None listed / Clear checkmarks | 產生、匯出 |
+| `虛擬 PLC` | Virtual PLC | 模擬 |
+| `執行` / `暫停` / `單步` | Run / Pause / Single scan | 模擬 → 虛擬 PLC |
+| `重設` / `斷電重啟` | Reset / Power cycle | 模擬 → 虛擬 PLC |
+| `停止` / `執行中` / `暫停` / `批次回放` | Stopped / Running / Paused / Batch replay | 模擬 → 虛擬 PLC |
+| `掃描週期 ms` / `批次週期數` | Scan cycle (ms) / Batch cycles | 模擬 → 虛擬 PLC |
+| `套用設備回授規則` | Apply device feedback rules | 模擬 → 虛擬 PLC |
+| `輸入` / `輸出` / `內部變數` | Inputs / Outputs / Internal variables | 模擬 → 虛擬 PLC |
+| `回授` / `待寫入` | Feedback / Pending write | 模擬 → 虛擬 PLC |
+| `機架(S7-1200)` | Rack (S7-1200) | 模擬 |
+| `機架組態` | Rack configuration | 模擬 → 機架(S7-1200) |
+| `設定機架` / `載入示範機架` / `清除機架` | Configure rack / Load demo rack / Clear rack | 模擬 → 機架(S7-1200) |
+| `試用:液位槽範例` | Try it: level tank example | 模擬 → 機架(S7-1200) |
+| `CPU(插槽 1)` / `訊號板 SB` | CPU (slot 1) / Signal board (SB) | 模擬 → 機架(S7-1200) |
+| `組態 JSON` / `下載 rack.json` | Configuration JSON / Download rack.json | 模擬 → 機架(S7-1200) |
+| `組態可安裝` / `已綁定` | Configuration valid / Bound | 模擬 → 機架(S7-1200) |
+| `切換為` | Switch to | 模擬 → 機架(S7-1200) |
+| `點位表 ↔ 程式` | I/O list ↔ program | 模擬 → 機架(S7-1200) |
+| `通道表` / `列出全部通道(含未綁定)` | Channel table / List all channels (including unbound) | 模擬 → 機架(S7-1200) |
+| `模擬值` / `量程` / `預設` | Simulated value / Range / Default | 模擬 → 機架(S7-1200) |
+| `類比輸入模擬` | Analog input simulation | 模擬 → 機架(S7-1200) |
+| `斷線` / `上溢` / `下溢` / `上衝` / `下衝` | Wire break / Overflow / Underflow / Overshoot / Undershoot | 模擬 → 機架(S7-1200) |
+| `波形` | Waveform | 模擬 |
+| `批次執行(輸入事件腳本)` | Batch run (input event script) | 模擬 → 波形 |
+| `時間長度` / `長時程模式` | Duration / Long-run mode | 模擬 → 波形 |
+| `執行並繪製波形` | Run and plot waveform | 模擬 → 波形 |
+| `全部` / `輸入` / `輸出` / `釘選` | All / Inputs / Outputs / Pinned | 模擬 → 波形 |
+| `全部顯示` / `選擇訊號` | Show all / Select signals | 模擬 → 波形 |
+| `全部勾選` / `全部取消勾選` / `清除釘選` | Check all / Uncheck all / Unpin all | 模擬 → 波形 |
+| `情境測試` | Scenario test | 測試 |
+| `表格` | Table | 測試 → 情境測試 |
+| `載入情境 JSON 檔` / `執行情境` | Load scenario JSON file / Run scenario | 測試 → 情境測試 |
+| `全域不變式` | Global invariants | 測試 → 情境測試 |
+| `設定輸入` / `等待` / `預期輸出` | Set inputs / Wait / Expected outputs | 測試 → 情境測試 |
+| `設備回授規則` | Device feedback rules | 測試 → 情境測試 |
+| `ON 延遲` / `OFF 延遲` / `觸發` | ON delay / OFF delay / Triggers | 測試 → 情境測試 |
+| `新增步驟` / `新增回授規則` | Add step / Add feedback rule | 測試 → 情境測試 |
+| `通過` / `失敗` | Passed / Failed | 測試 → 情境測試 |
+| `CASE 狀態覆蓋率` | CASE state coverage | 測試 |
+| `未覆蓋狀態` | Uncovered states | 測試 → CASE 狀態覆蓋率 |
+| `可匯出` / `不支援` | Exportable / Not supported | 匯出 |
+| `方言警告` | Dialect warnings | 匯出 |
+| `下載` | Download | 產生 → 需求輸入、匯出 |
+| `預覽` / `重新檢查` | Preview / Recheck | 匯出 |
+| `機架視圖` / `TIA 標籤表(依機架)` | Rack view / TIA tag table (from rack) | 匯出 |
+| `RAG 文件庫` | RAG document library | 文件 |
+| `加入索引` / `清空` | Add to index / Clear index | 文件 → RAG 文件庫 |
+| `載入範例廠內 SOP` | Load example plant SOPs | 文件 → RAG 文件庫 |
+| `檢索測試` | Retrieval test | 文件 |
+| `搜尋` / `範例查詢` | Search / Example queries | 文件 → 檢索測試 |
+| `試用:依範例 SOP 產生程式` | Try it: generate from the example SOPs | 文件 |
+| `填入範例需求、點位表與情境,勾選 RAG` | Fill in the example data and enable RAG | 文件 |
+| `LLM 設定` | LLM settings | 設定 |
+| `自動修正輪數` / `最大輸出 tokens` | Auto-repair rounds / Max output tokens | 設定 → LLM 設定 |
+| `輸入單價` / `輸出單價` | Input price / Output price | 設定 → LLM 設定 |
+| `離線示範` | Offline demo | 設定 → LLM 設定 |
+| `介面記憶` | UI memory | 設定 |
+| `記住程式碼草稿` / `清除記憶` | Remember code draft / Clear memory | 設定 → 介面記憶 |
+| `關於` | About | 設定 |
+| `點位表` / `點位` / `標籤表` | I/O list / I/O point / tag table | 術語 |
+| `控制規格` / `規格草稿` | control spec / draft spec | 術語 |
+| `情境` / `步驟` / `不變式` | scenario / step / invariant | 術語 |
+| `設備回授` / `快轉` / `長時程` | device feedback / fast-forward / long run | 術語 |
+| `掃描週期` / `逐週期` | scan cycle / per scan | 術語 |
+| `暖啟動` / `冷啟動` | warm restart / cold restart | 術語 |
+| `機架` / `插槽` / `通道` / `燈號` | rack / slot / channel / LED | 術語 |
+| `擴充模組` / `訊號板` | signal module (SM) / signal board (SB) | 術語 |
+| `原始值` / `工程值` / `訊號值` | raw value / engineering value / signal value | 術語 |
+| `回差` / `交叉檢查` / `方言` | hysteresis / cross-check / dialect | 術語 |
+| `現場假設` / `功能層備援` | field assumption / functional backup | 術語 |
+| `待實機` / `推定` | pending hardware validation / inferred | 術語 |
+| `常開` / `常閉` / `自保持` / `復歸` | normally open (NO) / normally closed (NC) / seal-in / reset | 術語 |
+| `題庫` / `參考解` | benchmark suite / reference solution | 術語 |
+| `實例陣列` / `多重背景` / `背景 DB` | instance array / multi-instance / instance DB | 術語 |
 
 ---
 
