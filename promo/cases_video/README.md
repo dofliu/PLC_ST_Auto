@@ -13,7 +13,7 @@ node promo/cases_video/record.js $OUT                     # 只重錄一段:--on
 cp promo/cases_video/order.json $OUT/
 python promo/test_video/compose.py $OUT --states --out x.mp4
 CARDS=promo/cases_video/cards.json node promo/test_video/cards.js $OUT
-python promo/test_video/compose.py $OUT --out cases_video.mp4
+python promo/test_video/compose.py $OUT --out cases_video.mp4 --jobs 3
 ```
 
 需要 Xvfb、ffmpeg、Playwright(Chromium)、numpy、Pillow。`c4g` 要在同一個伺服器先錄 `c4`(建立 SOP 索引)。

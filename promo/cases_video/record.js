@@ -18,7 +18,7 @@ const scn = (R, s) => R.pg.evaluate(x => { document.getElementById('scn').value 
 const prof = (R, p) => R.pg.selectOption('#profile', p);
 const genIdle = R => R.pg.waitForFunction(() => genCtl === null && document.getElementById('genstop').hidden, null, { timeout: 420000 });
 const testDone = () => /PASS|FAIL|✘/.test(document.getElementById('tstout').textContent);
-const fill = async (R, c, o = {}) => { await setTab(R, 'gen'); await R.pg.fill('#req', read(`${C}${c}/${c}.req.txt`)); await R.pg.fill('#tags', read(`${C}${c}/${c}.csv`)); await scn(R, read(`${C}${c}/${c}.scenario.json`)); await prof(R, o.profile); await R.pg.waitForTimeout(500); };
+const fill = async (R, c, o = {}) => { await setTab(R, 'gen'); await R.pg.fill('#req', read(`${C}${c}/${c}.req.txt`)); await R.pg.fill('#tags', read(`${C}${c}/${c}.csv`)); await scn(R, read(`${C}${c}/${c}.scenario.json`)); await prof(R, o.profile); await R.pg.waitForTimeout(500); await R.pg.evaluate(() => { document.activeElement.blur(); ['req', 'tags'].forEach(i => { document.getElementById(i).scrollTop = 0; }); }); };
 const tl = R => R.pg.evaluate(() => ({ ok: genTL.length > 0 && genTL[genTL.length - 1].errors === 0, n: genTL.length - 1 }));
 const save = async (R, n) => fs.writeFileSync(path.join(WORK, n + '.st'), await R.pg.inputValue('#code'));
 const saved = n => { const f = path.join(WORK, n + '.st'); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null; };
@@ -91,7 +91,7 @@ const SCENES = [
   { id: 'c4h', title: '取出手臂:保留情境抓到安全錯誤', title_en: 'Take-out robot: hold-out finds a safety bug',
     setup: async R => { await R.reset({}); await split(R, 34); await prof(R, 'mitsubishi'); await code(R, read(EV + 'found/takeout__gemini-2.5-flash__estop.st')); await setTab(R, 'test'); await scn(R, read(C + 'takeout/takeout.scenario.json')); await R.pg.waitForTimeout(500); },
     run: async R => {
-      R.tc('案例 4', '保留情境抓到安全錯誤', 'Hold-out finds a safety bug'); await R.cap('另一個模型(gemini-2.5-flash)的程式,給它看過的情境全部通過', 'Another model (gemini-2.5-flash) passes every step it was shown'); await runTest(R, 1.6); await R.check('看過的情境通過', pass); await R.hold(1500); await scn(R, read(C + 'takeout/takeout.holdout.json')); await R.cap('換成沒看過的情境:手臂橫移中按急停', 'Now the unseen scenario: E-stop while the arm is moving'); await R.hold(700); await runTest(R, 1.6);
+      R.tc('案例 4', '保留情境抓到安全錯誤', 'Hold-out finds a safety bug'); await R.cap('另一個模型(gemini-2.5-flash)的程式,給它看過的情境全部通過', 'Another model (gemini-2.5-flash) passes every step it was shown'); await runTest(R, 1.6); await R.check('看過的情境通過', pass); await R.hold(1500); await R.cap('換成沒看過的情境:手臂橫移中按急停', 'Now the unseen scenario: E-stop while the arm is moving'); await scn(R, read(C + 'takeout/takeout.holdout.json')); await R.hold(1100); await runTest(R, 1.6);
       await R.check('抓到:急停時沒有撤銷允許合模', () => /急停時撤銷允許合模/.test(document.getElementById('tab_test').innerText) && !document.getElementById('tstout').innerText.trim().startsWith('PASS')); await R.pg.evaluate(() => document.getElementById('tstout').scrollIntoView({ block: 'center' })); await R.cap('急停按下,程式卻還允許模具合上 —— 這種錯誤不能上機', 'E-stop pressed, yet the mould may still close – this must never reach a machine'); await R.zoom('#tstout', { max: 1.5 }); await R.hold(3200); await R.zoom(null);
     } },
   { id: 'c5', title: '廢水處理:客戶需求 → AI 草稿', title_en: 'Wastewater: request to draft',
