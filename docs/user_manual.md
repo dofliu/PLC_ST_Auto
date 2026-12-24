@@ -1815,18 +1815,18 @@ plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/
    | POU | 結果 |
    |---|---|
    | `FB_Separator` | 單元情境 PASS 20/20 |
-   | `FB_PlantMaster` | 單元情境 PASS 46/46 · CASE 6/6 |
+   | `FB_PlantMaster` | 單元情境 PASS 48/48 · CASE 6/6 |
    | `FB_CoolingWaterPumpSet` | 單元情境 PASS 23/23 · CASE 4/4 |
    | `FB_CoolingTower` | 單元情境 PASS 16/16 |
-   | `GeoAux` | 整合情境 PASS 65/65 · CASE 10/10 · 模擬 8 h 17 min 45 s |
+   | `GeoAux` | 整合情境 PASS 67/67 · CASE 10/10 · 模擬 8 h 17 min 49 s |
 
    每個 FB 的單元情境都自動加上該單元的規格互鎖;合併後的程式檔頭附四個單元的接線極性、安全責任與簽核雜湊,內容與 `examples/geothermal/geothermal.st` 逐字相同。
 
-![逐一驗證完成:五個 POU 都通過,整合情境 65 步、模擬 8 小時](screenshots/e17/05_workspace_verified.png)
+![逐一驗證完成:五個 POU 都通過,整合情境 67 步、模擬 8 小時](screenshots/e17/05_workspace_verified.png)
 
 4. 到「**測試**」頁執行整合情境:啟動順序、換備用泵、停機順序、高高液位、高壓、急停、兩台泵都失敗、過低水位、閥卡住、訊號斷線、補水逾時……每一種故障之後都確認「復歸前按啟動沒有用、復歸後不會自己啟動」,急停**一解除**(主汽閥還沒關到位)也確認泵與風扇不會自己恢復。
 
-![整合情境 65 步全部通過](screenshots/e17/06_test_pass.png)
+![整合情境 67 步全部通過](screenshots/e17/06_test_pass.png)
 
 ### 16.4 規格能抓到哪些錯誤
 把參考程式故意改錯 17 種,看四種方法各抓到哪些(`tests/test_e17.py` 每次實測,完整表格在 `examples/geothermal/README.md`):
