@@ -1694,7 +1694,10 @@ function wsPane(){const p=wsP();$('wsempty').hidden=!!p;$('wsform').hidden=!p;if
 function wsUnitUi(){const p=wsP(),on=sp.use&&!!sp.res&&!!p&&p.kind!='type';$('wsunitw').hidden=!on;if(!on)return;const U=spUnits(),s=$('wsunit');
  s.innerHTML=`<option value="">${p.kind=='program'?'(主程式:核對接線)':'(依名稱對應)'}</option>`+U.map(u=>`<option value="${escA(u.name)}">${esc(u.name)}</option>`).join('')+(p.unit&&!U.some(u=>u.name==p.unit)?`<option value="${escA(p.unit)}">⚠ ${esc(p.unit)}(規格中沒有)</option>`:'');s.value=p.unit||''}
 $('wsunit').addEventListener('change',()=>{const p=wsP();if(!p)return;p.unit=$('wsunit').value;wsDirty(ws.cur)});
-const wsSpec=p=>sp.use&&sp.res?{spec:sp.res.spec,unit:p.unit&&spUnits().some(u=>u.name==p.unit)?p.unit:undefined}:{};
+// 指定的規格單元一律送出:規格裡已經沒有這個單元時後端報錯(原本悄悄改用名稱對應,可能完全沒核對規格就通過)
+const wsSpec=p=>sp.use&&sp.res?{spec:sp.res.spec,unit:p.unit||undefined}:{};
+// 規格單元改名 / 併入別的單元 → 工作區 POU 的對應跟著改
+function wsUnitMoved(from,to){const f=String(from).toLowerCase();let n=0;ws.pous.forEach(p=>{if(p.unit&&p.unit.toLowerCase()==f){p.unit=to;n++}});if(n){wsSave();if(ws.on)wsUnitUi()}}
 function wsSpecSync(){const h=spHashOn();if(!h)return;const i=ws.pous.findIndex(p=>(p.st=='ok'||p.st=='fail')&&p.kind!='type'&&p.sh!=h);if(i<0)return;wsDirty(i);if(ws.on)toast('控制規格已改變:工作區的 POU 需要重新驗證','wn',4000)}
 function wsNameCheck(){const p=wsP(),v=$('wsname').value.trim();let m='';
  if(!/^[A-Za-z_]\w*$/.test(v))m='名稱必須是識別字(英文字母或底線開頭,只含英數字與底線)';
@@ -2508,6 +2511,7 @@ async function spUndo(){const s=sp.hist.pop();if(!s)return;sp.last='';try{const 
 // sp.op:操作依序執行;離開欄位(改名)後馬上按簽核 / 產生時,spFlush 會等它完成
 function spOp(body){const done=busy();return sp.op=(sp.op||Promise.resolve()).then(()=>spOpRun(body)).finally(done)}
 async function spOpRun(body){if(!sp.res)return null;const was=sp.res.check.signoff.state;try{await spFlush(true);const snap=JSON.stringify(sp.res.spec),r=await api('/api/spec/edit',{spec:sp.res.spec,...body});
+  if(body.op=='rename_unit')wsUnitMoved(body.unit,String(body.name).trim());else if(body.op=='merge_units')wsUnitMoved(body.unit,body.into);
   sp.hist.push(snap);sp.last='';spShow(r);const t=(r.notes||[]).join(';');if(sp.mode=='edit')spMsg('✔ '+t,'ok');else toast(t,'ok',5000);
   if(was=='valid'&&r.check.signoff.state!='valid')toast('規格內容已修改:簽核失效,完成後請重新簽核','wn',5000);return r}
  catch(e){if(sp.mode=='edit'){spViewPaint();spMsg('✘ '+e.message.replace(/^(STError: )?spec: /,''),'er');$('spedst').scrollIntoView({block:'nearest'})}toast(e.message.replace(/^(STError: )?spec: /,'').split('\n')[0],'er',6000);return null}}

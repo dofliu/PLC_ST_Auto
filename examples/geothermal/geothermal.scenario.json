@@ -48,6 +48,7 @@
   {"name": "重新啟動到運轉", "set": {"AlarmResetPB": false, "StartPB": true}, "ms": 9000, "expect": {"RunLamp": true, "MainSteamValveCmd": true}},
   {"name": "風扇運轉中按急停 → 主汽閥、泵、風扇同一個週期全停", "set": {"StartPB": false, "ReturnWaterTemperature": {"eng": 35}}, "ms": 300, "expect": {"CoolingTowerFanCmd": true}},
   {"name": "急停", "set": {"EStopOK": false}, "ms": 100, "expect": {"MainSteamValveCmd": false, "Pump1RunCmd": false, "CoolingTowerFanCmd": false, "AlarmLamp": true}},
+  {"name": "急停馬上解除,主汽閥還沒關到位 → 泵與風扇不會自己恢復", "set": {"EStopOK": true}, "ms": 1000, "expect": {"MainSteamValveCmd": false, "Pump1RunCmd": false, "Pump2RunCmd": false, "CoolingTowerFanCmd": false, "AlarmLamp": true}},
   {"name": "急停解除,沒有復歸按啟動 → 不啟動", "set": {"EStopOK": true, "StartPB": true}, "ms": 4000, "expect": {"Pump1RunCmd": false}},
   {"name": "復歸", "set": {"StartPB": false, "AlarmResetPB": true}, "ms": 300, "expect": {"AlarmLamp": false}},
   {"name": "重新啟動到運轉", "set": {"AlarmResetPB": false, "StartPB": true}, "ms": 9000, "expect": {"RunLamp": true, "MainSteamValveCmd": true}},

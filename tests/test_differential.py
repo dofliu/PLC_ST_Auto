@@ -3,6 +3,7 @@ matiec 未建置時略過(建置:tools/build_matiec.sh)。"""
 import os
 import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "differential"))
 import runner  # noqa: E402
@@ -20,9 +21,12 @@ from plc_st.interpreter import VirtualPLC, STError  # noqa: E402
 @unittest.skipUnless(runner.available(), "matiec 未建置(tools/build_matiec.sh)")
 class Differential(unittest.TestCase):
     def test_cases(self):
-        for case in CASES:
+        # 每個案例有自己的暫存目錄與子程序(iec2c / gcc)→ 可以同時編譯;結果依案例順序逐一斷言
+        with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+            jobs = [(case, pool.submit(runner.compare, case)) for case in CASES]
+        for case, job in jobs:
             with self.subTest(case=case["name"]):
-                diffs = runner.compare(case)
+                diffs = job.result()
                 known = case.get("expect_diff", {})
                 unexpected = [d for d in diffs if d[1] not in known]
                 self.assertEqual(unexpected, [], f"{case['name']}: (週期, 變數, 虛擬PLC, matiec)")
