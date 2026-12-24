@@ -9,10 +9,10 @@
 | 測試類別 | 內容 | 結果 |
 |---|---|---|
 | 功能驗收 | 88 個案例、264 項檢查、56 張標註截圖 | **88 / 88 通過** |
-| 單元測試 | 105 個檔案(另有 3782 個子測試) | **1858 通過、0 失敗、0 略過** |
+| 單元測試 | 106 個檔案(另有 3854 個子測試) | **1868 通過、0 失敗、0 略過** |
 | UI E2E 回歸 | 54 套 Playwright 腳本、1095 項檢查 | **54 / 54 套、1095 / 1095 項通過** |
 | 實務工控題庫參考解 | `python -m plc_st bench` | **30 題;通過 30,失敗 0** |
-| 範例 check + PLCopen XSD + 情境 | `python tools/ci_examples.py` | **29 支範例、14 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0** |
+| 範例 check + PLCopen XSD + 情境 | `python tools/ci_examples.py` | **29 支範例、19 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0** |
 | 標準函式庫覆蓋率 | `python tools/stdlib_probe.py --summary` | **總計 112 項: OK 112** |
 | 實機驗證包 | `python tools/hw_pack.py -o <work>/cli/hw_pack` | **144 個檔案** |
 | 套件內範例與 examples/ 一致 | `python tools/build_samples.py --check` | **一致** |
@@ -53,8 +53,8 @@
 <!-- auto:env -->
 | 項目 | 內容 |
 |---|---|
-| 受測程式 | `plc_st/` 內容雜湊 `50c440c63110` —— `git rev-parse HEAD:plc_st` 可核對 |
-| 回歸執行時間 | 2026-12-24 09:55 |
+| 受測程式 | `plc_st/` 內容雜湊 `e82a581a17a2` —— `git rev-parse HEAD:plc_st` 可核對 |
+| 回歸執行時間 | 2026-12-24 15:15 |
 | 作業系統 | Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39 |
 | Python / Node | 3.13.18 / v22.24.0 |
 | 瀏覽器 | Playwright 1.63.0 / Chromium 159.0.8154.112 |
@@ -1840,6 +1840,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `test_c2` | 18 | 40 | ✔ |
 | `test_c3` | 19 | 42 | ✔ |
 | `test_c4` | 31 | 48 | ✔ |
+| `test_cases` | 10 | 54 | ✔ |
 | `test_checker` | 8 |  | ✔ |
 | `test_cli` | 4 |  | ✔ |
 | `test_d1` | 22 |  | ✔ |
@@ -1850,7 +1851,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `test_differential` | 11 | 194 | ✔ |
 | `test_docreader` | 4 |  | ✔ |
 | `test_e1` | 41 |  | ✔ |
-| `test_e10` | 31 | 196 | ✔ |
+| `test_e10` | 31 | 206 | ✔ |
 | `test_e11_h0` | 19 |  | ✔ |
 | `test_e11_h1` | 30 | 109 | ✔ |
 | `test_e11_h2` | 49 | 29 | ✔ |
@@ -1870,7 +1871,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `test_e2a` | 28 | 32 | ✔ |
 | `test_e2b` | 19 | 5 | ✔ |
 | `test_e3a` | 25 | 9 | ✔ |
-| `test_e3b` | 18 | 87 | ✔ |
+| `test_e3b` | 18 | 93 | ✔ |
 | `test_e4` | 24 |  | ✔ |
 | `test_e5` | 40 | 62 | ✔ |
 | `test_e6` | 22 |  | ✔ |
@@ -1888,7 +1889,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `test_f2_export` | 30 | 155 | ✔ |
 | `test_f2_lang` | 25 | 24 | ✔ |
 | `test_f2_spec` | 16 | 66 | ✔ |
-| `test_f2a` | 31 | 53 | ✔ |
+| `test_f2a` | 31 | 55 | ✔ |
 | `test_f2c` | 7 |  | ✔ |
 | `test_inout` | 3 |  | ✔ |
 | `test_interpreter` | 10 |  | ✔ |
@@ -2004,7 +2005,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | 項目 | 結果 | 輸出摘要 |
 |---|---|---|
 | 實務工控題庫參考解 | ✔ | 30 題;通過 30,失敗 0 |
-| 範例 check + PLCopen XSD + 情境 | ✔ | 29 支範例、14 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0 |
+| 範例 check + PLCopen XSD + 情境 | ✔ | 29 支範例、19 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0 |
 | 標準函式庫覆蓋率 | ✔ | 總計 112 項: OK 112 |
 | 實機驗證包 | ✔ | 144 個檔案 |
 | 套件內範例與 examples/ 一致 | ✔ | 一致 |
@@ -2016,8 +2017,8 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | 乾淨 venv | ✔ | 完成 |
 | pip install wheel[xsd] | ✔ | 完成 |
 | 安裝版檢查(check_install --bin) | ✔ | 25/25 通過,失敗 0 |
-| plc_st_auto-1.0.0rc1.tar.gz | ✔ | 1282 KB |
-| plc_st_auto-1.0.0rc1-py3-none-any.whl | ✔ | 1042 KB |
+| plc_st_auto-1.0.0rc1.tar.gz | ✔ | 1287 KB |
+| plc_st_auto-1.0.0rc1-py3-none-any.whl | ✔ | 1043 KB |
 <!-- /auto -->
 
 ### 5.4 依產品目標驗收(F2b)

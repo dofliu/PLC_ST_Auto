@@ -76,7 +76,7 @@ def main(argv):
             fails.append(f"{name}: 情境不通過 {bad[:3]}")
     # E8a 多 POU 工作區範例:每個 POU(皆為既有程式)check + 單元 / 整合情境,合併後 PLCopen XSD
     from plc_st.workspace import generate_workspace, load_workspace  # noqa: E402
-    wss = sorted(glob.glob(os.path.join(ROOT, "examples", "*", "*_ws.json")))
+    wss = sorted(glob.glob(os.path.join(ROOT, "examples", "**", "*_ws.json"), recursive=True))
     for w in wss:
         name = os.path.relpath(w, ROOT)
         try:
@@ -95,7 +95,7 @@ def main(argv):
     from plc_st.rack import build, check_points, points_from_tags  # noqa: E402
     racks = sorted([f for f in glob.glob(os.path.join(ROOT, "examples", "rack", "**", "*.json"), recursive=True)
                     if not f.endswith("scenario.json")]
-                   + [f for f in glob.glob(os.path.join(ROOT, "examples", "*", "rack.json"))  # E12:其他範例資料夾的機架組態
+                   + [f for f in glob.glob(os.path.join(ROOT, "examples", "[!r]*", "**", "rack.json"), recursive=True)  # E12:其他範例資料夾的機架組態
                       if os.path.basename(os.path.dirname(f)) != "rack"])
     for rk in racks:
         name = os.path.relpath(rk, ROOT)
