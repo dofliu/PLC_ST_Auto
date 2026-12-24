@@ -178,7 +178,10 @@ class Audit(unittest.TestCase):
         self.assertEqual(hits, {"examples/sop_conveyor.st": 6, "examples/rack/tank_s7_1200.st": 3,
                                 "examples/rack/mixer_1215c/mixer.st": 4,
                                 "examples/multiaxis/main.st": 6, "examples/multiaxis/lift4.st": 6,
-                                "examples/geothermal/geothermal.st": 23})
+                                "examples/geothermal/geothermal.st": 23,
+                                # F2e 實際案例:每支 2 項接線假設;廢水站由控制規格帶入
+                                "examples/cases/tunnel/tunnel.st": 2, "examples/cases/retort/retort.st": 2, "examples/cases/coldroom/coldroom.st": 2,
+                                "examples/cases/takeout/takeout.st": 2, "examples/cases/wastewater/wastewater.st": 19})
 
     def test_sop_conveyor_sample(self):
         s = summary(read("examples", "sop_conveyor.st"))
