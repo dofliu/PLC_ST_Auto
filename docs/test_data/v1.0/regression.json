@@ -1,8 +1,8 @@
 {
- "commit": "6ece285",
+ "commit": "3ec8b5d",
  "dirty": false,
  "tree": "e82a581a17a2",
- "date": "2026-12-24 15:15",
+ "date": "2026-12-24 15:19",
  "env": {
   "os": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
   "python": "3.13.18",
@@ -1086,15 +1086,15 @@
    "name": "實務工控題庫參考解",
    "ok": true,
    "summary": "30 題;通過 30,失敗 0",
-   "sec": 1.4,
+   "sec": 1.6,
    "cmd": "python -m plc_st bench"
   },
   {
    "id": "examples",
    "name": "範例 check + PLCopen XSD + 情境",
    "ok": true,
-   "summary": "29 支範例、19 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0",
-   "sec": 13.7,
+   "summary": "29 支範例、19 個情境、4 個多 POU 工作區、6 個機架組態;失敗 0",
+   "sec": 16.5,
    "cmd": "python tools/ci_examples.py"
   },
   {
@@ -1134,7 +1134,7 @@
    "name": "中英文手冊同步",
    "ok": true,
    "summary": "69 / 69 節同步,0 個問題",
-   "sec": 0.1,
+   "sec": 0.2,
    "cmd": "python tools/manual_sync.py"
   }
  ],

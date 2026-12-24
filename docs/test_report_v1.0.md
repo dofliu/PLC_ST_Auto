@@ -12,7 +12,7 @@
 | 單元測試 | 106 個檔案(另有 3854 個子測試) | **1868 通過、0 失敗、0 略過** |
 | UI E2E 回歸 | 54 套 Playwright 腳本、1095 項檢查 | **54 / 54 套、1095 / 1095 項通過** |
 | 實務工控題庫參考解 | `python -m plc_st bench` | **30 題;通過 30,失敗 0** |
-| 範例 check + PLCopen XSD + 情境 | `python tools/ci_examples.py` | **29 支範例、19 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0** |
+| 範例 check + PLCopen XSD + 情境 | `python tools/ci_examples.py` | **29 支範例、19 個情境、4 個多 POU 工作區、6 個機架組態;失敗 0** |
 | 標準函式庫覆蓋率 | `python tools/stdlib_probe.py --summary` | **總計 112 項: OK 112** |
 | 實機驗證包 | `python tools/hw_pack.py -o <work>/cli/hw_pack` | **144 個檔案** |
 | 套件內範例與 examples/ 一致 | `python tools/build_samples.py --check` | **一致** |
@@ -54,7 +54,7 @@
 | 項目 | 內容 |
 |---|---|
 | 受測程式 | `plc_st/` 內容雜湊 `e82a581a17a2` —— `git rev-parse HEAD:plc_st` 可核對 |
-| 回歸執行時間 | 2026-12-24 15:15 |
+| 回歸執行時間 | 2026-12-24 15:19 |
 | 作業系統 | Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39 |
 | Python / Node | 3.13.18 / v22.24.0 |
 | 瀏覽器 | Playwright 1.63.0 / Chromium 159.0.8154.112 |
@@ -2005,7 +2005,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | 項目 | 結果 | 輸出摘要 |
 |---|---|---|
 | 實務工控題庫參考解 | ✔ | 30 題;通過 30,失敗 0 |
-| 範例 check + PLCopen XSD + 情境 | ✔ | 29 支範例、19 個情境、3 個多 POU 工作區、4 個機架組態;失敗 0 |
+| 範例 check + PLCopen XSD + 情境 | ✔ | 29 支範例、19 個情境、4 個多 POU 工作區、6 個機架組態;失敗 0 |
 | 標準函式庫覆蓋率 | ✔ | 總計 112 項: OK 112 |
 | 實機驗證包 | ✔ | 144 個檔案 |
 | 套件內範例與 examples/ 一致 | ✔ | 一致 |
