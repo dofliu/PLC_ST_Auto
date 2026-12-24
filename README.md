@@ -23,7 +23,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 
 ## 目前狀態(2026-12-24)
 **v1.0 發布前驗收中(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
-2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17,2026-12-23 完成);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔、F2 全專案回歸 ✔(2026-12-24),**等待使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
+2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17,2026-12-23 完成);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔、F2 全專案回歸 ✔(2026-12-24),**經使用者確認後**才發布 v1.0.0(等待確認中)(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
 - 測試:v1.0 全專案回歸見 [`docs/test_report_v1.0.md`](docs/test_report_v1.0.md);單元測試 1726 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、38 套 UI E2E(Playwright;本機全部 50 套 `python tools/run_ui_e2e.py`)、
   打包(wheel 安裝 + Docker),以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`:84 支程式,75 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。實務工控題庫 30 題(`plc-st bench`):參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥ 3 種廠牌匯出。
@@ -35,7 +35,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 58 項待驗證項目(每項有匯入步驟、預期結果、範例檔;S7-1200 建議順序見清單第 0 節,
   含多軸綜合範例 HV-S13 的 PLCSIM 冒煙測試;CASE 覆蓋率、設備回授、快轉等虛擬 PLC 專屬功能不需實機,見清單 1.1 節),
   `python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案(附虛擬 PLC 情境結果);歡迎有實機的使用者協助勾選回報。
-- 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。開發歷程:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E17、F1(見 `roadmap.md`)。
+- 核心不需外部套件(PLCopen XSD 驗證需 lxml:`pip install ".[xsd]"`)。開發歷程:M1–M43、UI1–UI8、A1–A3、B1–B3、C1–C4、D1–D3、E1–E17、F1–F2(見 `roadmap.md`)。
 
 ## 功能一覽
 每個功能在 Web UI 的位置見手冊 [2.1 功能索引](docs/user_manual.md#21-功能索引依功能找章節);標 E1–E17 的是 v1.0 衝刺階段 E 依使用者實測回饋新增的功能。
