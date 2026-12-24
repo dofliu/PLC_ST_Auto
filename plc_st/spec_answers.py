@@ -81,12 +81,40 @@ def _strip_ordinals(s):
     return re.sub(r"第\s*\d+\s*(?:[段頁章節項點號台組級版次條列行圖表])?|(?<=[圖表頁])\s*\d+(?:[-.]\d+)*", " ", s)
 
 
+# 硬體型號與標準編號(CPU 1214C、SM 1231、S7-1200、1756-L83E、IEC 61131-3)不是數值來源(PR #119 審查:LEVEL_LOW = 1214 mm 引用「CPU 1214C」)。
+# 寧可少遮:後面接單位的(「PS 500 kPa」)、不到三位數的(「CP 3 bar」)都當成數值。
+_MORE_UNITS = (r"mmH2O|mmHg|mmAq|cmH2O|inH2O|inch|in|ft|lbs?|HP|kVA|VA|VAC|VDC|Nm|N\.m|kΩ|Ω|[mM]?ohm|bpm|pcs|pc|cc|cP|cSt|m2|m3|cm2|mm2|kJ|J"
+               r"|dB|dBA|lux|lx|mS/cm|uS/cm|mS|uS|mg/L|mg|um|uA|tons?|x|st|nd|rd|th")
+_ANY_UNIT = r"(?:" + _UNIT + r"|" + _MORE_UNITS + r")"
+_MODEL = re.compile(r"(?<![A-Za-z0-9])(?:(?:CPU|SM|SB|CM|CP|CB|IM|PS|ET|FX|IEC|ISO|EN|UL|CNS|IEEE|NFPA|RS)[\s-]*|(?:型號|型式|料號)\s*:?\s*|[Mm]odel\s*|[Pp]art\s*[Nn]o\.?\s*)"
+                    r"(?!\d+(?:\.\d+)?\s*" + _ANY_UNIT + r"(?![A-Za-z0-9]))\d{3,}[A-Za-z0-9]*(?:[-/.][A-Za-z0-9]+)*"
+                    r"|(?<![A-Za-z0-9.])\d+-[A-Za-z]+\d[A-Za-z0-9]*(?:-[A-Za-z0-9]+)*")
+_HYPHEN_ID = re.compile(r"(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]*)-\d[A-Za-z0-9]*(?:[-.][A-Za-z0-9]+)*")        # S7-1200、VLT-5000、ISA-18.2、SOP-CV-02
+_SUFFIX = re.compile(_ANY_UNIT + r"(?![A-Za-z0-9])", re.I)                 # `50Kg`、`20BAR`:現場寫法大小寫不一
+
+
+def mask_models(s):
+    """硬體型號 / 標準編號換成等長的空白(位置不變)。"""
+    s = _MODEL.sub(lambda m: " " * len(m.group(0)), s)
+    unit = lambda t: re.fullmatch(_ANY_UNIT + r"|[CFK]", t)  # noqa: E731  「0 V-10 V」的 V 是單位,不是編號開頭
+    return _HYPHEN_ID.sub(lambda m: m.group(0) if unit(m.group(1)) else " " * len(m.group(0)), s)
+
+
+def _glued_id(s, a, b):
+    """數字後面緊接的英文字母不是單位(`1214C`、`83E`、`2in1`)→ 是識別字的一部分。溫度簡寫 C / F / K 只接受三位數以內(`32C`)。"""
+    if not re.match(r"[A-Za-z]", s[b:b + 1]):
+        return False
+    if _SUFFIX.match(s, b) or _DUR.match(s, a):
+        return False
+    return not (re.match(r"[CFK](?![A-Za-z0-9])", s[b:]) and len(re.match(r"[-+]?(\d*)", s[a:]).group(1)) <= 3)
+
+
 def _numbers(s):
-    """[(數值, 起點, 終點)];識別字內的數字(LEVEL2、%I0.1)不算。"""
-    out = []
+    """[(數值, 起點, 終點)];識別字內的數字(LEVEL2、%I0.1)、硬體型號與標準編號(CPU 1214C、S7-1200)不算。"""
+    out, s = [], mask_models(s)
     for m in _NUMBER.finditer(s):
         t = m.group(1)
-        if re.search(r"\d", t):
+        if re.search(r"\d", t) and not _glued_id(s, m.start(1), m.end(1)):
             out.append((_num(t), m.start(1), m.end(1)))
     return out
 

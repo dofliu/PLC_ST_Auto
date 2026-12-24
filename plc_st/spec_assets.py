@@ -19,7 +19,7 @@ import re
 
 from .lexer import STError
 from .lexer import scan
-from .spec import (_expr_names, _num, check_program, check_wiring, const_value, is_trip_input, pou_names, signoff_state, spec_hash,
+from .spec import (_expr_names, _num, check_program, check_wiring, const_value, io_role, is_trip_input, pou_names, signoff_state, spec_hash,
                    trip_value)
 
 RESP_TEXT = {
@@ -129,15 +129,41 @@ def inline_constants(unit, expr):
     return "".join(out) + expr[pos:]
 
 
-def inlined_invariants(unit, prefix=""):
-    """互鎖不變式(常數換成數值,給 FB 單元測試與主程式整合情境)→ (不變式清單, 略過的說明)。"""
+def local_names(unit):
+    """單元的 FB 內部點位(方向 VAR / CONST / RETAIN)名稱(小寫):從 FB 外面要寫成「實例.名稱」。"""
+    return {str(r["name"]).strip().lower() for r in _io(unit) if io_role(r) in ("var", "const", "retain")}
+
+
+def uut_name(unit):
+    """單元測試外殼的 FB 實例名稱(同 workspace.harness:`uut`,與參數同名時 uut1…)。"""
+    from .workspace import _fresh
+    return _fresh("uut", {str(r["name"]).strip().lower() for r in _io(unit)} | {n.lower() for n in pou_names(unit)})
+
+
+def qualify_locals(unit, expr, inst):
+    """互鎖引用的 FB 內部點位 `ready` → `<實例>.ready`:測試外殼與主程式只看得到 FB 的介面,直接寫名稱會是 unknown variable
+    (PR #119 審查)。以詞法單元替換,成員存取與字串不受影響。"""
+    names = local_names(unit)
+    out, pos, prev = [], 0, ""
+    for kind, text, a, b in scan(expr) if names else ():
+        if kind == "id" and prev != "." and text.lower() in names:
+            out += [expr[pos:a], f"{inst}.{text}"]
+            pos = b
+        prev = text
+    return "".join(out) + expr[pos:]
+
+
+def inlined_invariants(unit, prefix="", inst=None):
+    """互鎖不變式(常數換成數值,給 FB 單元測試與主程式整合情境)→ (不變式清單, 略過的說明)。
+    inst:FB 的實例名稱,FB 內部點位寫成 `<inst>.名稱`(預設 = 單元測試外殼的實例;"" = 單元就是程式本身,不加前綴)。"""
     out, skipped = [], []
+    inst = uut_name(unit) if inst is None else inst
     for x in invariants(unit):
         ex = inline_constants(unit, x["expr"])
         if ex is None:
             skipped.append(f"互鎖「{x['name']}」引用的設定值 / 逾時還是 TBD,暫不檢查(補上數值後會自動加入)")
         else:
-            out.append(dict(x, name=prefix + x["name"], expr=ex))
+            out.append(dict(x, name=prefix + x["name"], expr=qualify_locals(unit, ex, inst) if inst else ex))
     return out, skipped
 
 
@@ -200,17 +226,22 @@ def scenario_skeleton(spec, unit, scan_ms=100, inline=False):
 
 
 def add_invariants(scenario, items):
-    """情境(JSON 文字或 dict)加上不變式清單(同名或同運算式者不重複)→ 新 dict。"""
+    """情境(JSON 文字或 dict)加上不變式清單(**同運算式**者不重複)→ 新 dict。
+    只有名稱相同、條件不同時兩個都檢查:情境裡可能是規格修改前的舊條件,略過新條件會讓不符合目前規格的程式通過(PR #116 審查)。"""
     sc = json.loads(scenario) if isinstance(scenario, str) else copy.deepcopy(scenario)
     if not isinstance(sc, dict):
         raise STError("scenario must be an object with a 'steps' list")
     have = sc.get("invariants") or []
     if not isinstance(have, list):
         raise STError("scenario: invariants must be a list")
-    keys = {(x.get("name") if isinstance(x, dict) else x) for x in have} | \
-           {re.sub(r"\s+", "", (x.get("expr") if isinstance(x, dict) else x) or "").lower() for x in have}
-    sc["invariants"] = list(have) + [x for x in items if x["name"] not in keys and re.sub(r"^規格:", "", x["name"]) not in keys
-                                     and re.sub(r"\s+", "", x["expr"]).lower() not in keys]
+    key = lambda t: re.sub(r"\s+", " ", re.sub(r"\s*([^\w\s])\s*", r"\1", str(t or ""))).strip().lower()  # noqa: E731
+    keys = {key(x.get("expr") if isinstance(x, dict) else x) for x in have}
+    names = {x.get("name") for x in have if isinstance(x, dict)}
+    sc["invariants"] = list(have)
+    for x in items:
+        if key(x["expr"]) not in keys:
+            keys.add(key(x["expr"]))
+            sc["invariants"].append(dict(x, name=x["name"] + "(目前規格)") if x["name"] in names else x)
     return sc
 
 

@@ -138,7 +138,7 @@ class Program(unittest.TestCase):
         self.assertTrue(res["ok"], res["issues"])
         self.assertEqual(res["code"], SRC)                                   # plc-st workspace 的結果 = 倉庫中的合併檔(含規格檔頭)
         steps = {p["name"]: len(p["scenario"]["steps"]) for p in res["pous"]}
-        self.assertEqual(steps, {"FB_Separator": 20, "FB_PlantMaster": 44, "FB_CoolingWaterPumpSet": 23, "FB_CoolingTower": 16, "GeoAux": 64})
+        self.assertEqual(steps, {"FB_Separator": 20, "FB_PlantMaster": 46, "FB_CoolingWaterPumpSet": 23, "FB_CoolingTower": 16, "GeoAux": 65})
         cov = {p["name"]: p["scenario"]["coverage"]["percent"] for p in res["pous"]}
         self.assertEqual(cov, {"FB_Separator": None, "FB_PlantMaster": 100.0, "FB_CoolingWaterPumpSet": 100.0, "FB_CoolingTower": None, "GeoAux": 100.0})
 
@@ -173,7 +173,8 @@ MUTANTS = [
     ("運轉中水位過低不停泵", "FB_CoolingWaterPumpSet", "    ELSIF NOT TankPumpLevelOK THEN\n      tankLow := TRUE;\n      Active := E_Pump#FAILED;\n    ELSIF NOT Pump1OverloadOK",
      "    ELSIF NOT Pump1OverloadOK", "IUP"),
     ("沒有建壓就開主汽閥", "FB_PlantMaster", "ELSIF PumpsPressurized THEN", "ELSIF TRUE THEN", "UP"),
-    ("先停泵才關主汽閥", "FB_PlantMaster", "\n  OR ((State = E_Plant#CLOSE_VALVE OR State = E_Plant#LOCKOUT) AND NOT SteamValveClosed AND EStopOK AND NOT PlantShutdownRequest);", ";", "UP"),
+    ("先停泵才關主汽閥", "FB_PlantMaster", "\n  OR ((State = E_Plant#CLOSE_VALVE OR State = E_Plant#LOCKOUT) AND NOT SteamValveClosed AND NOT stopAllLatch);", ";", "UP"),
+    ("急停解除後泵自己恢復運轉", "FB_PlantMaster", "AND NOT SteamValveClosed AND NOT stopAllLatch);", "AND NOT SteamValveClosed AND EStopOK AND NOT PlantShutdownRequest);", "UP"),
     ("風扇啟停寫反", "FB_CoolingTower", "tempC > COOLING_FAN_START_TEMP THEN", "tempC < COOLING_FAN_STOP_TEMP THEN", "UP"),
     ("設定值寫錯(85 → 95 %)", "FB_Separator", "SEP_LEVEL_HIGH_HIGH : REAL := 85.0;", "SEP_LEVEL_HIGH_HIGH : REAL := 95.0;", "SIUP"),
     ("補水逾時寫成 10 秒", "FB_CoolingTower", "MAKEUP_TIMEOUT : TIME := T#10m;", "MAKEUP_TIMEOUT : TIME := T#10s;", "SUP"),

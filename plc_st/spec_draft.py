@@ -29,7 +29,7 @@ from .llm import LLMError
 from .parser import parse_addr
 from .spec import (CONTACTS, RESPONSIBILITIES, SAFETY_LEVELS, _expr_names, base_type, driven_elsewhere, io_role, is_hard_output,
                    is_trip_input, load_spec, polarity_needs)
-from .spec_answers import _DUR, _UNIT, _dur_factor, normalize
+from .spec_answers import _DUR, _UNIT, _dur_factor, mask_models, normalize, parse_io
 from .spec_answers import _numbers as _find_numbers
 
 DRAFT_MARK = "CONTROL SPEC DRAFT"
@@ -199,14 +199,19 @@ class _Guard:
         if not isinstance(text, str):
             return text
 
+        text = text.translate(_FULL)
+        masked = [mask_models(text)]                     # 硬體型號 / 標準編號原樣保留(不是數值)
+
         def rep(m):
             n, unit_ = m.group("n"), m.groupdict().get("u") or ""
+            if "u" in m.groupdict() and not masked[0][m.start("n"):m.end("n")].strip():
+                return m.group(0)
             vals = _numbers(n + (unit_ or "秒"))
             if vals and vals <= self.nums:
                 return m.group(0)
             self.revert(unit, item, field, n, "文字中的數字在需求原文與回答中都找不到")
             return "TBD" + (" " + unit_ if unit_ and unit_[0] not in " %°" and unit_[0].isascii() else unit_)
-        return _TXT_CN.sub(rep, _TXT_NUM.sub(rep, text.translate(_FULL)))
+        return _TXT_CN.sub(rep, _TXT_NUM.sub(rep, text))
 
 
 _FULL = {ord("0") + i: str(i) for i in range(10)}
@@ -215,13 +220,13 @@ _TXT_CN = re.compile(r"(?<![第零〇一二兩三四五六七八九十百千])(?
 
 
 def _states(field, value, quote):
-    """引文有沒有寫到這一點:接點型式要出現 NO / NC(常開 / 常閉),斷線值要提到斷線,安全等級 / 責任要出現對應關鍵字;
+    """引文有沒有寫到這一點:接點型式要出現 NO / NC(常開 / 常閉),斷線值要寫明斷線時讀到同一個值,安全等級 / 責任要出現對應關鍵字;
     active(TRUE 代表什麼)只要求引文有來源。"""
     q = str(quote or "")
     if field == "contact":
         return bool(re.search(dict(_CONTACT)[value], q, re.I)) if value in dict(_CONTACT) else False
-    if field == "fail_state":
-        return bool(re.search(r"斷線|wire|break|open[- ]circuit", q, re.I))
+    if field == "fail_state":        # 引文寫的斷線讀值必須就是這個值;沒寫明 TRUE / FALSE、寫了兩種 → 不算(PR #117 審查:引文 FALSE、填 TRUE 也通過)
+        return parse_io(re.sub(r"((?:斷線|斷電|wire[- ]?break|open[- ]circuit)[^,、,。;;]{0,6})\s*[,、,]\s*", r"\1 ", q, flags=re.I))[0].get("fail_state") == value
     if field == "safety":
         return bool(re.search(dict(_LEVEL)[value], q, re.I)) if value in dict(_LEVEL) else False
     if field == "responsibility":
@@ -427,15 +432,28 @@ def auto_questions(spec):
         for r in u["io"]:
             nm = str(r.get("name") or "").strip()
             want = polarity_needs(r, driven=nm.lower() in other) if nm else ()
-            if "contact" in want and not r.get("contact"):
+            if not want or target_done(u, {"kind": "io", "name": nm}, other):
+                continue
+            if want == ("active",) and not r.get("active"):
+                ask("io", nm, f"內部訊號 {nm}({r.get('comment') or 'HMI / 通訊'})的 TRUE 代表什麼?(例:TRUE=按下)")
+            elif "contact" in want and not r.get("contact"):
                 ask("io", nm, f"輸入 {nm}({r.get('comment') or ''})的接點型式 NO / NC?TRUE 代表什麼?"
                     "NC 時斷線讀到 TRUE 或 FALSE?安全等級 none / backup / hardwired?")
-            elif want == ("active",) and not r.get("active"):
-                ask("io", nm, f"內部訊號 {nm}({r.get('comment') or 'HMI / 通訊'})的 TRUE 代表什麼?(例:TRUE=按下)")
+            else:                    # 需求只寫了一部分(例:只寫 NC)→ 問還缺的欄位(PR #117 審查:原本不出題,refine 沒有題號可以補)
+                lack = [t for f, t in (("active", "TRUE 代表什麼?"), ("fail_state", "斷線讀到 TRUE 或 FALSE?")) if f in want and not r.get(f)]
+                if is_trip_input(r) and not r.get("safety"):
+                    lack.append("安全等級 none / backup / hardwired?")
+                ask("io", nm, f"輸入 {nm}({r.get('comment') or ''},{r.get('contact') or '接點型式未定'}):" + "".join(lack))
         for it in u["interlocks"]:
             if it.get("source") == "tbd" and it.get("name"):
-                ask("interlock", it["name"], f"互鎖「{it['name']}」:{it.get('expr')} 每週期都必須成立,是否正確?"
-                    "(回答「確認」,或寫出正確的條件 expr: …)")
+                text = (f"互鎖「{it['name']}」:{it.get('expr')} 每週期都必須成立,是否正確?"
+                        "(回答「確認」,或寫出正確的條件 expr: …)")
+                for q in u["open_questions"]:   # 條件改過(LLM 再整理)→ 題目要顯示目前的條件,對舊條件的回答不算數
+                    if q.get("target") and (q["target"]["kind"], q["target"]["name"].lower()) == ("interlock", it["name"].lower()) \
+                            and q["question"].startswith("互鎖「") and q["question"] != text:
+                        q["question"] = text
+                        q.pop("answer", None)
+                ask("interlock", it["name"], text)
         for f in u["safety_functions"]:
             if f.get("responsibility") not in RESPONSIBILITIES:
                 ask("safety", f["name"], f"安全功能「{f['name']}」由誰實作:認證安全繼電器(safety_relay)、"
@@ -480,9 +498,10 @@ def target_done(unit, target, driven=()):
     return str(r.get("responsibility") or "").strip().lower() in RESPONSIBILITIES
 
 
-def apply_answers(spec, answers, problems=None):
+def apply_answers(spec, answers, problems=None, old=()):
     """回答寫回 open_questions[].answer;帶 target 的題目以確定性規則(spec_answers:看得懂、只有一種解讀才寫)寫進對應欄位,來源 user。
-    回傳 [(題號, 欄位說明)] 已寫入的欄位;沒有採用的內容以 (題號, 原因) 加進 problems(欄位維持 TBD,由人改寫回答或在表格填寫)。"""
+    回傳 [(題號, 欄位說明)] 已寫入的欄位;沒有採用的內容以 (題號, 原因) 加進 problems(欄位維持 TBD,由人改寫回答或在表格填寫)。
+    old:這次不是人剛回答、只是重新套用的題號 —— 「確認」只對當時看到的互鎖條件有效,不會重新套用。"""
     from .spec_answers import parse_interlock, parse_io, parse_responsibility, parse_seconds, parse_setpoint
     done, problems = [], problems if problems is not None else []
     for u in spec["units"]:
@@ -530,6 +549,8 @@ def apply_answers(spec, answers, problems=None):
                 if "expr" in got:
                     r["expr"], r["source"] = got["expr"], "user"
                     done.append((q["id"], f"互鎖 {r['name']} = {got['expr']}"))
+                elif got.get("confirm") and q["id"] in old:
+                    notes = ["先前的「確認」不是針對目前的條件,請看過目前的條件後重新回答"]
                 elif got.get("confirm") and str(r.get("expr") or "TBD").upper() != "TBD":
                     r["source"] = "user"
                     done.append((q["id"], f"互鎖 {r['name']} 已確認"))
@@ -590,27 +611,59 @@ def io_estimate(spec):
     return cnt
 
 
+def _addr_key(a):
+    p = parse_addr(str(a or "").strip())
+    return (p["area"], p["size"], p["index"], p["bit"]) if p else str(a).upper()
+
+
+def _kept_slots(spec):
+    """重新規劃時要保留的模組:現有機架中,到「最後一個有點位使用的插槽」為止原樣保留(含量程設定),新模組加在後面。
+    S7-1200 的預設位址依插槽而定 —— 在前面插入模組會讓後面模組的位址全部改變,已配置的點位就指到不存在的通道(PR #117 審查)。
+    沒有任何點位使用擴充模組 → 不保留,依 DI / DQ / AI / AQ 順序重新排。回傳 ({插槽: 設定}, {種類: 保留的通道數})。"""
+    from .rack import build
+    old = (spec.get("plan") or {}).get("rack")
+    if not isinstance(old, dict) or old.get("cpu") != DEFAULT_CPU or not isinstance(old.get("slots"), dict) or not old["slots"]:
+        return {}, {}
+    bare = dict(copy.deepcopy(old), slots={k: {f: x for f, x in v.items() if f != "analog"} if isinstance(v, dict) else v for k, v in old["slots"].items()})
+    try:                              # 只看模組型號與位址:量程設定寫錯不影響保留(由機架檢查指出)
+        chans = [c for c in build(bare).channels if str(c["place"]).isdigit()]
+    except STError:
+        return {}, {}
+    used = {_addr_key(r["address"]) for u in spec["units"] for r in u["io"] if r.get("address")}
+    last = max((int(c["place"]) for c in chans if _addr_key(c["address"]) in used), default=0)
+    kept = {str(k): copy.deepcopy(v) for k, v in old["slots"].items() if str(k).isdigit() and int(k) <= last}
+    have = {}
+    for c in chans:
+        if str(c["place"]) in kept:
+            have[c["kind"]] = have.get(c["kind"], 0) + 1
+    return kept, have
+
+
 def plan_rack(spec, spare=DEFAULT_SPARE):
-    """I/O 估算 → 建議機架組態(dict,`hw` / 模擬頁可直接使用)、配置點位位址(已有位址保留),寫進 spec["plan"]。"""
+    """I/O 估算 → 建議機架組態(dict,`hw` / 模擬頁可直接使用)、配置點位位址(已有位址保留),寫進 spec["plan"]。
+    重新規劃時保留使用中的模組(_kept_slots),新模組加在後面;不在機架上的位址列入 rack_notes。"""
     from .rack import assign, build
     cnt = io_estimate(spec)
     need = {k: math.ceil(v * (100 + spare) / 100) for k, v in cnt.items()}
-    slots, notes = [], []
+    notes, (kept, have) = [], _kept_slots(spec)
+    slots = []
     for k in ("DI", "DQ", "AI", "AQ"):
         model, per = MODULES[k]
-        extra = max(0, need[k] - CPU_IO.get(k, 0))
+        extra = max(0, need[k] - CPU_IO.get(k, 0) - have.get(k, 0))
         slots += [(k, model)] * math.ceil(extra / per)
-    if len(slots) > 8:
-        notes.append(f"需要 {len(slots)} 個擴充模組,超過 {DEFAULT_CPU} 的 8 個插槽:請改用分散式 I/O(例 ET 200SP)"
+    room = 8 - len(kept)
+    if len(slots) > room:
+        notes.append(f"需要 {len(kept) + len(slots)} 個擴充模組,超過 {DEFAULT_CPU} 的 8 個插槽:請改用分散式 I/O(例 ET 200SP)"
                      "或較大的控制器(型錄未收錄),以下只列前 8 個")
-        slots = slots[:8]
+        slots = slots[:room]
     config = {"name": f"{spec.get('project') or '專案'} 控制系統建議機架(E15 規劃,待確認)", "catalog": "s7_1200",
-              "cpu": DEFAULT_CPU, "slots": {}}
-    for i, (k, model) in enumerate(slots):
+              "cpu": DEFAULT_CPU, "slots": dict(kept)}
+    free_no = [n for n in range(2, 10) if str(n) not in kept]
+    for i, (k, model) in zip(free_no, slots):
         ent = {"model": model}
         if k in ("AI", "AQ"):
             ent["analog"] = {f"{k}.{c}": {"range": "4-20mA", "note": "量程待確認"} for c in range(MODULES[k][1])}
-        config["slots"][str(i + 2)] = ent
+        config["slots"][str(i)] = ent
     rack = build(config)
     notes += [i["msg"] for i in rack.issues]
     # BOOL 點位:沿用 hw assign(CPU 內建 → 插槽 2、3…);同名點位共用一個位址,名稱以 p<序號> 送進 assign
@@ -652,6 +705,11 @@ def plan_rack(spec, spare=DEFAULT_SPARE):
                 r.pop("address", None)
             if rows[0][1].get("address"):
                 r["address"] = rows[0][1]["address"]
+    chans = {_addr_key(c["address"]) for c in rack.channels}
+    for rows in phys.values():       # 人指定 / 匯入的位址不在這個機架上 → 不改位址,但一定要說
+        a = rows[0][1].get("address")
+        if a and _addr_key(a) not in chans:
+            notes.append(f"[{rows[0][0]['name']}] {rows[0][1]['name']}:位址 {a} 不在建議機架的任何通道上,請改位址或調整機架")
     spec.setdefault("plan", {})
     spec["plan"].update({"io_estimate": cnt, "spare_percent": spare, "io_with_spare": need,
                          "rack": config, "rack_totals": rack.totals, "rack_notes": notes})
@@ -715,8 +773,9 @@ def ensure_ids(spec):
 
 
 def refine(spec, answers, provider=None, spare=None):
-    """帶入人的回答再整理:①有 provider 時先請 LLM 依回答補充規格(經來源把關;只能補空白 / TBD 與新增,見 _merge_llm)
-    ②確定性寫回 —— 只寫「這次新增或文字有改變」的回答,以及先前回答過但欄位仍不完整的;表格 / JSON 之後改過的值不會被舊回答蓋回去
+    """帶入人的回答再整理:①確定性寫回 —— 只寫「這次新增或文字有改變」的回答,以及先前回答過但欄位仍不完整的;表格 / JSON 之後改過的值不會被舊回答蓋回去
+    ②有 provider 時再請 LLM 依回答補充規格(經來源把關;只能補空白 / TBD 與新增,見 _merge_llm)。**先寫回再問 LLM**:人確認的是畫面上那個互鎖條件,
+      LLM 同一次改寫的條件不能沾到這個確認(PR #117 審查)
     ③補上新的待確認問題、重新規劃機架(保留位址)。回傳 (新規格, reverted, 確定性寫入清單);簽核一律移除(規格已改變)。
     沒有採用的回答在 draft.not_applied(題號 + 原因),LLM 想改但未採用的在 draft.kept。"""
     spec = load_spec(spec)
@@ -727,20 +786,23 @@ def refine(spec, answers, provider=None, spare=None):
     if unknown:
         raise STError(f"spec refine: 找不到題號 {', '.join(unknown)}(有:{', '.join(sorted(stored, key=_qkey)) or '沒有待確認問題'})")
     fresh = {k: v for k, v in answers.items() if v != stored[k]}
+    typed = set(fresh)
     for u in spec["units"]:
         for q in u["open_questions"]:
             if q["id"] not in fresh and stored[q["id"]] and q.get("target") and not q.get("settled") and not target_done(u, q["target"], driven_elsewhere(spec, u)):
                 fresh[q["id"]] = stored[q["id"]]
     reverted, kept, problems = [], [], []
+    new = copy.deepcopy(spec)
+    done = apply_answers(new, fresh, problems, old=set(fresh) - typed)
     if provider is not None:
         every = dict({k: v for k, v in stored.items() if v}, **answers)
-        data = _call(provider, *refine_prompt(spec, every))
-        llm, reverted = sanitize(dict(data, project=spec.get("project")), spec.get("requirement") or "", list(every.values()), prev=spec)
-        new, kept = _merge_llm(spec, llm)
-    else:
-        new = copy.deepcopy(spec)
+        data = _call(provider, *refine_prompt(new, every))
+        llm, reverted = sanitize(dict(data, project=spec.get("project")), spec.get("requirement") or "", list(every.values()), prev=new)
+        new, kept = _merge_llm(new, llm)
+        have = {q["id"]: (u, q["target"]) for u in new["units"] for q in u["open_questions"] if q.get("id") and q.get("target")}
+        problems = [(i, m) for i, m in problems          # 規則看不懂、但 LLM 依同一句回答補好的(有引文)→ 不再列為沒有採用
+                    if i not in have or have[i][1]["kind"] == "interlock" or not target_done(*have[i], driven_elsewhere(new, have[i][0]))]
     new.pop("signoff", None)
-    done = apply_answers(new, fresh, problems)
     auto_questions(new)
     plan_rack(new, spare if spare is not None else (spec.get("plan") or {}).get("spare_percent", DEFAULT_SPARE))
     d = dict(spec.get("draft") or {})

@@ -139,13 +139,16 @@ def gen(args):
     finally:  # U3a:失敗(例:回應被截斷)前已呼叫的 token 也已計費,一併列出
         if meter.calls:
             print(usage_line(meter.totals(), price), file=sys.stderr)
+    if spec:  # 檔頭附規格的點位極性 / 安全責任(假設檢核卡、匯出檔都帶著);問題的行號以附檔頭後的程式為準
+        from dataclasses import replace
+        from .spec_assets import apply_header
+        bare, code = code, apply_header(code, spec, unit)
+        moved = code.count("\n") - bare.count("\n")
+        issues = [replace(i, line=i.line + moved) if i.line else i for i in issues]
     if rounds:
         print(f"info: auto-repair used {rounds} round(s)", file=sys.stderr)
     for i in issues:
         print(i, file=sys.stderr)
-    if spec:  # 檔頭附規格的點位極性 / 安全責任(假設檢核卡、匯出檔都帶著)
-        from .spec_assets import apply_header
-        code = apply_header(code, spec, unit)
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:
             f.write(code)

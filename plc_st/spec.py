@@ -274,6 +274,25 @@ def address_users(spec):
     return out
 
 
+def address_conflicts(spec):
+    """同名點位在不同單元寫了不同的直接位址 → [(名稱, [(單元名稱, 位址)…])]。同名 = 同一個點位(共用一個通道);
+    只採用其中一個位址等於悄悄拿掉另一個單元的接線(PR #119 審查:兩個急停接點只剩一個有作用)。"""
+    seen = {}
+    for u in spec["units"]:
+        for r in u["io"]:
+            nm, a = str(r.get("name") or "").strip(), str(r.get("address") or "").strip()
+            p = parse_addr(a)
+            if nm and a:
+                key = (p["area"], p["size"], p["index"], p["bit"]) if p else a.upper()
+                seen.setdefault(nm.lower(), []).append((key, nm, u["name"], a))
+    return [(rows[0][1], [(un, a) for _, _, un, a in rows]) for rows in seen.values() if len({k for k, *_ in rows}) > 1]
+
+
+def address_conflict_text(name, rows):
+    return (f"點位 {name} 在各單元的位址不一致:{'、'.join(f'{u} {a}' for u, a in rows)}。同名代表同一個點位,請統一位址;"
+            "如果是兩個不同的接點,請改成不同的名稱")
+
+
 def pou_names(unit):
     """單元對應的 POU 名稱(依優先順序):有 `pou` 欄位時只認它;否則單元名稱,再來是工作區慣例 `FB_<單元>`(E16b)。"""
     if str(unit.get("pou") or "").strip():
@@ -462,6 +481,8 @@ def spec_check(spec):
             item = f"question {q.get('id') or '#' + str(k + 1)}"
             ans = q.get("answer")
             need(ans is not None and str(ans).strip() != "", un, item, f"待確認:{q.get('question', '')}")
+    for nm, rows in address_conflicts(spec):
+        add("error", rows[1][0], f"io {nm}", address_conflict_text(nm, rows))
     for key, by in address_users(spec).items():  # E16b:位址欄可自由輸入 → 不同名稱用到同一個通道
         if len(by) < 2 or key[0] == "M":
             continue

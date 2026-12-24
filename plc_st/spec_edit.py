@@ -14,8 +14,8 @@ import re
 
 from .lexer import STError
 from .parser import parse
-from .spec import (_expr_names, base_type, driven_elsewhere, io_role, is_hard_output, is_trip_input, load_spec, name_error, pou_names,
-                   unit_tags_csv)
+from .spec import (_expr_names, address_conflict_text, address_conflicts, base_type, driven_elsewhere, io_role, is_hard_output, is_trip_input,
+                   load_spec, name_error, pou_names, unit_tags_csv)
 from .spec_assets import inlined_invariants, normal_inputs, pick_unit, scenario_skeleton
 from .spec_draft import DEFAULT_SPARE, _is_num, _outputs, infer_kind, plan_rack, target_done, target_row
 from .tags import polarity_note, tags_to_var_blocks
@@ -272,6 +272,7 @@ def _collect(spec):
             p["rows"].append((u, r, role))
             if role in ("out", "inout") and not is_hard_output(r):
                 p["drv"].append(u["name"])
+    problems += [address_conflict_text(nm, rows) for nm, rows in address_conflicts(spec)]
     for p in pts.values():
         outs = [u["name"] for u, r, role in p["rows"] if role == "out" and not is_hard_output(r)]
         if len(outs) > 1:
@@ -311,24 +312,38 @@ def _late_text(late):
     return "、".join(f"{n}({a} → {b})" for n, a, b in late)
 
 
-def plant_interlocks(spec, prefix=True):
-    """合併後的整廠程式可以在每個掃描週期檢查的互鎖 → (不變式清單(常數換成數值), 略過的說明)。
+def _instances(units, pts, program=""):
+    """主程式裡每個單元的 FB 實例名稱(與點位、主程式同名時加底線)→ {單元名稱: 實例名稱}。"""
+    taken, inst = set(pts) | {program.lower()}, {}
+    for u in units:
+        nm = "u_" + re.sub(r"^FB_", "", fb_name(u), flags=re.I)
+        while nm.lower() in taken:
+            nm += "_"
+        taken.add(nm.lower())
+        inst[u["name"]] = nm
+    return inst
+
+
+def plant_interlocks(spec, inst=None):
+    """合併後的整廠程式可以在每個掃描週期檢查的互鎖 → (不變式清單(常數換成數值,name 前面加單元名稱,unit / label 為原本的單元與互鎖名稱), 略過的說明)。
+    inst:{單元名稱: FB 實例名稱},引用 FB 內部點位的互鎖寫成「實例.名稱」;預設 = 自動產生的主程式的實例名稱。
     引用「晚一個掃描週期的單元間訊號」的互鎖(例:警報燈 OR NOT 泵警報,而泵在控制盤之後才呼叫)在掃描結束時
     本來就會差一拍,整廠層級逐週期檢查會誤報 → 只在該單元的情境檢查(E17 範例發現)。"""
     pts, _ = _collect(spec)
-    late = _order(spec["units"], pts)[1]
+    order, late = _order(spec["units"], pts)
+    inst = _instances(order, pts) if inst is None else inst
     inv, skipped = [], []
     for u in spec["units"]:
-        x, s = inlined_invariants(u, prefix=u["name"] + ":" if prefix else "")
+        x, s = inlined_invariants(u, inst=inst.get(u["name"], "u_" + u["name"]))
         skipped += [f"[{u['name']}] {t}" for t in s]
         mine = {n.lower(): n for n, _, b in late if b == u["name"]}
         for i in x:
             hit = sorted(mine[n] for n in _expr_names(i["expr"]) & set(mine))
             if hit:
-                skipped.append(f"[{u['name']}] 互鎖「{i['name'].split(':', 1)[-1] if prefix else i['name']}」引用晚一個掃描週期的單元間訊號"
+                skipped.append(f"[{u['name']}] 互鎖「{i['name']}」引用晚一個掃描週期的單元間訊號"
                                f"({'、'.join(hit)}),整合情境不逐週期檢查(單元情境仍會檢查)")
             else:
-                inv.append({"name": i["name"], "expr": i["expr"]})
+                inv.append({"name": f"{u['name']}:{i['name']}", "expr": i["expr"], "unit": u["name"], "label": i["name"]})
     return inv, skipped
 
 
@@ -340,10 +355,16 @@ def merge_plant_invariants(scenario, spec, src):
     have = {m.lower() for m in re.findall(r"\bFUNCTION_BLOCK\s+(\w+)", src, re.I)} | {str(prog.get("name") or "").lower()}
     units = [u["name"] for u in spec["units"] if any((find_unit(spec, n) or {}).get("name") == u["name"] for n in have)]
     names = {str(d["name"]).lower() for d in prog["decls"]}
-    inv, skipped = plant_interlocks(spec)
+    inst = {}                                              # 單元 → 這支程式裡的 FB 實例名稱(不一定是自動產生的名稱)
+    for u in spec["units"]:
+        fbs = {n.lower() for n in pou_names(u)}
+        d = next((d["name"] for d in prog["decls"] if str(d.get("type") or "").lower() in fbs), None)
+        if d or str(prog.get("name") or "").lower() in fbs:     # 單元就是主程式本身 → 內部點位直接寫名稱
+            inst[u["name"]] = d or ""
+    inv, skipped = plant_interlocks(spec, inst)
     keep = []
     for x in inv:
-        unit, nm = x["name"].split(":", 1)
+        unit, nm = x["unit"], x["label"]
         miss = sorted(_expr_names(x["expr"]) - names)
         if unit not in units:
             continue
@@ -383,14 +404,7 @@ def main_program(spec, pts, program):
                     r[f] = next((x.get(f) for _, x, _ in live if not _empty(x.get(f))), "")
             rows.append(r)
     csv_text = unit_tags_csv({"io": rows}) if rows else ""
-    taken = {k for k in pts} | {program.lower()}
-    inst = {}
-    for u in order:
-        nm = "u_" + re.sub(r"^FB_", "", fb_name(u), flags=re.I)
-        while nm.lower() in taken:
-            nm += "_"
-        taken.add(nm.lower())
-        inst[u["name"]] = nm
+    inst = _instances(order, pts, program)
     L = [f"(* {program}:由控制規格「{_comment(spec.get('project')) or '未命名'}」自動產生的接線程式(不經 LLM)。",
          "   每個單元一個 FUNCTION_BLOCK,以同名參數接線;實體位址只在這裡宣告。控制邏輯請寫在各 FB,不要寫在主程式。"]
     if late:
@@ -424,10 +438,11 @@ def main_program(spec, pts, program):
     return "\n".join(L + ["END_PROGRAM", ""]), csv_text
 
 
-def main_scenario(spec, pts, scan_ms=100):
+def main_scenario(spec, pts, scan_ms=100, program=""):
     """主程式整合情境骨架:全部單元的正常輸入 + 每個停止 / 跳脫輸入觸發與復歸;不變式 = 全部單元的互鎖(名稱加單元、常數換成數值)。"""
     base, steps, seen = {}, [], set()
-    inv, skipped = plant_interlocks(spec)
+    inv, skipped = plant_interlocks(spec, _instances(_order(spec["units"], pts)[0], pts, program))
+    inv = [{"name": x["name"], "expr": x["expr"]} for x in inv]
     inputs = {k for k, p in pts.items() if {role for _, r, role in p["rows"] if not is_hard_output(r)} == {"in"}}
     for u in spec["units"]:
         nm = normal_inputs(u)
@@ -488,7 +503,7 @@ def workspace_from_spec(spec, program="Main"):
             s["set"] = {k: v for k, v in s["set"].items() if k not in hard}
         warnings += [f"[{u['name']}] {t}" for t in inlined_invariants(u)[1]]
         pous.append({"kind": "fb", "name": fb_name(u), "unit": u["name"], "requirement": requirement_text(u, fb=True), "scenario": sc})
-    scen, skipped = main_scenario(spec, pts)
+    scen, skipped = main_scenario(spec, pts, program=program)
     warnings += [t for t in skipped if t not in warnings]
     pous.append({"kind": "program", "name": program, "code": code, "scenario": scen})
     return {"program": program, "pous": pous, "tags_csv": csv_text, "rack": (spec.get("plan") or {}).get("rack"), "warnings": warnings}

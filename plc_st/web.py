@@ -13,6 +13,7 @@ import secrets
 import tempfile
 import time
 from collections import OrderedDict
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__
@@ -317,7 +318,9 @@ def _generate(p, state, emit=None):
                                                     spec_text=spec_text, extra_check=extra_chk)
             if spec:  # 檔頭附規格的點位極性 / 安全責任(假設檢核卡、匯出檔都帶著)
                 from .spec_assets import apply_header
-                code = apply_header(code, spec, unit)
+                bare, code = code, apply_header(code, spec, unit)
+                moved = code.count("\n") - bare.count("\n")   # 檔頭讓程式往下移 → 問題的行號跟著移(PR #118 審查)
+                issues = [replace(i, line=i.line + moved) if i.line else i for i in issues]
                 extra = {"spec": {"unit": unit["name"], "hash": spec_hash_of(spec)}}
     except Exception as e:  # 失敗(含回應被截斷)前已呼叫的 token 也已計費 → 附在錯誤事件
         e.usage = meter.totals()
@@ -365,13 +368,13 @@ def _ws_merge(p):
     issues, used = [], []
     if p.get("spec"):
         from .spec import check_program, spec_hash
-        from .spec_assets import apply_headers, find_unit
+        from .spec_assets import apply_headers, find_unit, pick_unit
         spec = _spec_in(p)
         given = {str(x.get("name") or "").lower(): str(x["unit"]).lower() for x in items if x.get("unit")}
         pairs = []                                                 # (單元, POU 名稱):工作區分頁指定的 unit 優先,否則依名稱對應
         for c in split(code):
             nm = str(c["name"] or "").lower()
-            u = next((x for x in spec["units"] if x["name"].lower() == given[nm]), None) if nm in given else find_unit(spec, nm) if nm else None
+            u = pick_unit(spec, given[nm]) if nm in given else find_unit(spec, nm) if nm else None   # 指定的單元已不存在 → 報錯,不悄悄略過檢查
             if u:
                 pairs.append((u, c["name"]))
         code = apply_headers(code, spec, [u for u, _ in pairs])
