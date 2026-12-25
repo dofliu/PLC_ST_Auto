@@ -450,7 +450,9 @@ SCL 檔開頭若有 `// === PLC 變數表 ===` 註解,先依該表在「PLC 變�
     `plc-st export plc_st/benchmark_tasks/10_estop_reset/reference.st --format l5x -o hv_r13_bm10.L5X`(計時器先依 HV-R2 改寫)
   - 步驟:**輸出不接實際負載**。① 起動到 `motor` = 1 → 切斷控制器電源 10 秒 → 送電(鑰匙在 RUN)。② 同一支程式在 RUN 中切到 PROGRAM 再切回 RUN。
     ③ BM-10 在 `safety_ok` = 1、`motor` = 1 時重做 ①②,期間 `estop_ok`、`door_closed` 保持 1。
+    ④ 保持的 FB 實例(F2f):把 `examples/aoi_l5x.st` 第 32 行的 `VAR` 改為 `VAR RETAIN` 再匯出一次,`start` 按兩次後斷電再送電。
   - 預期:送電後第一次掃描起 `motor` = 0、`safety_ok` = 0,要再按復歸 / 啟動才會運轉;`examples/aoi_l5x.st` 匯入後送電,AOI 實例 `l1.q`、`l1.n` = 0。
+    ④ 相反:`l1.n` 送電後仍是斷電前的值(2),兩個 AOI 的屬性「Prescan」都沒有勾選。
   - 虛擬 PLC:BM-10 在情境中加 `"restart": "warm"` 的步驟,`safety_ok`、`motor` 立即回到 FALSE。
   - 不符時記錄:哪個標籤保留了舊值、控制器韌體版本、AOI 的 Prescan 常式是否有匯入。
 

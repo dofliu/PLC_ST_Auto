@@ -22,12 +22,12 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-24)
+## 目前狀態(2026-12-25)
 **v1.0 功能完成,等待使用者確認發布(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
 2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17,2026-12-23 完成);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔、F2 完整功能測試與回歸 ✔,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
-- **完整功能測試報告**:[`docs/test_report_v1.0.md`](docs/test_report_v1.0.md) —— 功能驗收 88 個案例(附標註截圖)全部通過;探索性測試找到並修正 104 項缺陷。
+- **完整功能測試報告**:[`docs/test_report_v1.0.md`](docs/test_report_v1.0.md) —— 功能驗收 88 個案例(附標註截圖)全部通過;探索性測試與發布前審查找到並修正 116 項缺陷(最後 12 項見 [`docs/test_report_F2f.md`](docs/test_report_F2f.md))。
 - **實際案例驗收**:[`docs/test_report_cases.md`](docs/test_report_cases.md) —— 五個全新案例(隧道通風、食品殺菌釜、冷凍庫、射出機取出手臂、食品廠廢水處理)由真實 LLM 從需求跑到匯出;`gemini-2.5-pro` 五題全過,其他模型寫錯的程式都被情境或保留情境擋下。
-- 測試:單元測試 1868 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、54 套 UI E2E(Playwright)、
+- 測試:單元測試 1893 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、55 套 UI E2E(Playwright)、
   打包(wheel 安裝 + Docker),以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`:96 支程式,87 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。實務工控題庫 30 題(`plc-st bench`):參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥ 3 種廠牌匯出。
 - LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測),2026-12-19 使用者實測(階段 E 新 prompt,每題 1 次):claude-sonnet-5-5 **35/44**(題庫 26/30、安全不變式違反 0)、
