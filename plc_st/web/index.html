@@ -1775,7 +1775,9 @@ $('wsunit').addEventListener('change',()=>{const p=wsP();if(!p)return;p.unit=$('
 // 指定的規格單元一律送出:規格裡已經沒有這個單元時後端報錯(原本悄悄改用名稱對應,可能完全沒核對規格就通過)
 const wsSpec=p=>sp.use&&sp.res?{spec:sp.res.spec,unit:p.unit||undefined}:{};
 // 規格單元改名 / 併入別的單元 → 工作區 POU 的對應跟著改
-function wsUnitMoved(from,to){const f=String(from).toLowerCase();let n=0;ws.pous.forEach(p=>{if(p.unit&&p.unit.toLowerCase()==f){p.unit=to;n++}});if(n){wsSave();if(ws.on)wsUnitUi()}}
+function wsUnitMoved(from,to){const f=String(from).toLowerCase(),mv=[];ws.pous.forEach(p=>{if(p.unit&&p.unit.toLowerCase()==f){mv.push([p,p.unit,to]);p.unit=to}});if(mv.length){wsSave();if(ws.on)wsUnitUi()}return mv}
+// 復原改名 / 合併時,POU 的單元對應一起還原(F2f);之後使用者自己改過、已刪除的 POU 不動
+function wsUnitBack(mv){let n=0;(mv||[]).forEach(([p,from,to])=>{if(ws.pous.includes(p)&&p.unit==to){p.unit=from;n++}});if(n){wsSave();if(ws.on)wsUnitUi()}}
 function wsSpecSync(){const h=spHashOn();if(!h)return;const i=ws.pous.findIndex(p=>(p.st=='ok'||p.st=='fail')&&p.kind!='type'&&p.sh!=h);if(i<0)return;wsDirty(i);if(ws.on)toast('控制規格已改變:工作區的 POU 需要重新驗證','wn',4000)}
 // 保留字編譯不過;與標準型別 / 功能塊同名(例 TON)會蓋掉標準功能。伺服器另有相同檢查(workspace.pou_name_error)
 function pouNameErr(v){const u=v.toUpperCase();return !/^[A-Za-z_]\w*$/.test(v)?'名稱必須是識別字(英文字母或底線開頭,只含英數字與底線)':ST_KW.has(u)?`名稱 ${v} 是 ST 保留字`:ST_TY.has(u)||ST_FB.has(u)?`名稱 ${v} 與標準型別 / 功能塊同名,會蓋掉標準功能`:''}
@@ -2340,7 +2342,7 @@ $('rkjson').addEventListener('input',()=>{clearTimeout(rk.jt);rk.jt=setTimeout((
 // ---- E16:「規格」頁籤(客戶需求 → AI 規格草稿 → 待確認問題 → 完整度 → 簽核 → 用規格產生)----
 // E16b:規格內容可直接在表格編輯(sp.mode = 'edit')。每次編輯只改 sp.res.spec 的對應欄位,350 ms 後送 /api/spec/check(settle)
 // 更新完整度 / 問題 / 簽核;正在編輯的表格不重畫(焦點、游標、中文輸入法組字不受影響)。sp.rev = 編輯序號、sp.chk = 已檢查到的序號:
-// 比新編輯晚回來的舊回應一律丟掉。sp.hist = 復原點(JSON 文字)。規格任何內容改變 → 簽核立即顯示失效。
+// 比新編輯晚回來的舊回應一律丟掉。sp.hist = 復原點(JSON 文字;改名 / 合併為 {s: JSON, mv: POU 單元對應, un: 選用的單元})。規格任何內容改變 → 簽核立即顯示失效。
 const sp={res:null,ex:null,ans:{},init:null,mode:'view',rev:0,chk:0,t:0,hist:[],last:'',use:false,unit:'',gen:null,out:null,hold:false,op:null};
 const SPSRC={user:'使用者',doc:'文件',tbd:'TBD'},SPRESP={safety_relay:'認證安全繼電器',safety_plc:'認證安全 PLC',plc_backup:'PLC 功能層備援(非安全等級)'};
 const SPMEM=['spec','specreq','specans','specuse','specgen'];
@@ -2599,13 +2601,15 @@ $('spview').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 function spDelRow(ui,k,i){const u=spUnits()[ui],row=u[k][i];if(!row)return;const nm=spStr(row.name).trim(),n=nm&&SPCONST.includes(k)?spRefs(JSON.parse(JSON.stringify(u)),k,nm,nm).ref:0;
  if(n&&!confirm(`${nm} 被互鎖 / 安全功能引用 ${n} 處,刪除後這些引用會變成錯誤。仍要刪除?`))return;
  spPush();u[k].splice(i,1);spViewPaint();spTouch();spMsg(`已刪除 ${nm||'空白列'}(可按「復原」)`,'ok');const f=spCellEl({ui,k,i:Math.min(i,u[k].length-1),f:'name'})||$('spundo');if(f)f.focus({preventScroll:true})}
-async function spUndo(){const s=sp.hist.pop();if(!s)return;sp.last='';try{const r=await api('/api/spec/check',{spec:JSON.parse(s)});spShow(r);spMsg('已復原上一次修改','ok');const b=$('spundo');if(b&&!b.disabled)b.focus()}catch(e){sp.hist.push(s);spMsg('✘ 復原失敗:'+e.message,'er')}}
+async function spUndo(){const s=sp.hist.pop();if(!s)return;sp.last='';try{const r=await api('/api/spec/check',{spec:JSON.parse(s.s||s)});if(s.s){wsUnitBack(s.mv);if(s.un&&sp.unit==s.un[1])sp.unit=s.un[0]}spShow(r);spMsg('已復原上一次修改','ok');const b=$('spundo');if(b&&!b.disabled)b.focus()}catch(e){sp.hist.push(s);spMsg('✘ 復原失敗:'+e.message,'er')}}
 // 單元改名 / 合併 / 刪除 / 新增、重新規劃機架:由伺服器處理(衝突一次列出全部,規格不變)
 // sp.op:操作依序執行;離開欄位(改名)後馬上按簽核 / 產生時,spFlush 會等它完成
 function spOp(body){const done=busy();return sp.op=(sp.op||Promise.resolve()).then(()=>spOpRun(body)).finally(done)}
 async function spOpRun(body){if(!sp.res)return null;const was=sp.res.check.signoff.state;try{await spFlush(true);const snap=JSON.stringify(sp.res.spec),r=await api('/api/spec/edit',{spec:sp.res.spec,...body});
-  if(body.op=='rename_unit')wsUnitMoved(body.unit,String(body.name).trim());else if(body.op=='merge_units')wsUnitMoved(body.unit,body.into);
-  sp.hist.push(snap);sp.last='';spShow(r);const t=(r.notes||[]).join(';');if(sp.mode=='edit')spMsg('✔ '+t,'ok');else toast(t,'ok',5000);
+  // 改名 / 合併:工作區 POU 的單元對應、「產生」頁選用的單元一起換(原本找不到舊名稱就默默改用第一個單元),並記在復原點
+  const to=body.op=='rename_unit'?String(body.name).trim():body.op=='merge_units'?body.into:'',mv=to?wsUnitMoved(body.unit,to):[],un=to&&spLow(sp.unit)==spLow(body.unit)?[sp.unit,to]:null;
+  if(un)sp.unit=to;
+  sp.hist.push(to?{s:snap,mv,un}:snap);sp.last='';spShow(r);const t=(r.notes||[]).join(';');if(sp.mode=='edit')spMsg('✔ '+t,'ok');else toast(t,'ok',5000);
   if(was=='valid'&&r.check.signoff.state!='valid')toast('規格內容已修改:簽核失效,完成後請重新簽核','wn',5000);return r}
  catch(e){if(sp.mode=='edit'){spViewPaint();spMsg('✘ '+e.message.replace(/^(STError: )?spec: /,''),'er');$('spedst').scrollIntoView({block:'nearest'})}toast(e.message.replace(/^(STError: )?spec: /,'').split('\n')[0],'er',6000);return null}}
 async function spMerge(ui,into,sel){const u=spUnits()[ui];if(!confirm(`把單元 ${u.name} 併入 ${into}?同名且內容相同的點位 / 設定值會併成一筆,內容衝突時不會合併並列出衝突`)){sel.value='';return}

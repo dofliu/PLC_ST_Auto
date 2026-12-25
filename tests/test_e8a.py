@@ -155,7 +155,8 @@ class SplitNormalizeMerge(unittest.TestCase):
         scl = export(src, "scl")
         self.assertLess(scl.index('FUNCTION_BLOCK "FB_Valve"'), scl.index('FUNCTION_BLOCK "Main_FB"'))
         self.assertEqual(scl, export(TYPES + VALVE + MAIN, "scl"))
-        self.assertEqual(export(src, "plcopen"), export(TYPES + VALVE + MAIN, "plcopen"))
+        stamp = lambda x: re.sub(r'(DateTime=)"[^"]*"', r"\1", x)  # noqa: E731  # 匯出時間:兩次匯出剛好跨秒時不同,不屬於比對內容
+        self.assertEqual(stamp(export(src, "plcopen")), stamp(export(TYPES + VALVE + MAIN, "plcopen")))
 
 
 class InterfaceHarness(unittest.TestCase):

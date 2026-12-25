@@ -33,8 +33,10 @@ VAR
   running : BOOL;
   healthy : BOOL;
   comeupTmr : TON;
-  holdTmr : TON;                  (* 這一段溫度達標的時間;直接讀 ET,不會每秒少算一個掃描週期 *)
-  baseS : DINT;                   (* 前面各段累計的秒數 *)
+  holdTmr : TON;                  (* 殺菌階段的時鐘:一直走,每個週期只看 ET 增加多少 *)
+  nowMs : DINT;
+  lastMs : DINT;
+  accMs : DINT;                   (* 達標時間累計(毫秒):暫停時不可捨去不足一秒的部分 *)
   counting : BOOL;
 END_VAR
 VAR CONSTANT
@@ -58,13 +60,14 @@ END_IF;
 
 comeupTmr(IN := st = E_Retort#COMEUP, PT := T#20m);
 counting := st = E_Retort#HOLD AND temp >= T_STERILE;
-holdTmr(IN := counting, PT := T#2h);
+holdTmr(IN := st = E_Retort#HOLD, PT := T#20d);
+nowMs := TIME_TO_DINT(holdTmr.ET);
 
 CASE st OF
   E_Retort#IDLE:
     IF start_pb AND healthy AND press < P_SAFE THEN
       hold_s := 0;
-      baseS := 0;
+      accMs := 0;
       steam_valve := TRUE;
       st := E_Retort#COMEUP;
     END_IF;
@@ -82,9 +85,8 @@ CASE st OF
       steam_valve := FALSE;
     END_IF;
     IF counting THEN
-      hold_s := baseS + TIME_TO_DINT(holdTmr.ET) / 1000;
-    ELSE
-      baseS := hold_s;
+      accMs := accMs + (nowMs - lastMs);
+      hold_s := accMs / 1000;
     END_IF;
     IF hold_s >= HOLD_TARGET THEN
       st := E_Retort#COOL;
@@ -107,6 +109,7 @@ CASE st OF
     END_IF;
 END_CASE;
 
+lastMs := nowMs;
 running := st = E_Retort#COMEUP OR st = E_Retort#HOLD OR st = E_Retort#COOL OR st = E_Retort#VENT;
 batchOn := running;
 IF NOT (st = E_Retort#COMEUP OR st = E_Retort#HOLD) THEN

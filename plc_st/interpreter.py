@@ -746,6 +746,34 @@ _FUNC_PARAMS = {"LIMIT": "MN IN MX", "SEL": "G IN0 IN1", "LEFT": "IN L", "RIGHT"
                 "SHL": "IN N", "SHR": "IN N", "ROL": "IN N", "ROR": "IN N", "ATAN2": "Y X"}
 
 
+def _const_order(late, decls):
+    """late 的常數加上它們(直接 / 間接)引用的常數,被引用的排在前面。沒有 late 時不做事;互相引用時照原順序,由求值報錯。"""
+    if not late:
+        return late
+    consts = {d["name"].lower(): d for d in decls if d.get("const") and d["section"] != "external"}
+    out, seen = [], set()
+
+    def names(e):
+        if isinstance(e, (tuple, list)):
+            if len(e) > 1 and e[0] == "var" and isinstance(e[1], str):
+                yield e[1].lower().split(".")[0]
+            for x in e:
+                yield from names(x)
+
+    def visit(d):
+        n = d["name"].lower()
+        if n in seen:
+            return
+        seen.add(n)
+        for x in names([d.get("init"), d.get("array"), d.get("dims")]):
+            if x in consts:
+                visit(consts[x])
+        out.append(d)
+    for d in late:
+        visit(d)
+    return out
+
+
 def _order_args(name, args):
     """標準函式的具名引數依 IEC 參數名排回宣告順序(LIMIT(IN := x, MN := 0, MX := 10));MUX / 可延伸函式的 IN0…INn 依編號。
     原本不看名稱、直接依書寫順序帶入:順序不同時上下限等於沒有作用,而且沒有任何訊息。"""
@@ -830,6 +858,7 @@ class VirtualPLC:
             late = [] if into is not None else \
                 [d for k, d in enumerate(decls) if d.get("const") and d["section"] != "external"
                  and any(not x.get("const") for x in decls[:k])]
+            late = _const_order(late, decls)                # F2f:連同它引用的其他常數,依相依順序建立
             again = {id(d) for d in late}
             for k, d in enumerate([*late, *decls]):
                 if k >= len(late) and id(d) in again:
@@ -1654,6 +1683,10 @@ class VirtualPLC:
                 continue
             pt = fb.v["PT"]
             if d < 0 or id(fb) in watch or type(pt) is not int or e1 >= pt or fb.v["ET"] != e1:
+                return 0
+            # F2f:停止呼叫一段時間後重新呼叫的那一週期,一次補上整段經過時間(d > 掃描週期),下一週期起才回到一個掃描週期
+            # → 不能拿來外推(原本每個跳過的週期都加整段時間,1 秒的 TON 只過 200 ms 就到時)
+            if d != self.scan_ms:
                 return 0
             k = min(k, (pt - e1 - 1) // d)  # 最大的 k 使 e1 + k·d < PT(跳過的週期內 Q 都不會改變)
             moving.append((fb, d))

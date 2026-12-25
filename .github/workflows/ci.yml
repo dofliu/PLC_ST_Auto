@@ -153,6 +153,7 @@ jobs:
           node tests/ui_f2b.js "$RUNNER_TEMP/shots/f2b"
           node tests/ui_f2c.js "$RUNNER_TEMP/shots/f2c"
           node tests/ui_f2d.js "$RUNNER_TEMP/shots/f2d"
+          node tests/ui_f2f.js "$RUNNER_TEMP/shots/f2f"
           node tests/ui_m34.js "$RUNNER_TEMP/shots/m34"
           node tests/ui_m35.js "$RUNNER_TEMP/shots/m35"
           node tests/ui_m36.js "$RUNNER_TEMP/shots/m36"

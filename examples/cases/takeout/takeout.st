@@ -32,6 +32,7 @@ VAR
   stLast : E_Arm := E_Arm#HOME_UP;
   taken : BOOL;                   (* 這次開模已經取過 *)
   retried : BOOL;
+  recovering : BOOL;              (* 警報復歸後的回待機;上電後第一次回待機不算 *)
   moving : BOOL;
   tMove : TON;                    (* 動作逾時 4 s *)
   tVac : TON;                     (* 真空確認 1.5 s *)
@@ -116,6 +117,7 @@ CASE st OF
     sv_blow := FALSE;
     IF reset_pb AND estop_ok THEN
       sv_down := FALSE;
+      recovering := TRUE;
       st := E_Arm#HOME_UP;
     END_IF;
   E_Arm#HOME_UP:
@@ -126,7 +128,10 @@ CASE st OF
   E_Arm#HOME_BACK:
     IF ls_in THEN
       sv_vacuum := FALSE;
-      taken := mold_open;         (* 復歸後這次開模不再取 *)
+      IF recovering THEN
+        taken := mold_open;       (* 警報復歸後這次開模不再取;上電時模具已經開著、還沒取過 → 切到自動要取 *)
+        recovering := FALSE;
+      END_IF;
       st := E_Arm#READY;
     END_IF;
 END_CASE;
