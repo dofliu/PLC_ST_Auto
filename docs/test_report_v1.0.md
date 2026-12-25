@@ -53,8 +53,8 @@
 <!-- auto:env -->
 | 項目 | 內容 |
 |---|---|
-| 受測程式 | `plc_st/` 內容雜湊 `cf70cf13e1e0`(含未提交變更) —— `git rev-parse HEAD:plc_st` 可核對 |
-| 回歸執行時間 | 2026-12-25 02:50 |
+| 受測程式 | `plc_st/` 內容雜湊 `cf70cf13e1e0` —— `git rev-parse HEAD:plc_st` 可核對 |
+| 回歸執行時間 | 2026-12-25 02:56 |
 | 作業系統 | Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39 |
 | Python / Node | 3.13.18 / v22.24.0 |
 | 瀏覽器 | Playwright 1.63.0 / Chromium 159.0.8154.112 |
