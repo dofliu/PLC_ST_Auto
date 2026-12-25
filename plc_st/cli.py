@@ -199,8 +199,8 @@ def test_cmd(a):
     with open_text(a.file) as f:
         src = f.read()
     if a.pou:  # E8a:FB / FUNCTION 單元測試(自動產生測試外殼,情境用 FB 的參數名稱)
-        from .workspace import harness
-        src = harness(src, a.pou)
+        from .workspace import fit_scenario, harness
+        raw, src = src, harness(src, a.pou)
     analog = None
     if getattr(a, "rack", None):  # E11 H4:機架組態的類比量程 → 情境可寫工程值 / 斷線
         from .parser import parse
@@ -234,6 +234,8 @@ def test_cmd(a):
             scen = merge_invariants(scen, sp, find_unit(sp, a.pou), inline=True)
         else:
             scen = merge_invariants(scen, sp, a.unit or _only_unit(a.spec, src), inline=bool(a.pou))
+    if a.pou:
+        scen = fit_scenario(scen, raw, a.pou)
     t0 = time.monotonic()
     res = run_scenario_full(src, scen, profile=a.profile, fast=not a.no_fast, analog=analog)
     secs = time.monotonic() - t0

@@ -567,11 +567,20 @@ def _scl_calls(text, funcs):
     """呼叫改寫為 TIA 語法(字串與註解內不改寫;引數內的註解會被移除):
     - 自訂 FUNCTION:名稱加雙引號、位置引數補成具名(`F(a, 1)` → `"F"(x := a, y := 1)`);funcs = {小寫名稱: (名稱, [參數名…])}
     - 標準函式:位置引數補成具名(`LIMIT(0, x, 9)` → `LIMIT(MN := 0, IN := x, MX := 9)`),運算的函式形式改成運算子。"""
+    from .interpreter import _order_args
     nocom, masked = _views(text)
     out, pos = [], 0
 
     def arg(a):
         return _scl_calls(a, funcs)
+
+    def positional(up, args):
+        """引數名稱去掉,並依 IEC 順序排好:`SUB(IN2 := 2, IN1 := 10)` → 10, 2(F2f:原本只去掉名稱,匯出成 `2 - 10`)。"""
+        got = [re.match(r"\s*(?:(\w+)\s*:=)?(.*)", a, re.S).groups() for a in args]
+        try:
+            return [v.strip() for _, _, v in _order_args(up, [(n, ":=", v) for n, v in got])]
+        except STError as e:
+            raise STError(f"export scl: {e}") from None
 
     def paren(a):
         a = a.strip()
@@ -591,7 +600,7 @@ def _scl_calls(text, funcs):
         if not f and up in _SCL_OPS and len(args) < 2:
             continue  # 中置運算子後面剛好是括號(`a AND (b OR c)`),不是函式形式
         if not f and (up in _SCL_OPS or up == "MOVE"):
-            vals = [paren(arg(re.sub(r"^\s*\w+\s*:=", "", a))) for a in args]
+            vals = [paren(arg(a)) for a in positional(up, args)]
             op = f" {_SCL_OPS[up]} " if up in _SCL_OPS else ""
             if up in ("GT", "GE", "EQ", "LE", "LT") and len(vals) > 2:  # 多引數比較:相鄰兩兩成立
                 txt = "(" + " AND ".join(f"({x}{op}{y})" for x, y in zip(vals, vals[1:])) + ")"
@@ -602,6 +611,7 @@ def _scl_calls(text, funcs):
             continue
         params = f[1] if f else _SCL_STD[up](len(args)) if callable(_SCL_STD[up]) else _SCL_STD[up]
         if not f and up == "CONCAT" and len(args) > 2:  # CONCAT 只有兩個輸入 → 巢狀呼叫
+            args = positional(up, args)
             txt = arg(args[0])
             for a in args[1:]:
                 txt = f"{m.group(1)}(IN1 := {txt}, IN2 := {arg(a)})"
@@ -979,6 +989,26 @@ def _l5x_instances(blocks, fbs, where):
     return out
 
 
+def _l5x_kept(blocks, pous, fbs):
+    """F2f:自訂 FB 型別的實例是否保持 → {小寫 FB 名: {True / False}}。整個實例宣告為 RETAIN(`VAR RETAIN c : Counter`)時,
+    IEC 保留它的全部內部狀態(含裡層的 FB 實例);AOI 的 Prescan 常式屬於定義、不分實例,要先知道每個型別怎麼用。"""
+    inner = {p["name"].lower(): p["blocks"] for p in pous if p["kind"] == "fb"}
+    out, todo = {}, [(blocks, False)]
+    while todo:
+        bs, outer = todo.pop()
+        for kind, decls in bs:
+            if kind == "VAR_IN_OUT":        # 參照別處的實例,不是自己的
+                continue
+            keep = outer or bool(kind.mods & {"RETAIN", "PERSISTENT"})
+            for _, t, _ in decls:
+                arr = re.match(r"(?is)ARRAY\s*\[.*\]\s*OF\s+(\w+)\s*$", t)
+                key = (arr.group(1) if arr else t.strip()).lower()
+                if key in fbs and keep not in out.setdefault(key, set()):
+                    out[key].add(keep)
+                    todo.append((inner[key], keep))
+    return out
+
+
 def _logix_hint(fb):
     from .dialect import _logix_equiv
     return _logix_equiv(fb)
@@ -1171,10 +1201,11 @@ _L5X_KEEP = ("Logix tags keep their values through a power cycle: non-RETAIN var
              "so nothing restarts by itself")
 
 
-def _l5x_aoi(p, fbs, now, types):
+def _l5x_aoi(p, fbs, now, types, kept=frozenset()):
     """FUNCTION_BLOCK → <AddOnInstructionDefinition>:VAR_INPUT/OUTPUT → Input/Output 參數(Logix 限基本型別純量),
     VAR_IN_OUT → InOut 必要參數(可為陣列/UDT/TIMER),VAR/VAR_TEMP/VAR CONSTANT → LocalTags。
-    F2:非 RETAIN 的輸出與區域變數由 Prescan 常式(上電、PROGRAM → RUN 時執行一次)設回初值。"""
+    F2:非 RETAIN 的輸出與區域變數由 Prescan 常式(上電、PROGRAM → RUN 時執行一次)設回初值。
+    F2f:實例全部宣告為 RETAIN(kept == {True})→ 不設回初值;有的保持、有的不保持 → 同一個 AOI 做不到,報錯說明改法。"""
     name, where = p["name"], f"FUNCTION_BLOCK {p['name']}"
     consts = _consts(p["blocks"], name)
     sysp = ('<Parameter Name="EnableIn" TagType="Base" DataType="BOOL" Usage="Input" Radix="Decimal" Required="false" '
@@ -1229,6 +1260,12 @@ def _l5x_aoi(p, fbs, now, types):
     body = _l5x_fbcalls(p["body"], _l5x_instances(p["blocks"], fbs, name), fbs, where)
     body = _l5x_arraycopy(body, p["blocks"], name, consts)
     reset, left = _l5x_reset(p["blocks"], name, types, fbs, consts)
+    if (reset or left) and True in kept:
+        if False in kept:
+            raise STError(f"export l5x: {where} 的實例有的宣告為 RETAIN、有的沒有:Logix 的 AOI 上電時由 Prescan 常式設回初值,"
+                          "同一個 AOI 不能只保留其中幾個實例。請把要保持的變數在 FB 內宣告為 VAR RETAIN / VAR_OUTPUT RETAIN"
+                          "(實例不加 RETAIN),或把兩種用途拆成兩個 FB")
+        reset, left = [], []
     scan = [("// " + _L5X_KEEP)] + reset + [f"// not reset here: {x}" for x in left] if reset or left else []
 
     def routine(rname, rows):
@@ -1256,7 +1293,8 @@ def to_l5x(src, project="PLC_ST_Auto"):
     pous = split_pous(src) if _FUNCPOU.search(_views(src)[1]) else []
     fbs = _l5x_fbinfo(pous)
     types = {n.lower(): f for n, f in _struct_defs(src)}
-    aois = [_l5x_aoi(p, fbs, now, types) for p in pous if p["kind"] == "fb"]
+    kept = _l5x_kept(blocks, pous, fbs)
+    aois = [_l5x_aoi(p, fbs, now, types, kept.get(p["name"].lower(), set())) for p in pous if p["kind"] == "fb"]
     body = _l5x_fbcalls(body, _l5x_instances(blocks, fbs, name), fbs, f"PROGRAM {name}")
     body = _l5x_arraycopy(body, blocks, name, _consts(blocks, name))
     o = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',

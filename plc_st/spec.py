@@ -70,6 +70,10 @@ _STOP_WORDS = {"stop", "estop", "emg", "emergency", "trip", "kill"}
 _DRIVE_WORDS = {"motor", "pump", "run", "running", "fan", "blower", "conveyor", "conv", "belt", "heater", "compressor", "drive", "contactor", "mixer", "agitator", "fwd", "rev",
                 "forward", "reverse", "spindle", "hoist", "winch", "crusher", "screw", "km"}  # 運轉輸出:按下停止時反而動作一定是寫反(不當成警示燈)
 _LAMP_WORDS = {"lamp", "light", "led", "alarm", "alm", "warn", "warning", "horn", "buzzer", "siren", "beacon", "fault", "err", "error", "brake", "ind", "indicator", "stopped", "not", "no"}
+_SHARED_STOP = _STOP_WORDS - {"stop", "trip"}
+_PLAIN_WORDS = {"i", "q", "di", "do", "x", "b", "in", "out", "input", "output", "ok", "ready", "rdy", "healthy", "normal", "avail", "available", "fb", "cmd", "on", "run", "running",
+                "start", "enable"}  # 不分設備的字:兩個名稱只有這些字相同,不代表是同一種設備
+_KIND_WORDS = _DRIVE_WORDS - {"run", "running", "drive", "contactor", "km", "fwd", "rev", "forward", "reverse"}
 IO_FIELDS = ("name", "type", "direction", "init", "comment", "address", "contact", "active", "fail_state", "safety")
 
 
@@ -1226,20 +1230,60 @@ def _labels(arm, const):
     return out
 
 
-def _other_device(out, inp):
-    """名稱帶的編號不同 = 不同設備(`pump1_run` 與 `pump2_ok`):另一台的保護接點不是這個輸出的停止條件。"""
-    a, b = set(re.findall(r"\d+", out)), set(re.findall(r"\d+", inp))
-    return bool(a and b and not a & b)
-
-
-def _changeover(arm, out, name, r):
-    """換用另一台:分支因 `name` 正常而停 out,同時啟動另一個(非警示燈)輸出,例 `ELSIF standby_ok THEN main := FALSE; standby := TRUE`
-    → name 是另一台可用的條件,不是 out 的停止條件。停止鈕 / 急停不適用(它們停的是全部設備)。"""
+def _is_stop(r, words=_STOP_WORDS):
+    """停止鈕 / 急停(角色或名稱):停的是全部設備,不屬於某一台。words = _SHARED_STOP:不含 stop / trip ——
+    `pump1_trip_ok` 是 1 號泵自己的跳脫接點,名稱另外有設備字詞時可以是「另一台」。"""
     ws = _words(r.get("name") or "")
-    if str(r.get("role") or "").lower() == "stop" or set(ws) & _STOP_WORDS or {a + b for a, b in zip(ws, ws[1:])} & _STOP_WORDS:
+    return str(r.get("role") or "").lower() == "stop" or bool(set(ws) & words or {a + b for a, b in zip(ws, ws[1:])} & words)
+
+
+def _name_parts(name):
+    """名稱 → (設備字詞, 編號):`Q_Pump1_Run` → ({pump, run}, {1});不含 I / Q、ok、正常 / 就緒等不分設備的字。"""
+    return set(_words(name)) - _PLAIN_WORDS, {n.lstrip("0") or "0" for n in re.findall(r"\d+", name)}
+
+
+def _same_kind(a, b):
+    """兩組設備字詞是否指同一種設備:有共同的字,或一兩個字母的縮寫(`p1_req` 與 `pump2_ok`、`m1` 與 `motor2_ok`)。"""
+    return bool(a & b) or any(len(x) <= 2 and y.startswith(x) or len(y) <= 2 and x.startswith(y) for x in a for y in b)
+
+
+def _sibling(new, out, r):
+    """new 與 out 只差一個字詞 / 編號,而且 new 的那一個屬於 r、out 的不屬於(`p1_req` / `p2_req` 對 `pump1_ok`)→ new 是 r 的那一台。"""
+    n, o, t = ([x.lower() for x in re.findall(r"\d+|[A-Z]+(?![a-z])|[A-Z]?[a-z]+", s)] for s in (new, out, r))
+    diff = [(x, y) for x, y in zip(n, o) if x != y]
+    return len(n) == len(o) and len(diff) == 1 and diff[0][0] in t and diff[0][1] not in t
+
+
+def _other_device(out, r):
+    """同一種設備、編號不同(`pump1_run` 與 `pump2_ok`):另一台的保護接點不是這個輸出的停止條件。
+    只有編號不同不夠(F2f):`stop1_ok` 是共用的停止鈕、`zone2_ok` 不知道屬於誰,寫反了仍要報。"""
+    (a, m), (b, n) = _name_parts(out), _name_parts(r.get("name") or "")
+    return bool(not _is_stop(r, _SHARED_STOP) and (_same_kind(a, b) or not a | b) and m and n and not m & n)  # 都只有編號(run1 / ok2)時以編號為準
+
+
+def _changeover(arm, out, r, dmap):
+    """換用另一台:分支因 r 正常而停 out,同時啟動**r 所屬的另一台**,例 `ELSIF standby_ok THEN main := FALSE; standby := TRUE`
+    → r 是另一台可用的條件,不是 out 的停止條件。停止鈕 / 急停不適用(它們停的是全部設備)。
+    F2f:同時設定的必須真的是替代設備 —— 名稱和 out 成對(`_sibling`);或是輸出 / 運轉命令(不是內部旗標、警示燈),
+    而且名稱與 r 有 out 沒有的共同字詞 / 編號(standby)、或 r 的名稱與 out 無關時是同一種設備(main_pump / spare_pump)。"""
+    if _is_stop(r, _SHARED_STOP):
         return False
-    return any(x[0] == "assign" and x[1][0] == "var" and x[1][1].lower() != out and not set(_words(x[1][1])) & _LAMP_WORDS
-               and (x[2] == ("bool", True) or _mentions(x[2], name)) for x in arm)
+    name = str(r.get("name") or "")
+    (oa, on), (ra, rn) = _name_parts(out), _name_parts(name)
+    for x in arm:
+        if x[0] != "assign" or x[1][0] != "var" or x[1][1].lower() == out or not (x[2] == ("bool", True) or _mentions(x[2], name)):
+            continue
+        ws, d, (a, n) = set(_words(x[1][1])), dmap.get(x[1][1].lower(), {}), _name_parts(x[1][1])
+        real = d.get("section") == "output"                 # 含 AT %Q(解析器視為輸出)
+        if ws & _LAMP_WORDS:
+            continue
+        if _sibling(x[1][1], out, name):
+            return True
+        if _is_stop(r) or not (real or ws & _DRIVE_WORDS):
+            continue
+        if (a & ra) - oa or (n & rn) - on or real and not (ra & oa or rn & on) and a & oa & _KIND_WORDS:
+            return True
+    return False
 
 
 def _polarity(tag, body, stmts, trips, dmap):
@@ -1284,7 +1328,7 @@ def _polarity(tag, body, stmts, trips, dmap):
                 if lit and lit[0] in trips:
                     tv, r = trips[lit[0]]
                     run_needs = lit[1] > 0  # +1:運轉需要 x = TRUE
-                    if run_needs == tv and not lamp(lit[0], out) and not _other_device(out, lit[0]):
+                    if run_needs == tv and not lamp(lit[0], out) and not _other_device(out, r):
                         txt = r["name"] if lit[1] > 0 else f"NOT {r['name']}"
                         report(s[3], lit[0], f"{s[1][1]} 的自保持條件含 `{txt}`,但 {_desc(r, tv)}:"
                                              f"正常(未觸發)時 {s[1][1]} 無法運轉;"
@@ -1304,8 +1348,8 @@ def _polarity(tag, body, stmts, trips, dmap):
                     if lit and lit[0] in trips:
                         tv, r = trips[lit[0]]
                         trig = lit[1] > 0  # +1:x = TRUE 時停止
-                        acts = [f"停止 {o}" for o in stops if not lamp(lit[0], o) and not _other_device(o, lit[0])
-                                and not _changeover(arm, o, lit[0], r)] + resets
+                        acts = [f"停止 {o}" for o in stops if not lamp(lit[0], o) and not _other_device(o, r)
+                                and not _changeover(arm, o, r, dmap)] + resets
                         if trig != tv and acts:
                             txt = r["name"] if lit[1] > 0 else f"NOT {r['name']}"
                             report(lines[k], lit[0], f"{acts[0]} 的條件含 `{txt}`,但 {_desc(r, tv)}:"

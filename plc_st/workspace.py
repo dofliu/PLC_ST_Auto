@@ -367,11 +367,44 @@ def harness(src, name):
     return text.rstrip("\n") + "\n" + "\n".join(out) + "\n"
 
 
+def fit_scenario(scenario, src, name):
+    """情境不變式中的外殼實例名稱換成 harness 實際使用的名稱(F2f)→ 新的情境(不必改時原樣傳回)。
+    規格產生的不變式以 `uut.<內部點位>` 引用 FB 內部,名稱在程式碼還沒有時只能預測(單元名稱本身就叫 uut 時預測為 uut1),
+    而外殼的名稱取決於實際的 POU 名稱與宣告 → 原本會是 unknown member uut1.ready。"""
+    from .interpreter import INT_RANGES, SCALAR_TYPES
+    from .lexer import scan
+    from .parser import parse
+    from .scenario import _load
+    sc = _load(scenario)
+    if not isinstance(sc.get("invariants"), list):
+        return scenario
+    ast = parse(harness(src, name))
+    inst = next((d["name"] for d in ast["decls"] if d["type"].lower() == name.lower()), None)
+    if inst is None:                                        # FUNCTION:沒有實例
+        return scenario
+    own = {d["name"].lower() for d in ast["decls"] if d["type"].upper() not in SCALAR_TYPES and d["type"].upper() not in INT_RANGES}  # 真的有成員的名稱
+
+    def fit(text):
+        out, pos, prev, toks = [], 0, "", scan(text)
+        for k, (tk, t, a, b) in enumerate(toks):
+            if tk == "id" and prev != "." and re.fullmatch(r"uut\d*", t, re.I) and t.lower() not in own and k + 1 < len(toks) and toks[k + 1][1] == ".":
+                out += [text[pos:a], inst]
+                pos = b
+            prev = t
+        return "".join(out) + text[pos:]
+
+    def one(x):
+        if isinstance(x, str):
+            return fit(x)
+        return dict(x, expr=fit(x["expr"])) if isinstance(x, dict) and isinstance(x.get("expr"), str) else x
+    return dict(sc, invariants=[one(x) for x in sc["invariants"]])
+
+
 def unit_test(src, name, scenario, profile=None, fast=True):
     """以 FB / FUNCTION 的單元測試外殼執行情境(格式同 scenario.py,名稱用 FB 的參數名稱)。"""
     from .coverage import only
     from .scenario import run_scenario_full
-    res = run_scenario_full(harness(src, name), scenario, profile=profile, fast=fast)
+    res = run_scenario_full(harness(src, name), fit_scenario(scenario, src, name), profile=profile, fast=fast)
     res["coverage"] = only(res["coverage"], name)
     return res
 

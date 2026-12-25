@@ -988,16 +988,20 @@ def check(src, profile="iec", rack=None):
     fb_called, fb_used = set(), {}
     for_vars = []
 
-    def contains(t, stack):
-        """FB 型別直接 / 間接包含自己(IEC 不允許遞迴)。"""
-        d = ufb.get(t.lower())
-        if d is None:
+    looped = {}
+
+    def contains(t):
+        """FB 型別直接 / 間接包含自己(IEC 不允許遞迴)。每個型別只走一次(F2f:原本每條路徑重走,
+        22 層各宣告兩個下層實例的 FB 要檢查 10 秒);走訪中先記 True,再遇到就是迴圈。"""
+        t = t.lower()
+        if t not in ufb:
             return False
-        if t.lower() in stack:
-            return True
-        return any(contains(x["type"], stack + (t.lower(),)) for x in d["decls"])
+        if t not in looped:
+            looped[t] = True
+            looped[t] = any([contains(x["type"]) for x in ufb[t]["decls"]])
+        return looped[t]
     for d in ufb.values():
-        if contains(d["name"], ()):
+        if contains(d["name"]):
             err(0, f"FUNCTION_BLOCK {d['name']} contains an instance of itself (recursion is not allowed)")
 
     def never_called():

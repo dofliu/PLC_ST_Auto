@@ -1134,7 +1134,7 @@ Functions that exist only in the virtual PLC, such as CASE coverage, device feed
 `python tools/hw_pack.py -o hw_pack --zip` creates all files to import for every item of the checklist in one go (run it in the source code directory). It also adds the scenario results of the same programs on the virtual PLC (`hv_*_test.txt`) for comparison.
 
 ### 9.2 Common reasons why an export is refused
-<!-- zh:9.2 sha:15da431900 -->
+<!-- zh:9.2 sha:a60da0fb2c -->
 - L5X does not support user-defined `FUNCTION`s (Logix has no user function that can be called inside an expression). Rewrite them as `FUNCTION_BLOCK`s.
 - Programs with TOD/DATE/DT cannot be exported to L5X or GX Works3 (neither has a corresponding type); the card gives the reason.
 - 64-bit types: GX Works3 has no `LINT` / `ULINT` / `LWORD`, and Logix only has `LINT`. Simply changing these variables to a shorter type would truncate the values, so the export is refused.
@@ -1145,6 +1145,7 @@ Functions that exist only in the virtual PLC, such as CASE coverage, device feed
 **Three differences between Rockwell and IEC (handled automatically during export, but you should know what happens)**
 - **Tags keep their old values after a power loss**: Logix tags always keep the values they had before the power loss. In IEC only `RETAIN` variables do; all others go back to their initial values. Without special handling, a seal-in output would **restart by itself** when the power fails and returns while the machine is running.
   The exported `MainRoutine` therefore contains a block `IF S:FS THEN … END_IF;` (first scan) that sets non-`RETAIN` variables back to their initial values; an Add-On Instruction does the same in its `Prescan` routine.
+  An FB instance that is declared as a whole with `VAR RETAIN` is not set back. If some instances of the same FB are retained and others are not, an AOI cannot do this: the export is refused and tells you what to change (declare the variables to keep as `VAR RETAIN` inside the FB, or split it into two FBs).
   Variables that are not handled automatically (`STRING` with an initial value, arrays with more than 256 elements, counters) are listed in the comment of that block. Keep this block, and confirm the behavior on real hardware with HV-R13.
 - **Narrower types**: `UINT` / `UDINT` / `WORD` and others become signed `INT` / `DINT`, and `LREAL` becomes `REAL`. The card and `plc-st export` list the variables one by one. If a value could go out of range, change to a larger type first.
 - **BOOL array lengths are multiples of 32**: `ARRAY[0..9] OF BOOL` is exported as `BOOL[32]`; the extra elements are not used.
