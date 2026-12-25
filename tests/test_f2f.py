@@ -215,6 +215,9 @@ class Polarity(unittest.TestCase):
         for ins, outs, body, role in (
                 (["stop1_ok"], ["pump2_run"], "pump2_run := (go OR pump2_run) AND NOT stop1_ok;", "stop"),
                 (["estop1_ok"], ["pump2_run"], "pump2_run := (go OR pump2_run) AND NOT estop1_ok;", None),
+                (["pump1_estop_ok"], ["pump2_run"], "pump2_run := (go OR pump2_run) AND NOT pump1_estop_ok;", None),
+                (["pump1_trip_ok"], ["pump1_run"], "pump1_run := (go OR pump1_run) AND NOT pump1_trip_ok;", None),
+                (["stop_ok"], ["main_pump", "standby_pump"], "IF stop_ok THEN main_pump := FALSE; standby_pump := TRUE;\nELSIF go THEN main_pump := TRUE; END_IF;", None),
                 (["zone2_ok"], ["pump1_run"], "pump1_run := (go OR pump1_run) AND NOT zone2_ok;", None),                    # 不知道屬於哪一台
                 (["main_ok"], ["main_pump"], "IF main_ok THEN main_pump := FALSE; status := TRUE;\nELSIF go THEN main_pump := TRUE; END_IF;", None),
                 (["pump1_ok", "pump2_ok"], ["pump1_run", "pump2_run"], "IF pump1_ok THEN p1_req := FALSE; p2_req := TRUE;\nELSIF go THEN p1_req := TRUE; END_IF;", None),
@@ -232,6 +235,10 @@ class Polarity(unittest.TestCase):
                 (["pump1_ok", "pump2_ok"], ["pump1_run", "pump2_run"],                                                     # 真實 LLM(gemini-2.5-pro)的寫法:縮寫的內部請求
                  "IF go THEN\nIF pump1_ok THEN p1_req := TRUE; p2_req := FALSE;\nELSIF pump2_ok THEN p1_req := FALSE; p2_req := TRUE; END_IF;\nEND_IF;\npump1_run := p1_req;\npump2_run := p2_req;"),
                 (["pump1_ok", "pump2_ok"], ["pump1_run", "pump2_run"], "p1_req := (go OR p1_req) AND pump1_ok AND NOT pump2_ok;\npump1_run := p1_req;"),
+                (["pump1_trip_ok", "pump2_trip_ok"], ["pump1_run", "pump2_run"],                                           # 各台自己的跳脫接點,不是共用的停止
+                 "pump1_run := (go OR pump1_run) AND pump1_trip_ok;\npump2_run := (go OR pump2_run) AND pump2_trip_ok AND NOT pump1_trip_ok;"),
+                (["pump1_trip_ok", "pump2_trip_ok"], ["pump1_run", "pump2_run"],
+                 "IF pump1_trip_ok THEN pump1_run := TRUE; pump2_run := FALSE;\nELSIF pump2_trip_ok THEN pump1_run := FALSE; pump2_run := TRUE; END_IF;"),
                 (["pumpA_ok", "pumpB_ok"], ["pumpA_run", "pumpB_run"], "IF pumpA_ok THEN pumpA_run := TRUE; pumpB_run := FALSE;\nELSIF pumpB_ok THEN pumpA_run := FALSE; pumpB_run := TRUE; END_IF;")):
             with self.subTest(body):
                 self.assertEqual(self.polarity(ins, outs, body), [])

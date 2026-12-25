@@ -70,6 +70,7 @@ _STOP_WORDS = {"stop", "estop", "emg", "emergency", "trip", "kill"}
 _DRIVE_WORDS = {"motor", "pump", "run", "running", "fan", "blower", "conveyor", "conv", "belt", "heater", "compressor", "drive", "contactor", "mixer", "agitator", "fwd", "rev",
                 "forward", "reverse", "spindle", "hoist", "winch", "crusher", "screw", "km"}  # 運轉輸出:按下停止時反而動作一定是寫反(不當成警示燈)
 _LAMP_WORDS = {"lamp", "light", "led", "alarm", "alm", "warn", "warning", "horn", "buzzer", "siren", "beacon", "fault", "err", "error", "brake", "ind", "indicator", "stopped", "not", "no"}
+_SHARED_STOP = _STOP_WORDS - {"stop", "trip"}
 _PLAIN_WORDS = {"i", "q", "di", "do", "x", "b", "in", "out", "input", "output", "ok", "ready", "rdy", "healthy", "normal", "avail", "available", "fb", "cmd", "on", "run", "running",
                 "start", "enable"}  # 不分設備的字:兩個名稱只有這些字相同,不代表是同一種設備
 _KIND_WORDS = _DRIVE_WORDS - {"run", "running", "drive", "contactor", "km", "fwd", "rev", "forward", "reverse"}
@@ -1229,10 +1230,11 @@ def _labels(arm, const):
     return out
 
 
-def _is_stop(r):
-    """停止鈕 / 急停(角色或名稱):停的是全部設備,不屬於某一台。"""
+def _is_stop(r, words=_STOP_WORDS):
+    """停止鈕 / 急停(角色或名稱):停的是全部設備,不屬於某一台。words = _SHARED_STOP:不含 stop / trip ——
+    `pump1_trip_ok` 是 1 號泵自己的跳脫接點,名稱另外有設備字詞時可以是「另一台」。"""
     ws = _words(r.get("name") or "")
-    return str(r.get("role") or "").lower() == "stop" or bool(set(ws) & _STOP_WORDS or {a + b for a, b in zip(ws, ws[1:])} & _STOP_WORDS)
+    return str(r.get("role") or "").lower() == "stop" or bool(set(ws) & words or {a + b for a, b in zip(ws, ws[1:])} & words)
 
 
 def _name_parts(name):
@@ -1256,7 +1258,7 @@ def _other_device(out, r):
     """同一種設備、編號不同(`pump1_run` 與 `pump2_ok`):另一台的保護接點不是這個輸出的停止條件。
     只有編號不同不夠(F2f):`stop1_ok` 是共用的停止鈕、`zone2_ok` 不知道屬於誰,寫反了仍要報。"""
     (a, m), (b, n) = _name_parts(out), _name_parts(r.get("name") or "")
-    return bool(not _is_stop(r) and (_same_kind(a, b) or not a | b) and m and n and not m & n)  # 都只有編號(run1 / ok2)時以編號為準
+    return bool(not _is_stop(r, _SHARED_STOP) and (_same_kind(a, b) or not a | b) and m and n and not m & n)  # 都只有編號(run1 / ok2)時以編號為準
 
 
 def _changeover(arm, out, r, dmap):
@@ -1264,7 +1266,7 @@ def _changeover(arm, out, r, dmap):
     → r 是另一台可用的條件,不是 out 的停止條件。停止鈕 / 急停不適用(它們停的是全部設備)。
     F2f:同時設定的必須真的是替代設備 —— 名稱和 out 成對(`_sibling`);或是輸出 / 運轉命令(不是內部旗標、警示燈),
     而且名稱與 r 有 out 沒有的共同字詞 / 編號(standby)、或 r 的名稱與 out 無關時是同一種設備(main_pump / spare_pump)。"""
-    if _is_stop(r):
+    if _is_stop(r, _SHARED_STOP):
         return False
     name = str(r.get("name") or "")
     (oa, on), (ra, rn) = _name_parts(out), _name_parts(name)
@@ -1277,7 +1279,7 @@ def _changeover(arm, out, r, dmap):
             continue
         if _sibling(x[1][1], out, name):
             return True
-        if not (real or ws & _DRIVE_WORDS):
+        if _is_stop(r) or not (real or ws & _DRIVE_WORDS):
             continue
         if (a & ra) - oa or (n & rn) - on or real and not (ra & oa or rn & on) and a & oa & _KIND_WORDS:
             return True
