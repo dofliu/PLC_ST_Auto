@@ -1,6 +1,7 @@
 """2026-12-19 使用者實測的三家 LLM 44 題評測整理進 repo(docs/eval_report_20261219_user.md)。
 
-- 報告標明「使用者實測」、每題 1 次、排程尚未重現;README 與手冊 14.2 引用的數字與報告一致。
+- 報告標明「使用者實測」、每題 1 次、排程尚未重現;README 與手冊 14.2 引用的數字與報告一致
+  (Claude 的列自 2026-12-27 起改用每題 3 次的結果,由 tests/test_u8.py 對照原始資料)。
 - OpenAI `gpt-5-mini` 已下架(HTTP 404):手冊 / README 的程式碼區塊與範例檔不再要人執行 `--model gpt-5-mini`
   (2026-12-06 的歷史數字與 14.3 的歷史範例保留)。
 """
@@ -46,10 +47,9 @@ class Report(unittest.TestCase):
         for doc in (readme, man):
             self.assertIn("docs/eval_report_20261219_user.md", doc)
             self.assertIn("35/44", doc)
-            self.assertIn("26/30", doc)
+            self.assertIn("24/44", doc)
         sec = man.split("### 14.2 LLM 評測")[1].split("### 14.3")[0]
-        for model, total, bm in (("claude-sonnet-5-5", "35/44", "26/30"), ("claude-haiku-5-5", "24/44", "18/30"),
-                                 ("gpt-5.4-mini", "17/44", "7/30"), ("gemini-2.5-flash", "15/44", "8/30")):
+        for model, total, bm in (("gpt-5.4-mini", "17/44", "7/30"), ("gemini-2.5-flash", "15/44", "8/30")):
             row = re.search(rf"^\| `{re.escape(model)}` \|(.*)$", sec, re.M)
             self.assertTrue(row, model)
             self.assertIn(total, row.group(1))

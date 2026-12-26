@@ -21,7 +21,9 @@ KEY_ENV = {"gemini": "GEMINI_API_KEY", "openai": "OPENAI_API_KEY", "claude": "AN
 # U1:Claude 的 max_tokens 為必填,原本寫死 4096,約 200 行以上的程式(例:24 點位聯鎖)會在中途被截斷。
 # 其他 provider 不指定時沿用服務端預設(OpenAI 推理模型的上限含推理 token,硬設 8192 反而可能截斷)。
 # ISS-20261218-03:8192 對多狀態機程式仍會截斷(claude-haiku-5-5 實測),預設調為 16384。
-DEFAULT_MAX_TOKENS = 16384
+# U8(2026-12-27):claude-haiku-5-5 預設會先思考,思考 tokens 也算在 max_tokens 內;16384 時五個實際案例截斷 1 個、有順序控制的 FB 多次截斷。
+# 調為 32000(只是上限,沒用到不計費;claude-*-5-5 的 API 上限是 128000)。
+DEFAULT_MAX_TOKENS = 32000
 TRUNCATION_HINT = ("LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、"
                    "Web UI 設定頁「最大輸出 tokens」)或精簡規格")
 
@@ -218,7 +220,8 @@ class Claude(Provider):
         except (KeyError, TypeError, AttributeError):
             raise LLMError(f"unexpected Claude response: {str(d)[:200]}")
         if d.get("stop_reason") == "max_tokens":
-            raise self.truncated("stop_reason=max_tokens")
+            think = ((d.get("usage") or {}).get("output_tokens_details") or {}).get("thinking_tokens")
+            raise self.truncated("stop_reason=max_tokens" + (f", 其中思考 {think} tokens" if think else ""))
         return text
 
 

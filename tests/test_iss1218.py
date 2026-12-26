@@ -5,7 +5,7 @@
 02 位址重疊:`Q_Pump2 AT %QX0.1` 與 `Q_State AT %QW0` 都被寫入,`Q_State := 90` 把 Q_Pump2 的實際輸出改成 TRUE(急停中泵浦誤動),
    check / safety lint 原本 0 錯 0 警告(完全包含的重疊被當成刻意別名)→ 兩個位址重疊的 %Q 變數都被寫入時 error
    (會回饋 LLM 修正);只寫其中一個(讀回整個輸出位元組)、%M 共用記憶體(M37)、%I 維持原行為。
-03 Claude 預設 max_tokens 8192 在多狀態機程式被截斷(claude-haiku-5-5)→ 預設 16384(--max-tokens / 設定頁照舊可改)。
+03 Claude 預設 max_tokens 8192 在多狀態機程式被截斷(claude-haiku-5-5)→ 預設 16384,2026-12-27 再調為 32000(--max-tokens / 設定頁照舊可改)。
 """
 import contextlib
 import io
@@ -140,8 +140,8 @@ class Iss02OutputOverlap(unittest.TestCase):
 
 
 class Iss03ClaudeMaxTokens(unittest.TestCase):
-    def test_default_16384_and_override(self):
-        self.assertEqual(DEFAULT_MAX_TOKENS, 16384)
+    def test_default_and_override(self):
+        self.assertEqual(DEFAULT_MAX_TOKENS, 32000)
         sent = []
 
         def transport(url, headers, payload, *a, **k):
@@ -149,7 +149,7 @@ class Iss03ClaudeMaxTokens(unittest.TestCase):
             return {"content": [{"type": "text", "text": "```st\nPROGRAM P\nEND_PROGRAM\n```"}], "stop_reason": "end_turn",
                     "usage": {"input_tokens": 1, "output_tokens": 1}}
 
-        for mt, want in ((None, 16384), (32000, 32000)):
+        for mt, want in ((None, 32000), (64000, 64000)):
             p = get_provider("claude", model="claude-haiku-5-5", api_key="k", transport=transport, max_tokens=mt)
             p.complete("s", "u")
             self.assertEqual(sent[-1]["max_tokens"], want)

@@ -1,0 +1,306 @@
+{
+ "provider": "claude",
+ "model": "claude-haiku-5-5",
+ "repeat": 3,
+ "max_rounds": 3,
+ "date": "2026-12-26",
+ "runs": [
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "A",
+   "rep": 1,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 67.2,
+   "calls": 1,
+   "input_tokens": 3705,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "A",
+   "rep": 2,
+   "rounds": 0,
+   "first": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 7,
+    "inv": 0,
+    "first": "scenario:運轉要求 → 1 號泵啟動 · Pump1RunCmd 應為 True,實際 False",
+    "ok": false
+   },
+   "final": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 7,
+    "inv": 0,
+    "first": "scenario:運轉要求 → 1 號泵啟動 · Pump1RunCmd 應為 True,實際 False",
+    "ok": false
+   },
+   "code": "(* ASSUMPTIONS:\n   - Pump1OverloadOK / Pump2OverloadOK: NC contact (95-96), TRUE = not tripped. A broken wire reads FALSE and is treated as a trip (fail-safe).\n   - Pump1PressureOK / Pump2PressureOK: NO contact, TRUE = pressure built. A broken wire reads FALSE = no pressure.\n   - TankPumpLevelOK: NC float switch below the make-up float, TRUE = level sufficient. A broken wire reads FALSE = low level, which locks out the pumps (fail-safe).\n   - AlarmResetPB: NO push button, TRUE while pressed. Only the rising edge is used. A broken wire reads FALSE.\n   - CoolingWaterPumpSetRunEnable comes from PlantMaster. TRUE = run requested.\n   - The hardwired E-stop / safety circuit is handled upstream (PlantMaster / contactor circuit). This FB does not replace it.\n   - Pump1RunCmd / Pump2RunCmd drive the starters directly. There is no running feedback; only overload and pressure are monitored.\n   - Pressure-loss timeout: one TON per pump, PT = PUMP_BUILD_PRESSURE_TIMEOUT (5 s). It runs only while that pump is commanded and resets when pressure returns. It applies both at start-up and while running.\n   - Changeover dead time: one scan with both pumps off between stopping the failed pump and starting the standby pump. Both pumps are never commanded together.\n   - Interpretation: low tank level forces the lock state (alarm + PlantShutdownRequest) even if no run is requested. Release needs AlarmResetPB rising edge, both overloads OK and level OK. Pressure is not required for release.\n   - Interpretation: after a normal stop, the pump selection stays on pump 2 until AlarmResetPB is pressed while idle, then returns to pump 1.\n   - No analog inputs. Timeout and durations are in TIME (T#5s).\n*)\nFUNCTION_BLOCK FB_CoolingWaterPumpSet\nVAR_INPUT\n  CoolingWaterPumpSetRunEnable : BOOL;  // 循環水泵運轉要求(由 PlantMaster 輸出)\n  Pump1OverloadOK : BOOL;  // 循環水泵 1 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump2OverloadOK : BOOL;  // 循環水泵 2 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump1PressureOK : BOOL;  // 循環水泵1建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  Pump2PressureOK : BOOL;  // 循環水泵2建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  TankPumpLevelOK : BOOL;  // 水槽過低水位浮球(泵保護,位置在補水浮球下方) [NC; TRUE=水位足夠可以運轉泵; 斷線=FALSE; 安全=backup]\n  AlarmResetPB : BOOL;  // 警報復歸按鈕 [NO; TRUE=按下; 斷線=FALSE]\nEND_VAR\nVAR_OUTPUT\n  Pump1RunCmd : BOOL;  // 循環水泵1啟動命令\n  Pump2RunCmd : BOOL;  // 循環水泵2啟動命令\n  CoolingWaterPumpAlarm : BOOL;  // 循環水泵群警報\n  PlantShutdownRequest : BOOL;  // 兩台泵都不行時送出停機要求\n  PumpsPressurized : BOOL;  // 運轉中的循環水泵已建壓\nEND_VAR\nVAR CONSTANT\n  PUMP_BUILD_PRESSURE_TIMEOUT : TIME := T#5s;  // 啟動後沒有建壓就切換備用泵的時間\nEND_VAR\nVAR RETAIN\n  state : INT := 0;          // 0=IDLE, 10=START active pump, 20=RUN, 40=LOCK (shutdown)\n  pump_sel : INT := 1;       // active (main) pump: 1 or 2\n  alarm_latch : BOOL := FALSE;\nEND_VAR\nVAR\n  run_on : BOOL := FALSE;    // pump command for the selected pump (set in CASE)\n  fault1 : BOOL := FALSE;    // pump 1 failed (overload open or no pressure timeout)\n  fault2 : BOOL := FALSE;    // pump 2 failed\n  reset_pulse : BOOL := FALSE;\n  tPress1 : TON;             // pump 1 pressure-loss timer\n  tPress2 : TON;             // pump 2 pressure-loss timer\n  rtReset : R_TRIG;          // alarm reset rising edge\nEND_VAR\n\n(* ---- Timers and edge detectors: called once per scan, outside IF/CASE ---- *)\ntPress1(IN := Pump1RunCmd AND NOT Pump1PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\ntPress2(IN := Pump2RunCmd AND NOT Pump2PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\nrtReset(CLK := AlarmResetPB);\nreset_pulse := rtReset.Q;\n\n(* ---- Failure evaluation for the commanded pumps ---- *)\nfault1 := Pump1RunCmd AND ((NOT Pump1OverloadOK) OR tPress1.Q);\nfault2 := Pump2RunCmd AND ((NOT Pump2OverloadOK) OR tPress2.Q);\n\n(* ---- PumpStartPermissive: low tank level forbids running and forces shutdown ---- *)\nrun_on := FALSE;\nIF (NOT TankPumpLevelOK) AND (state <> 40) THEN\n  state := 40;\n  alarm_latch := TRUE;\nEND_IF;\n\n(* ---- Sequence ---- *)\nCASE state OF\n  0:  (* IDLE: both pumps off, wait for run request *)\n    IF reset_pulse AND TankPumpLevelOK THEN\n      pump_sel := 1;          // after stop + reset, next start returns to pump 1\n      alarm_latch := FALSE;\n    END_IF;\n    IF CoolingWaterPumpSetRunEnable AND TankPumpLevelOK THEN\n      state := 10;\n    END_IF;\n\n  10:  (* START: start the currently selected (main or standby) pump *)\n    IF CoolingWaterPumpSetRunEnable THEN\n      run_on := TRUE;\n      state := 20;\n    ELSE\n      state := 0;\n    END_IF;\n\n  20:  (* RUN: monitor the active pump *)\n    IF pump_sel = 1 AND fault1 THEN\n      // main pump tripped or did not build pressure -> switch to standby pump 2\n      pump_sel := 2;\n      alarm_latch := TRUE;\n      state := 10;\n    ELSIF pump_sel = 2 AND fault2 THEN\n      // standby pump also failed -> stop, alarm, lock\n      alarm_latch := TRUE;\n      state := 40;\n    ELSIF NOT CoolingWaterPumpSetRunEnable THEN\n      state := 0;             // normal stop; pump selection kept until reset\n    ELSE\n      run_on := TRUE;\n    END_IF;\n\n  40:  (* LOCK: pumps off, alarm, shutdown request; release only after reset and healthy inputs *)\n    IF reset_pulse AND Pump1OverloadOK AND Pump2OverloadOK AND TankPumpLevelOK THEN\n      state := 0;\n      alarm_latch := FALSE;\n      pump_sel := 1;\n    END_IF;\n\n  ELSE\n    state := 0;\nEND_CASE;\n\n(* ---- Outputs ---- *)\nPump1RunCmd := run_on AND (pump_sel = 1);\nPump2RunCmd := run_on AND (pump_sel = 2);\nCoolingWaterPumpAlarm := alarm_latch;\nPlantShutdownRequest := (state = 40);\nPumpsPressurized := (Pump1RunCmd AND Pump1PressureOK) OR (Pump2RunCmd AND Pump2PressureOK);\nEND_FUNCTION_BLOCK\n",
+   "seconds": 57.6,
+   "calls": 1,
+   "input_tokens": 3705,
+   "output_tokens": 14324,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "A",
+   "rep": 3,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 66.8,
+   "calls": 1,
+   "input_tokens": 3705,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "B",
+   "rep": 1,
+   "rounds": 0,
+   "first": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 10,
+    "inv": 0,
+    "first": "scenario:運轉要求 → 1 號泵啟動 · Pump1RunCmd 應為 True,實際 False",
+    "ok": false
+   },
+   "final": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 10,
+    "inv": 0,
+    "first": "scenario:運轉要求 → 1 號泵啟動 · Pump1RunCmd 應為 True,實際 False",
+    "ok": false
+   },
+   "code": "(* ASSUMPTIONS:\n   - Pump1OverloadOK / Pump2OverloadOK: NC contact (95-96 of overload relay). TRUE = not tripped, wire break reads FALSE, so FALSE = trip/stop. Safety level: backup.\n   - Pump1PressureOK / Pump2PressureOK: NO contact from the pressure switch at each pump outlet (set on site to 1.5 bar). TRUE = pressure built. Wire break reads FALSE.\n   - TankPumpLevelOK: NC float switch (low-level pump protection, below the make-up float). TRUE = level sufficient to run pumps. Wire break reads FALSE, so FALSE = low level. Safety level: backup.\n   - AlarmResetPB: NO push button. TRUE = pressed. Wire break reads FALSE. Used as a rising-edge reset.\n   - CoolingWaterPumpSetRunEnable: TRUE = run requested by PlantMaster. FALSE = both pumps stopped.\n   - Pump 1 is the lead pump after every normal stop and reset. Pump 2 stays lead until the next normal stop/reset; there is no rotation.\n   - Pump build-pressure timeout is 5 s. It applies both at start and during running (continuous loss of pressure for 5 s counts as pump failure).\n   - Failure of the active pump (overload trip or pressure timeout) switches to pump 2 with an alarm. Failure of pump 2 (or low tank level while running) stops both pumps, raises the alarm and latches PlantShutdownRequest (main steam valve closure is handled outside this FB).\n   - The lock is released only by a rising edge of AlarmResetPB while both overload contacts and TankPumpLevelOK are healthy.\n   - Low tank level while idle only blocks the start (start permissive); it does not latch a shutdown.\n   - Pump run commands are finally gated by RunEnable, TankPumpLevelOK and the lock, so every interlock holds at the end of each scan.\n*)\nFUNCTION_BLOCK FB_CoolingWaterPumpSet\nVAR_INPUT\n  CoolingWaterPumpSetRunEnable : BOOL;  // 循環水泵運轉要求(由 PlantMaster 輸出)\n  Pump1OverloadOK : BOOL;  // 循環水泵 1 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump2OverloadOK : BOOL;  // 循環水泵 2 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump1PressureOK : BOOL;  // 循環水泵1建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  Pump2PressureOK : BOOL;  // 循環水泵2建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  TankPumpLevelOK : BOOL;  // 水槽過低水位浮球(泵保護,位置在補水浮球下方) [NC; TRUE=水位足夠可以運轉泵; 斷線=FALSE; 安全=backup]\n  AlarmResetPB : BOOL;  // 警報復歸按鈕 [NO; TRUE=按下; 斷線=FALSE]\nEND_VAR\nVAR_OUTPUT\n  Pump1RunCmd : BOOL;  // 循環水泵1啟動命令\n  Pump2RunCmd : BOOL;  // 循環水泵2啟動命令\n  CoolingWaterPumpAlarm : BOOL;  // 循環水泵群警報\n  PlantShutdownRequest : BOOL;  // 兩台泵都不行時送出停機要求\n  PumpsPressurized : BOOL;  // 運轉中的循環水泵已建壓\nEND_VAR\nVAR CONSTANT\n  PUMP_BUILD_PRESSURE_TIMEOUT : TIME := T#5s;  // 啟動後沒有建壓就切換備用泵的時間\nEND_VAR\nVAR RETAIN\n  lock_latched : BOOL := FALSE;  // 兩台都失敗或低水位停機鎖定,等待人員復歸\nEND_VAR\nVAR\n  state_no : INT := 0;  // 0=IDLE, 10=START, 20=RUN, 90=LOCKED\n  active_pump : INT := 1;  // 目前擔任主泵的泵號 (1 或 2)\n  p_req : BOOL := FALSE;  // 狀態機要求運轉\n  p1_run : BOOL := FALSE;\n  p2_run : BOOL := FALSE;\n  pressure_ok_act : BOOL := FALSE;  // 目前運轉泵已建壓\n  pump_fault : BOOL := FALSE;  // 目前運轉泵失敗(跳脫或逾時未建壓)\n  switch_alarm : BOOL := FALSE;  // 換泵警報(按復歸清除)\n  tNoPress1 : TON;  // 泵1 連續無壓力計時\n  tNoPress2 : TON;  // 泵2 連續無壓力計時\n  r_trig_reset : R_TRIG;  // 警報復歸上升沿\nEND_VAR\n\n// ---- Pre-scan evaluation (no branches for timers/edge detectors) ----\nr_trig_reset(CLK := AlarmResetPB);\n\np_req := FALSE;\npressure_ok_act := (active_pump = 1 AND Pump1PressureOK) OR (active_pump = 2 AND Pump2PressureOK);\npump_fault := (active_pump = 1 AND ((NOT Pump1OverloadOK) OR tNoPress1.Q))\n           OR (active_pump = 2 AND ((NOT Pump2OverloadOK) OR tNoPress2.Q));\n\n// ---- Sequence control ----\nCASE state_no OF\n  0:  // IDLE: PumpStartPermissive - no start while low tank level\n    active_pump := 1;  // 停機並復歸後下次啟動回到 1 號\n    IF CoolingWaterPumpSetRunEnable AND TankPumpLevelOK AND NOT lock_latched THEN\n      state_no := 10;\n    END_IF;\n\n  10:  // START active (main) pump\n    p_req := TRUE;\n    state_no := 20;\n\n  20:  // RUN: wait build pressure / running\n    p_req := TRUE;\n    IF NOT CoolingWaterPumpSetRunEnable THEN\n      state_no := 0;  // normal stop\n    ELSIF NOT TankPumpLevelOK THEN\n      state_no := 90;  // low level while running: stop, alarm, shutdown request\n    ELSIF pump_fault THEN\n      IF active_pump = 1 THEN\n        active_pump := 2;  // switch to standby pump, stays on pump 2 until stop/reset\n        switch_alarm := TRUE;\n        state_no := 10;\n      ELSE\n        state_no := 90;  // both pumps failed: stop, alarm, lock\n      END_IF;\n    END_IF;\n\n  90:  // LOCKED: pumps off, shutdown request latched until reset\n    p_req := FALSE;\n    lock_latched := TRUE;\n    IF r_trig_reset.Q AND Pump1OverloadOK AND Pump2OverloadOK AND TankPumpLevelOK THEN\n      lock_latched := FALSE;\n      state_no := 0;\n    END_IF;\n\nELSE\n  state_no := 0;\nEND_CASE;\n\n// ---- Per-pump run request and timers (called once per scan) ----\np1_run := p_req AND (active_pump = 1);\np2_run := p_req AND (active_pump = 2);\n\ntNoPress1(IN := p1_run AND NOT Pump1PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\ntNoPress2(IN := p2_run AND NOT Pump2PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\n\nIF r_trig_reset.Q THEN\n  switch_alarm := FALSE;\nEND_IF;\n\n// ---- Output gating (interlocks hold at the end of every scan) ----\nPump1RunCmd := p1_run AND TankPumpLevelOK AND CoolingWaterPumpSetRunEnable AND NOT lock_latched;\nPump2RunCmd := p2_run AND TankPumpLevelOK AND CoolingWaterPumpSetRunEnable AND NOT lock_latched;\n\nCoolingWaterPumpAlarm := lock_latched OR switch_alarm;\nPlantShutdownRequest := lock_latched;\nPumpsPressurized := (Pump1RunCmd AND Pump1PressureOK) OR (Pump2RunCmd AND Pump2PressureOK);\nEND_FUNCTION_BLOCK\n",
+   "seconds": 58.7,
+   "calls": 1,
+   "input_tokens": 5497,
+   "output_tokens": 14491,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "B",
+   "rep": 2,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 66.4,
+   "calls": 1,
+   "input_tokens": 5497,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "B",
+   "rep": 3,
+   "rounds": 0,
+   "first": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 3,
+    "inv": 0,
+    "first": "scenario:水位恢復 → 復歸解除 · PlantShutdownRequest 應為 False,實際 True",
+    "ok": false
+   },
+   "final": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 3,
+    "inv": 0,
+    "first": "scenario:水位恢復 → 復歸解除 · PlantShutdownRequest 應為 False,實際 True",
+    "ok": false
+   },
+   "code": "(* ASSUMPTIONS:\n   - Pump1OverloadOK / Pump2OverloadOK: NC contact (thermal relay 95-96). TRUE = not tripped, wire break reads FALSE, safety level backup. FALSE = trip, so the pump is failed.\n   - TankPumpLevelOK: NC float switch under the make-up float (opens on low level). TRUE = level sufficient to run pumps, wire break reads FALSE, safety level backup. FALSE = low level: no start, running pumps stop at once, alarm and PlantShutdownRequest with lock.\n   - Pump1PressureOK / Pump2PressureOK: NO pressure switch per pump outlet. TRUE = pressure built up, wire break reads FALSE. Set point 1.5 bar is adjusted on the field switch, not in the PLC.\n   - AlarmResetPB: NO push button, TRUE = pressed. Only the rising edge is used. Reset is accepted only when both pumps are stopped and both overload contacts and the tank level are healthy.\n   - CoolingWaterPumpSetRunEnable: TRUE = run requested by PlantMaster. FALSE stops both pumps.\n   - Pump 1 is the lead pump and pump 2 is standby. There is no rotation. After switching to pump 2 it stays on pump 2 until a stop and reset; the next start returns to pump 1.\n   - No pressure continuously for PUMP_BUILD_PRESSURE_TIMEOUT (5 s) counts as pump failure, both at start-up and while running.\n   - Pump 1 trip or no-pressure timeout: pump 1 stops, pump 2 starts, alarm is raised.\n   - Pump 2 failure, or low tank level: both pumps stop, alarm, PlantShutdownRequest latched until reset. Closing the main steam valve is done outside this FB.\n   - Ambiguous: low tank level while stopped also latches the shutdown lock, so a reset is needed.\n   - Pump run commands are evaluated from the previous-scan outputs for the pressure and overload timers (one-scan latency).\n   - Latches (pump-1 failed, shutdown lock, alarm) are VAR RETAIN so they survive power loss.\n*)\nFUNCTION_BLOCK FB_CoolingWaterPumpSet\nVAR_INPUT\n  CoolingWaterPumpSetRunEnable : BOOL;  // 循環水泵運轉要求(由 PlantMaster 輸出)\n  Pump1OverloadOK : BOOL;  // 循環水泵 1 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump2OverloadOK : BOOL;  // 循環水泵 2 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump1PressureOK : BOOL;  // 循環水泵1建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  Pump2PressureOK : BOOL;  // 循環水泵2建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  TankPumpLevelOK : BOOL;  // 水槽過低水位浮球(泵保護,位置在補水浮球下方) [NC; TRUE=水位足夠可以運轉泵; 斷線=FALSE; 安全=backup]\n  AlarmResetPB : BOOL;  // 警報復歸按鈕 [NO; TRUE=按下; 斷線=FALSE]\nEND_VAR\nVAR_OUTPUT\n  Pump1RunCmd : BOOL;  // 循環水泵1啟動命令\n  Pump2RunCmd : BOOL;  // 循環水泵2啟動命令\n  CoolingWaterPumpAlarm : BOOL;  // 循環水泵群警報\n  PlantShutdownRequest : BOOL;  // 兩台泵都不行時送出停機要求\n  PumpsPressurized : BOOL;  // 運轉中的循環水泵已建壓\nEND_VAR\nVAR CONSTANT\n  PUMP_BUILD_PRESSURE_TIMEOUT : TIME := T#5s;  // 啟動後沒有建壓就切換備用泵的時間\nEND_VAR\nVAR RETAIN\n  f1_latch : BOOL;  // 1 號泵已失敗,改由 2 號泵運轉(復歸前不回復)\n  lock_shutdown : BOOL;  // 整組停機鎖定(等待人員復歸)\n  alarm_latch : BOOL;  // 警報保持\nEND_VAR\nVAR\n  rReset : R_TRIG;  // 復歸按鈕上緣\n  tP1 : TON;  // 1 號泵建壓監視(啟動時與運轉中)\n  tP2 : TON;  // 2 號泵建壓監視(啟動時與運轉中)\n  run_ok : BOOL;  // 允許運轉條件(本掃描開始時)\n  run_ok2 : BOOL;  // 允許運轉條件(狀態更新後)\n  p1_fail : BOOL;  // 1 號泵失敗\n  p2_fail : BOOL;  // 2 號泵失敗\nEND_VAR\n\n// ---- 1. Timers and edge detection (called every scan, outside IF) ----\nrReset(CLK := AlarmResetPB);\ntP1(IN := Pump1RunCmd AND NOT Pump1PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\ntP2(IN := Pump2RunCmd AND NOT Pump2PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\n\n// ---- 2. Failure detection ----\nrun_ok := CoolingWaterPumpSetRunEnable AND TankPumpLevelOK AND NOT lock_shutdown;\n\np1_fail := run_ok AND NOT f1_latch AND ((NOT Pump1OverloadOK) OR tP1.Q);\np2_fail := run_ok AND f1_latch AND ((NOT Pump2OverloadOK) OR tP2.Q);\n\n// ---- 3. Latch updates ----\nIF p1_fail THEN\n  f1_latch := TRUE;  // switch to standby pump 2\n  alarm_latch := TRUE;\nEND_IF;\n\nIF p2_fail OR (NOT TankPumpLevelOK) THEN\n  lock_shutdown := TRUE;  // both pumps unavailable or low tank level: shutdown request\n  alarm_latch := TRUE;\nEND_IF;\n\n// ---- 4. Reset: only when stopped, overload and level healthy ----\nIF rReset.Q AND (NOT Pump1RunCmd) AND (NOT Pump2RunCmd)\n   AND Pump1OverloadOK AND Pump2OverloadOK AND TankPumpLevelOK THEN\n  lock_shutdown := FALSE;\n  f1_latch := FALSE;  // next start returns to pump 1\n  alarm_latch := FALSE;\nEND_IF;\n\n// ---- 5. Pump run commands (lead pump 1, standby pump 2, mutually exclusive) ----\nrun_ok2 := CoolingWaterPumpSetRunEnable AND TankPumpLevelOK AND NOT lock_shutdown;\n\nPump1RunCmd := run_ok2 AND NOT f1_latch;\nPump2RunCmd := run_ok2 AND f1_latch;\n\n// ---- 6. Outputs ----\nPumpsPressurized := (Pump1RunCmd AND Pump1PressureOK) OR (Pump2RunCmd AND Pump2PressureOK);\nPlantShutdownRequest := lock_shutdown;\nCoolingWaterPumpAlarm := alarm_latch OR lock_shutdown;\nEND_FUNCTION_BLOCK\n",
+   "seconds": 55.1,
+   "calls": 1,
+   "input_tokens": 5497,
+   "output_tokens": 13513,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "C",
+   "rep": 1,
+   "rounds": 3,
+   "first": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 2,
+    "inv": 0,
+    "first": "scenario:水位過低時要求運轉 → 不啟動,要求停機 · PlantShutdownRequest 應為 True,實際 False",
+    "ok": false
+   },
+   "final": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 3,
+    "inv": 0,
+    "first": "scenario:水位恢復 → 復歸解除 · PlantShutdownRequest 應為 False,實際 True",
+    "ok": false
+   },
+   "code": "(* ASSUMPTIONS:\n   - Pump1OverloadOK / Pump2OverloadOK: NC contact (thermal relay 95-96). TRUE = not tripped. Wire break reads FALSE, which is treated as a trip. Safety level: backup.\n   - TankPumpLevelOK: NC contact (low-level float, mounted below the makeup float). TRUE = level sufficient to run pumps. Wire break reads FALSE, which is treated as low level. Safety level: backup.\n   - Pump1PressureOK / Pump2PressureOK: NO contact (pressure switch at each pump outlet, set to 1.5 bar on site). TRUE = pressure built. Wire break reads FALSE.\n   - AlarmResetPB: NO push button. TRUE = pressed. Wire break reads FALSE. Only the rising edge is used. A press is accepted only when the pumps are stopped, the overload contacts are healthy and the tank level is OK, all evaluated in the same scan. A press that does not meet these conditions is discarded (no pending request), so it cannot reset later by accident.\n   - CoolingWaterPumpSetRunEnable: TRUE = run requested by PlantMaster. FALSE = both pumps stopped.\n   - Pump 1 is the lead pump. After a changeover to pump 2, pump 2 stays lead until a stop and a valid alarm reset. The next start then returns to pump 1 (no rotation).\n   - Pump failure = overload contact open OR no pressure for PUMP_BUILD_PRESSURE_TIMEOUT (5 s) while the pump is commanded. This applies at start-up and during running.\n   - If both pumps fail, both are stopped, PlantShutdownRequest is latched, and the main steam valve is closed by the plant (outside this FB). The latch is held over power loss (RETAIN) and is cleared only by a valid AlarmResetPB press.\n   - Low tank level (TankPumpLevelOK = FALSE) stops the pumps in the same scan, blocks any start, and latches the shutdown request and alarm whether the pumps were running or stopped. The latch is cleared only by a valid AlarmResetPB press (pumps stopped, overload contacts healthy, level OK).\n   - Interlock NoPumpOnLowTankLevel requires that no pump command is TRUE while the tank level is low, so the stop is in the same scan as the low-level detection.\n   - Pump commands are computed at the end of the scan. The timers use the previous scan's run command (one-scan lag, acceptable).\n*)\nFUNCTION_BLOCK FB_CoolingWaterPumpSet\nVAR_INPUT\n  CoolingWaterPumpSetRunEnable : BOOL;  // 循環水泵運轉要求(由 PlantMaster 輸出)\n  Pump1OverloadOK : BOOL;  // 循環水泵 1 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump2OverloadOK : BOOL;  // 循環水泵 2 熱繼電器(95-96) [NC; TRUE=未跳脫; 斷線=FALSE; 安全=backup]\n  Pump1PressureOK : BOOL;  // 循環水泵1建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  Pump2PressureOK : BOOL;  // 循環水泵2建壓完成回授 [NO; TRUE=已建壓; 斷線=FALSE]\n  TankPumpLevelOK : BOOL;  // 水槽過低水位浮球(泵保護,位置在補水浮球下方) [NC; TRUE=水位足夠可以運轉泵; 斷線=FALSE; 安全=backup]\n  AlarmResetPB : BOOL;  // 警報復歸按鈕 [NO; TRUE=按下; 斷線=FALSE]\nEND_VAR\nVAR_OUTPUT\n  Pump1RunCmd : BOOL;  // 循環水泵1啟動命令\n  Pump2RunCmd : BOOL;  // 循環水泵2啟動命令\n  CoolingWaterPumpAlarm : BOOL;  // 循環水泵群警報\n  PlantShutdownRequest : BOOL;  // 兩台泵都不行或水槽過低時送出停機要求\n  PumpsPressurized : BOOL;  // 運轉中的循環水泵已建壓\nEND_VAR\nVAR CONSTANT\n  PUMP_BUILD_PRESSURE_TIMEOUT : TIME := T#5s;  // 啟動後(或運轉中)連續沒有建壓即判定本泵失敗並換泵\nEND_VAR\nVAR RETAIN\n  lock_latch : BOOL := FALSE;     // 兩台都失敗或水位過低 -> 整組停機鎖定\n  alarm_latch : BOOL := FALSE;    // 警報保持,復歸前不清除\n  active_pump : INT := 1;         // 目前擔任主泵的泵號 (1 或 2)\nEND_VAR\nVAR\n  tBuild1 : TON;                  // 泵1 無壓力計時(啟動時與運轉中)\n  tBuild2 : TON;                  // 泵2 無壓力計時(啟動時與運轉中)\n  rTrigReset : R_TRIG;            // 警報復歸按鈕上升緣\n  tank_low : BOOL;\n  p1_fail : BOOL;\n  p2_fail : BOOL;\n  stopped : BOOL;\n  healthy : BOOL;                 // 熱繼電器與水位都正常\n  run_req : BOOL;\n  run_ok : BOOL;\nEND_VAR\n\n(* A. Timers and edge detector: called once per scan, outside all IF branches *)\ntBuild1(IN := Pump1RunCmd AND NOT Pump1PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\ntBuild2(IN := Pump2RunCmd AND NOT Pump2PressureOK, PT := PUMP_BUILD_PRESSURE_TIMEOUT);\nrTrigReset(CLK := AlarmResetPB);\n\n(* B. Status evaluation *)\ntank_low := NOT TankPumpLevelOK;\np1_fail := (NOT Pump1OverloadOK) OR tBuild1.Q;\np2_fail := (NOT Pump2OverloadOK) OR tBuild2.Q;\nstopped := (NOT Pump1RunCmd) AND (NOT Pump2RunCmd);\nhealthy := Pump1OverloadOK AND Pump2OverloadOK AND TankPumpLevelOK;\n\n(* C. Low tank level: always latches shutdown request and alarm *)\nIF tank_low THEN\n  lock_latch := TRUE;\n  alarm_latch := TRUE;\nEND_IF;\n\n(* D. Alarm reset: valid only as a rising edge of AlarmResetPB while stopped,\n      overload contacts healthy and tank level OK (all in the same scan).\n      Presses that do not meet these conditions are discarded, so no stale\n      request can reset the system later. Reset returns the lead to pump 1. *)\nIF rTrigReset.Q AND stopped AND healthy THEN\n  lock_latch := FALSE;\n  alarm_latch := FALSE;\n  active_pump := 1;  // next start returns to pump 1\nEND_IF;\n\nrun_req := CoolingWaterPumpSetRunEnable AND TankPumpLevelOK AND NOT lock_latch;\n\n(* E. PumpAutoDutyStandby step 2: lead pump 1 failed (trip or no pressure) -> changeover to pump 2.\n      Active pump stays 2 until a valid reset, also across stop and restart. *)\nIF active_pump = 1 AND p1_fail AND run_req THEN\n  active_pump := 2;\n  alarm_latch := TRUE;\nEND_IF;\n\n(* F. PumpAutoDutyStandby step 3: pump 2 failed while in service -> both failed, stop and lock *)\nIF active_pump = 2 AND p2_fail AND run_req THEN\n  lock_latch := TRUE;\n  alarm_latch := TRUE;\nEND_IF;\n\n(* G. Run commands: PumpStartPermissive (tank level), run enable, exactly one pump at a time.\n      Evaluated after all latch changes so a low level or failure stops the pump in this scan. *)\nrun_ok := CoolingWaterPumpSetRunEnable AND TankPumpLevelOK AND NOT lock_latch;\nPump1RunCmd := run_ok AND (active_pump = 1) AND NOT p1_fail;\nPump2RunCmd := run_ok AND (active_pump = 2) AND NOT p2_fail;\n\n(* H. Status outputs *)\nPumpsPressurized := (Pump1RunCmd AND Pump1PressureOK) OR (Pump2RunCmd AND Pump2PressureOK);\nPlantShutdownRequest := lock_latch;\nCoolingWaterPumpAlarm := alarm_latch OR lock_latch OR tank_low;\n\nEND_FUNCTION_BLOCK\n",
+   "seconds": 163.2,
+   "calls": 4,
+   "input_tokens": 31619,
+   "output_tokens": 40959,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "C",
+   "rep": 2,
+   "rounds": 1,
+   "first": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 2,
+    "inv": 0,
+    "first": "scenario:兩台都跳脫 · Pump2RunCmd 應為 False,實際 True",
+    "ok": false
+   },
+   "final": {
+    "check": 0,
+    "spec": 0,
+    "scenario": 0,
+    "inv": 0,
+    "first": "",
+    "ok": true
+   },
+   "code": "(* ASSUMPTIONS:\n   - Pump1OverloadOK / Pump2OverloadOK: NC contact (95-96), TRUE = not tripped, wire break reads FALSE -> trip. Safety level backup.\n   - TankPumpLevelOK: NC float switch below the make-up float, TRUE = level sufficient for pump run, wire break reads FALSE -> stop. Safety level backup.\n   - Pump1PressureOK / Pump2PressureOK: NO contact from each pump outlet pressure switch (set on site at 1.5 bar), TRUE = pressure built, wire break reads FALSE. Standard I/O.\n   - AlarmResetPB: NO push button, TRUE = pressed, wire break reads FALSE. Standard I/O.\n   - CoolingWaterPumpSetRunEnable is supplied by PlantMaster; FALSE = stop request.\n   - Pump run commands are outputs to the motor starters; pump feedback to the PLC is not used except for the pressure and overload inputs above.\n   - Duty is fixed: pump 1 is main, pump 2 is standby, no rotation. After switchover, pump 2 stays in use until a reset (RunEnable FALSE, both overloads OK, level OK, AlarmResetPB rising edge).\n   - Pressure timeout PUMP_BUILD_PRESSURE_TIMEOUT (5 s) applies both at start and while running: continuous loss of pressure for 5 s counts as a pump failure.\n   - A pump whose overload is open (tripped or wire break) is treated as unavailable before it is started, so a start with both pumps unavailable goes directly to lockout in the same scan.\n   - Lockout (both pumps failed) stops all pumps, raises PlantShutdownRequest (main steam valve closed) and is held until reset.\n   - Low tank level stops running pumps immediately, raises the alarm and PlantShutdownRequest, but does not latch; it clears when level returns.\n   - Ambiguous: reset is only accepted while RunEnable is FALSE (stopped), so the group cannot restart on reset alone.\n   - Retained state: sequence state and the standby/alarm latches survive power loss (VAR RETAIN).\n*)\nFUNCTION_BLOCK FB_CoolingWaterPumpSet\nVAR_INPUT\n  CoolingWaterPumpSetRunEnable : BOOL;  // run request from PlantMaster\n  Pump1OverloadOK : BOOL;  // pump 1 overload NC (95-96), TRUE = not tripped\n  Pump2OverloadOK : BOOL;  // pump 2 overload NC (95-96), TRUE = not tripped\n  Pump1PressureOK : BOOL;  // pump 1 pressure built, NO\n  Pump2PressureOK : BOOL;  // pump 2 pressure built, NO\n  TankPumpLevelOK : BOOL;  // tank level OK, NC, TRUE = sufficient\n  AlarmResetPB : BOOL;  // alarm reset push button, NO\nEND_VAR\nVAR_OUTPUT\n  Pump1RunCmd : BOOL;  // pump 1 run command\n  Pump2RunCmd : BOOL;  // pump 2 run command\n  CoolingWaterPumpAlarm : BOOL;  // pump group alarm\n  PlantShutdownRequest : BOOL;  // shutdown request (main steam valve)\n  PumpsPressurized : BOOL;  // running pump has built pressure\nEND_VAR\nVAR CONSTANT\n  PUMP_BUILD_PRESSURE_TIMEOUT : TIME := T#5s;  // time without pressure before switching pump\nEND_VAR\nVAR RETAIN\n  seq_state : INT := 0;  // 0 = idle, 10 = running, 30 = lockout\n  use_pump2_standby : BOOL := FALSE;  // pump 2 selected (latched until reset)\n  switch_alarm_latch : BOOL := FALSE;  // switchover alarm (latched until reset)\nEND_VAR\nVAR\n  r_trig_reset : R_TRIG;  // rising edge of AlarmResetPB\n  t_build1 : TON;  // pump 1 no-pressure timer\n  t_build2 : TON;  // pump 2 no-pressure timer\n  p1_ok : BOOL;  // pump 1 available: overload OK and no pressure timeout\n  p2_ok : BOOL;  // pump 2 available: overload OK and no pressure timeout\n  run_permit : BOOL;  // run allowed: RunEnable and tank level OK\n  resetOK : BOOL;  // reset accepted in stopped state\nEND_VAR\n\n(* ---- Timers and edge detectors: called once per scan ---- *)\nt_build1(IN := Pump1RunCmd AND NOT Pump1PressureOK,\n         PT := PUMP_BUILD_PRESSURE_TIMEOUT);\nt_build2(IN := Pump2RunCmd AND NOT Pump2PressureOK,\n         PT := PUMP_BUILD_PRESSURE_TIMEOUT);\nr_trig_reset(CLK := AlarmResetPB);\n\n(* ---- Permissive and availability evaluation ---- *)\nrun_permit := CoolingWaterPumpSetRunEnable AND TankPumpLevelOK;\np1_ok := Pump1OverloadOK AND NOT t_build1.Q;\np2_ok := Pump2OverloadOK AND NOT t_build2.Q;\nresetOK := r_trig_reset.Q AND NOT CoolingWaterPumpSetRunEnable\n           AND Pump1OverloadOK AND Pump2OverloadOK AND TankPumpLevelOK;\n\n(* ---- Sequence: 1 start main pump, 2 switch to standby, 3 lockout ---- *)\nCASE seq_state OF\n  0:  // idle: start permissive, select an available pump\n    IF run_permit THEN\n      IF NOT use_pump2_standby AND NOT p1_ok THEN\n        // pump 1 unavailable at start: switch to pump 2 and alarm\n        use_pump2_standby := TRUE;\n        switch_alarm_latch := TRUE;\n      END_IF;\n      IF use_pump2_standby AND NOT p2_ok THEN\n        // both pumps unavailable: lockout\n        seq_state := 30;\n      ELSE\n        seq_state := 10;\n      END_IF;\n    END_IF;\n\n  10:  // running with the currently selected pump\n    IF NOT run_permit THEN\n      seq_state := 0;  // stop, low level, or RunEnable removed\n    ELSE\n      IF NOT use_pump2_standby AND NOT p1_ok THEN\n        // main pump 1 tripped or no pressure: switch to pump 2 and alarm\n        use_pump2_standby := TRUE;\n        switch_alarm_latch := TRUE;\n      END_IF;\n      IF use_pump2_standby AND NOT p2_ok THEN\n        // pump 2 also unavailable: lockout\n        seq_state := 30;\n      END_IF;\n    END_IF;\n\n  30:  // lockout: wait for reset in stopped state\n    IF resetOK THEN\n      seq_state := 0;\n    END_IF;\n\n  ELSE\n    seq_state := 0;\nEND_CASE;\n\n(* ---- Clear switchover latches after a valid reset ---- *)\nIF resetOK THEN\n  use_pump2_standby := FALSE;\n  switch_alarm_latch := FALSE;\nEND_IF;\n\n(* ---- Outputs ---- *)\nPump1RunCmd := (seq_state = 10) AND run_permit AND NOT use_pump2_standby;\nPump2RunCmd := (seq_state = 10) AND run_permit AND use_pump2_standby;\nPlantShutdownRequest := (seq_state = 30) OR NOT TankPumpLevelOK;\nCoolingWaterPumpAlarm := switch_alarm_latch OR PlantShutdownRequest;\nPumpsPressurized := (Pump1RunCmd AND Pump1PressureOK)\n                    OR (Pump2RunCmd AND Pump2PressureOK);\nEND_FUNCTION_BLOCK\n",
+   "seconds": 93.4,
+   "calls": 2,
+   "input_tokens": 13753,
+   "output_tokens": 23432,
+   "retries": 0
+  },
+  {
+   "case": "CoolingWaterPumpSet",
+   "cond": "C",
+   "rep": 3,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 69.4,
+   "calls": 1,
+   "input_tokens": 5497,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "A",
+   "rep": 1,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 66.5,
+   "calls": 1,
+   "input_tokens": 4575,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "A",
+   "rep": 2,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 65.7,
+   "calls": 1,
+   "input_tokens": 4575,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "A",
+   "rep": 3,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 68.8,
+   "calls": 1,
+   "input_tokens": 4575,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "B",
+   "rep": 1,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 65.5,
+   "calls": 1,
+   "input_tokens": 6597,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "B",
+   "rep": 2,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 66.0,
+   "calls": 1,
+   "input_tokens": 6597,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "B",
+   "rep": 3,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 68.7,
+   "calls": 1,
+   "input_tokens": 6597,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "C",
+   "rep": 1,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 66.6,
+   "calls": 1,
+   "input_tokens": 6597,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "C",
+   "rep": 2,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 65.7,
+   "calls": 1,
+   "input_tokens": 6597,
+   "output_tokens": 16000,
+   "retries": 0
+  },
+  {
+   "case": "PlantMaster",
+   "cond": "C",
+   "rep": 3,
+   "rounds": 0,
+   "error": "LLMTruncated: LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16000) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格",
+   "seconds": 67.8,
+   "calls": 1,
+   "input_tokens": 6597,
+   "output_tokens": 16000,
+   "retries": 0
+  }
+ ],
+ "max_tokens": 16000
+}

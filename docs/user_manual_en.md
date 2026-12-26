@@ -208,7 +208,7 @@ fwd,BOOL,OUT,,Forward contactor,%QX0.0
 ---
 
 ## 4. Step 2: Set up the LLM
-<!-- zh:4 sha:b2df1561ad -->
+<!-- zh:4 sha:187c73c219 -->
 
 On the **Settings (設定)** tab, select the Provider and the Model and enter the API Key:
 
@@ -227,9 +227,9 @@ On the **Settings (設定)** tab, select the Provider and the Model and enter th
 - **Custom Base URL**: it must start with `http://` or `https://`, and you must enter the key of that service in the "API Key" field (for a local service that needs no key, enter any text).
   The key from the server environment variable is sent only to the official URL — otherwise anyone who can reach the server could enter their own URL and obtain the key.
 - **Auto-repair rounds (自動修正輪數)** (default 3): the maximum number of times that errors are sent back to the LLM for correction when the check or the scenario fails; 0 means that only the first draft is generated.
-- **Max output tokens (最大輸出 tokens)** (empty = default): the output limit for a single LLM response. The default for Claude is 16384 (before v1.0.0rc1 it was fixed at 4096, and programs longer than about 200 lines were truncated; on 2026-12-18 it was raised from 8192, because programs with several state machines were still truncated at 8192 with claude-haiku-5-5);
-  OpenAI / Gemini / Ollama use the server-side setting by default. If a response is truncated because it reached the limit, the **Generate (產生)** tab says so directly (example: `stop_reason=max_tokens … max_tokens=16384`)
-  and offers the button **Raise max output tokens (調高「最大輸出 tokens」)**; for larger programs you can raise the limit further (for example 32000). For OpenAI reasoning models (gpt-5 series), the limit includes the reasoning tokens.
+- **Max output tokens (最大輸出 tokens)** (empty = default): the output limit for a single LLM response. The default for Claude is 32000 (before v1.0.0rc1 it was fixed at 4096, later 8192 and 16384; `claude-haiku-5-5` thinks before it answers and the thinking tokens count towards the limit, so programs with several state machines were still truncated at 16384; 32000 since 2026-12-27). This is only a limit, unused tokens are not billed;
+  OpenAI / Gemini / Ollama use the server-side setting by default. If a response is truncated because it reached the limit, the **Generate (產生)** tab says so directly (example: `stop_reason=max_tokens … max_tokens=32000`)
+  and offers the button **Raise max output tokens (調高「最大輸出 tokens」)**; for larger programs you can raise the limit further (for example 64000). For OpenAI reasoning models (gpt-5 series), the limit includes the reasoning tokens.
 - **Input price / Output price (輸入單價 / 輸出單價)** (USD per million tokens, optional): if they are filled in, the **Generation timeline (產生流程)** estimates the cost of each round and the total cost (see [5.2](#52-token-usage-and-cost-estimate)).
   **The tool has no built-in prices**; enter them yourself from the official price list of the provider. The prices are remembered in this browser, and the timeline is recalculated immediately when you change them.
 - **About (關於)** at the bottom of the tab shows the version. Include it when you report a problem.
@@ -237,7 +237,7 @@ On the **Settings (設定)** tab, select the Provider and the Model and enter th
 ---
 
 ## 5. Step 3: Generate ST
-<!-- zh:5 sha:dd9b709364 -->
+<!-- zh:5 sha:cfff14fac1 -->
 
 Go back to the **Generate (產生)** tab and press **Generate ST (產生 ST)** on the **LLM generation (LLM 產生)** card.
 
@@ -263,7 +263,7 @@ How to read the timeline:
 
 > **About the screenshots**: to make the screens reproducible, the LLM replies in the screenshots of sections 5 and 8.3 come from the local fixed-reply endpoint in `tests/ui_d2.js`
 > (the Model is shown as `demo-fixed-reply`; the content is the reference solution from the benchmark suite, and the declaration `coast : TOF` is deliberately missing in the first draft). The output of a real model is different every time;
-> for real results see [14.2](#142-llm-evaluation) (2026-12-19, models of three providers, 44 tasks), [14.3](#143-example-generated-by-a-real-model-bm-02--gpt-5-mini) and `docs/eval_report_20261219_user.md`.
+> for real results see [14.2](#142-llm-evaluation) (models of three providers, 44 tasks), [14.3](#143-example-generated-by-a-real-model-bm-02--gpt-5-mini) and `docs/eval_report_20261227_claude.md`.
 
 **Always read the program after generation**: make sure that safety conditions such as interlocks, stop priority and the power-up state are really written in the program, and that it has not just "passed this particular test".
 
@@ -1723,10 +1723,10 @@ PASS  BM-02  馬達正逆轉互鎖 + 換向停頓時間  [匯出 5/5: plcopen✓
 (BM-02 = motor forward/reverse interlock + dwell time before reversing; `匯出 5/5` = export 5/5.)
 
 ### 14.2 LLM evaluation
-<!-- zh:14.2 sha:3610eb4a4f -->
+<!-- zh:14.2 sha:f6f58e71bf -->
 The evaluation compares how different models perform on 44 tasks (14 functional cases + the benchmark suite with 30 tasks). The benchmark suite is a **blind test**: the LLM only gets the requirement and the I/O list. The scenario and the safety invariants are not included in the prompt.
 ```
-plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all
+plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all --repeat 3
 plc-st eval --provider openai --model gpt-5.4-mini --suite bench
 ```
 The output is `eval_out/<時間>/report.md` (`<時間>` = the time of the run) with the pass rate, first-attempt success rate, repair rounds, run time, tokens, categories of failures and dialect warnings, and the `.st` of every round.
@@ -1738,22 +1738,28 @@ python tools/dialect_stats.py docs/eval_20261206/results_*.json --profile rockwe
 plc-st eval --provider openai --model gpt-5.4-mini --suite bench --profile rockwell   # after the rules were added
 python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwell
 ```
-**User test of 2026-12-19** (new prompt of stage E: platform rules, FBs allowed, fixed format for assumptions; 1 run per task, error of a single run about ±4 tasks; not yet reproduced by a scheduled run).
-For details see `docs/eval_report_20261219_user.md`:
+It is faster to split `--repeat 3` into several processes that run at the same time and to merge the results afterwards (the same report, plus the passes of each run, the stability of each task and the reasons for failures):
+```
+python tools/eval_merge.py run1/results_*.json run2/results_*.json run3/results_*.json -o merged
+```
+**Measured results** (new prompt of stage E: platform rules, FBs allowed, fixed format for assumptions):
 
-| Model | 44 tasks | Functional cases TC | Benchmark suite BM | Safety invariant violations in the suite | Average per task |
-|---|---:|---:|---:|---:|---:|
-| `claude-sonnet-5-5` | **35/44** | 9/14 | **26/30** | 0 | 15.0 s |
-| `claude-haiku-5-5` | 24/44 | 6/14 | 18/30 | 1 | 20.2 s |
-| `gpt-5.4-mini` | 17/44 | 10/14 | 7/30 | 2 | 8.0 s |
-| `gemini-2.5-flash` | 15/44 | 7/14 | 8/30 | 1 | 4.1 s |
+| Model | Pass rate | Functional cases TC | Benchmark suite BM | Safety invariant violations in the suite | Average per task | Date and runs |
+|---|---:|---:|---:|---:|---:|---|
+| `claude-sonnet-5-5` | **106/132 (80%)** | 33/42 | **73/90** | 0 | 14.1 s | 2026-12-27, 3 runs per task |
+| `claude-haiku-5-5` | 79/132 (60%) | 23/42 | 56/90 | 3 | 20.1 s | 2026-12-27, 3 runs per task |
+| `gpt-5.4-mini` | 17/44 (39%) | 10/14 | 7/30 | 2 | 8.0 s | 2026-12-19, 1 run per task |
+| `gemini-2.5-flash` | 15/44 (34%) | 7/14 | 8/30 | 1 | 4.1 s | 2026-12-19, 1 run per task |
+
+For Claude see `docs/eval_report_20261227_claude.md`, for the others `docs/eval_report_20261219_user.md` (user test; at that time Claude reached 35/44 and 24/44 with 1 run per task, which agrees with the new result).
 
 - With the platform rules in the prompt (5.1), `gpt-5.4-mini` has 0.63 dialect warnings per program in the rockwell benchmark suite (9.5 before the rules were added) and 0 type errors (96 before); S7-1200 / iec: 0.
 - The fixed format for field assumptions (9.4) was followed in 100% of the programs (225 / 225; 39.9% with the old prompt).
-- In the functional cases (TC) without an I/O list, some models changed variable names on their own (e.g. `stop`), and the scenario stopped immediately with `unknown variable`. In practice, always supply an I/O list.
+- In the functional cases (TC) without an I/O list, some models changed variable names on their own (e.g. `stop` became `stop_pb`), and the scenario stopped immediately with `unknown variable`. In practice, always supply an I/O list.
+- **State NO / NC for every stop button**: if the requirement only says "`stop` stops the motor", both Claude models often assume a normally closed contact (only `stop = FALSE` stops). The static check cannot see a polarity that differs from the site. Write it in the I/O list or in the control specification ([6.4](#64-control-specification-checks-spec)), and confirm every item of the field assumptions list ([9.4](#94-checklist-of-field-wiring-assumptions-confirm-before-export)).
 - Old prompt of 2026-12-06: `gpt-5-mini` 31/44 (benchmark suite 20/30; this model has been withdrawn), `gpt-4.1-mini` 18/44 (benchmark suite 9/30), see `docs/eval_report_20261206_openai.md`.
 
-In other words, **even the best model did not pass 4 / 30 of the industrial tasks**. This is exactly why you need scenario tests and per-scan invariants.
+In other words, **even the best model did not pass 17 / 90 runs of the benchmark suite**. This is exactly why you need scenario tests and per-scan invariants. With the scenario in the repair loop, `claude-sonnet-5-5` went from 10/21 to 21/21 on another set of 7 tasks.
 
 ### 14.3 Example generated by a real model (BM-02 · gpt-5-mini)
 <!-- zh:14.3 sha:939a183f6b -->
@@ -1985,7 +1991,7 @@ Select **Small geothermal auxiliaries: final version (4 units, signed off) (小�
 ![Integration scenario: all 67 steps passed](screenshots/e17/06_test_pass.png)
 
 ### 16.4 Which mistakes the specification catches
-<!-- zh:16.4 sha:ab637b8919 -->
+<!-- zh:16.4 sha:d3a6c5d017 -->
 The reference program was deliberately changed in 17 wrong ways to see which of these mistakes each of four methods catches (`tests/test_e17.py` measures this on every run; the complete table is in `examples/geothermal/README.md`):
 
 | Method | Caught | Description |
@@ -1997,6 +2003,7 @@ The reference program was deliberately changed in 17 wrong ways to see which of 
 
 The spec interlocks are a line of defense that you **get for free once the spec is written**, but they can only prove that "what must not happen did not happen". Whether the plant can start correctly must be shown by the expected outputs of a scenario.
 The comparison with real LLMs (`docs/eval_report_20261223_spec.md`) supports this as well: of the programs that passed the static check, 73% behaved incorrectly. When a scenario with expected outputs was included in the repair loop, the pass rate of the simpler tasks rose from 9/24 to 18/24.
+The two Claude models did the same set of tasks again (`docs/eval_report_20261227_claude.md`): requirement only 19/42, with a specification 24/42, specification + scenario 40/42. With the requirement only, all programs passed the static check, but 55 % behaved incorrectly.
 
 > This evaluation also found a mistake that no compiler warns about: comparing an analog **raw value** directly with an engineering value (`ReturnWaterTemperature > 32`, although the raw value is actually 0…27648).
 > If the range and the engineering values are set in the rack configuration, `check --spec` reports this as an error and adds the conversion formula.

@@ -1,0 +1,257 @@
+{
+ "runs": [
+  {
+   "case": "tunnel",
+   "title": "公路隧道通風",
+   "provider": "claude",
+   "model": "claude-haiku-5-5",
+   "profile": "siemens-s7-1200",
+   "seconds": 96.2,
+   "generated": true,
+   "repair_rounds": 1,
+   "tokens_in": 10034,
+   "tokens_out": 23518,
+   "calls": 2,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "tunnel",
+   "title": "公路隧道通風",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "profile": "siemens-s7-1200",
+   "seconds": 46.2,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 3331,
+   "tokens_out": 6774,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "retort",
+   "title": "食品殺菌釜",
+   "provider": "claude",
+   "model": "claude-haiku-5-5",
+   "profile": "rockwell",
+   "seconds": 51.0,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 3523,
+   "tokens_out": 12302,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "retort",
+   "title": "食品殺菌釜",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "profile": "rockwell",
+   "seconds": 33.2,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 3523,
+   "tokens_out": 5104,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "coldroom",
+   "title": "冷凍庫壓縮機與除霜",
+   "provider": "claude",
+   "model": "claude-haiku-5-5",
+   "profile": "codesys",
+   "seconds": 59.2,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 2559,
+   "tokens_out": 12142,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "coldroom",
+   "title": "冷凍庫壓縮機與除霜",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "profile": "codesys",
+   "seconds": 42.5,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 2559,
+   "tokens_out": 5218,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "takeout",
+   "title": "射出機取出手臂(規定在廠內 SOP)",
+   "provider": "claude",
+   "model": "claude-haiku-5-5",
+   "profile": "mitsubishi",
+   "seconds": 209.2,
+   "generated": false,
+   "repair_rounds": 3,
+   "max_tokens": 32000,
+   "tokens_in": 33697,
+   "tokens_out": 53701,
+   "calls": 4,
+   "errors": [
+    "scenario step 到位 → 關真空並吹氣 0.5 秒,然後回模具側: part_count expected 1 but program produced 0"
+   ],
+   "first_attempt": {
+    "max_tokens": 16384,
+    "errors": [
+     "LLM response truncated (stop_reason=max_tokens; claude claude-haiku-5-5, max_tokens=16384) — LLM 回應因達到 max_tokens 上限被截斷,請調高上限(指令列 --max-tokens、Web UI 設定頁「最大輸出 tokens」)或精簡規格"
+    ],
+    "tokens_out": 16384,
+    "seconds": 68.9
+   }
+  },
+  {
+   "case": "takeout",
+   "title": "射出機取出手臂(規定在廠內 SOP)",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "profile": "mitsubishi",
+   "seconds": 66.9,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 5387,
+   "tokens_out": 10196,
+   "calls": 1,
+   "errors": [],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   },
+   "holdout": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "wastewater",
+   "title": "食品廠廢水處理(4 個單元)",
+   "provider": "claude",
+   "model": "claude-haiku-5-5",
+   "profile": "siemens-s7-1200",
+   "seconds": 151.4,
+   "generated": true,
+   "repair_rounds": 3,
+   "tokens_in": 45315,
+   "tokens_out": 38926,
+   "calls": 7,
+   "errors": [],
+   "units": [
+    {
+     "name": "FB_EmergencyStopAndPanel",
+     "ok": true
+    },
+    {
+     "name": "FB_CollectionPumpStation",
+     "ok": true
+    },
+    {
+     "name": "FB_NeutralizationAndDosing",
+     "ok": true
+    },
+    {
+     "name": "FB_DischargeValveControl",
+     "ok": true
+    }
+   ],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   }
+  },
+  {
+   "case": "wastewater",
+   "title": "食品廠廢水處理(4 個單元)",
+   "provider": "claude",
+   "model": "claude-sonnet-5-5",
+   "profile": "siemens-s7-1200",
+   "seconds": 81.1,
+   "generated": true,
+   "repair_rounds": 0,
+   "tokens_in": 22358,
+   "tokens_out": 12192,
+   "calls": 4,
+   "errors": [],
+   "units": [
+    {
+     "name": "FB_EmergencyStopAndPanel",
+     "ok": true
+    },
+    {
+     "name": "FB_CollectionPumpStation",
+     "ok": true
+    },
+    {
+     "name": "FB_NeutralizationAndDosing",
+     "ok": true
+    },
+    {
+     "name": "FB_DischargeValveControl",
+     "ok": true
+    }
+   ],
+   "scenario": {
+    "passed": true,
+    "failures": []
+   }
+  }
+ ],
+ "date": "2026-12-26 21:07",
+ "rounds": 3
+}

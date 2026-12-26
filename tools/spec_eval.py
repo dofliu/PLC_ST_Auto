@@ -211,7 +211,7 @@ def main(argv=None):
     ap.add_argument("--model")
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--max-rounds", type=int, default=3)
-    ap.add_argument("--max-tokens", type=int, default=16000)
+    ap.add_argument("--max-tokens", type=int, default=32000)
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--cases", help="只跑這些題目(逗號分隔)")
     ap.add_argument("--conds", default="AB", help="要跑的條件(預設 AB;例 C 或 ABC)")
@@ -235,7 +235,7 @@ def main(argv=None):
 
     def save():
         with open(a.out, "w", encoding="utf-8") as f:
-            json.dump({"provider": a.provider, "model": a.model, "repeat": a.repeat, "max_rounds": a.max_rounds, "date": time.strftime("%Y-%m-%d"),
+            json.dump({"provider": a.provider, "model": a.model, "repeat": a.repeat, "max_rounds": a.max_rounds, "max_tokens": a.max_tokens, "date": time.strftime("%Y-%m-%d"),
                        "runs": sorted(runs, key=lambda r: (r["case"], r["cond"], r["rep"]))}, f, ensure_ascii=False, indent=1)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with cf.ThreadPoolExecutor(a.jobs) as ex:
