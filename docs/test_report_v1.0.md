@@ -2064,7 +2064,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | 極性檢查的範圍 | 只看自保持與同一個 IF 的閂鎖兩種結構。停止與啟動分開兩個 IF、中間變數、RS 正反器、巢狀 IF、總閘門寫反時不會報;要靠互鎖與情境測試。列入 v1.1 |
 | 陣列型 STRUCT 整體當參數 | 不支援,會明確報錯(v1.1) |
 | matiec 交叉驗證 | 96 支程式中 9 支有差異,都已判定為 matiec 本身的缺陷或規格允許的差異(`docs/differential_report.md`) |
-| LLM 評測 | 有 / 無規格的對照見 `docs/eval_report_20261223_spec.md`;`claude-sonnet-5-5` 待金鑰 |
+| LLM 評測 | 有 / 無規格的對照見 `docs/eval_report_20261223_spec.md`;Claude 兩個模型於 2026-12-27 補測(`docs/eval_report_20261227_claude.md`):44 題 × 3 次 106/132 與 79/132,規格 + 情境 40/42 |
 | 安全等級 | 本工具產生的是一般控制程式,不是安全等級程式;急停與高風險保護必須實作在認證的安全裝置 |
 
 ## 7. 重現方式

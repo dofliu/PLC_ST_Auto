@@ -23,6 +23,7 @@
     {"name": "低速 → 高速", "set": {"start": false, "high_sel": true}, "ms": 3000, "expect": {"k_high": true}},
     {"name": "高速中按停止 → 全停", "set": {"stop": true}, "expect": {"k_high": false, "k_low": false, "running": false}},
     {"name": "停止按住時按起動無效", "set": {"start": true}, "cycles": 2, "expect": {"running": false}},
-    {"name": "放開停止、起動仍按著 → 低速起動", "set": {"stop": false}, "cycles": 2, "expect": {"k_low": true, "k_high": false}}
+    {"name": "放開停止與起動 → 不自行起動", "set": {"stop": false, "start": false}, "cycles": 3, "expect": {"running": false, "k_low": false, "k_high": false}},
+    {"name": "重新按起動 → 低速起動", "set": {"start": true}, "cycles": 2, "expect": {"k_low": true, "k_high": false}}
   ]
 }

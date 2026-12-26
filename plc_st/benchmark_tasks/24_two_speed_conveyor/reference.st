@@ -14,17 +14,19 @@ VAR
   state : INT;      (* 0 停止 1 低速 2 換高空檔 3 高速 4 換低空檔 *)
   low_t : TON;      (* 低速連續運轉 2 s *)
   gap_t : TON;      (* 換速空檔 300 ms *)
+  start_e : R_TRIG; (* 全停後須重新按 start:放開停止時仍按著不會自行起動 *)
 END_VAR
 
 low_t(IN := state = 1, PT := T#2s);
 gap_t(IN := state = 2 OR state = 4, PT := T#300ms);
+start_e(CLK := start);
 
 IF stop OR ol THEN
   state := 0;
 ELSE
   CASE state OF
     0:
-      IF start THEN
+      IF start_e.Q THEN
         state := 1;
       END_IF;
     1:

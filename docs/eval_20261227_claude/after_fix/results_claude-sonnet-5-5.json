@@ -1,0 +1,271 @@
+{
+ "provider": "claude",
+ "model": "claude-sonnet-5-5",
+ "repeat": 3,
+ "max_rounds": 2,
+ "max_tokens": 32000,
+ "suite": "bench",
+ "profile": "iec",
+ "timestamp": "2026-12-26 21:15:03",
+ "runs": [
+  {
+   "id": "BM-05",
+   "title": "水塔液位回差控制 + 高低警報與感測器故障",
+   "code": "(* ASSUMPTIONS:\n   - level is an analog value scaled in 0.1 percent: 0 = empty, 1000 = full; values outside 0..1000 are treated as sensor fault\n   - auto_on is a maintained selector switch: TRUE = automatic mode, FALSE = pump stopped\n   - No separate E-stop or manual mode is defined; pump output TRUE = run command\n   - No pump run feedback is available; none is evaluated\n   - Alarm outputs are TRUE = alarm active; they use hysteresis and hold their last state while the sensor is faulty\n   - Pump hysteresis state is cleared when the pump is forced off (sensor fault, high alarm or auto_on FALSE), so after a stop the pump restarts only when level falls below 300\n   - Wire-break or out-of-range readings are assumed to appear as values below 0 or above 1000\n*)\nPROGRAM pump_control\nVAR_INPUT\n  level   : INT;  (* 液位 0.1%(0-1000) *)\n  auto_on : BOOL; (* 自動運轉 *)\nEND_VAR\nVAR_OUTPUT\n  pump         : BOOL; (* 供水泵浦 *)\n  alarm_high   : BOOL; (* 高液位警報 *)\n  alarm_low    : BOOL; (* 低液位警報 *)\n  sensor_fault : BOOL; (* 液位計故障 *)\nEND_VAR\nVAR CONSTANT\n  LVL_PUMP_ON   : INT := 300;\n  LVL_PUMP_OFF  : INT := 800;\n  LVL_HI_SET    : INT := 950;\n  LVL_HI_CLR    : INT := 900;\n  LVL_LO_SET    : INT := 100;\n  LVL_LO_CLR    : INT := 150;\n  LVL_MIN       : INT := 0;\n  LVL_MAX       : INT := 1000;\nEND_VAR\n\nsensor_fault := (level < LVL_MIN) OR (level > LVL_MAX);\n\n(* Alarms: update only when reading is valid, otherwise hold previous state *)\nIF NOT sensor_fault THEN\n  IF level >= LVL_HI_SET THEN\n    alarm_high := TRUE;\n  ELSIF level < LVL_HI_CLR THEN\n    alarm_high := FALSE;\n  END_IF;\n\n  IF level <= LVL_LO_SET THEN\n    alarm_low := TRUE;\n  ELSIF level > LVL_LO_CLR THEN\n    alarm_low := FALSE;\n  END_IF;\nEND_IF;\n\n(* Pump control with hysteresis; pump holds its state between 300 and 800 *)\nIF sensor_fault OR alarm_high OR (NOT auto_on) THEN\n  pump := FALSE;\nELSE\n  IF level < LVL_PUMP_ON THEN\n    pump := TRUE;\n  ELSIF level > LVL_PUMP_OFF THEN\n    pump := FALSE;\n  END_IF;\nEND_IF;\n\nEND_PROGRAM\n",
+   "rounds": 1,
+   "final_errors": [],
+   "warnings": [],
+   "checks": {
+    "points_match": true,
+    "check_clean": true,
+    "scenario_pass": true,
+    "safety_invariants": true,
+    "plcopen_xsd": true,
+    "exports_ge_3": true
+   },
+   "info": {
+    "points": [],
+    "scenario": [],
+    "invariants": [],
+    "export": {},
+    "export_ok": 5,
+    "late_only": false
+   },
+   "status": "PASS",
+   "rounds_log": [
+    {
+     "round": 0,
+     "code": "(* ASSUMPTIONS:\n   - level is an analog value scaled in 0.1 percent: 0 = empty, 1000 = full; values outside 0..1000 are treated as sensor fault\n   - auto_on is a maintained selector switch: TRUE = automatic mode, FALSE = pump stopped\n   - No separate E-stop or manual mode is defined; pump output is TRUE = run command\n   - No pump run feedback is available; none is evaluated\n   - Alarm outputs are TRUE = alarm active; they are latched with hysteresis and hold their last state while the sensor is faulty\n   - Pump hysteresis state is cleared when the pump is forced off (sensor fault, high alarm or auto_on FALSE), so after a stop the pump restarts only when level falls below 300\n   - Wire-break or out-of-range readings are assumed to appear as values below 0 or above 1000\n*)\nPROGRAM pump_control\nVAR CONSTANT\n  LVL_PUMP_ON   : INT := 300;\n  LVL_PUMP_OFF  : INT := 800;\n  LVL_HI_SET    : INT := 950;\n  LVL_HI_CLR    : INT := 900;\n  LVL_LO_SET    : INT := 100;\n  LVL_LO_CLR    : INT := 150;\n  LVL_MIN       : INT := 0;\n  LVL_MAX       : INT := 1000;\nEND_VAR\nVAR\n  pump_run : BOOL := FALSE;\n  hi_state : BOOL := FALSE;\n  lo_state : BOOL := FALSE;\n  fault    : BOOL := FALSE;\nEND_VAR\n\nfault := (level < LVL_MIN) OR (level > LVL_MAX);\n\n(* Alarms: update only when reading is valid, otherwise hold previous state *)\nIF NOT fault THEN\n  IF level >= LVL_HI_SET THEN\n    hi_state := TRUE;\n  ELSIF level < LVL_HI_CLR THEN\n    hi_state := FALSE;\n  END_IF;\n\n  IF level <= LVL_LO_SET THEN\n    lo_state := TRUE;\n  ELSIF level > LVL_LO_CLR THEN\n    lo_state := FALSE;\n  END_IF;\nEND_IF;\n\n(* Pump control with hysteresis *)\nIF fault OR hi_state OR (NOT auto_on) THEN\n  pump_run := FALSE;\nELSE\n  IF level < LVL_PUMP_ON THEN\n    pump_run := TRUE;\n  ELSIF level > LVL_PUMP_OFF THEN\n    pump_run := FALSE;\n  END_IF;\nEND_IF;\n\npump         := pump_run;\nalarm_high   := hi_state;\nalarm_low    := lo_state;\nsensor_fault := fault;\n\nEND_PROGRAM\n",
+     "errors": [
+      "error: line 28: undeclared variable level",
+      "error: line 32: undeclared variable level",
+      "error: line 34: undeclared variable level",
+      "error: line 38: undeclared variable level",
+      "error: line 40: undeclared variable level",
+      "error: line 46: undeclared variable auto_on",
+      "error: line 49: undeclared variable level",
+      "error: line 51: undeclared variable level",
+      "error: line 56: undeclared variable pump",
+      "error: line 57: undeclared variable alarm_high",
+      "error: line 58: undeclared variable alarm_low",
+      "error: line 59: undeclared variable sensor_fault",
+      "error: tag table: `level : INT` is not declared in PROGRAM pump_control; tag names must be exactly as given — add the declaration and use it in the logic",
+      "error: tag table: `auto_on : BOOL` is not declared in PROGRAM pump_control; tag names must be exactly as given — add the declaration and use it in the logic",
+      "error: tag table: `pump : BOOL` is not declared in PROGRAM pump_control; tag names must be exactly as given — rename `pump_run` to `pump` everywhere",
+      "error: tag table: `alarm_high : BOOL` is not declared in PROGRAM pump_control; tag names must be exactly as given — add the declaration and use it in the logic",
+      "error: tag table: `alarm_low : BOOL` is not declared in PROGRAM pump_control; tag names must be exactly as given — add the declaration and use it in the logic",
+      "error: tag table: `sensor_fault : BOOL` is not declared in PROGRAM pump_control; tag names must be exactly as given — add the declaration and use it in the logic"
+     ]
+    },
+    {
+     "round": 1,
+     "errors": [],
+     "same_as_final": true
+    }
+   ],
+   "first_try": false,
+   "seconds": 14.0,
+   "suite": "bench",
+   "run": 1,
+   "api_calls": 2,
+   "input_tokens": 4686,
+   "output_tokens": 2299
+  },
+  {
+   "id": "BM-24",
+   "title": "二段速輸送帶(低速起動、換速空檔時間、接觸器互鎖)",
+   "code": "(* ASSUMPTIONS:\n   - start is a normally-open push button: TRUE = pressed (a rising edge starts the conveyor).\n   - stop is read as TRUE = stop requested, as the requirement states. A broken wire is not detected by this program; use a hard-wired safety circuit for that.\n   - ol (overload) is TRUE = overload tripped; FALSE = healthy.\n   - There is no separate E-stop input. A hard-wired E-stop must drop the contactor supply independently of this program.\n   - high_sel is a maintained selector switch: TRUE = high speed requested.\n   - k_low and k_high are contactor coil outputs (TRUE = energised). No auxiliary contact feedback is available, so the 300 ms dead time is time-based only.\n   - The mechanical or electrical interlock between the two contactors is provided in the field in addition to this program.\n   - The scan time is 100 ms. Timers use real time (PT), so the 2 s and 300 ms values are accurate to within one scan.\n   - After stop or overload, a new rising edge of start is required. start held TRUE while stop is released does not restart.\n   - If stop/ol and start occur together, stop has priority.\n   - If high_sel is released during the low-to-high dead time, the drive returns to low speed. The 2 s low-speed run is then counted again from the start.\n*)\nPROGRAM conveyor_two_speed\nVAR_INPUT\n  start : BOOL; (* 起動按鈕 *)\n  stop : BOOL; (* 停止按鈕 *)\n  high_sel : BOOL; (* 高速選擇開關 *)\n  ol : BOOL; (* 過載 *)\nEND_VAR\nVAR_OUTPUT\n  k_low : BOOL; (* 低速接觸器 *)\n  k_high : BOOL; (* 高速接觸器 *)\n  running : BOOL; (* 運轉中(含換速空檔) *)\nEND_VAR\nVAR CONSTANT\n  C_LOW_RUN_TIME : TIME := T#2s;\n  C_DEAD_TIME : TIME := T#300ms;\nEND_VAR\nVAR\n  st_no : INT := 0; (* 0 idle, 10 low, 20 gap low->high, 30 high, 40 gap high->low *)\n  r_trig_start : R_TRIG;\n  tLowRun : TON;\n  tGap : TON;\n  fault : BOOL;\nEND_VAR\n\nfault := stop OR ol;\n\nr_trig_start(CLK := start);\ntLowRun(IN := (st_no = 10) AND NOT fault, PT := C_LOW_RUN_TIME);\ntGap(IN := ((st_no = 20) OR (st_no = 40)) AND NOT fault, PT := C_DEAD_TIME);\n\nIF fault THEN\n  st_no := 0;\nELSE\n  CASE st_no OF\n    0:\n      IF r_trig_start.Q THEN\n        st_no := 10;\n      END_IF;\n\n    10:\n      IF tLowRun.Q AND high_sel THEN\n        st_no := 20;\n      END_IF;\n\n    20:\n      IF tGap.Q THEN\n        IF high_sel THEN\n          st_no := 30;\n        ELSE\n          st_no := 10;\n        END_IF;\n      END_IF;\n\n    30:\n      IF NOT high_sel THEN\n        st_no := 40;\n      END_IF;\n\n    40:\n      IF tGap.Q THEN\n        st_no := 10;\n      END_IF;\n\n  ELSE\n    st_no := 0;\n  END_CASE;\nEND_IF;\n\nk_low := (st_no = 10) AND NOT fault;\nk_high := (st_no = 30) AND NOT fault;\nrunning := (st_no <> 0) AND NOT fault;\n\nEND_PROGRAM\n",
+   "rounds": 0,
+   "final_errors": [],
+   "warnings": [],
+   "checks": {
+    "points_match": true,
+    "check_clean": true,
+    "scenario_pass": true,
+    "safety_invariants": true,
+    "plcopen_xsd": true,
+    "exports_ge_3": true
+   },
+   "info": {
+    "points": [],
+    "scenario": [],
+    "invariants": [],
+    "export": {},
+    "export_ok": 5,
+    "late_only": false
+   },
+   "status": "PASS",
+   "rounds_log": [
+    {
+     "round": 0,
+     "errors": [],
+     "same_as_final": true
+    }
+   ],
+   "first_try": true,
+   "seconds": 15.81,
+   "suite": "bench",
+   "run": 1,
+   "api_calls": 1,
+   "input_tokens": 1649,
+   "output_tokens": 2189
+  },
+  {
+   "id": "BM-05",
+   "title": "水塔液位回差控制 + 高低警報與感測器故障",
+   "code": "(* ASSUMPTIONS:\n   - level is a scaled analog value in 0.1 % units (0 = empty, 1000 = full); valid range 0..1000\n   - A reading below 0 or above 1000 is treated as a sensor fault (e.g. wire break or over-range)\n   - auto_on is TRUE when automatic mode is selected (maintained switch, TRUE = auto)\n   - pump is a plain run command (TRUE = run); no pump run feedback is available\n   - No E-stop is defined in the tag table; any safety circuit is assumed to be wired outside this program\n   - While sensor_fault is TRUE, the high and low alarms hold their last state from before the fault\n   - Pump state in the hysteresis band is held; pump is forced off on fault, high alarm or auto_on FALSE\n   - After a fault, pump stays off until level falls below 300 (start condition), since the latched state is cleared\n*)\nPROGRAM water_tower_pump\nVAR_INPUT\n  level : INT; (* 液位 0.1%(0-1000) *)\n  auto_on : BOOL; (* 自動運轉 *)\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL; (* 供水泵浦 *)\n  alarm_high : BOOL; (* 高液位警報 *)\n  alarm_low : BOOL; (* 低液位警報 *)\n  sensor_fault : BOOL; (* 液位計故障 *)\nEND_VAR\nVAR CONSTANT\n  LVL_START : INT := 300;\n  LVL_STOP : INT := 800;\n  HI_SET : INT := 950;\n  HI_CLR : INT := 900;\n  LO_SET : INT := 100;\n  LO_CLR : INT := 150;\n  LVL_MIN : INT := 0;\n  LVL_MAX : INT := 1000;\nEND_VAR\nVAR\n  pump_latch : BOOL;\nEND_VAR\n\nsensor_fault := (level < LVL_MIN) OR (level > LVL_MAX);\n\nIF NOT sensor_fault THEN\n  (* high alarm with hysteresis *)\n  IF level >= HI_SET THEN\n    alarm_high := TRUE;\n  ELSIF level < HI_CLR THEN\n    alarm_high := FALSE;\n  END_IF;\n\n  (* low alarm with hysteresis *)\n  IF level <= LO_SET THEN\n    alarm_low := TRUE;\n  ELSIF level > LO_CLR THEN\n    alarm_low := FALSE;\n  END_IF;\n\n  (* pump hysteresis control *)\n  IF level < LVL_START THEN\n    pump_latch := TRUE;\n  ELSIF level > LVL_STOP THEN\n    pump_latch := FALSE;\n  END_IF;\nELSE\n  pump_latch := FALSE;\nEND_IF;\n\nIF NOT auto_on THEN\n  pump_latch := FALSE;\nEND_IF;\n\nIF alarm_high THEN\n  pump_latch := FALSE;\nEND_IF;\n\npump := pump_latch AND auto_on AND NOT sensor_fault AND NOT alarm_high;\n\nEND_PROGRAM\n",
+   "rounds": 0,
+   "final_errors": [],
+   "warnings": [],
+   "checks": {
+    "points_match": true,
+    "check_clean": true,
+    "scenario_pass": true,
+    "safety_invariants": true,
+    "plcopen_xsd": true,
+    "exports_ge_3": true
+   },
+   "info": {
+    "points": [],
+    "scenario": [],
+    "invariants": [],
+    "export": {},
+    "export_ok": 5,
+    "late_only": false
+   },
+   "status": "PASS",
+   "rounds_log": [
+    {
+     "round": 0,
+     "errors": [],
+     "same_as_final": true
+    }
+   ],
+   "first_try": true,
+   "seconds": 6.61,
+   "suite": "bench",
+   "run": 2,
+   "api_calls": 1,
+   "input_tokens": 1555,
+   "output_tokens": 1084
+  },
+  {
+   "id": "BM-24",
+   "title": "二段速輸送帶(低速起動、換速空檔時間、接觸器互鎖)",
+   "code": "(* ASSUMPTIONS:\n   - start is a normally-open push button: TRUE = pressed; only the rising edge starts the conveyor, so a held button does not restart it.\n   - stop is read as TRUE = stop requested, as the requirement states. If a hard-wired NC stop button is used, the wiring must give TRUE when the stop is active.\n   - ol (overload) TRUE = overload tripped. Stop and ol both have priority over every other condition.\n   - high_sel is a maintained selector switch: TRUE = high speed requested, FALSE = low speed.\n   - k_low and k_high are energised by TRUE outputs. Contactor auxiliary feedback is not available and is not evaluated.\n   - Both contactors are never TRUE together: each output is decoded from a single state variable, and a 300 ms dead time separates any change of speed.\n   - A hardware mechanical or electrical interlock between the two contactors is assumed to exist in addition to this software.\n   - Scan time is 100 ms, so the 300 ms gap is 3 scans. The timers use real time (PT).\n   - After a stop or overload the program returns to idle; a new start press is needed and always begins at low speed.\n   - \"Running\" (running = TRUE) covers every state except idle, including the changeover gap.\n*)\nPROGRAM conveyor_two_speed\nVAR_INPUT\n  start : BOOL; (* 起動按鈕 *)\n  stop : BOOL; (* 停止按鈕 *)\n  high_sel : BOOL; (* 高速選擇開關 *)\n  ol : BOOL; (* 過載 *)\nEND_VAR\nVAR_OUTPUT\n  k_low : BOOL; (* 低速接觸器 *)\n  k_high : BOOL; (* 高速接觸器 *)\n  running : BOOL; (* 運轉中(含換速空檔) *)\nEND_VAR\nVAR\n  state : INT := 0; (* 0 idle, 10 low, 20 gap low->high, 30 high, 40 gap high->low *)\n  fault : BOOL;\n  r_trig_start : R_TRIG;\n  tLow : TON;\n  tGap : TON;\nEND_VAR\nVAR CONSTANT\n  T_LOW_MIN : TIME := T#2s;\n  T_GAP : TIME := T#300ms;\nEND_VAR\n\nfault := stop OR ol;\n\nr_trig_start(CLK := start);\ntLow(IN := (state = 10), PT := T_LOW_MIN);\ntGap(IN := (state = 20) OR (state = 40), PT := T_GAP);\n\nIF fault THEN\n  state := 0;\nELSE\n  CASE state OF\n    0:\n      IF r_trig_start.Q THEN\n        state := 10;\n      END_IF;\n\n    10:\n      IF tLow.Q AND high_sel THEN\n        state := 20;\n      END_IF;\n\n    20:\n      IF tGap.Q THEN\n        IF high_sel THEN\n          state := 30;\n        ELSE\n          state := 10;\n        END_IF;\n      END_IF;\n\n    30:\n      IF NOT high_sel THEN\n        state := 40;\n      END_IF;\n\n    40:\n      IF tGap.Q THEN\n        state := 10;\n      END_IF;\n\n  ELSE\n    state := 0;\n  END_CASE;\nEND_IF;\n\nk_low := (state = 10) AND NOT fault;\nk_high := (state = 30) AND NOT fault;\nrunning := (state <> 0) AND NOT fault;\n\nEND_PROGRAM\n",
+   "rounds": 0,
+   "final_errors": [],
+   "warnings": [],
+   "checks": {
+    "points_match": true,
+    "check_clean": true,
+    "scenario_pass": true,
+    "safety_invariants": true,
+    "plcopen_xsd": true,
+    "exports_ge_3": true
+   },
+   "info": {
+    "points": [],
+    "scenario": [],
+    "invariants": [],
+    "export": {},
+    "export_ok": 5,
+    "late_only": false
+   },
+   "status": "PASS",
+   "rounds_log": [
+    {
+     "round": 0,
+     "errors": [],
+     "same_as_final": true
+    }
+   ],
+   "first_try": true,
+   "seconds": 15.3,
+   "suite": "bench",
+   "run": 2,
+   "api_calls": 1,
+   "input_tokens": 1649,
+   "output_tokens": 2102
+  },
+  {
+   "id": "BM-05",
+   "title": "水塔液位回差控制 + 高低警報與感測器故障",
+   "code": "(* ASSUMPTIONS:\n   - level is a scaled analog value in 0.1 % units (0 = empty, 1000 = full); valid range 0..1000\n   - A reading below 0 or above 1000 is treated as a sensor fault (e.g. wire break / over-range scaled by the input card)\n   - auto_on = TRUE means automatic mode selected (maintained switch, TRUE = ON); FALSE stops the pump\n   - pump = TRUE energises the pump contactor; no run feedback is available, so none is evaluated\n   - No E-stop input is in the tag table; any safety circuit is assumed to be hardwired outside this program\n   - Pump start below 300, stop above 800, hold in between (hysteresis)\n   - alarm_high set at >= 950, reset below 900; alarm_low set at <= 100, reset above 150\n   - During sensor fault the alarms hold their last state and the pump is forced off\n   - After a fault clears, the pump pump_run latch is cleared at fault time, so it restarts only when level < 300\n*)\nPROGRAM water_tower_pump\nVAR_INPUT\n  level : INT; (* 液位 0.1%(0-1000) *)\n  auto_on : BOOL; (* 自動運轉 *)\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL; (* 供水泵浦 *)\n  alarm_high : BOOL; (* 高液位警報 *)\n  alarm_low : BOOL; (* 低液位警報 *)\n  sensor_fault : BOOL; (* 液位計故障 *)\nEND_VAR\nVAR\n  pump_run : BOOL := FALSE;\n  fault_now : BOOL := FALSE;\nEND_VAR\nVAR CONSTANT\n  LVL_MIN : INT := 0;\n  LVL_MAX : INT := 1000;\n  PUMP_START : INT := 300;\n  PUMP_STOP : INT := 800;\n  HIGH_SET : INT := 950;\n  HIGH_RESET : INT := 900;\n  LOW_SET : INT := 100;\n  LOW_RESET : INT := 150;\nEND_VAR\n\nfault_now := (level < LVL_MIN) OR (level > LVL_MAX);\nsensor_fault := fault_now;\n\nIF NOT fault_now THEN\n  (* alarms with hysteresis, only updated with a valid reading *)\n  IF level >= HIGH_SET THEN\n    alarm_high := TRUE;\n  ELSIF level < HIGH_RESET THEN\n    alarm_high := FALSE;\n  END_IF;\n\n  IF level <= LOW_SET THEN\n    alarm_low := TRUE;\n  ELSIF level > LOW_RESET THEN\n    alarm_low := FALSE;\n  END_IF;\n\n  (* pump hysteresis control *)\n  IF auto_on THEN\n    IF level < PUMP_START THEN\n      pump_run := TRUE;\n    ELSIF level > PUMP_STOP THEN\n      pump_run := FALSE;\n    END_IF;\n  ELSE\n    pump_run := FALSE;\n  END_IF;\nELSE\n  pump_run := FALSE;\nEND_IF;\n\nIF alarm_high THEN\n  pump_run := FALSE;\nEND_IF;\n\npump := pump_run AND auto_on AND (NOT fault_now) AND (NOT alarm_high);\n\nEND_PROGRAM\n",
+   "rounds": 0,
+   "final_errors": [],
+   "warnings": [],
+   "checks": {
+    "points_match": true,
+    "check_clean": true,
+    "scenario_pass": true,
+    "safety_invariants": true,
+    "plcopen_xsd": true,
+    "exports_ge_3": true
+   },
+   "info": {
+    "points": [],
+    "scenario": [],
+    "invariants": [],
+    "export": {},
+    "export_ok": 5,
+    "late_only": false
+   },
+   "status": "PASS",
+   "rounds_log": [
+    {
+     "round": 0,
+     "errors": [],
+     "same_as_final": true
+    }
+   ],
+   "first_try": true,
+   "seconds": 7.14,
+   "suite": "bench",
+   "run": 3,
+   "api_calls": 1,
+   "input_tokens": 1555,
+   "output_tokens": 1167
+  },
+  {
+   "id": "BM-24",
+   "title": "二段速輸送帶(低速起動、換速空檔時間、接觸器互鎖)",
+   "code": "(* ASSUMPTIONS:\n   - start: normally-open push button, TRUE = pressed; a rising edge is needed to start (holding it does not restart after a stop).\n   - stop: TRUE = stop requested (as specified, treated as a NO-type signal); stop has priority over everything.\n   - ol: TRUE = overload tripped (as specified); it forces a full stop, and a new start edge is needed afterwards.\n   - high_sel: maintained selector switch, TRUE = high speed requested.\n   - k_low / k_high: contactor coil outputs, TRUE = energised; no auxiliary-contact feedback is available, so none is evaluated.\n   - Hardware mechanical/electrical interlock between k_low and k_high is assumed in addition to the software dead time.\n   - Scan time is 100 ms; the 2 s low-speed timer and the 300 ms dead time are implemented with TON timers.\n   - Every start begins at low speed; after a high->low change the 2 s low-speed run time restarts.\n   - If high_sel is no longer TRUE at the end of the low->high dead time, the drive returns to low speed.\n   - running = TRUE in every state except stopped (includes dead-time gaps).\n*)\nPROGRAM conveyor_two_speed\nVAR_INPUT\n  start : BOOL; (* 起動按鈕 *)\n  stop : BOOL; (* 停止按鈕 *)\n  high_sel : BOOL; (* 高速選擇開關 *)\n  ol : BOOL; (* 過載 *)\nEND_VAR\nVAR_OUTPUT\n  k_low : BOOL; (* 低速接觸器 *)\n  k_high : BOOL; (* 高速接觸器 *)\n  running : BOOL; (* 運轉中(含換速空檔) *)\nEND_VAR\nVAR\n  state : INT := 0; (* 0 stopped, 10 low, 20 gap low->high, 30 high, 40 gap high->low *)\n  rtStart : R_TRIG;\n  tLow : TON;\n  tGap : TON;\nEND_VAR\nVAR CONSTANT\n  ST_STOP : INT := 0;\n  ST_LOW : INT := 10;\n  ST_GAP_UP : INT := 20;\n  ST_HIGH : INT := 30;\n  ST_GAP_DN : INT := 40;\nEND_VAR\n\nrtStart(CLK := start);\ntLow(IN := (state = ST_LOW), PT := T#2s);\ntGap(IN := (state = ST_GAP_UP) OR (state = ST_GAP_DN), PT := T#300ms);\n\nIF stop OR ol THEN\n  state := ST_STOP;\nELSE\n  CASE state OF\n    0: (* stopped *)\n      IF rtStart.Q THEN\n        state := ST_LOW;\n      END_IF;\n\n    10: (* low speed *)\n      IF high_sel AND tLow.Q THEN\n        state := ST_GAP_UP;\n      END_IF;\n\n    20: (* dead time low -> high *)\n      IF tGap.Q THEN\n        IF high_sel THEN\n          state := ST_HIGH;\n        ELSE\n          state := ST_LOW;\n        END_IF;\n      END_IF;\n\n    30: (* high speed *)\n      IF NOT high_sel THEN\n        state := ST_GAP_DN;\n      END_IF;\n\n    40: (* dead time high -> low *)\n      IF tGap.Q THEN\n        state := ST_LOW;\n      END_IF;\n\n  ELSE\n    state := ST_STOP;\n  END_CASE;\nEND_IF;\n\nk_low := (state = ST_LOW);\nk_high := (state = ST_HIGH);\nrunning := (state <> ST_STOP);\n\nEND_PROGRAM\n",
+   "rounds": 0,
+   "final_errors": [],
+   "warnings": [],
+   "checks": {
+    "points_match": true,
+    "check_clean": true,
+    "scenario_pass": true,
+    "safety_invariants": true,
+    "plcopen_xsd": true,
+    "exports_ge_3": true
+   },
+   "info": {
+    "points": [],
+    "scenario": [],
+    "invariants": [],
+    "export": {},
+    "export_ok": 5,
+    "late_only": false
+   },
+   "status": "PASS",
+   "rounds_log": [
+    {
+     "round": 0,
+     "errors": [],
+     "same_as_final": true
+    }
+   ],
+   "first_try": true,
+   "seconds": 16.36,
+   "suite": "bench",
+   "run": 3,
+   "api_calls": 1,
+   "input_tokens": 1649,
+   "output_tokens": 2256
+  }
+ ],
+ "uneven": []
+}

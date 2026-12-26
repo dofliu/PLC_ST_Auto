@@ -22,19 +22,19 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-25)
+## 目前狀態(2026-12-27)
 **v1.0 功能完成,等待使用者確認發布(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
 2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17,2026-12-23 完成);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔、F2 完整功能測試與回歸 ✔,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
 - **完整功能測試報告**:[`docs/test_report_v1.0.md`](docs/test_report_v1.0.md) —— 功能驗收 88 個案例(附標註截圖)全部通過;探索性測試與發布前審查找到並修正 116 項缺陷(最後 12 項見 [`docs/test_report_F2f.md`](docs/test_report_F2f.md))。
-- **實際案例驗收**:[`docs/test_report_cases.md`](docs/test_report_cases.md) —— 五個全新案例(隧道通風、食品殺菌釜、冷凍庫、射出機取出手臂、食品廠廢水處理)由真實 LLM 從需求跑到匯出;`gemini-2.5-pro` 五題全過,其他模型寫錯的程式都被情境或保留情境擋下。
-- 測試:單元測試 1893 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、55 套 UI E2E(Playwright)、
+- **實際案例驗收**:[`docs/test_report_cases.md`](docs/test_report_cases.md) —— 五個全新案例(隧道通風、食品殺菌釜、冷凍庫、射出機取出手臂、食品廠廢水處理)由真實 LLM 從需求跑到匯出;`gemini-2.5-pro` 五題全過,其他模型寫錯的程式都被情境或保留情境擋下。`claude-sonnet-5-5` 五題都一次通過(2026-12-27 補測)。
+- 測試:單元測試 1909 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、55 套 UI E2E(Playwright)、
   打包(wheel 安裝 + Docker),以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`:96 支程式,87 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。實務工控題庫 30 題(`plc-st bench`):參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥ 3 種廠牌匯出。
-- LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測),2026-12-19 使用者實測(階段 E 新 prompt,每題 1 次):claude-sonnet-5-5 **35/44**(題庫 26/30、安全不變式違反 0)、
-  claude-haiku-5-5 24/44、gpt-5.4-mini 17/44、gemini-2.5-flash 15/44;平台規則注入後 rockwell 方言警告每支 9.5 → 0.63 項、現場假設格式遵循率 100%、
-  範例 SOP 加 RAG 後 claude-sonnet-5-5 由 19 處不符變成一次通過(`docs/eval_report_20261219_user.md`;舊 prompt 見 `docs/eval_report_20261206_openai.md`)。
-- 有 / 無控制規格的真實 LLM 對照(2026-12-23,`gpt-5.4-mini`、`gemini-2.5-flash`):同樣的資訊寫成規格**不會**讓一次寫對的比例變高(11/42 對 12/42);靜態檢查通過的程式有 73 % 行為不對,
-  把有預期輸出的情境放進修正迴圈才明顯改善(20/42)。規格的價值在先把數值、極性、互鎖定下來,並由程式確定性地抓錯(`docs/eval_report_20261223_spec.md`)。
+- LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測):**claude-sonnet-5-5 106/132(80%,每題 3 次;題庫 73/90、安全不變式違反 0)**、claude-haiku-5-5 79/132(60%)
+  (2026-12-27,[`docs/eval_report_20261227_claude.md`](docs/eval_report_20261227_claude.md));與 2026-12-19 使用者實測(每題 1 次:35/44、24/44)一致,同一次實測 gpt-5.4-mini 17/44、gemini-2.5-flash 15/44。
+  平台規則注入後 rockwell 方言警告每支 9.5 → 0.63 項、現場假設格式遵循率 100%、範例 SOP 加 RAG 後 claude-sonnet-5-5 由 19 處不符變成一次通過(`docs/eval_report_20261219_user.md`;舊 prompt 見 `docs/eval_report_20261206_openai.md`)。
+- 有 / 無控制規格的真實 LLM 對照:同樣的資訊寫成規格,一次寫對的比例沒有明顯變高;把有預期輸出的情境放進修正迴圈才明顯改善 —— 兩個 Claude 模型由 24/42 升到 **40/42**(只給需求 19/42;claude-sonnet-5-5 21/21),
+  `gpt-5.4-mini`、`gemini-2.5-flash` 由 12/42 升到 20/42(只給需求 11/42)。只給需求時,靜態檢查通過的程式有一半以上行為不對。規格的價值在先把數值、極性、互鎖定下來,並由程式確定性地抓錯(`docs/eval_report_20261223_spec.md`)。
 - 實機驗證:各廠牌實機匯入**尚未驗證**。`docs/hardware_validation_checklist.md` 列出 59 項待驗證項目(每項有匯入步驟、預期結果、範例檔;S7-1200 建議順序見清單第 0 節,
   含多軸綜合範例 HV-S13 的 PLCSIM 冒煙測試;CASE 覆蓋率、設備回授、快轉等虛擬 PLC 專屬功能不需實機,見清單 1.1 節),
   `python tools/hw_pack.py -o hw_pack --zip` 一次產生所有要匯入的檔案(附虛擬 PLC 情境結果);歡迎有實機的使用者協助勾選回報。
@@ -234,7 +234,7 @@ PLCopen 必須通過且至少 3 種成功。目前 30 題:馬達啟停、正逆�
 python -m plc_st generate @req.txt --scenario examples/motor_scenario.json --provider claude -o out.st
 ```
 靜態檢查通過後在虛擬 PLC 跑情境,不符的步驟會回饋 LLM 修正(受 `--max-rounds` 限制)。
-LLM 單次回應的輸出上限用 `--max-tokens N` 調整(Claude 預設 16384,其他沿用服務端預設);回應被截斷時會明確報錯(`LLM response truncated … 被截斷`),不會只說找不到程式碼。
+LLM 單次回應的輸出上限用 `--max-tokens N` 調整(Claude 預設 32000,其他沿用服務端預設);回應被截斷時會明確報錯(`LLM response truncated … 被截斷`),不會只說找不到程式碼。
 
 ## LLM 評測 (M30、C4)
 ```

@@ -86,6 +86,7 @@ IF ReturnWaterTemperature > COOLING_FAN_START_TEMP THEN      // 原始值 0…27
 - 驗收要求很嚴:步驟長度常只有一個掃描週期,輸出晚一個週期就算不通過。`star_delta` 在 A、B 是 0/12,其中 11 次是啟動時輸出晚一個週期,
   或情境在放開停止鈕時仍按著啟動鈕、而模型用邊緣偵測 —— 需求文字沒有寫明要用準位或邊緣。
 - 只測了兩個小型模型。`claude-sonnet-5-5`(使用者實測題庫 26/30)**待金鑰**(`ANTHROPIC_API_KEY`),預期會改變第 2 點中複雜 FB 的結果。
+  → 2026-12-27 已補測:C 條件 sonnet 21/21、haiku 19/21,複雜 FB 合計 16/18(`docs/eval_report_20261227_claude.md`)。
 
 ## 檔案
 - `docs/eval_20261223_spec/results_*.json`(第二輪 A / B / C)、`docs/eval_20261223_spec/round1/`(第一輪 A / B):每次執行的最終程式碼、第 0 輪與最終驗收結果、輪數、tokens。

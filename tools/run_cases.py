@@ -30,22 +30,23 @@ def test(st, scenario, profile):
     return {"passed": rc == 0, "failures": [x[5:] for x in out.splitlines() if x.startswith("FAIL step")][:6] or ([] if rc == 0 else [out.strip().splitlines()[-1][:300]])}
 
 
-def run(case, prov, model, out, rounds, sop):
+def run(case, prov, model, out, rounds, sop, max_tokens=None):
     d, (title, profile), t0 = f"examples/cases/{case}/", CASES[case], time.time()
     st = os.path.join(out, f"{case}__{model}.st")
+    limit = ["--max-tokens", str(max_tokens)] if max_tokens else []
     if case == "wastewater":
-        rc, log = cli("workspace", d + "wastewater_llm.json", "--provider", prov, "--model", model, "--max-rounds", str(rounds), "-o", st)
+        rc, log = cli("workspace", d + "wastewater_llm.json", "--provider", prov, "--model", model, "--max-rounds", str(rounds), "-o", st, *limit)
         units = re.findall(r"^\[(\d)/5\] ([✔✘]) \w+ (\w+)\((?:LLM 產生)\)(?:· 修正 (\d+) 輪|\s*·?\s*(?:修正 (\d+) 輪)?)", log, re.M)
         extra = {"units": [{"name": u[2], "ok": u[1] == "✔"} for u in units]}
         n = len(re.findall("修正 \\d+ 輪", log)) and sum(int(x) for x in re.findall("修正 (\\d+) 輪", log))
     else:
         args = ["generate", f"@{d}{case}.req.txt", "--provider", prov, "--model", model, "--tags", f"{d}{case}.csv", "--profile", profile,
-                "--scenario", f"{d}{case}.scenario.json", "--max-rounds", str(rounds), "-o", st]
+                "--scenario", f"{d}{case}.scenario.json", "--max-rounds", str(rounds), "-o", st, *limit]
         rc, log = cli(*args, *(["--index", sop] if case == "takeout" else []))
         extra, m = {}, re.search(r"used (\d+) round", log)
         n = int(m.group(1)) if m else 0
     tok = re.search(r"輸入 ([\d,]+) / 輸出 ([\d,]+)(?:.*?)\((\d+) 次呼叫\)", log)
-    r = {"case": case, "title": title, "provider": prov, "model": model, "profile": profile, "seconds": round(time.time() - t0, 1), "generated": rc == 0, "repair_rounds": n,
+    r = {"case": case, "title": title, "provider": prov, "model": model, "profile": profile, "seconds": round(time.time() - t0, 1), "generated": rc == 0, "repair_rounds": n, "max_tokens": max_tokens,
          "tokens_in": int(tok.group(1).replace(",", "")) if tok else None, "tokens_out": int(tok.group(2).replace(",", "")) if tok else None, "calls": int(tok.group(3)) if tok else None,
          "errors": [x.strip()[7:300] for x in log.splitlines() if x.strip().startswith("error:")][:6], **extra}
     if rc == 0:
@@ -81,6 +82,7 @@ def main(argv=None):
     ap.add_argument("--case", action="append", choices=list(CASES))
     ap.add_argument("--jobs", type=int, default=6)
     ap.add_argument("--rounds", type=int, default=3)
+    ap.add_argument("--max-tokens", type=int, help="單次輸出上限(預設用各 provider 的預設值;輸出被截斷時調高)")
     ap.add_argument("--markdown", action="store_true")
     a = ap.parse_args(argv)
     rf = os.path.join(a.out, "results.json")
@@ -93,7 +95,7 @@ def main(argv=None):
     cli("index", "examples/cases/takeout/SOP-IM-07.md", "examples/docs/sop", "-o", os.path.abspath(sop))
     jobs = [(c, *m.split(":", 1)) for m in a.model for c in (a.case or CASES)]
     with cf.ThreadPoolExecutor(a.jobs) as pool:
-        fs = {pool.submit(run, *j, os.path.abspath(a.out), a.rounds, os.path.abspath(sop)): j for j in jobs}
+        fs = {pool.submit(run, *j, os.path.abspath(a.out), a.rounds, os.path.abspath(sop), a.max_tokens): j for j in jobs}
         for f in cf.as_completed(fs):
             r = f.result()
             old["runs"] = [x for x in old["runs"] if (x["case"], x["model"]) != (r["case"], r["model"])] + [r]

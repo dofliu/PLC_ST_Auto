@@ -216,9 +216,9 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 - **自訂 Base URL**:要以 `http://` 或 `https://` 開頭,並在「API Key」欄填入該服務自己的金鑰(不需要金鑰的本機服務可填任意文字)。
   伺服器環境變數的金鑰只會送到官方網址 —— 否則任何連得到伺服器的人都能填自己的網址把金鑰要走。
 - 「自動修正輪數」(預設 3):檢查或情境不通過時,把錯誤回饋給 LLM 再改的最多次數,0 表示只產生初稿。
-- 「最大輸出 tokens」(空白 = 預設):LLM 單次回應的輸出上限。Claude 預設 16384(v1.0.0rc1 以前固定 4096,約 200 行以上的程式會被截斷;2026-12-18 起由 8192 調高,多狀態機程式在 claude-haiku-5-5 仍會被 8192 截斷);
-  OpenAI / Gemini / Ollama 預設沿用服務端設定。回應因達到上限被截斷時,產生頁會直接說明(例:`stop_reason=max_tokens … max_tokens=16384`)
-  並提供「調高「最大輸出 tokens」」按鈕;更大的程式可再調高(例 32000)。OpenAI 推理模型(gpt-5 系列)的上限包含推理 token。
+- 「最大輸出 tokens」(空白 = 預設):LLM 單次回應的輸出上限。Claude 預設 32000(v1.0.0rc1 以前固定 4096,之後調為 8192、16384;`claude-haiku-5-5` 會先思考,思考的 tokens 也算在上限內,多狀態機程式用 16384 仍會被截斷,2026-12-27 起改為 32000)。這只是上限,沒用到的部分不計費;
+  OpenAI / Gemini / Ollama 預設沿用服務端設定。回應因達到上限被截斷時,產生頁會直接說明(例:`stop_reason=max_tokens … max_tokens=32000`)
+  並提供「調高「最大輸出 tokens」」按鈕;更大的程式可再調高(例 64000)。OpenAI 推理模型(gpt-5 系列)的上限包含推理 token。
 - 「輸入單價 / 輸出單價」(USD / 百萬 tokens,可選):填入後「產生流程」時間軸會估算每輪與總計費用(見 [5.2](#52-token-用量與估算費用))。
   **本工具不內建任何價格**,請依 provider 官方價目表自行填寫;單價會記在這台瀏覽器,改單價時時間軸即時重算。
 - 頁面最下方「關於」顯示版本,回報問題時請附上。
@@ -251,7 +251,7 @@ fwd,BOOL,OUT,,正轉接觸器,%QX0.0
 
 > **截圖說明**:為了讓畫面可重現,本手冊第 5、8.3 節截圖中的 LLM 回應來自 `tests/ui_d2.js` 的本機固定回應端點
 > (Model 顯示為 `demo-fixed-reply`,內容為題庫參考解,初稿故意少宣告 `coast : TOF`)。真實模型的輸出每次都不同,
-> 實際表現見 [14.2](#142-llm-評測)(2026-12-19 三家模型 44 題)、[14.3](#143-真實模型產生範例bm-02--gpt-5-mini) 與 `docs/eval_report_20261219_user.md`。
+> 實際表現見 [14.2](#142-llm-評測)(三家模型 44 題)、[14.3](#143-真實模型產生範例bm-02--gpt-5-mini) 與 `docs/eval_report_20261227_claude.md`。
 
 **產生之後一定要讀程式**:確認互鎖、停止優先、上電狀態等安全條件確實寫在程式裡,而不是只「通過了這次的測試」。
 
@@ -1646,7 +1646,7 @@ PASS  BM-02  馬達正逆轉互鎖 + 換向停頓時間  [匯出 5/5: plcopen✓
 ### 14.2 LLM 評測
 比較不同模型在 44 題(14 個功能案例 + 30 題題庫)上的表現。題庫是**盲測**:LLM 只拿到需求與點位表,情境與安全不變式不放進 prompt。
 ```
-plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all
+plc-st eval --provider claude --model claude-haiku-5-5 --model claude-sonnet-5-5 --suite all --repeat 3
 plc-st eval --provider openai --model gpt-5.4-mini --suite bench
 ```
 輸出 `eval_out/<時間>/report.md`(通過率、一次正確率、修正輪數、耗時、token、未通過分類、方言警告)與每一輪的 `.st`。
@@ -1658,22 +1658,28 @@ python tools/dialect_stats.py docs/eval_20261206/results_*.json --profile rockwe
 plc-st eval --provider openai --model gpt-5.4-mini --suite bench --profile rockwell   # 注入後
 python tools/dialect_stats.py eval_out/<時間>/results_*.json --profile rockwell
 ```
-**2026-12-19 使用者實測**(階段 E 的新 prompt:平台規則、允許 FB、假設固定格式;每題 1 次,單次誤差約 ±4 題;排程尚未重現),
-詳見 `docs/eval_report_20261219_user.md`:
+把 `--repeat 3` 拆成幾個行程同時跑比較快,跑完再合併(同一份報告,另列各次通過數、每題穩定度與未通過原因):
+```
+python tools/eval_merge.py run1/results_*.json run2/results_*.json run3/results_*.json -o merged
+```
+**實測結果**(階段 E 的新 prompt:平台規則、允許 FB、假設固定格式):
 
-| 模型 | 44 題 | 功能案例 TC | 題庫 BM | 題庫安全不變式違反 | 平均每題 |
-|---|---:|---:|---:|---:|---:|
-| `claude-sonnet-5-5` | **35/44** | 9/14 | **26/30** | 0 | 15.0 s |
-| `claude-haiku-5-5` | 24/44 | 6/14 | 18/30 | 1 | 20.2 s |
-| `gpt-5.4-mini` | 17/44 | 10/14 | 7/30 | 2 | 8.0 s |
-| `gemini-2.5-flash` | 15/44 | 7/14 | 8/30 | 1 | 4.1 s |
+| 模型 | 通過率 | 功能案例 TC | 題庫 BM | 題庫安全不變式違反 | 平均每題 | 日期與次數 |
+|---|---:|---:|---:|---:|---:|---|
+| `claude-sonnet-5-5` | **106/132(80%)** | 33/42 | **73/90** | 0 | 14.1 s | 2026-12-27,每題 3 次 |
+| `claude-haiku-5-5` | 79/132(60%) | 23/42 | 56/90 | 3 | 20.1 s | 2026-12-27,每題 3 次 |
+| `gpt-5.4-mini` | 17/44(39%) | 10/14 | 7/30 | 2 | 8.0 s | 2026-12-19,每題 1 次 |
+| `gemini-2.5-flash` | 15/44(34%) | 7/14 | 8/30 | 1 | 4.1 s | 2026-12-19,每題 1 次 |
+
+Claude 見 `docs/eval_report_20261227_claude.md`,其他見 `docs/eval_report_20261219_user.md`(使用者實測;當時 Claude 每題 1 次為 35/44 與 24/44,和這次一致)。
 
 - 平台規則注入後(5.1),`gpt-5.4-mini` 的 rockwell 題庫方言警告每支 0.63 項(注入前 9.5 項)、型別錯誤 0(注入前 96 項);S7-1200 / iec 0 項。
 - 現場假設固定格式(9.4)遵循率 100%(225 / 225 支,舊 prompt 39.9%)。
-- 沒有點位表的功能案例(TC)會有模型自行改變數名稱(例 `stop`),情境直接 `unknown variable` —— 實務上請一律附點位表。
+- 沒有點位表的功能案例(TC)會有模型自行改變數名稱(例 `stop` 改成 `stop_pb`),情境直接 `unknown variable` —— 實務上請一律附點位表。
+- **停止鈕要寫明 NO / NC**:只寫「`stop` 停止」時,兩個 Claude 模型常假設是常閉(`stop = FALSE` 才停)。極性和現場不同時,靜態檢查看不出來;請寫在點位表或控制規格([6.4](#64-控制規格檢查spec)),並逐條確認「現場假設」清單([9.4](#94-現場電氣--接線假設檢核卡匯出前確認))。
 - 2026-12-06 舊 prompt:`gpt-5-mini` 31/44(題庫 20/30,該模型已下架)、`gpt-4.1-mini` 18/44(題庫 9/30),見 `docs/eval_report_20261206_openai.md`。
 
-也就是說,**最好的模型仍有 4 / 30 道實務題目沒有通過**,這正是需要情境測試與逐週期不變式的原因。
+也就是說,**最好的模型在題庫仍有 17 / 90 次沒有通過**,這正是需要情境測試與逐週期不變式的原因。把情境放進修正迴圈後,`claude-sonnet-5-5` 在另一組 7 題由 10/21 升到 21/21。
 
 ### 14.3 真實模型產生範例(BM-02 · gpt-5-mini)
 2026-12-07 以第 13 節的指令(當時為 `--provider openai --model gpt-5-mini --scenario scenario.json`;`gpt-5-mini` 已於 2026-12 下架)實際產生一次:
@@ -1901,6 +1907,7 @@ plc-st tags examples/multiaxis/lift4.csv --format tia --rack examples/multiaxis/
 
 規格互鎖是**寫好規格就免費得到**的防線,但它只能證明「不該發生的沒有發生」;機組能不能正常啟動,一定要靠情境的預期輸出。
 真實 LLM 的對照結果(`docs/eval_report_20261223_spec.md`)也支持這一點:靜態檢查通過的程式有 73 % 行為不對;有預期輸出的情境進入修正迴圈後,較單純的題目通過率由 9/24 升到 18/24。
+兩個 Claude 模型重做同一組題目(`docs/eval_report_20261227_claude.md`):只給需求 19/42、給規格 24/42、規格 + 情境 40/42;只給需求時,靜態檢查全部通過,但 55 % 行為不對。
 
 > 這次評測還發現一個編譯器不會警告的錯誤:把類比**原始值**直接和工程值比較(`ReturnWaterTemperature > 32`,原始值其實是 0…27648)。
 > 機架組態設定了量程與工程值時,`check --spec` 會列為 error 並附上換算式。
