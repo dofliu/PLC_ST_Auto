@@ -19,7 +19,7 @@
   把輸出的值當成未知再分析一次,矛盾就消失的屬於這一類(和前面的分支重複時除外)。
 """
 from .coverage import _fmt as _atom_text
-from .interpreter import FB_TYPES, INT_RANGES
+from .interpreter import FB_TYPES, INT_RANGES, to_real32
 from .parser import parse_addr
 
 LIMIT = 400          # 單一布林函數的節點上限:超過就當成未知值
@@ -208,7 +208,7 @@ class Usage:
                 out.add(_base(s[1]))
                 out |= self.expr_writes(s[2]) | self.expr_writes(s[1])
             elif k == "call":
-                out |= self.call_writes(s[1], s[2]) | self.expr_writes(("args", *(v for _, _, v in s[2])))
+                out |= self.call_writes(s[1], s[2]) | self.expr_writes(("args", s[1], *(v for _, _, v in s[2])))   # s[1]:`t[Idx(x)](…)` 的索引
             elif k == "if":
                 for c, b in s[1]:
                     out |= self.expr_writes(c)
@@ -352,7 +352,7 @@ class _Walk:
 
     # -- 常數
     def const(self, e, depth=0):
-        """編譯期數值(字面值、VAR CONSTANT、列舉成員、四則運算);不是常數傳回 None。"""
+        """編譯期數值(字面值、VAR CONSTANT、列舉成員、整數四則運算);不是常數傳回 None。"""
         k = e[0]
         if k in ("num", "time") and not isinstance(e[1], bool):
             return e[1]
@@ -364,12 +364,21 @@ class _Walk:
         if k == "var" and depth < 20:
             d = self.env.get(e[1].lower())
             if d and d.get("const") and d.get("init") is not None and not d.get("array"):
-                return self.const(d["init"], depth + 1)
+                return self.stored(d["type"].upper(), self.const(d["init"], depth + 1))
         if k == "bin" and e[1] in ("+", "-", "*"):
             a, b = self.const(e[2], depth), self.const(e[3], depth)
-            if a is not None and b is not None:
+            if isinstance(a, int) and isinstance(b, int):      # 浮點運算的捨入依型別而異:不求值
                 return a + b if e[1] == "+" else a - b if e[1] == "-" else a * b
         return None
+
+    @staticmethod
+    def stored(t, c):
+        """數值 c 存進型別 t 的變數後的值;可能改變而無法確定時傳回 None(REAL 是單精度:16777217 存成 16777216)。"""
+        if t in INT_RANGES:
+            return c if isinstance(c, int) and INT_RANGES[t][0] <= c <= INT_RANGES[t][1] else None
+        if t in ("REAL", "LREAL"):
+            return None if c is None else to_real32(c) if t == "REAL" else float(c)
+        return c if isinstance(c, int) else None
 
     # -- 值
     def term(self, st, e):
@@ -402,8 +411,12 @@ class _Walk:
         """常數比較常數時:有沒有用到一般變數(值來自程式流程,而不是宣告的常數)。"""
         return any(not (self.env.get(n) or {}).get("const") for n in variables(e, set()))
 
-    def compare(self, st, op, a, b):
+    def compare(self, st, op, a, b, fn=False):
+        """數值比較 → BDD。fn:GT(…) 等函式寫法。"""
         ta, tb = self.term(st, a), self.term(st, b)
+        kinds = (self.typ(a), self.typ(b))
+        if "REAL" in kinds and "LREAL" not in kinds and not fn:   # 同虛擬 PLC:REAL 與字面值以單精度比較(r = 0.1 可以成立)
+            ta, tb = (("c", to_real32(t[1])) if t[0] == "c" and isinstance(t[1], float) else t for t in (ta, tb))
         if ta[0] == tb[0] == "c" and isinstance(ta[1], (int, float)) and isinstance(tb[1], (int, float)):
             if self.flow(a) or self.flow(b):
                 x, y = ta[1], tb[1]
@@ -443,6 +456,8 @@ class _Walk:
         if k == "not":
             return B.neg(self.cond(st, e[1]))
         op, args = None, None
+        if k == "func" and e[1].lower() in self.u.ufn:         # 自訂函式優先於同名的標準函式(例:自訂的 EQ)
+            return self.atom(("t", self.term(st, e)))
         if k == "bin":
             op, args = e[1], [e[2], e[3]]
         elif k == "func" and all(o == ":=" for _, o, _ in e[2]):
@@ -465,7 +480,7 @@ class _Walk:
                 a, b = self.cond(st, args[0]), self.cond(st, args[1])
                 r = self.small(B.ite(a, b, B.neg(b)))
                 return r if op == "=" else B.neg(r)
-            return self.compare(st, op, *args)
+            return self.compare(st, op, *args, fn=k == "func")
         return self.atom(("t", self.term(st, e)))
 
     def small(self, f):
@@ -543,9 +558,8 @@ class _Walk:
         """非 BOOL 純量的指派:值不會因型別轉換而改變時才沿用(常數在範圍內、同型別變數),否則未知。"""
         t, c = d["type"].upper(), self.const(e)
         if c is not None:
-            if t in INT_RANGES:
-                return ("c", c) if isinstance(c, int) and INT_RANGES[t][0] <= c <= INT_RANGES[t][1] else None
-            return ("c", c) if t not in ("STRING", "WSTRING", "CHAR") else None
+            c = self.stored(t, c)
+            return None if c is None else ("c", c)
         return self.term(st, e) if e[0] in ("var", "member", "index") and self.typ(e) == t else None
 
     def run(self, body):

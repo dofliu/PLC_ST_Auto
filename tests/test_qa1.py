@@ -176,6 +176,36 @@ class NeverTrueBranch(unittest.TestCase):
         self.assertEqual(dead("IF g THEN f(io := x); IF NOT g THEN q1 := TRUE; END_IF; END_IF;", var="x : BOOL; f : FB_G;", pre=pre), [])
         self.assertEqual(dead("IF x THEN f(io := x); IF NOT x THEN q1 := TRUE; END_IF; END_IF;", var="x : BOOL; f : FB_G;", pre=pre), [])
 
+    def runs(self, src, **inputs):
+        """→ (虛擬 PLC 是否執行到 alarm := TRUE, 檢查是否說它永遠不會執行)。"""
+        p = VirtualPLC(src)
+        for k, v in inputs.items():
+            p.set_input(k, v)
+        p.scan(1)
+        return p.get("alarm"), bool(found(src, DEAD))
+
+    def test_values_are_rounded_like_the_plc(self):
+        """PR #129 審查:REAL 是單精度,16777217 存成 16777216 → 分支會執行,不可說永遠不成立。"""
+        var = "r : REAL; l : LREAL; END_VAR VAR CONSTANT C : REAL := 16777217.0;"
+        self.assertEqual(self.runs(prog("r := 16777217; IF r = 16777216 THEN alarm := TRUE; END_IF;", var=var)), (True, False))
+        self.assertEqual(self.runs(prog("r := 0.1; IF r = 0.1 THEN alarm := TRUE; END_IF;", var=var)), (True, False))
+        self.assertEqual(self.runs(prog("IF level > 16777216.5 THEN q1 := FALSE; ELSIF level >= C THEN alarm := TRUE; END_IF;", var=var), level=16777216.0), (True, False))
+        self.assertEqual(self.runs(prog("l := 0.1; IF l = 0.1 THEN alarm := TRUE; END_IF;", var=var)), (True, False))
+        self.assertEqual(self.runs(prog("r := 0.1; IF r > 0.2 THEN alarm := TRUE; END_IF;", var=var)), (False, True))
+
+    def test_function_in_the_index_of_a_called_instance(self):
+        """PR #129 審查:`t[Idx(x)](…)` 的索引函式也會改寫變數。"""
+        pre = "FUNCTION Idx : INT\nVAR_IN_OUT p : BOOL; END_VAR\np := TRUE; Idx := 0;\nEND_FUNCTION\n"
+        src = prog("x := FALSE; t[Idx(x)](CLK := FALSE); IF x THEN alarm := TRUE; END_IF;", var="x : BOOL; t : ARRAY[0..1] OF R_TRIG;", pre=pre)
+        self.assertEqual(self.runs(src), (True, False))
+        self.assertEqual(found(prog("t[Idx(x)](CLK := a); q1 := x;", var="x : BOOL; t : ARRAY[0..1] OF R_TRIG;", pre=pre)), [])
+
+    def test_user_function_with_a_standard_name(self):
+        """PR #129 審查:自訂的 EQ 優先於標準函式。"""
+        pre = "FUNCTION EQ : BOOL\nVAR_INPUT p1, p2 : BOOL; END_VAR\nEQ := p1 OR p2;\nEND_FUNCTION\n"
+        self.assertEqual(self.runs(prog("IF EQ(a, NOT a) THEN alarm := TRUE; END_IF;", pre=pre)), (True, False))
+        self.assertEqual(self.runs(prog("IF EQ(a, NOT a) THEN alarm := TRUE; END_IF;")), (False, True))   # 標準 EQ:真的永遠不成立
+
     def test_harmless_redundancy_is_not_reported(self):
         """走不到的分支裡的動作別處也有做:只是多寫一次,不影響功能。"""
         self.assertEqual(dead("fault := NOT ok; IF x THEN q1 := FALSE; ELSIF fault THEN x := TRUE; q1 := FALSE; ELSIF NOT ok THEN q1 := FALSE; ELSE q1 := a; END_IF;"), [])
