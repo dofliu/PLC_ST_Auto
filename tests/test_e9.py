@@ -114,7 +114,8 @@ class SopContent(unittest.TestCase):
         for fn, t in DOCS.items():
             for block in re.findall(r"```st\n(.*?)```", t, re.S):
                 n += 1
-                issues = check(SNIPPET_HDR + block + "END_PROGRAM\n", "iec")
+                # 片段只是程式的一部分:用到的變數可能在別的片段才寫入(第 4 節讀 alarmActive,第 6 節才指派)→ 不算「從未寫入」(QA1)
+                issues = [i for i in check(SNIPPET_HDR + block + "END_PROGRAM\n", "iec") if "ever writes it" not in i.msg]
                 self.assertEqual([str(i) for i in issues], [], f"{fn}:\n{block}")
         self.assertEqual(n, 4)
 

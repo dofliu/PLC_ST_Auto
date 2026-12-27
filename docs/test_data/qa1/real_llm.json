@@ -1,0 +1,164 @@
+[
+ {
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "k": 0,
+  "rounds": 1,
+  "log": [
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "feedback_left": 0,
+  "errors": 0,
+  "notes": [],
+  "seconds": 3.1,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a normally-open push button; TRUE means the button is pressed.\n   - reset_pb is a normally-open push button; TRUE means the button is pressed.\n   - estop_ok is a normally-closed E-stop contact; TRUE means the E-stop circuit is healthy.\n   - level is a tank level feedback in percent, where 0.0 = empty and 100.0 = full.\n   - The pump is commanded off immediately when level is 20.0 % or below.\n   - The alarm latches on any E-stop trip and remains latched after the E-stop is released until reset_pb is pressed while estop_ok is TRUE.\n   - The pump output is permissive with estop_ok; if the E-stop circuit is not healthy, the pump is off.\n*)\nPROGRAM PumpStation\nVAR_INPUT\n  start_pb : BOOL;\n  reset_pb : BOOL;\n  estop_ok : BOOL;\n  level : REAL;\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL;\n  alarm : BOOL;\nEND_VAR\nVAR\n  run_req : BOOL;\n  estop_prev_ok : BOOL;\n  r_trig_start : R_TRIG;\n  r_trig_reset : R_TRIG;\nEND_VAR\n\nr_trig_start(CLK := start_pb);\nr_trig_reset(CLK := reset_pb);\n\nIF r_trig_start.Q THEN\n  run_req := TRUE;\nEND_IF;\n\nIF NOT estop_ok THEN\n  alarm := TRUE;\nEND_IF;\n\nIF r_trig_reset.Q AND estop_ok THEN\n  alarm := FALSE;\nEND_IF;\n\nIF NOT estop_ok OR (level <= 20.0) THEN\n  pump := FALSE;\nELSE\n  pump := run_req AND NOT alarm;\nEND_IF;\n\nestop_prev_ok := estop_ok;\n\nEND_PROGRAM\n"
+ },
+ {
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "k": 1,
+  "rounds": 1,
+  "log": [
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "feedback_left": 0,
+  "errors": 0,
+  "notes": [],
+  "seconds": 3.4,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a NO pushbutton; TRUE means the button is pressed.\n   - reset_pb is a NO pushbutton; TRUE means the button is pressed.\n   - estop_ok is a wired NC E-stop contact / safety contact; TRUE means the safety circuit is healthy and the E-stop is released.\n   - The E-stop removes pump power immediately through the control logic; the pump output is forced FALSE whenever estop_ok = FALSE.\n   - The alarm is latched when the E-stop opens, and it can only be cleared after the E-stop has been released and the reset pushbutton is pressed.\n   - level is a tank level signal in percent; 0.0 to 100.0 is assumed, and the pump stops when level is 20.0% or below.\n   - No automatic restart occurs after an E-stop reset; the pump must be started again with start_pb.\n*)\nPROGRAM PumpStation\nVAR_INPUT\n  start_pb : BOOL;\n  reset_pb : BOOL;\n  estop_ok : BOOL;\n  level : REAL;\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL;\n  alarm : BOOL;\nEND_VAR\nVAR\n  run_req : BOOL;\n  estop_prev_ok : BOOL := FALSE;\n  estop_fall : BOOL;\nEND_VAR\n\nestop_fall := estop_prev_ok AND (NOT estop_ok);\n\nIF estop_fall THEN\n  alarm := TRUE;\nEND_IF;\n\nIF (NOT estop_ok) THEN\n  run_req := FALSE;\nEND_IF;\n\nIF reset_pb AND estop_ok THEN\n  alarm := FALSE;\nEND_IF;\n\nIF start_pb AND estop_ok AND (NOT alarm) AND (level > 20.0) THEN\n  run_req := TRUE;\nEND_IF;\n\nIF (NOT estop_ok) OR alarm OR (level <= 20.0) THEN\n  pump := FALSE;\nELSE\n  pump := run_req;\nEND_IF;\n\nestop_prev_ok := estop_ok;\nEND_PROGRAM\n"
+ },
+ {
+  "provider": "openai",
+  "model": "gpt-5.4-mini",
+  "k": 2,
+  "rounds": 1,
+  "log": [
+   [
+    0,
+    2
+   ],
+   [
+    0,
+    0
+   ]
+  ],
+  "feedback_left": 0,
+  "errors": 0,
+  "notes": [],
+  "seconds": 4.9,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a normally open push button; TRUE means pressed.\n   - reset_pb is a normally open push button; TRUE means pressed.\n   - estop_ok is the normally closed E-stop contact; TRUE means the safety circuit is healthy.\n   - level is a tank level measurement in percent, with 0.0 = empty and 100.0 = full.\n   - The pump is commanded on only when a valid run request exists, the E-stop circuit is healthy, the alarm is not latched, and level is above 20.0%.\n   - The pump stops immediately at 20.0% or below.\n   - An E-stop event latches the alarm until the E-stop is released and the reset button is pressed.\n*)\n\nPROGRAM PumpStation\nVAR_INPUT\n  start_pb : BOOL;\n  reset_pb : BOOL;\n  estop_ok : BOOL;\n  level : REAL;\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL;\n  alarm : BOOL;\nEND_VAR\nVAR\n  run_req : BOOL;\n  estop_active : BOOL;\n  reset_rise : R_TRIG;\nEND_VAR\n\nreset_rise(CLK := reset_pb);\nestop_active := NOT estop_ok;\n\nIF start_pb THEN\n  run_req := TRUE;\nEND_IF;\n\nIF estop_active THEN\n  alarm := TRUE;\nELSIF reset_rise.Q AND estop_ok THEN\n  alarm := FALSE;\nEND_IF;\n\npump := run_req AND estop_ok AND NOT alarm AND (level > 20.0);\n\nEND_PROGRAM\n"
+ },
+ {
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "k": 0,
+  "rounds": 3,
+  "log": [
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    0
+   ]
+  ],
+  "feedback_left": 2,
+  "errors": 0,
+  "notes": [
+   "safety: BOOL variable reset_pb is read but nothing in the program ever writes it, so it is always FALSE — logic that waits for it can never run; connect it to t",
+   "safety: condition 'rt_reset.Q AND NOT estop_ok' is always FALSE here (every case is already taken by the earlier branch 'estop_active'; estop_active := NOT esto",
+   "repair: the LLM was asked to fix the 'safety:' warnings, but the rewrite still fails the check or the scenario; the first draft is kept — fix those warnings by "
+  ],
+  "seconds": 3.9,
+  "code": "PROGRAM PumpStation\nVAR_INPUT\n  start_pb : BOOL;\n  estop_ok : BOOL;\n  level : REAL;\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL;\n  alarm : BOOL;\nEND_VAR\nVAR\n  reset_pb : BOOL;\n  run_req : BOOL;\n  estop_active : BOOL;\n  rt_reset : R_TRIG;\nEND_VAR\nrt_reset(CLK := reset_pb);\nestop_active := NOT estop_ok;\nIF start_pb THEN run_req := TRUE; END_IF;\nIF estop_active THEN\n  alarm := TRUE;\nELSIF rt_reset.Q AND NOT estop_ok THEN\n  alarm := FALSE;\nEND_IF;\npump := run_req AND estop_ok AND level > 20.0;\nEND_PROGRAM\n"
+ },
+ {
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "k": 1,
+  "rounds": 3,
+  "log": [
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    0
+   ]
+  ],
+  "feedback_left": 2,
+  "errors": 0,
+  "notes": [
+   "safety: BOOL variable reset_pb is read but nothing in the program ever writes it, so it is always FALSE — logic that waits for it can never run; connect it to t",
+   "safety: condition 'rt_reset.Q AND NOT estop_ok' is always FALSE here (every case is already taken by the earlier branch 'estop_active'; estop_active := NOT esto",
+   "repair: the LLM was asked to fix the 'safety:' warnings, but the rewrite still fails the check or the scenario; the first draft is kept — fix those warnings by "
+  ],
+  "seconds": 4.0,
+  "code": "PROGRAM PumpStation\nVAR_INPUT\n  start_pb : BOOL;\n  estop_ok : BOOL;\n  level : REAL;\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL;\n  alarm : BOOL;\nEND_VAR\nVAR\n  reset_pb : BOOL;\n  run_req : BOOL;\n  estop_active : BOOL;\n  rt_reset : R_TRIG;\nEND_VAR\nrt_reset(CLK := reset_pb);\nestop_active := NOT estop_ok;\nIF start_pb THEN run_req := TRUE; END_IF;\nIF estop_active THEN\n  alarm := TRUE;\nELSIF rt_reset.Q AND NOT estop_ok THEN\n  alarm := FALSE;\nEND_IF;\npump := run_req AND estop_ok AND level > 20.0;\nEND_PROGRAM\n"
+ },
+ {
+  "provider": "gemini",
+  "model": "gemini-2.5-flash",
+  "k": 2,
+  "rounds": 3,
+  "log": [
+   [
+    0,
+    2
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    0
+   ],
+   [
+    1,
+    0
+   ]
+  ],
+  "feedback_left": 2,
+  "errors": 0,
+  "notes": [
+   "safety: BOOL variable reset_pb is read but nothing in the program ever writes it, so it is always FALSE — logic that waits for it can never run; connect it to t",
+   "safety: condition 'rt_reset.Q AND NOT estop_ok' is always FALSE here (every case is already taken by the earlier branch 'estop_active'; estop_active := NOT esto",
+   "repair: the LLM was asked to fix the 'safety:' warnings, but the rewrite still fails the check or the scenario; the first draft is kept — fix those warnings by "
+  ],
+  "seconds": 5.2,
+  "code": "PROGRAM PumpStation\nVAR_INPUT\n  start_pb : BOOL;\n  estop_ok : BOOL;\n  level : REAL;\nEND_VAR\nVAR_OUTPUT\n  pump : BOOL;\n  alarm : BOOL;\nEND_VAR\nVAR\n  reset_pb : BOOL;\n  run_req : BOOL;\n  estop_active : BOOL;\n  rt_reset : R_TRIG;\nEND_VAR\nrt_reset(CLK := reset_pb);\nestop_active := NOT estop_ok;\nIF start_pb THEN run_req := TRUE; END_IF;\nIF estop_active THEN\n  alarm := TRUE;\nELSIF rt_reset.Q AND NOT estop_ok THEN\n  alarm := FALSE;\nEND_IF;\npump := run_req AND estop_ok AND level > 20.0;\nEND_PROGRAM\n"
+ }
+]

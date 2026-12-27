@@ -521,6 +521,50 @@ def build_repair_prompt(user, code, issues, what="PROGRAM"):
             f"Fix all of them and output the complete corrected {what} in one ```st block.")
 
 
+def _errs(issues):
+    return any(i.severity == "error" for i in issues)
+
+
+def to_fix(issues, asked=False):
+    """這一輪要回饋給 LLM 的問題:有 error → error 和標了 feedback 的警告(F2h QA1:永遠是 FALSE 的變數 / 分支)一起;
+    只剩那種警告 → 只回饋一次(asked = 已經回饋過),程式本身已通過檢查與情境,不為警告一直重寫。"""
+    fix = [i for i in issues if i.severity == "error" or getattr(i, "feedback", False)]
+    return fix if _errs(fix) or not asked else []
+
+
+def repair_loop(attempt, user, max_rounds, on_round=None, what="PROGRAM"):
+    """產生 → 檢查 → 回饋修正(generate_checked 與工作區 generate_pou 共用)。attempt(prompt) → (code, issues, …)。
+    回傳 (attempt 的結果, 修正輪數)。為了警告而多修的那一輪若改壞了(到最後仍有 error,或 LLM 沒有給出程式),
+    保留修正前已通過的版本,並附一則警告說明。"""
+    from .checker import Issue
+    res, rounds, kept, why = attempt(user), 0, None, "still fails the check or the scenario"
+    if on_round:
+        on_round(rounds, res[0], res[1])
+    while rounds < max_rounds:
+        fix = to_fix(res[1], kept is not None)
+        if not fix:
+            break
+        if kept is None and not _errs(fix):
+            kept = (rounds, res)
+        try:
+            res = attempt(build_repair_prompt(user, res[0], fix, what))
+        except STError as e:
+            if kept is None:
+                raise
+            why = f"failed ({e})"
+            res = (res[0], [Issue("error", 0, str(e))], *res[2:])
+            rounds += 1
+            break
+        rounds += 1
+        if on_round:
+            on_round(rounds, res[0], res[1])
+    if kept and _errs(res[1]):
+        n, res = kept
+        res = (res[0], res[1] + [Issue("warning", 0, f"repair: the LLM was asked to fix the 'safety:' warnings, but the rewrite {why}; "
+                                                     f"{'the first draft' if n == 0 else f'round {n}'} is kept — fix those warnings by hand")], *res[2:])
+    return res, rounds
+
+
 def unknown_hint(e):
     """情境用到程式沒有的變數:說明要宣告同名變數(原本只說 unknown variable,LLM 連修 3 輪都改不對)。"""
     m = re.search(r"unknown variable (\w+)", str(e))
@@ -567,7 +611,7 @@ def generate_checked(provider, requirement, tags_text="", vendor="iec", context=
     scenario 為 JSON 字串/dict(見 scenario.py);靜態檢查通過後才執行情境。
     on_round(round_no, code, issues) 於每一輪(含第 0 輪)評估後呼叫,供評測記錄每輪錯誤。
     E14:spec_text 為控制規格 prompt 區段;extra_check(code) → list[Issue](例:spec.check_program 程式與規格一致),
-    其 error 與 check 的 error 一樣回饋修正。沒有規格但有點位表時,檢查是否照點位表宣告(tags.check_tags)。
+    其 error 與 check 的 error 一樣回饋修正;標了 feedback 的警告多修一輪(repair_loop)。沒有規格但有點位表時,檢查是否照點位表宣告(tags.check_tags)。
     回傳 (code, issues, rounds);issues 為最後一輪結果(含 warning)。"""
     system, user = build_prompt(requirement, tags_text, vendor, context, spec_text)
     if extra_check is None and tags_text.strip():
@@ -582,16 +626,9 @@ def generate_checked(provider, requirement, tags_text="", vendor="iec", context=
             issues = issues + _scenario_issues(code, scenario, vendor)
         return issues
 
-    code = extract_st(provider.complete(system, user))
-    issues = evaluate(code)
-    rounds = 0
-    if on_round:
-        on_round(rounds, code, issues)
-    while rounds < max_rounds and any(i.severity == "error" for i in issues):
-        rounds += 1
-        errors = [i for i in issues if i.severity == "error"]
-        code = extract_st(provider.complete(system, build_repair_prompt(user, code, errors)))
-        issues = evaluate(code)
-        if on_round:
-            on_round(rounds, code, issues)
+    def attempt(prompt):
+        code = extract_st(provider.complete(system, prompt))
+        return code, evaluate(code)
+
+    (code, issues), rounds = repair_loop(attempt, user, max_rounds, on_round)
     return code, issues, rounds

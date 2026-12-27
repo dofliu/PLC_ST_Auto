@@ -25,7 +25,7 @@ from .checker import check
 from .interpreter import MAX_SCAN_MS, VirtualPLC, STError
 from .dialect import prompt_rules
 from .feedback import FeedbackModel, rules_of
-from .llm import DEFAULT_MODELS, KEY_ENV, LLMError, UsageMeter, get_provider, generate_checked
+from .llm import DEFAULT_MODELS, KEY_ENV, LLMError, UsageMeter, get_provider, generate_checked, to_fix
 from .profiles import PROFILES
 from .rag import VectorStore, sample_sop
 from .scenario import check_shape, failures, json_safe, run_scenario_full
@@ -125,7 +125,7 @@ def _own_key_only(name, kw):
 
 
 def _issues(items):
-    return [{"severity": i.severity, "line": i.line, "msg": i.msg} for i in items]
+    return [{"severity": i.severity, "line": i.line, "msg": i.msg, **({"feedback": True} if i.feedback else {})} for i in items]
 
 
 def _need(p, key):
@@ -379,15 +379,20 @@ def _generate(p, state, emit=None):
         emit({"type": "start", "provider": prov.name, "model": prov.model, "max_rounds": max_rounds,
               "rag_passages": len(ctx or []), "profile": profile, "platform_rules": rules})
 
+    asked = []  # 只剩要回饋的警告時多修一輪,只有一次(llm.repair_loop)
+
     def on_round(n, code, issues):  # 每輪(含初稿)的程式碼、問題與耗時,供 UI 時間軸/差異比較
         now = time.monotonic()
         ne = sum(i.severity == "error" for i in issues)
+        # more:還有要修的問題且尚未用完修正輪數 → 下一輪即將呼叫 LLM,UI 顯示「修正中」
         item = {"round": n, "code": code, "issues": _issues(issues), "errors": ne,
-                "warnings": len(issues) - ne, "ms": round((now - t0[0]) * 1000), "usage": _usage_delta(meter, last)}
+                "warnings": len(issues) - ne, "ms": round((now - t0[0]) * 1000), "usage": _usage_delta(meter, last),
+                "more": bool(to_fix(issues, bool(asked))) and n < max_rounds}
+        if item["more"] and not ne:
+            asked.append(n)
         timeline.append(item)
         if emit:
-            # 還有錯誤且尚未用完修正輪數 → 下一輪即將呼叫 LLM,UI 顯示「修正中」
-            emit({"type": "round", **item, "more": bool(ne) and n < max_rounds})
+            emit({"type": "round", **item})
         t0[0] = time.monotonic()
 
     extra = {}
@@ -397,9 +402,11 @@ def _generate(p, state, emit=None):
             code, issues, rounds, sres = generate_pou(prov, pou[0], pou[1], req, p.get("verified") or "", tags, profile,
                                                       ctx, max_rounds, scenario, on_round, spec_text, extra_chk)
             extra = {"pou_kind": pou[0], "pou_name": pou[1], "scenario": _scen(sres)}
+            kept = _kept(timeline, code, asked)
         else:
             code, issues, rounds = generate_checked(prov, req, tags, profile, ctx, max_rounds, scenario, on_round,
                                                     spec_text=spec_text, extra_check=extra_chk)
+            kept = _kept(timeline, code, asked)
             if spec:  # 檔頭附規格的點位極性 / 安全責任(假設檢核卡、匯出檔都帶著)
                 from .spec_assets import apply_header
                 bare, code = code, apply_header(code, spec, unit)
@@ -411,7 +418,12 @@ def _generate(p, state, emit=None):
         raise
     return {"code": code, "issues": _issues(issues), "rounds": rounds, "rag_passages": len(ctx or []),
             "timeline": timeline, "provider": prov.name, "model": prov.model, "usage": meter.totals(),
-            "profile": profile, "platform_rules": rules, **extra}
+            "profile": profile, "platform_rules": rules, **({} if kept is None else {"kept": kept}), **extra}
+
+
+def _kept(timeline, code, asked):
+    """為了警告多修的一輪改壞了 → 最後採用的是哪一輪(llm.repair_loop 保留修正前的版本);採用最後一輪時傳回 None。"""
+    return asked[0] if asked and (timeline[-1]["code"] != code or timeline[-1]["round"] == asked[0]) else None
 
 
 def _scen(res):

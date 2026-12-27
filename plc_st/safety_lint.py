@@ -11,12 +11,17 @@
   (CLK/CU/CD := FALSE)呼叫的重設,就不警告。
 - U13(warning)危險側預設值:名稱表示「安全/正常/允許」的 BOOL 輸入(VAR_INPUT、%I 位址)初值為 TRUE →
   斷線或沒接線時會被當成「正常」。
+- QA1 ①(warning)內部 BOOL(VAR / VAR_TEMP,沒有位址)被讀取,但程式沒有任何地方寫入、初值也不是 TRUE → 永遠是 FALSE。
+  實例:復歸按鈕宣告成內部變數,警報永遠無法復歸。常數、全域變數、有 AT 位址的變數(HMI 可寫)不檢查。
+- QA1 ②(warning)IF / ELSIF 的條件永遠不成立(代入中間變數後互相矛盾)→ 該分支永遠不會執行(reach.py)。
+  QA1 兩條雖然是 warning,由 LLM 產生程式時一樣回饋修正(checker.Issue.feedback)。
 
 所有規則寧可漏報不誤報:無法靜態確定(標籤不是常數、選擇子可能經由 VAR_IN_OUT / 全域變數被改寫…)就不報。
 """
 import re
 
 from .interpreter import FB_TYPES
+from .reach import Usage, never_true
 
 _TIMERS = {"TON", "TOF", "TP", "LTON", "LTOF", "LTP", "TON_LTIME", "TOF_LTIME", "TP_LTIME"}
 _EDGES = {"R_TRIG", "F_TRIG"}
@@ -504,8 +509,32 @@ def _safe_defaults(decls, out, owner=None):
                     f"safety: safety-related input {d['name']}{where} defaults to TRUE — {SAFE_DEFAULT_HINT}"))
 
 
+# ---------------------------------------------------------------- QA1 ① 讀取但從未寫入的內部 BOOL
+def _all_false(init):
+    """初值是否確定為 FALSE(沒寫、FALSE、0,或陣列初值全部如此);看不出來時傳回 False(不檢查)。"""
+    if init is None or init in (("bool", False), ("num", 0)):
+        return True
+    return init[0] == "arrinit" and all(_all_false(x) for x in init[1])
+
+
+def _never_written(decls, body, usage, out):
+    cand = [d for d in decls if d["type"].upper() == "BOOL" and d["section"] in ("local", "temp") and not d.get("const")
+            and not d.get("addr") and not d.get("glob") and _all_false(d.get("init"))]
+    if not cand:
+        return
+    reads, writes = usage.reads(body), usage.writes(body)
+    for d in cand:
+        n = d["name"].lower()
+        if n in reads and n not in writes:
+            nm = d["name"] + ("[i]" if d.get("array") else "")
+            out.append(("warning", d.get("line", 0),
+                        f"safety: BOOL variable {nm} is read but nothing in the program ever writes it, so it is always FALSE "
+                        "— logic that waits for it can never run; connect it to the real signal (a VAR_INPUT or an AT %I / %M "
+                        "address, e.g. a push button or HMI bit), assign it in the program, or remove it", True))
+
+
 def safety_issues(prog):
-    """回傳 [(severity, line, msg)];prog 為 parser.parse() 的結果。"""
+    """回傳 [(severity, line, msg)] 或 [(…, True)](True = warning 也要回饋給 LLM 修正);prog 為 parser.parse() 的結果。"""
     from .checker import _cint  # 延後匯入避免循環
     out = []
     ufn, ufb = prog["functions"], prog["fbs"]
@@ -513,11 +542,20 @@ def safety_issues(prog):
     timing = {k: v for k, v in _timing_fbs(ufb).items() if v}
     main = _Pou(prog["decls"], {}, ufn, ufb, _cint)
     _CaseLint(main, out).run(prog["body"])
+    structs = prog.get("types") or {}
+
+    def logic(decls, body, glob):                              # QA1:每個 POU 各自分析讀寫與分支條件
+        usage = Usage(decls, glob, ufb, ufn)
+        _never_written(decls, body, usage, out)
+        out.extend(("warning", ln, msg, True) for ln, msg in never_true(usage, body, structs))
+    logic(prog["decls"], prog["body"], {})
     _branch_calls(prog["decls"], prog["body"], ufb, timing, out)
     _safe_defaults(prog["decls"], out)
     for p in list(ufb.values()) + list(ufn.values()):
         pou = _Pou(p["decls"], gmap, ufn, ufb, _cint)
         _CaseLint(pou, out).run(p["body"])
+        result = [{"name": p["name"], "type": p["type"], "section": "result"}] if p["kind"] == "function" else []
+        logic(p["decls"] + result, p["body"], gmap)
         if p["kind"] != "function":
             _branch_calls(p["decls"], p["body"], ufb, timing, out)
             _safe_defaults(p["decls"], out, p["name"])

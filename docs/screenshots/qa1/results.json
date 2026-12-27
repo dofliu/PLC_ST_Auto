@@ -1,0 +1,62 @@
+[
+ {
+  "name": "QA1UI-01 第 12 行:復歸鈕 reset_pb 從未寫入,永遠是 FALSE(寫出要接到 VAR_INPUT / %I / %M)",
+  "pass": true,
+  "detail": "warning line 12: safety: BOOL variable reset_pb is read but nothing in the program ever writes it, so it is always FALSE — logic that waits for it can never run; connect it to the "
+ },
+ {
+  "name": "QA1UI-02 第 22 行:復歸分支永遠不會執行(寫出被哪個分支涵蓋、代入的中間變數、少掉的功能)",
+  "pass": true,
+  "detail": "am, or remove it warning line 22: safety: condition 'rt_reset.Q AND NOT estop_ok' is always FALSE here (every case is already taken by the earlier branch 'estop_active'; estop_active := NOT estop_ok), so this ELSIF branch never runs and nothing else does 'alarm := FALSE' — check the polarity (NOT) and the order of the conditions"
+ },
+ {
+  "name": "QA1UI-03 點訊息跳到第 22 行,行號標記 12、22 為警告",
+  "pass": true,
+  "detail": "22 | 12,22"
+ },
+ {
+  "name": "QA1UI-04 修正後(復歸鈕改為輸入、復歸條件不再相反)0 錯 0 警告",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "QA1UI-05 修正中:初稿「通過 · 2 警告」,顯示「2 項安全警告,已回饋 LLM 多修一輪」",
+  "pass": true,
+  "detail": "claude · claude-test 1 輪 · 共 17 ms tokens 輸入 800 / 輸出 300 ⟳ 進行中 初稿 ✔ 通過 · 2 警告 17 ms · 26 行 · 800 / 300 tokens 套用 ⚠ 2 項安全警告,已回饋 LLM 多修一輪 line 12: safety: BOOL variable reset_pb is read but nothing in "
+ },
+ {
+  "name": "QA1UI-06 修正後通過、0 警告;編輯器是修正後的程式",
+  "pass": true,
+  "detail": "claude · claude-test 2 輪 · 共 1221 ms tokens 輸入 1,600 / 輸出 600 ✔ 經 1 輪修正後通過 還原原本的程式(27 行) 初稿 ✔ 通過 · 2 警告 17 ms · 26 行 · 8"
+ },
+ {
+  "name": "QA1UI-07 修正 prompt 帶兩條警告",
+  "pass": true,
+  "detail": "2"
+ },
+ {
+  "name": "QA1UI-08 多修的一輪沒有通過:標頭顯示「採用初稿」,編輯器與訊息都是初稿",
+  "pass": true,
+  "detail": "3 | claude · claude-test 3 輪 · 共 11 ms tokens 輸入 2,400 / 輸出 900 ✔ 採用初稿(後面的改寫沒有通過) 初稿 ✔ 通過 · 2 警告 3 ms · 26 行 · 800 / 300 tok"
+ },
+ {
+  "name": "QA1UI-09 模型沒有改掉警告:只多修一輪就停,最後一輪標「請人工確認」",
+  "pass": true,
+  "detail": "2"
+ },
+ {
+  "name": "QA1UI-10 工作區 POU 同樣回饋修正(要求輸出 FUNCTION_BLOCK)",
+  "pass": true,
+  "detail": "POU 1/1 · FUNCTION_BLOCK FB_Alarm claude · claude-test 2 輪 · 共 8 ms tokens 輸入 1,600 / 輸出 600 ✔ 經 1 輪修正後通過 初稿 ✔ 通過 · 1 警告 4 ms · 6 行 · 800 / 300 tokens 套用 ⚠ 1 項安"
+ },
+ {
+  "name": "QA1UI-11 手機寬度(390px)時間軸的警告完整換行,沒有水平捲動",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "QA1UI-12 無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]

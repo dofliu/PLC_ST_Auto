@@ -106,7 +106,7 @@ class RepairLoop(unittest.TestCase):
 
     def test_workspace_program_pou(self):
         fb = "FUNCTION_BLOCK FB_L\nVAR_INPUT s : BOOL; END_VAR\nVAR_OUTPUT q : BOOL; END_VAR\nq := s;\nEND_FUNCTION_BLOCK\n"
-        main_ok = "PROGRAM Cell\nVAR l : FB_L; a : BOOL; b : BOOL; END_VAR\nl(s := a);\nb := l.q;\nEND_PROGRAM\n"
+        main_ok = "PROGRAM Cell\nVAR_INPUT a : BOOL; END_VAR\nVAR l : FB_L; b : BOOL; END_VAR\nl(s := a);\nb := l.q;\nEND_PROGRAM\n"
         main_bad = main_ok.replace("PROGRAM Cell\n", "")
         prov = Scripted([fb, main_bad, main_ok])
         res = ws.generate_workspace(prov, [{"kind": "fb", "name": "FB_L", "requirement": "x"},
