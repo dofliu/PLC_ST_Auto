@@ -1226,7 +1226,8 @@ def make_server(host="127.0.0.1", port=8765, allow_hosts=()):
             if n is None:
                 return self._early(400, "invalid Content-Length")
             if n > MAX_BODY:
-                return self._early(413, f"內容太大:{n / 1e6:.1f} MB,上限 {MAX_BODY // 1_000_000} MB。上傳的檔案傳送時會變大約三分之一,"
+                size = f"{n / 1e6:.1f} MB" if n < 10**12 else "1 TB 以上"  # 標頭可以寫幾百位數,直接換算會溢位
+                return self._early(413, f"內容太大:{size},上限 {MAX_BODY // 1_000_000} MB。上傳的檔案傳送時會變大約三分之一,"
                                         "單一檔案請在 37 MB 以內,或拆成幾個較小的檔案")
             try:
                 payload = json.loads(self.rfile.read(n) or b"{}", parse_constant=_no_constant)

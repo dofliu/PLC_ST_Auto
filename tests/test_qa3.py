@@ -116,6 +116,29 @@ class EnumToInteger(unittest.TestCase):
         self.assertIn("write the number instead: q := 5; (* E_State#Run *)", msgs("q := Run;")[0])
         self.assertIn("write the number instead: 5 (* E_State#Run *)", msgs("f(n := E_State#Run);")[0])
 
+    def test_function_block_output(self):
+        """`out => n` 沒有運算式(PR #130 審查意見:原本讓檢查器當掉);訊息要寫出改在呼叫之後讀取。"""
+        fb = "TYPE E_S : (Idle, Run := 5); END_TYPE\nFUNCTION_BLOCK FB_S\nVAR_INPUT go : BOOL; END_VAR\nVAR_OUTPUT state : E_S; END_VAR\nIF go THEN state := E_S#Run; ELSE state := E_S#Idle; END_IF;\nEND_FUNCTION_BLOCK\n"
+        src = fb + "PROGRAM P\nVAR_INPUT x : BOOL; END_VAR\nVAR f : FB_S; g : ARRAY[0..1] OF FB_S; END_VAR\nVAR_OUTPUT n : INT; END_VAR\n%s\nEND_PROGRAM"
+        for call, inst in (("f(go := x, state => n);", "f"), ("g[1](go := x, state => n);", "g[1]")):
+            m = [i.msg for i in check(src % call)]
+            self.assertEqual(len(m), 1, m)
+            self.assertIn("remove `state => n` from the call; after the call, map it with CASE: ", m[0])
+            fix = call.replace(", state => n", "") + "\n" + m[0].split("map it with CASE: ")[1]
+            self.assertIn(f"CASE {inst}.state OF", fix)
+            self.assertEqual(check(src % fix), [])
+            for v in (False, True):
+                p = VirtualPLC(src % fix)
+                p.set_input("x", v)
+                p.scan(1)
+                self.assertEqual(p.get("n"), 5 if v else 0)
+
+    def test_function_returning_an_enumeration(self):
+        src = "TYPE E_S : (Idle, Run := 5); END_TYPE\nFUNCTION F_S : E_S\nVAR_INPUT go : BOOL; END_VAR\nF_S := E_S#Run;\nEND_FUNCTION\nPROGRAM P\nVAR_INPUT x : BOOL; END_VAR\nVAR_OUTPUT n : INT; END_VAR\n%s\nEND_PROGRAM"
+        m = check(src % "n := F_S(x);")[0].msg
+        self.assertIn("CASE F_S(x) OF E_S#Idle: n := 0;", m)
+        self.assertEqual(check(src % m.split("map it with CASE: ")[1]), [])
+
     def test_conversion_function(self):
         for f in ("E_State_TO_INT", "ENUM_TO_INT", "INT_TO_INT"):
             m = msgs(f"q := {f}(st);")[0]

@@ -326,14 +326,15 @@ def check(src, profile="iec", rack=None):
         if e[0] == "enum":
             v = next((v for n, v in ed["values"] if n.lower() == e[2].lower()), None)
             return f"write the number instead: {f'{dst} := ' if dst else ''}{v}{';' if dst else ''} (* {ed['name']}#{e[2]} *)"
-        src = _txt(e) if e[0] in ("var", "member", "index") else "<value>"
+        src = expr_text(e)
         rows = [f"{ed['name']}#{n}: {dst or 'n'} := {v};" for n, v in ed["values"]]
         return ("map it with CASE" + ("" if dst else " to an INT variable n first") + f": CASE {src} OF "
                 + " ".join(rows[:4]) + (f" … ({len(rows)} values)" if len(rows) > 4 else "") + " END_CASE;")
 
-    def enum_mix(et, ot, oexpr, ln, what, dst=None):
+    def enum_mix(et, ot, oexpr, ln, what, dst=None, out=None):
         """列舉型別 et 與另一邊(型別 ot、運算式 oexpr)混用:指派、比較、CASE 標籤共用的規則。
-        what:'assign' | 'compare=' | 'compare<' | 'label' | 'from-enum'(列舉指派給整數;此時 oexpr 是列舉那一邊,dst 是目標)。"""
+        what:'assign' | 'compare=' | 'compare<' | 'label' | 'from-enum'(列舉指派給整數;此時 oexpr 是列舉那一邊,dst 是目標;
+        out:值來自 FB 呼叫的 `out => dst`,要改成呼叫之後再對應)。"""
         ed = edef(et)
         if ot is None:
             return
@@ -349,7 +350,8 @@ def check(src, profile="iec", rack=None):
             return
         if what == "from-enum":
             err(ln, f"{ed['name']} assigned to {ot} relies on implicit enum-to-integer conversion "
-                    f"(CODESYS allows it, strict IEC compilers do not); {enum_to_int(ed, oexpr, dst)}", "warning")
+                    "(CODESYS allows it, strict IEC compilers do not); "
+                    + (f"remove `{out} => {dst}` from the call; after the call, " if out else "") + enum_to_int(ed, oexpr, dst), "warning")
             return
         k = _lit(oexpr) if oexpr is not None else None
         if k is not None and what in ("assign", "compare=", "label"):
@@ -914,8 +916,9 @@ def check(src, profile="iec", rack=None):
                         "it will be truncated", "warning")
         fits(tt, et, e, ln, dst=_txt(target))
 
-    def fits(tt, et, e, ln, what="", dst=None):
-        """值(型別 et、運算式 e)能不能放進型別 tt:指派、初值、FB / FUNCTION 引數共用。what:訊息前綴;dst:指派目標的文字。"""
+    def fits(tt, et, e, ln, what="", dst=None, out=None):
+        """值(型別 et、運算式 e)能不能放進型別 tt:指派、初值、FB / FUNCTION 引數共用。what:訊息前綴;dst:指派目標的文字。
+        FB 輸出 `out => dst` 沒有運算式(e = None),以 out = (輸出名稱, 讀取它的運算式) 代替,只用於訊息。"""
         if tt is None or et is None or fb_of(tt) is not None or tt.lower() in structs:
             return
         if edef(tt) is not None:
@@ -923,7 +926,7 @@ def check(src, profile="iec", rack=None):
             return
         if edef(et) is not None:
             if _kind(tt) == "num":
-                enum_mix(et, tt, e, ln, "from-enum", dst)
+                enum_mix(et, tt, out[1] if out else e, ln, "from-enum", dst, out and out[0])
             else:
                 err(ln, f"{what}type mismatch: {edef(et)['name']} assigned to {tt}")
             return
@@ -1054,7 +1057,7 @@ def check(src, profile="iec", rack=None):
                     err(ln, f"output {name} of {fbname(d['type'])} is a STRUCT; assign it to a variable of type "
                             f"{structs[otypes[name.upper()].lower()]['name']}")
             else:
-                fits(ty(v, ln), otypes.get(name.upper()), None, ln, f"{fbname(d['type'])}.{name} => ")
+                fits(ty(v, ln), otypes.get(name.upper()), None, ln, f"{fbname(d['type'])}.{name} => ", expr_text(v), (name, ("member", tgt, name)))
             if op == "=>" or (name and name.upper() in getattr(fb, "inouts", ())):
                 const_guard(v, ln)
             if name and name.upper() not in (outs if op == "=>" else ins):

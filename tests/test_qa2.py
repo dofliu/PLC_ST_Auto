@@ -96,6 +96,15 @@ class EarlyReply(Server):
                 self.assertIn("60.0 MB,上限 50 MB", e)
                 self.assertIn("37 MB 以內", e)                          # 寫出單一檔案實際能多大,不只說太大
 
+    def test_absurd_length(self):
+        """長度可以寫幾百位數:換算成 MB 會溢位(PR #130 審查意見:原本沒有任何回應)。"""
+        for digits in (13, 20, 400):
+            with self.subTest(digits=digits):
+                st, out = self.send(b"{}", Content_Length="9" * digits)
+                self.assertEqual(st, 413)
+                self.assertIn("1 TB 以上,上限 50 MB", json.loads(out)["error"])
+        self.assertEqual(self.send(b"{}", Content_Length="9" * 5000)[0], 400)
+
     def test_file_limit_matches_the_page(self):
         """UI 上傳前的檢查(MAXFILE)與伺服器上限一致:剛好 37 MB 的檔案轉成 base64 仍在上限內。"""
         with open(web.INDEX_HTML, encoding="utf-8") as f:
