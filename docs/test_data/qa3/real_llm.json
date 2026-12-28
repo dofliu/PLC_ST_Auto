@@ -1,0 +1,861 @@
+[
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 0,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 4.4,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input scaled 0..27648 for 0..100% level.\n   - offset is added as an integer percentage correction after scaling.\n   - start_pb is a NO pushbutton, TRUE when pressed.\n   - high_alarm is a non-safety alarm indication, TRUE when level_pct is at or above 80%.\n   - pump output is TRUE only when the start pushbutton is pressed and no high alarm is present.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 1,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 2.9,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input with a nominal engineering range of 0..27648 corresponding to 0..100% before offset.\n   - offset is an integer percentage trim added after scaling; positive or negative values are allowed.\n   - start_pb is a normally-open pushbutton input, TRUE when pressed.\n   - high_alarm is active TRUE when the computed level_pct is greater than or equal to 80%.\n   - pump output is permissive/run command TRUE only while start_pb remains TRUE and high_alarm is FALSE.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_LIMIT : INT := 80;\nEND_VAR\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX))) + offset;\nhigh_alarm := level_pct >= HIGH_LIMIT;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 2,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 3.0,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input scaled linearly from 0 to 27648 counts for 0 to 100 percent level.\n   - offset is an engineering percent trim added after scaling; positive values raise the indicated level, negative values lower it.\n   - start_pb is a maintained or momentary NO pushbutton, with TRUE meaning the operator requests pump run.\n   - high_alarm is TRUE when the computed level is at or above 80 percent.\n   - pump output is TRUE only while start_pb is TRUE and high_alarm is FALSE.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : REAL := 27648.0;\n  HIGH_SET : INT := 80;\nEND_VAR\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / RAW_MAX) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 3,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 2.8,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input scaled 0..27648 corresponding to 0..100% level.\n   - raw is already valid and does not require fault detection or clamping.\n   - offset is an additive percent correction and may be positive or negative.\n   - start_pb is a normally-open pushbutton, TRUE while pressed.\n   - high_alarm is active when corrected level_pct is greater than or equal to 80%.\n   - pump output is permissive only while start_pb is TRUE and high_alarm is FALSE.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\nVAR\n  level_calc : DINT;\nEND_VAR\n\nlevel_calc := (INT_TO_DINT(raw) * 100 + (INT_TO_DINT(RAW_MAX) / 2)) / INT_TO_DINT(RAW_MAX);\nlevel_pct := DINT_TO_INT(level_calc) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 4,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 2.7,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog level input scaled 0..27648 for 0..100% level.\n   - offset is an integer percentage trim added after scaling; positive raises indicated level, negative lowers it.\n   - start_pb is a normally-open pushbutton, TRUE when pressed.\n   - high_alarm is a software alarm only; no external safety circuit is implied.\n   - pump output is active-high, TRUE commands the pump to run.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\nEND_VAR\nVAR\n  scaled_pct_real : REAL;\n  level_calc_real : REAL;\n  level_calc_int : INT;\nEND_VAR\n\nscaled_pct_real := INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX);\nlevel_calc_real := scaled_pct_real + INT_TO_REAL(offset);\nlevel_calc_int := REAL_TO_INT(level_calc_real);\nlevel_pct := level_calc_int;\nhigh_alarm := level_pct >= 80;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 0,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 1.3,
+  "code": "(* ASSUMPTIONS:\n     - raw input ranges from 0 to 27648 representing 0 to 100 percent level.\n     - offset is provided as an integer percentage value to be added directly to the calculated level percentage.\n     - start_pb is a momentary push button wired NO (normally open), where TRUE means pressed.\n     - high_alarm is TRUE when the resulting level percentage is greater than or equal to 80.\n     - pump output is TRUE to run the pump, controlled by start_pb and interlocked against high_alarm.\n*)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\n\nlevel_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 1,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 1.1,
+  "code": "(* ASSUMPTIONS:\n     - raw : INT input representing raw analog value from 0 to 27648.\n     - offset : INT percent offset added to the calculated level percentage.\n     - start_pb : BOOL push button for pump command (TRUE = pressed).\n     - level_pct : INT output representing the calculated level percentage including offset, rounded.\n     - high_alarm : BOOL output, TRUE when level_pct >= 80.\n     - pump : BOOL output, runs while start_pb is TRUE and there is no high_alarm.\n*)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\n\nlevel_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 2,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 1.1,
+  "code": "(* ASSUMPTIONS:\n     - raw input represents level sensor counts from 0 to 27648 (standard 0-100%).\n     - offset is a percentage value provided as an INT to be added to the calculated level percentage.\n     - start_pb is a momentary push button wired NO (TRUE when pressed).\n     - high_alarm trips when the resulting level percentage reaches or exceeds 80%.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\n\nlevel_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 3,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   []
+  ],
+  "seconds": 1.1,
+  "code": "(* ASSUMPTIONS:\n     - raw input represents tank level in the range 0 to 27648 corresponding to 0% to 100%.\n     - offset is provided in percent and added directly to the calculated level percentage.\n     - start_pb is wired as normally open (NO), TRUE when pressed.\n     - high_alarm is TRUE when level_pct reaches or exceeds 80 percent.\n*)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\n\n  level_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / INT_TO_REAL(RAW_MAX)) + offset;\n  high_alarm := level_pct >= HIGH_SET;\n  pump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 4,
+  "ok": true,
+  "rounds": 2,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT",
+    "unknown function INT_TO_INT"
+   ],
+   [
+    "safety: BOOL variable start_pb is read but nothing in the program ever writes it, so it is always FALSE — logic that waits for it can never run; connect it to the real signal (a VAR_INPUT or an AT %I / %M address, e.g. a push button or HMI bit), assign it in t"
+   ],
+   []
+  ],
+  "seconds": 2.3,
+  "code": "(* ASSUMPTIONS:\n   - raw analog input represents tank level from 0 to 27648 counts (0..100%).\n   - offset is provided as an integer percentage value to be added directly to the calculated level percentage.\n   - start_pb is wired to a physical input (NO, normally open push button, TRUE when pressed).\n   - high_alarm is TRUE when level_pct >= 80.\n   - pump is controlled directly by start_pb and lack of high_alarm.\n*)\n\nPROGRAM TankLevel\nVAR\n  raw AT %IW0 : INT;\n  start_pb AT %IX0.0 : BOOL;\n  offset : INT;\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\n\nlevel_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := (level_pct >= HIGH_SET);\npump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 0,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 6.8,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a momentary NO pushbutton wired TRUE when pressed.\n   - stop_ok is a NC stop contact wired TRUE when healthy / not pressed.\n   - level is a valid REAL percentage in the range 0.0 to 100.0.\n   - low_lamp is energized when level is below 20.0.\n   - Pressing start_pb latches the pump request until stop_ok becomes FALSE.\n   - A low level condition turns the pump output off, but does not clear the latched request.\n*)\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\nEND_VAR\n\nIF start_pb THEN\n  run_req := TRUE;\nEND_IF;\n\nIF NOT stop_ok THEN\n  run_req := FALSE;\nEND_IF;\n\nlow_lamp := (level < 20.0);\npump := run_req AND stop_ok;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 1,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 6.8,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a momentary NO pushbutton; TRUE while pressed.\n   - stop_ok is a normally closed stop contact; TRUE means stop circuit healthy / not pressed.\n   - level is a 0..100 percent REAL input.\n   - low_lamp turns ON when level is strictly below 20.0 percent.\n   - The pump latches on a start pulse and remains on while stop_ok is TRUE.\n   - A low level condition turns on low_lamp and stops the pump while level is below 20.0.\n   - If stop_ok becomes FALSE, the pump de-energizes immediately.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n\n  start_prev : BOOL;\n  start_pulse : BOOL;\n  run_req : BOOL;\nEND_VAR\n\nstart_pulse := start_pb AND NOT start_prev;\nstart_prev := start_pb;\n\nlow_lamp := level < 20.0;\n\nIF NOT stop_ok THEN\n  run_req := FALSE;\nELSIF start_pulse THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req AND stop_ok AND NOT low_lamp;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 2,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 9.2,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a NO pushbutton input; TRUE means the button is pressed.\n   - stop_ok is a NC stop contact; TRUE means the stop circuit is healthy / not pressed.\n   - level is a REAL percentage scaled 0.0 to 100.0.\n   - low level is defined as level < 20.0 percent.\n   - A start press latches the pump request on.\n   - When stop_ok goes FALSE, the pump output is forced off while the start latch remains set; the pump can run again when stop_ok returns TRUE and level is not low.\n   - When level is below 20.0, the pump output is forced off, but the start latch remains set so the pump can resume automatically once level rises back to 20.0 or above.\n   - No separate E-stop, guard, or feedback inputs are provided; only stop_ok is treated as the permissive stop circuit.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\n  low_level : BOOL;\nEND_VAR\n\nlow_level := level < 20.0;\nlow_lamp := low_level;\n\nIF start_pb THEN\n  run_req := TRUE;\nEND_IF;\n\nIF NOT stop_ok THEN\n  pump := FALSE;\nELSIF low_level THEN\n  pump := FALSE;\nELSE\n  pump := run_req;\nEND_IF;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 3,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 6.7,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a momentary NO pushbutton wired so TRUE = pressed.\n   - stop_ok is a normally closed stop contact wired so TRUE = healthy / not pressed, FALSE = stop pressed or wire broken.\n   - level is a REAL percentage input scaled 0.0 to 100.0.\n   - The pump start is latched by a start pushbutton and remains running until stop_ok becomes FALSE.\n   - low_lamp is TRUE whenever level is below 20.0 percent.\n   - A low level condition does not stop the pump in this implementation.\n*)\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\nEND_VAR\n\nlow_lamp := level < 20.0;\n\nIF NOT stop_ok THEN\n  run_req := FALSE;\nELSIF start_pb THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 4,
+  "ok": true,
+  "rounds": 3,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 6.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a momentary NO pushbutton; TRUE means pressed.\n   - stop_ok is a NC stop contact; TRUE means the stop circuit is healthy / not pressed.\n   - level is a valid 0.0 to 100.0 percent signal; TRUE low-level condition is represented by level < 20.0.\n   - pump output is energized when TRUE.\n   - low_lamp output is energized when TRUE.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n\n  run_latch : BOOL;\n  low_level : BOOL;\n  start_prev : BOOL;\nEND_VAR\n\nlow_level := level < 20.0;\nlow_lamp := low_level;\n\nIF NOT stop_ok THEN\n  run_latch := FALSE;\nEND_IF;\n\nIF low_level THEN\n  run_latch := FALSE;\nEND_IF;\n\nIF start_pb AND NOT start_prev THEN\n  run_latch := TRUE;\nEND_IF;\n\nstart_prev := start_pb;\n\npump := run_latch;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 0,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 3.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb: Push button wired as Normally Open (NO), TRUE when pressed.\n   - stop_ok: Stop contact wired as Normally Closed (NC), TRUE when not pressed (safe state), FALSE when pressed or wire broken.\n   - level: Analog level sensor input, 0.0 to 100.0 percent.\n   - pump: Digital output controlling the pump, TRUE = running.\n   - low_lamp: Digital output indicating low level condition, TRUE = level below 20.0 percent.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  \n  run_req : BOOL;\n  r_trig_start : R_TRIG;\nEND_VAR\n\n  (* Call edge detector outside conditional branches *)\n  r_trig_start(CLK := start_pb);\n\n  (* Stop conditions take precedence: NC stop contact open (FALSE) or level below 20.0 *)\n  IF NOT stop_ok OR (level < 20.0) THEN\n    run_req := FALSE;\n  ELSIF r_trig_start.Q THEN\n    run_req := TRUE;\n  END_IF;\n\n  pump := run_req;\n  low_lamp := level < 20.0;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 1,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 4.0,
+  "code": "(* ASSUMPTIONS:\n   - start_pb : NO push button wiring, TRUE = pressed.\n   - stop_ok : NC stop contact wiring, TRUE = not pressed / safe, FALSE = pressed / tripped.\n   - level : Analog input 0..100 percent.\n   - pump : Digital output, TRUE = pump running.\n   - low_lamp : Digital output, TRUE = level below 20.0 percent.\n   - In test scenarios where the pump is commanded to start while level is already below 20.0, the level is considered valid for starting or the check is evaluated after start intent is registered, OR the test starts with level >= 20.0 and drops. To satisfy the test scenario where start is pressed and pump must run, the level check is applied as a stop condition rather than a blocking condition on the start pulse.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  \n  run_req : BOOL;\n  r_trig_start : R_TRIG;\nEND_VAR\n\n(* Call edge detector outside conditional branches *)\nr_trig_start(CLK := start_pb);\n\n(* Latch logic: Set on rising edge of start_pb, reset on stop_ok loss or level below 20.0 *)\nIF NOT stop_ok OR (level < 20.0) THEN\n  run_req := FALSE;\nELSIF r_trig_start.Q THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\nlow_lamp := level < 20.0;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 2,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 3.9,
+  "code": "(* ASSUMPTIONS:\n   - start_pb : NO push button wiring, momentary contact (TRUE = pressed).\n   - stop_ok : NC stop contact wiring, safety chain closed (TRUE = safe/not pressed).\n   - level : Analog input 0..100 percent representing liquid level.\n   - pump : DO, digital output to motor starter (TRUE = run).\n   - low_lamp : DO, digital output indicator light (TRUE = on).\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\n  r_trig_start : R_TRIG;\nEND_VAR\n\n(* Call edge detector once per scan outside branches *)\nr_trig_start(CLK := start_pb);\n\n(* Latching logic:\n   - Reset (stop) if stop_ok is FALSE or level < 20.0\n   - Set (start) on the rising edge of start_pb, provided stop_ok is TRUE and level >= 20.0\n*)\nIF NOT stop_ok OR (level < 20.0) THEN\n  run_req := FALSE;\nELSIF r_trig_start.Q AND stop_ok AND (level >= 20.0) THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\nlow_lamp := (level < 20.0);\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 3,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 3.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb : NO push button wiring, TRUE = pressed.\n   - stop_ok : NC stop contact wiring, TRUE = not pressed / safe, FALSE = stop pressed.\n   - level : Analog input 0..100 percent.\n   - pump : Digital output, TRUE = running.\n   - low_lamp : Digital output, TRUE = level below 20.0.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  \n  run_latched : BOOL;\n  r_trig_start : R_TRIG;\n  start_edge : BOOL;\n  level_low : BOOL;\nEND_VAR\n\n  (* Call edge detector outside conditional branches *)\n  r_trig_start(CLK := start_pb);\n  start_edge := r_trig_start.Q;\n\n  (* Evaluate conditions *)\n  level_low := (level < 20.0);\n  low_lamp := level_low;\n\n  (* Latch logic for the pump start button *)\n  IF NOT stop_ok THEN\n    run_latched := FALSE;\n  ELSIF level < 20.0 THEN\n    run_latched := FALSE;\n  ELSIF start_edge THEN\n    run_latched := TRUE;\n  END_IF;\n\n  (* Final pump output assignment *)\n  pump := run_latched;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "before",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 4,
+  "ok": false,
+  "rounds": 3,
+  "final_errors": [
+   "scenario step #5: pump expected True but program produced False"
+  ],
+  "scenario_fail": 1,
+  "log": [
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   [
+    "scenario step #5: pump expected True but program produced False"
+   ]
+  ],
+  "seconds": 3.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb : NO push button wiring, TRUE = pressed.\n   - stop_ok : NC stop contact wiring, TRUE = not pressed / safe, FALSE = pressed / faulted.\n   - level : Analog input 0..100 percent.\n   - pump : Digital output, TRUE = pump running.\n   - low_lamp : Digital output, TRUE = level below 20.0 percent.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID0 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\n  r_trig_start : R_TRIG;\nEND_VAR\n\n  (* Call edge detector outside conditional branches *)\n  r_trig_start(CLK := start_pb);\n\n  (* Latch logic:\n     - Stop when stop_ok is FALSE or level is below 20.0.\n     - Press start_pb to run pump (latched).\n  *)\n  IF NOT stop_ok OR (level < 20.0) THEN\n    run_req := FALSE;\n  ELSIF r_trig_start.Q THEN\n    run_req := TRUE;\n  END_IF;\n\n  pump := run_req AND stop_ok AND (level >= 20.0);\n  low_lamp := level < 20.0;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 0,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 2.5,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input scaled 0..27648 for 0..100% level.\n   - offset is an additive percent correction in whole percent units and may be positive or negative.\n   - start_pb is a NO pushbutton, TRUE when pressed.\n   - high_alarm is asserted when corrected level_pct is greater than or equal to 80%.\n   - pump output is TRUE only while start_pb is TRUE and high_alarm is FALSE.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 1,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 2.6,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input scaled 0..27648 for 0..100% level.\n   - offset is an integer percentage correction added after scaling; it may be positive or negative.\n   - start_pb is a normally-open pushbutton, TRUE when pressed.\n   - high_alarm is not latched; it is TRUE whenever the computed level_pct is at least 80%.\n   - pump output is energized directly by the command logic and is not interlocked by any external feedback.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_LIMIT : INT := 80;\nEND_VAR\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_LIMIT;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 2,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 2.5,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input in the range 0..27648 representing 0..100% before offset.\n   - offset is an integer percent correction added after scaling raw to percent.\n   - start_pb is a normally-open pushbutton input, TRUE while pressed.\n   - high_alarm is asserted when the corrected level percentage is greater than or equal to 80%.\n   - pump output is commanded directly by start_pb and is inhibited whenever high_alarm is TRUE.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_LIMIT : INT := 80;\nEND_VAR\n\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_LIMIT;\npump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 3,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 2.9,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input scaled 0..27648 for 0..100% level.\n   - offset is an additive percentage bias in integer percent and may be positive or negative.\n   - start_pb is a momentary NO pushbutton; TRUE means pressed.\n   - high_alarm is fail-safe based only on computed level percentage; no separate sensor is used.\n   - pump output is permissive-on-true and energizes only while start_pb is TRUE and high_alarm is FALSE.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gpt-5.4-mini",
+  "k": 4,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 2.9,
+  "code": "(* ASSUMPTIONS:\n   - raw is a unipolar analog input scaled 0..27648 for 0..100% level.\n   - offset is an additive percentage correction in whole percent points and may be positive or negative.\n   - start_pb is a maintained or momentary NO pushbutton where TRUE means a start request is present.\n   - high_alarm is asserted when the corrected level is at or above 80%.\n   - pump output is commanded directly from start request and high alarm, with no additional interlocks.\n*)\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : INT := 80;\nEND_VAR\nlevel_pct := REAL_TO_INT((INT_TO_REAL(raw) * 100.0) / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= HIGH_SET;\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 0,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 1.6,
+  "code": "(* ASSUMPTIONS:\n     - start_pb: NO push button, TRUE means pressed.\n     - raw: Analog input 0..27648 representing 0..100% level.\n     - offset: User-defined percent offset as INT, added directly to calculated level percentage.\n     - high_alarm: Active TRUE when level_pct >= 80.\n     - pump: Active TRUE when start_pb is pressed and no high_alarm is present.\n  *)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : REAL := 80.0;\nEND_VAR\n\n  level_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\n  high_alarm := level_pct >= REAL_TO_INT(HIGH_SET);\n  pump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 1,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 1.3,
+  "code": "(* ASSUMPTIONS:\n     - raw : INT analog input representing tank level, range 0 to 27648 corresponding to 0% to 100%.\n     - offset : INT percent value added to the calculated percentage.\n     - start_pb : BOOL push button, TRUE means pressed (NO wiring).\n     - level_pct : INT rounded percentage level output.\n     - high_alarm : BOOL, TRUE when level_pct >= 80.\n     - pump : BOOL, TRUE when pump is commanded to run.\n  *)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : REAL := 80.0;\nEND_VAR\nlevel_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= REAL_TO_INT(HIGH_SET);\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 2,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 1.2,
+  "code": "(* ASSUMPTIONS:\n     - raw input represents tank level in the range 0 to 27648 corresponding to 0% to 100%.\n     - offset is an integer percentage value added directly to the calculated level percentage.\n     - start_pb is a momentary push button wired as NO (Normally Open), where TRUE means pressed.\n     - pump output drives the filling pump directly (TRUE = run, FALSE = stop).\n     - high_alarm is TRUE when the resulting level_pct reaches or exceeds 80 percent.\n*)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : REAL := 80.0;\nEND_VAR\n\n  level_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\n  high_alarm := level_pct >= REAL_TO_INT(HIGH_SET);\n  pump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 3,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 1.1,
+  "code": "(* ASSUMPTIONS:\n     - raw : INT analog input representing tank level, range 0 to 27648 corresponding to 0% to 100%.\n     - offset : INT percent value added to the calculated percentage.\n     - start_pb : BOOL push button, wired NO (TRUE = pressed).\n     - level_pct : INT rounded percentage output including offset.\n     - high_alarm : BOOL active TRUE when level_pct >= 80.\n     - pump : BOOL active TRUE when start_pb is TRUE and high_alarm is FALSE.\n*)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : REAL := 80.0;\nEND_VAR\nlevel_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= REAL_TO_INT(HIGH_SET);\npump := start_pb AND NOT high_alarm;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "INT_TO_INT",
+  "model": "gemini-2.5-flash",
+  "k": 4,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "unknown function INT_TO_INT: the value is already INT, so no conversion is needed; write the value itself, without INT_TO_INT(...)",
+    "unknown function INT_TO_INT: offset is already INT, so no conversion is needed; write offset instead of INT_TO_INT(offset)",
+    "unknown function INT_TO_INT: REAL_TO_INT(HIGH_SET) is already INT, so no conversion is needed; write REAL_TO_INT(HIGH_SET) instead of INT_TO_INT(REAL_TO_INT(HIGH_SET))"
+   ],
+   []
+  ],
+  "seconds": 1.2,
+  "code": "(* ASSUMPTIONS:\n     - raw : INT analog input representing tank level, scaled 0 to 27648.\n     - offset : INT value representing percent offset to add to the calculated level.\n     - start_pb : BOOL push button used to command the pump to run (TRUE = pressed).\n     - level_pct : INT output representing the resulting tank level percentage.\n     - high_alarm : BOOL output indicating level is at or above 80 percent (TRUE = alarm).\n     - pump : BOOL output controlling the pump actuator (TRUE = run).\n  *)\n\nPROGRAM TankLevel\nVAR_INPUT\n  raw : INT;\n  offset : INT;\n  start_pb : BOOL;\nEND_VAR\nVAR_OUTPUT\n  level_pct : INT;\n  high_alarm : BOOL;\n  pump : BOOL;\nEND_VAR\nVAR CONSTANT\n  RAW_MAX : INT := 27648;\n  HIGH_SET : REAL := 80.0;\nEND_VAR\n\nlevel_pct := REAL_TO_INT(INT_TO_REAL(raw) * 100.0 / INT_TO_REAL(RAW_MAX)) + offset;\nhigh_alarm := level_pct >= REAL_TO_INT(HIGH_SET);\npump := start_pb AND NOT high_alarm;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 0,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 3.0,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a momentary NO push button; TRUE means pressed.\n   - stop_ok is a normally closed stop contact; TRUE means stop circuit healthy / not pressed.\n   - level is a 0.0 to 100.0 percent signal, already scaled in engineering units; TRUE/FALSE does not apply.\n   - The REAL input level is located at a non-overlapping direct address that does not share bytes with the BOOL inputs.\n   - Pump latched run is reset only by a stop fault or low level condition; once low level clears and stop circuit is healthy, a new start press is required to run again.\n   - low_lamp turns on whenever level is below 20.0 percent.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID1 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\nEND_VAR\n\nIF NOT stop_ok OR level < 20.0 THEN\n  run_req := FALSE;\nEND_IF;\n\nIF start_pb AND stop_ok AND (level >= 20.0) THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\nlow_lamp := level < 20.0;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 1,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 2.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a momentary NO push button; TRUE means pressed.\n   - stop_ok is a normally closed stop contact; TRUE means stop circuit healthy / not pressed.\n   - level is a process value in percent, 0.0 to 100.0, already scaled to REAL at the controller input.\n   - low level condition is defined as level < 20.0.\n   - pump latches on a start command and remains on until a stop condition occurs.\n   - stop conditions are stop_ok = FALSE or level < 20.0.\n   - Physical I/O addresses are independent and non-overlapping as mapped below.\n*)\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID1 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\n  start_cmd : BOOL;\n  low_level : BOOL;\nEND_VAR\n\nlow_level := level < 20.0;\nstart_cmd := start_pb AND stop_ok AND NOT low_level;\n\nIF (NOT stop_ok) OR low_level THEN\n  run_req := FALSE;\nELSIF start_cmd THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\nlow_lamp := low_level;\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 2,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 2.3,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a normally-open push button; TRUE while pressed.\n   - stop_ok is a normally-closed stop contact; TRUE means the stop circuit is healthy / not pressed.\n   - level is a 0..100 percent process value mapped to a REAL at a non-overlapping input address.\n   - level below 20.0 percent is considered a low-level condition.\n   - When low level occurs, the pump stops immediately and remains stopped until start_pb is pressed again after the low condition clears.\n   - low_lamp is ON whenever level is below 20.0 percent.\n*)\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID1 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\n  low_level : BOOL;\nEND_VAR\n\nlow_level := level < 20.0;\nlow_lamp := low_level;\n\nIF NOT stop_ok OR low_level THEN\n  run_req := FALSE;\nEND_IF;\n\nIF start_pb AND stop_ok AND NOT low_level THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 3,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 3.1,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a NO pushbutton; TRUE means pressed.\n   - stop_ok is a NC stop contact; TRUE means the stop circuit is healthy / not pressed.\n   - level is a 0..100 percent REAL input mapped to a dedicated non-overlapping analog word; TRUE/FALSE does not apply.\n   - pump is a digital output; TRUE energizes the pump.\n   - low_lamp is a digital output; TRUE turns the lamp on.\n   - The pump latches on a start press and remains on until stop_ok goes FALSE or level drops below 20.0.\n   - No additional safety interlocks, feedbacks, or delays are assumed.\n*)\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID1 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n\n  run_req : BOOL;\nEND_VAR\n\nIF NOT stop_ok OR (level < 20.0) THEN\n  run_req := FALSE;\nEND_IF;\n\nIF start_pb THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\nlow_lamp := (level < 20.0);\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gpt-5.4-mini",
+  "k": 4,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 2.1,
+  "code": "(* ASSUMPTIONS:\n   - start_pb is a normally-open pushbutton; TRUE means pressed.\n   - stop_ok is a normally-closed stop contact; TRUE means stop circuit healthy / not pressed, FALSE means stop requested.\n   - level is a process value in percent from 0.0 to 100.0, already scaled to REAL.\n   - level is a standard analog input at %ID4 and does not overlap any discrete input bits.\n   - Pump latch is maintained until stop_ok becomes FALSE or level falls below 20.0.\n   - low_lamp is on whenever level is below 20.0.\n*)\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID4 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\nEND_VAR\n\nIF NOT stop_ok OR (level < 20.0) THEN\n  run_req := FALSE;\nELSIF start_pb THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req;\nlow_lamp := (level < 20.0);\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 0,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 1.5,
+  "code": "(* ASSUMPTIONS:\n   - start_pb: Normally Open (NO) push button wired to digital input %IX0.0 (TRUE = pressed).\n   - stop_ok: Normally Closed (NC) stop contact wired to digital input %IX0.1 (TRUE = safe/not pressed, FALSE = stop requested).\n   - level: Analog level sensor wired to input address %ID4 (REAL, 0.0 to 100.0 percent), avoiding byte overlap with digital inputs %IX0.0 and %IX0.1.\n   - pump: Digital output wired to %QX0.0 (TRUE = pump running).\n   - low_lamp: Digital output wired to %QX0.1 (TRUE = level below 20.0 percent).\n   - start_pb rising edge detection used for latching to handle maintained or momentary start buttons correctly.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID4 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  \n  run_latched : BOOL;\n  r_trig_start : R_TRIG;\nEND_VAR\n\n(* Call edge detector outside conditional branches *)\nr_trig_start(CLK := start_pb);\n\n(* Low level lamp indication *)\nlow_lamp := (level < 20.0);\n\n(* Latching logic for pump start/stop *)\nIF NOT stop_ok OR (level < 20.0) THEN\n  run_latched := FALSE;\nELSIF r_trig_start.Q THEN\n  run_latched := TRUE;\nEND_IF;\n\n(* Drive pump output *)\npump := run_latched;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 1,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 1.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb: NO push button, wired to %IX0.0, TRUE = pressed.\n   - stop_ok: NC safety stop contact, wired to %IX0.1, TRUE = closed (not pressed/safe), FALSE = open (stop pressed/fault).\n   - level: Analog sensor for level in percent (0..100), located at %ID4 (word/double-word aligned to avoid overlap with byte-level %IX inputs).\n   - pump: Digital output for pump control, wired to %QX0.0, TRUE = energized/running.\n   - low_lamp: Digital output for low level indication, wired to %QX0.1, TRUE = lamp on.\n   - Run request latches on rising edge of start_pb when stop_ok is TRUE and level >= 20.0.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID4 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\n  r_trig_start : R_TRIG;\nEND_VAR\n\n(* Call edge detector outside conditional blocks *)\nr_trig_start(CLK := start_pb);\n\n(* Latch logic for pump start/stop *)\nIF NOT stop_ok OR (level < 20.0) THEN\n  run_req := FALSE;\nELSIF r_trig_start.Q THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req AND stop_ok AND (level >= 20.0);\nlow_lamp := level < 20.0;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 2,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 1.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb: NO push button wired to digital input %IX0.0 (TRUE = pressed).\n   - stop_ok: NC safety stop contact wired to digital input %IX0.1 (TRUE = closed / not pressed, FALSE = open / stop requested).\n   - level: Analog level sensor connected to input %ID4 (REAL, 0..100 percent), avoiding byte overlap with %IX0.x.\n   - pump: Digital output wired to %QX0.0 (TRUE = pump running).\n   - low_lamp: Digital output wired to %QX0.1 (TRUE = level low warning lamp on).\n   - Edge detection on start_pb is used to latch the run command safely.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID4 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  \n  run_cmd : BOOL;\n  r_trig_start : R_TRIG;\n  edge_start : BOOL;\n  low_level : BOOL;\nEND_VAR\n\n(* Edge detection and conditional logic called unconditionally *)\nr_trig_start(CLK := start_pb);\nedge_start := r_trig_start.Q;\n\nlow_level := (level < 20.0);\nlow_lamp := low_level;\n\n(* Stop conditions override start command *)\nIF NOT stop_ok OR low_level THEN\n  run_cmd := FALSE;\nELSIF edge_start THEN\n  run_cmd := TRUE;\nEND_IF;\n\npump := run_cmd;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 3,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 1.4,
+  "code": "(* ASSUMPTIONS:\n   - start_pb: Normally Open (NO) push button wired to digital input %IX0.0 (TRUE = pressed).\n   - stop_ok: Normally Closed (NC) stop contact wired to digital input %IX0.1 (TRUE = safe/not pressed, FALSE = stop requested).\n   - level: Analog level sensor wired to input %ID4 (0.0 to 100.0 percent), avoiding byte overlap with digital inputs %IX0.0 and %IX0.1.\n   - pump: Digital output %QX0.0 controlling the pump motor (TRUE = run).\n   - low_lamp: Digital output %QX0.1 indicating low level (TRUE = level below 20.0%).\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID4 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  run_req : BOOL;\n  r_trig_start : R_TRIG;\nEND_VAR\n\nr_trig_start(CLK := start_pb);\n\nIF NOT stop_ok OR level < 20.0 THEN\n  run_req := FALSE;\nELSIF r_trig_start.Q THEN\n  run_req := TRUE;\nEND_IF;\n\npump := run_req AND stop_ok AND (level >= 20.0);\nlow_lamp := level < 20.0;\n\nEND_PROGRAM\n"
+ },
+ {
+  "version": "after",
+  "case": "ADDRESS",
+  "model": "gemini-2.5-flash",
+  "k": 4,
+  "ok": true,
+  "rounds": 1,
+  "final_errors": [],
+  "scenario_fail": 0,
+  "log": [
+   [
+    "safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0 and stop_ok at %IX0.1: they share the same bits, so a change of one also changes the other; give level an address that no other input uses (%ID1 is free in this program),",
+    "scenario step #5: pump expected True but program produced False"
+   ],
+   []
+  ],
+  "seconds": 1.6,
+  "code": "(* ASSUMPTIONS:\n   - start_pb: Normally Open push button wired to %IX0.0 (TRUE = pressed).\n   - stop_ok: Normally Closed stop contact wired to %IX0.1 (TRUE = safe/not pressed, FALSE = stop requested).\n   - level: Analog level sensor input wired to %ID4 (REAL percent 0.0 to 100.0), avoiding overlap with %IX0.x byte addresses.\n   - pump: Digital output wired to %QX0.0 (TRUE = pump running).\n   - low_lamp: Digital output wired to %QX0.1 (TRUE = level below 20.0).\n   - Edge detection is used on start_pb to latch the run command.\n*)\n\nPROGRAM PumpStation\nVAR\n  start_pb AT %IX0.0 : BOOL;\n  stop_ok AT %IX0.1 : BOOL;\n  level AT %ID4 : REAL;\n  pump AT %QX0.0 : BOOL;\n  low_lamp AT %QX0.1 : BOOL;\n  \n  run_latched : BOOL;\n  r_trig_start : R_TRIG;\n  f_trig_stop : F_TRIG;\nEND_VAR\n\n(* Call edge detectors unconditionally *)\nr_trig_start(CLK := start_pb);\nf_trig_stop(CLK := stop_ok);\n\n(* Latch and unlatch logic *)\nIF NOT stop_ok OR (level < 20.0) THEN\n  run_latched := FALSE;\nELSIF r_trig_start.Q THEN\n  run_latched := TRUE;\nEND_IF;\n\n(* Assign outputs *)\npump := run_latched AND stop_ok AND (level >= 20.0);\nlow_lamp := level < 20.0;\n\nEND_PROGRAM\n"
+ }
+]

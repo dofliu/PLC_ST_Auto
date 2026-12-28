@@ -11,6 +11,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -224,7 +225,7 @@ class Http(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
-    def req(self, method="POST", path="/api/check", body=b'{"code": "PROGRAM P\\nEND_PROGRAM"}', **headers):
+    def req(self, method="POST", path="/api/check", body=b'{"code": "PROGRAM P\\nEND_PROGRAM"}', late=0, **headers):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         c.putrequest(method, path, skip_host="Host" in headers, skip_accept_encoding=True)
         for k, v in headers.items():
@@ -232,6 +233,11 @@ class Http(unittest.TestCase):
         if "Content_Length" not in headers:
             c.putheader("Content-Length", str(len(body)))
         c.endheaders()
+        if late:                                             # 內容晚到,而且分兩段:伺服器可能已經先回應
+            time.sleep(late)
+            c.send(body[:1])
+            time.sleep(late)
+            body = body[1:]
         c.send(body)
         r = c.getresponse()
         out = r.status, r.read()
@@ -259,8 +265,9 @@ class Http(unittest.TestCase):
 
     def test_malformed_requests(self):
         for body, headers in ((b"[1]", {}), (b"{", {}), (b'{"cycles": NaN}', {}), (b"[" * 100000, {}), (b"{}", {"Content_Length": "abc"}), (b"{}", {"Content_Length": "-5"})):
-            with self.subTest(body=body[:20], headers=headers):
-                self.assertEqual(self.req(body=body, **headers)[0], 400)
+            for late in (0, 0.05):                               # QA2:原本先回應就關閉連線,內容晚到時用戶端得到連線中斷(ISS-20261227-01)
+                with self.subTest(body=body[:20], headers=headers, late=late):
+                    self.assertEqual(self.req(body=body, late=late, **headers)[0], 400)
 
     def test_stop_ends_before_the_next_llm_call(self):
         """按「停止」後,進行中的呼叫結束就停;原本還會多送一次修正輪。"""
