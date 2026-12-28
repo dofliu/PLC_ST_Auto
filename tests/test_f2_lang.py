@@ -167,9 +167,9 @@ class Operators(unittest.TestCase):
                 got = [i for i in issues(prog(decl, body)) if i[0] == "E"]
                 self.assertTrue(got and want in got[0], got)
         for ex in ("b AND n", "n AND b", "NOT (b AND d)", "b XOR w", "b OR 5"):      # 少寫比較(`start AND level`):matiec 也拒絕;原本通過檢查,執行時只看 n 的第 0 位元
-            got = issues(prog("b : BOOL; q : BOOL; n : INT; d : DINT; w : WORD;", f"q := {ex};"))
+            got = issues(prog("b AT %IX0.0 : BOOL; q : BOOL; n : INT; d : DINT; w : WORD;", f"q := {ex};"))
             self.assertTrue(len(got) == 1 and "mixes BOOL and" in got[0], (ex, got))
-        self.assertEqual(issues(prog("b : BOOL; q : BOOL; n : INT;", "q := b AND 1;\nq := b AND (n > 0);\nq := b OR 0;")), [])
+        self.assertEqual(issues(prog("b AT %IX0.0 : BOOL; q : BOOL; n : INT;", "q := b AND 1;\nq := b AND (n > 0);\nq := b OR 0;")), [])
         self.assertIn("type FB_VALVE of v is not defined", issues(prog("v : FB_Valve;", ";"))[0])
         self.assertIn("type LTOD of v not supported by profile", issues(prog("v : LTOD;", ";"))[0])
         t = prog("t : TON; b : BOOL;", "t(IN := TRUE, PT := T#1s);\nb := t.ET > 500;")

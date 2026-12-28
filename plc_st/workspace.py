@@ -544,9 +544,9 @@ def verify_pou(code, kind, name, verified="", vendor="iec", scenario=None, extra
 
 def generate_pou(provider, kind, name, requirement, verified="", tags_text="", vendor="iec", context=None,
                  max_rounds=3, scenario=None, on_round=None, spec_text=None, extra_check=None):
-    """產生單一 POU → check(+ 單元情境)→ error 回饋 LLM 修正,最多 max_rounds 次。
+    """產生單一 POU → check(+ 單元情境)→ error 回饋 LLM 修正,最多 max_rounds 次(llm.repair_loop)。
     回傳 (code, issues, rounds, scenario_result);code 只含本次 POU(與 LLM 新增的輔助定義),不含已驗證 POU。"""
-    from .llm import build_repair_prompt, extract_st
+    from .llm import extract_st, repair_loop
     kind = kind_of(kind)
     system, user = pou_prompt(kind, name, requirement, verified, tags_text, vendor, context, spec_text)
     if extra_check is None and kind == "program" and tags_text.strip():
@@ -558,16 +558,7 @@ def generate_pou(provider, kind, name, requirement, verified="", tags_text="", v
         issues, res = evaluate_pou(code, kind, name, verified, vendor, scenario, notes, missing, extra_check)
         return code, issues, res
 
-    code, issues, res = attempt(user)
-    rounds = 0
-    if on_round:
-        on_round(rounds, code, issues)
-    while rounds < max_rounds and any(i.severity == "error" for i in issues):
-        rounds += 1
-        errors = [i for i in issues if i.severity == "error"]
-        code, issues, res = attempt(build_repair_prompt(user, code, errors, KIND_WORD[kind]))
-        if on_round:
-            on_round(rounds, code, issues)
+    (code, issues, res), rounds = repair_loop(attempt, user, max_rounds, on_round, KIND_WORD[kind])
     return code, issues, rounds, res
 
 

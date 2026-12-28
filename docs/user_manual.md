@@ -450,21 +450,27 @@ CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM �
 ### 6.1 工控安全檢查(safety:)
 
 使用者以真實多軸設備實測時,有一支程式「靜態檢查 0 錯 / 0 警告、情境 10/10 通過」,工程師逐行審查後仍判定**不能上機**。
-以下三種寫法現在由檢查器標出,訊息以 `safety:` 開頭(所有 Profile 都會檢查):
+以下五種寫法由檢查器標出,訊息以 `safety:` 開頭(所有 Profile 都會檢查):
 
 | 規則 | 嚴重度 | 例子 | 為什麼危險 / 怎麼改 |
 |---|---|---|---|
 | CASE 永假/永真分支 | **error**(會回饋 LLM 修正) | `CASE st OF 40:` 分支內寫 `IF st = 110 THEN …` | 進到 40 的分支時 `st` 一定是 40,條件永遠不成立;原意「從 110 啟動時先解除機構鎖定」永遠不會執行,實機會撞壞機構。把判斷移到 CASE 之前或 110 的分支,或另用變數記住前一個狀態。`st <> 110` 永遠成立、ELSE 分支比對其他分支的標籤同理。分支內先改寫了 `st`(含 `=>` 輸出、VAR_IN_OUT)之後的比對不報 |
 | 計時器 / 邊緣偵測 / 計數器只在分支內呼叫 | warning | `CASE st OF 40: tMove(IN := TRUE, PT := T#5s);` | 離開狀態後 `tMove` 不再被呼叫,IN 不會被清成 FALSE,ET 停在舊值;下次回到 40 可能**立刻到期**。改成在分支外每個掃描週期呼叫 `tMove(IN := st = 40, PT := T#5s);`,或在切換狀態時呼叫 `tMove(IN := FALSE);`。R_TRIG/F_TRIG 會漏掉或補發邊緣;內含計時器的自訂 FB 實例同樣適用 |
 | 危險側預設值 | warning | `VAR_INPUT I_EStop : BOOL := TRUE;` | 名稱表示「安全/正常/允許」的 BOOL 輸入(EStop、Safety、Permit、Ok、Clamped、Locked、Interlock…)預設 TRUE:斷線或沒接線時會被當成「正常」。改為預設 FALSE(斷線即安全);`EStopPressed`、`SafetyFault` 這類 TRUE 表示異常的名稱不報 |
+| 讀取但從未寫入的內部 BOOL | warning(產生時多修一輪) | `VAR reset_pb : BOOL; END_VAR` 之後只寫 `rt_reset(CLK := reset_pb);` | 沒有任何地方寫入,永遠是 FALSE:等它的邏輯(例:警報復歸)永遠不會動作。通常是把按鈕或感測器宣告成內部變數,改放 `VAR_INPUT` 或給 `%I` / `%M` 位址。初值 TRUE、常數、全域變數、有位址的變數(HMI 可寫)不報 |
+| 永遠不會執行的 IF / ELSIF 分支 | warning(產生時多修一輪) | `fault := NOT ok; IF fault THEN alarm := TRUE; ELSIF reset AND NOT ok THEN alarm := FALSE; END_IF;` | `fault` 為 FALSE 時 `ok` 一定是 TRUE,復歸分支永遠進不去,警報無法復歸。訊息會寫出被哪個條件擋住、少掉哪個動作;通常是極性(NOT)寫反或順序寫反(`level > 50` 放在 `level > 80` 前面)。只報**會少掉功能**的分支;多寫一次的保護、`IF Q_Fwd AND Q_Rev` 這種互鎖防呆不報 |
 
 ![工控安全檢查](screenshots/e1/01_safety_lint.png)
 
 點位表預覽也會對「方向 IN、BOOL、初值 TRUE、名稱像安全訊號」的列顯示 ⚠ 安全提醒(不阻擋產生)。
-產生時只有 error 會回饋 LLM 修正,warning 列在時間軸與問題清單,請人工判斷。
+產生時 error 會回饋 LLM 修正。最後兩種警告也會回饋,但**只多修一輪**,時間軸顯示「⚠ n 項安全警告,已回饋 LLM 多修一輪」;
+那一輪若改壞了(檢查或情境不通過),會採用修正前已通過的版本,標頭顯示「採用初稿」或「採用第 n 輪修正」,警告留給人工處理。
+其他 warning 只列在時間軸與問題清單,請人工判斷。
+
+![永遠是 FALSE 的變數與永遠不會執行的分支](screenshots/qa1/01_check.png)
 
 > 這些規則都是**寧可漏報、不誤報**的靜態規則:沒有警告不代表程式安全。30 題題庫參考解與 `examples/` 皆無誤報
-> (`examples/aoi_l5x.st` 有 1 項經判定為真問題的提示,保留作為示範),詳見 `docs/test_report_E1.md`。
+> (`examples/aoi_l5x.st` 有 1 項經判定為真問題的提示,保留作為示範),詳見 `docs/test_report_E1.md`、`docs/test_report_QA1.md`。
 
 ### 6.2 列舉型別(ENUM)
 

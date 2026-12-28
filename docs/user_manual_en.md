@@ -464,24 +464,30 @@ Other warnings of this kind: a variable name is an IEC keyword (`step`, `r_edge`
 A whole `ARRAY OF STRUCT` is not yet supported as an argument; pass single elements, or pass an array of an elementary type with `VAR_IN_OUT`.
 
 ### 6.1 Industrial safety checks (safety:)
-<!-- zh:6.1 sha:3e0864e43e -->
+<!-- zh:6.1 sha:a8a2b989a9 -->
 
 In a user test with real multi-axis equipment, one program had "static check 0 errors / 0 warnings, scenario 10/10 passed", but the engineer who reviewed it line by line still decided that it **must not run on the machine**.
-The checker now reports the following three patterns. The messages start with `safety:` (checked with every profile):
+The checker reports the following five patterns. The messages start with `safety:` (checked with every profile):
 
 | Rule | Severity | Example | Why it is dangerous / how to fix it |
 |---|---|---|---|
 | Condition in a CASE branch that is always false/always true | **error** (sent back to the LLM for repair) | `IF st = 110 THEN …` inside the branch `CASE st OF 40:` | In branch 40, `st` is always 40, so the condition is never true. The original intention "when starting from 110, release the mechanical lock first" is never executed, and on the real machine the mechanism would crash and be damaged. Move the test before the CASE or into branch 110, or use another variable to remember the previous state. The same applies to `st <> 110`, which is always true, and to an ELSE branch that compares with the labels of other branches. A comparison after `st` has been rewritten inside the branch (including by `=>` outputs and VAR_IN_OUT) is not reported |
 | Timer / edge detection / counter called only inside a branch | warning | `CASE st OF 40: tMove(IN := TRUE, PT := T#5s);` | After the state is left, `tMove` is no longer called, IN is not reset to FALSE, and ET keeps its old value; the next time state 40 is entered, the timer may **expire immediately**. Instead, call `tMove(IN := st = 40, PT := T#5s);` outside the branch in every scan cycle, or call `tMove(IN := FALSE);` when the state changes. R_TRIG/F_TRIG would miss an edge or report it late; the same applies to instances of user-defined FBs that contain timers |
 | Default value on the dangerous side | warning | `VAR_INPUT I_EStop : BOOL := TRUE;` | A BOOL input whose name means "safe/healthy/permitted" (EStop, Safety, Permit, Ok, Clamped, Locked, Interlock…) has the default TRUE: on a wire break or without wiring it is treated as "healthy". Change the default to FALSE (wire break = safe). Names such as `EStopPressed` and `SafetyFault`, where TRUE means a fault, are not reported |
+| Internal BOOL that is read but never written | warning (one extra repair round during generation) | `VAR reset_pb : BOOL; END_VAR` and then only `rt_reset(CLK := reset_pb);` | Nothing writes the variable, so it is always FALSE, and the logic that waits for it (for example an alarm reset) never acts. Usually a push button or sensor was declared as an internal variable: move it to `VAR_INPUT` or give it a `%I` / `%M` address. Variables with the initial value TRUE, constants, global variables and variables with an address (an HMI can write them) are not reported |
+| IF / ELSIF branch that never runs | warning (one extra repair round during generation) | `fault := NOT ok; IF fault THEN alarm := TRUE; ELSIF reset AND NOT ok THEN alarm := FALSE; END_IF;` | When `fault` is FALSE, `ok` is always TRUE, so the reset branch is never entered and the alarm cannot be reset. The message says which condition blocks the branch and which action is lost. The usual cause is wrong polarity (NOT) or wrong order (`level > 50` before `level > 80`). Only branches that **lose a function** are reported; a protection that is written twice, or an interlock self-check such as `IF Q_Fwd AND Q_Rev`, is not reported |
 
 ![Industrial safety checks](screenshots/e1/01_safety_lint.png)
 
 The **I/O preview (點位預覽)** also shows a ⚠ safety note (安全提醒) for rows with "direction IN, BOOL, initial value TRUE, name looks like a safety signal" (this does not block the generation).
-During generation, only errors are sent back to the LLM for repair; warnings are listed in the timeline and in the problem list and must be judged by a person.
+During generation, errors are sent back to the LLM for repair. The last two warnings are sent back as well, but **for one extra round only**; the timeline shows "⚠ n safety warnings, sent back to the LLM for one more round" (安全警告,已回饋 LLM 多修一輪).
+If that round breaks the program (the check or the scenario fails), the version that had already passed is used: the header shows "first draft used" (採用初稿) or "repair round n used" (採用第 n 輪修正), and the warnings are left to a person.
+All other warnings are only listed in the timeline and in the problem list and must be judged by a person.
+
+![Variable that is always FALSE and branch that never runs](screenshots/qa1/01_check.png)
 
 > These are all static rules that **would rather miss a problem than raise a false alarm**: no warning does not mean that the program is safe. The reference solutions of the 30 benchmark tasks and `examples/` give no false alarms
-> (`examples/aoi_l5x.st` has 1 message that was judged to be a real problem; it is kept as a demonstration). See `docs/test_report_E1.md` for details.
+> (`examples/aoi_l5x.st` has 1 message that was judged to be a real problem; it is kept as a demonstration). See `docs/test_report_E1.md` and `docs/test_report_QA1.md` for details.
 
 ### 6.2 Enumeration types (ENUM)
 <!-- zh:6.2 sha:42c1df85b2 -->

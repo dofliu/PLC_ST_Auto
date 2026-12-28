@@ -391,7 +391,7 @@ ol.tl li.sel .tlbody{box-shadow:0 0 0 2px var(--ac)}
 .tlrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .tlrow .tlact{margin-left:auto;display:flex;gap:2px}
 .tlrow .tlact button{padding:2px 8px;font-size:var(--fs-xs)}
-.tlmsg{font:var(--fs-xs)/1.5 var(--font-code);color:var(--er);overflow-wrap:anywhere}
+.tlmsg{font:var(--fs-xs)/1.5 var(--font-code);color:var(--er);overflow-wrap:anywhere}.tlmsg.wn{color:var(--wn)}
 .diffh{display:flex;gap:6px;align-items:center;font-size:var(--fs-sm);font-weight:600;margin-top:var(--sp-3)}
 .diffh .add{color:var(--ok)}.diffh .del{color:var(--er)}
 .diff{border:1px solid var(--bd);border-radius:var(--r-md);overflow:auto;max-height:34vh;margin-top:var(--sp-2);font:var(--fs-sm)/1.55 var(--font-code);background:var(--surface-2)}
@@ -1150,7 +1150,7 @@ function genBody(){return{requirement:$('req').value,tags_csv:$('tags').value,pr
 function genLive(info,tl,pend){const k=tl.length;renderTL({...info,timeline:tl},pend?(k?`第 ${k} 輪修正中…`:'初稿產生中…'):'');
  $('genst').textContent=pend?` ${info.pou?info.pou+':':''}${k?`第 ${k} 輪修正中`:'初稿產生中'}…(已完成 ${k} 輪)`:'';pill('st_llm',pend?`⟳ LLM 產生中 ${k}/${(info.max_rounds??0)+1}`:'LLM:'+$('prov').value+($('model').value?'·'+$('model').value:''),pend?'wn':'');
  const li=$('gentl').querySelector('li.pend')||$('gentl').querySelector('li:last-child');if(li&&li.scrollIntoView)li.scrollIntoView({block:'nearest'})}  // 進行中列保持在畫面內
-function genFinish(j){$('code').value=edBak.auto=j.code;asm.gen=true;asmRefresh();renderTL(j);chkPill(j.issues);$('genst').textContent=` 完成(修正 ${j.rounds} 輪,RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok');if(j.spec&&!j.issues.some(i=>i.severity=='error'))spGenDone(j.spec.hash)}
+function genFinish(j){$('code').value=edBak.auto=j.code;asm.gen=true;asmRefresh();renderTL(j);chkPill(j.issues);$('genst').textContent=` 完成(修正 ${j.rounds} 輪${j.kept!=null?`,採用${j.kept?`第 ${j.kept} 輪`:'初稿'}`:''},RAG 片段 ${j.rag_passages})`;show('genout',issuesHtml(j.issues));show('chkout',issuesHtml(j.issues));drawerInfo(j.issues);setMarks(j.issues);toast('ST 程式碼已產生','ok');if(j.spec&&!j.issues.some(i=>i.severity=='error'))spGenDone(j.spec.hash)}
 // onRound(ev):E8b 工作區把每輪程式碼放進 POU 分頁(不改編輯器);省略時照舊更新編輯器
 async function genStream(body,sig,info,tl,onRound){const r=await fetch('/api/generate/stream',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:sig});
  if(r.status==404||!r.body)return null;  // 舊伺服器:改用一次性 API
@@ -1297,11 +1297,12 @@ function rulesBadge(j){const r=j.platform_rules;if(!r||!r.length)return'';return
 function renderTL(j,pend){genJ=[j,pend];genTL=j.timeline||[];const n=genTL.length,tot=genTL.reduce((a,t)=>a+t.ms,0),last=genTL[n-1];
  const pli=pend?`<li class="pend last" aria-busy="true"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${esc(pend)}</b><span class="hint">等待 LLM 回應</span></div></div></li>`:'';
  if(!n&&!pend&&!j.failed&&!j.stopped){$('gentl').innerHTML='';$('gendiff').hidden=true;return}  // 第一輪前就停止也保留「■ 已停止」標頭
- const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:j.failed?`<span class="badge no">✘ 產生失敗(${n?`第 ${n} 輪修正`:'初稿'}未完成)</span>`:j.verify&&n?(last.errors?`<span class="badge no">✘ 驗證未通過(${last.errors} 個錯誤)</span>`:'<span class="badge ok">✔ 驗證通過</span>'):!n?'':last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
+ const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:j.failed?`<span class="badge no">✘ 產生失敗(${n?`第 ${n} 輪修正`:'初稿'}未完成)</span>`:j.verify&&n?(last.errors?`<span class="badge no">✘ 驗證未通過(${last.errors} 個錯誤)</span>`:'<span class="badge ok">✔ 驗證通過</span>'):!n?'':j.kept!=null?`<span class="badge wn" title="為了安全警告多修的一輪沒有通過檢查或情境,所以保留修正前已通過的版本">✔ 採用${j.kept?`第 ${j.kept} 輪修正`:'初稿'}(後面的改寫沒有通過)</span>`:last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
  $('gentl').innerHTML=`<div class="tlhead">${j.pou?`<span class="badge in" id="tlpou">${esc(j.pou)}</span>`:''}<span class="badge">${esc(j.provider||'')}${j.model?' · '+esc(j.model):''}</span><span>${j.verify?'':n+' 輪 · '}共 ${tot} ms</span>${tokHead(tokSum(genTL,j.usage))}${rulesBadge(j)}${fin}${n&&!pend&&!j.pou?edBackBtn():''}</div><ol class="tl">`+genTL.map((t,k)=>{
-  const st=t.errors?'er':t.warnings?'wn':'ok',errs=t.issues.filter(i=>i.severity=='error'),more=errs.length>3?`<div class="tlmsg">…另 ${errs.length-3} 個</div>`:'';
+  const st=t.errors?'er':t.warnings?'wn':'ok',errs=t.issues.filter(i=>i.severity=='error'),more=errs.length>3?`<div class="tlmsg">…另 ${errs.length-3} 個</div>`:'',
+   fb=t.errors?[]:t.issues.filter(i=>i.feedback),fbh=fb.length?`<div class="tlmsg wn"><b>⚠ ${fb.length} 項安全警告${t.more?',已回饋 LLM 多修一輪':',請人工確認'}</b></div>`+fb.slice(0,3).map(i=>`<div class="tlmsg wn">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+(fb.length>3?`<div class="tlmsg wn">…另 ${fb.length-3} 項</div>`:''):'';  // QA1:永遠是 FALSE 的變數 / 分支
   return `<li class="${st}${k==n-1&&!pend?' last':''}" data-k="${k}"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${t.label||(t.round?'第 '+t.round+' 輪修正':'初稿')}</b><span class="badge ${t.errors?'no':t.warnings?'wn':'ok'}">${t.errors?'✘ '+t.errors+' 錯':'✔ 通過'}${t.warnings?' · '+t.warnings+' 警告':''}</span><span class="hint">${t.ms} ms · ${t.code.split('\n').filter(Boolean).length} 行${tokRow(t.usage)}</span><span class="tlact">${k?`<button type="button" class="ghost" onclick="tlDiff(${k})" title="與上一輪比較">差異</button>`:''}<button type="button" class="ghost" onclick="tlApply(${k})" title="把這一輪的程式碼放進編輯器">套用</button></span></div>`
-   +errs.slice(0,3).map(i=>`<div class="tlmsg">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+more+'</div></li>'}).join('')+pli+'</ol>';
+   +errs.slice(0,3).map(i=>`<div class="tlmsg">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+more+fbh+'</div></li>'}).join('')+pli+'</ol>';
  if(n>1)tlDiff(n-1);else $('gendiff').hidden=true}
 function lineDiff(a,b){const A=a.replace(/\n$/,'').split('\n'),B=b.replace(/\n$/,'').split('\n'),n=A.length,m=B.length;
  if(n*m>4e6)return[...A.map((s,i)=>['-',s,i+1,0]),...B.map((s,j)=>['+',s,0,j+1])];

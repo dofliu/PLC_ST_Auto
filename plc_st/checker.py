@@ -137,6 +137,7 @@ class Issue:
     severity: str  # "error" | "warning"
     line: int  # 0 when unknown
     msg: str
+    feedback: bool = False  # warning,但由 LLM 產生程式時一樣要回饋修正(F2h QA1;見 llm.needs_fix)
 
     def __str__(self):
         loc = f"line {self.line}: " if self.line else ""
@@ -1092,7 +1093,7 @@ def check(src, profile="iec", rack=None):
         stmts(fn["body"])
         never_called()
     issues += [Issue("warning", ln, f"dialect: {m}") for ln, m in dialect_issues(src, prof.name)]
-    issues += [Issue(*x) for x in safety_issues(prog)]  # E1 工控安全 lint(U11–U13)
+    issues += [Issue(*x) for x in safety_issues(prog)]  # E1 工控安全 lint(U11–U13、QA1)
     if rack is not None:  # E11 H2:AT 位址是否在機架模組的通道上、種類 / 大小相符、沒有兩個變數接同一通道
         from .rack import code_issues
         issues += [Issue("warning", ln, f"hw: {m}") for ln, m in code_issues(rack, prog, prof.name)]
