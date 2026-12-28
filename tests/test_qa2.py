@@ -24,6 +24,24 @@ class Server(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.srv = web.make_server(port=0)
+        # 已接受 / 處理中的連線數:連線關閉後伺服器可能還沒接受它,只看執行緒清單會太早下結論
+        cls.cond, cls.accepted, cls.active = threading.Condition(), 0, 0
+        start, work = cls.srv.process_request, cls.srv.process_request_thread
+
+        def accept(*a):
+            with cls.cond:
+                cls.accepted += 1
+                cls.active += 1
+            start(*a)
+
+        def handle(*a):
+            try:
+                work(*a)
+            finally:
+                with cls.cond:
+                    cls.active -= 1
+                    cls.cond.notify_all()
+        cls.srv.process_request, cls.srv.process_request_thread = accept, handle
         cls.port = cls.srv.server_address[1]
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
 
@@ -49,8 +67,10 @@ class Server(unittest.TestCase):
         r = c.getresponse()
         return r.status, r.read()
 
-    def workers(self):
-        return [t for t in threading.enumerate() if "process_request" in t.name]
+    def assert_released(self, before):
+        """before 之後的連線已被接受,而且所有處理執行緒都結束。"""
+        with self.cond:
+            self.assertTrue(self.cond.wait_for(lambda: self.accepted > before and not self.active, 10), (self.accepted, before, self.active))
 
 
 class EarlyReply(Server):
@@ -93,12 +113,11 @@ class EarlyReply(Server):
 
     def test_client_that_gives_up_is_harmless(self):
         """送到一半就離開的用戶端:伺服器執行緒結束,下一個請求正常。"""
+        before = self.accepted
         s = socket.create_connection(("127.0.0.1", self.port), timeout=5)
         s.sendall(b"POST /api/check HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 60000000\r\n\r\n" + b"x" * 1000)
         s.close()
-        for t in self.workers():
-            t.join(5)
-        self.assertEqual(self.workers(), [])
+        self.assert_released(before)
         self.assertEqual(self.send(b"{}", path="/api/spec/check")[0], 400)
 
     def test_bad_request_line(self):
@@ -118,6 +137,7 @@ class EarlyReply(Server):
 class Limits(Server):
     """讀掉剩餘內容有上限:停住不送、一直慢慢送、送個不停,都不會把執行緒占住。"""
     def attack(self, feed, **limits):
+        before = self.accepted
         s = socket.create_connection(("127.0.0.1", self.port), timeout=10)
         self.addCleanup(s.close)
         with mock.patch.multiple(web, **limits):
@@ -125,9 +145,7 @@ class Limits(Server):
             s.sendall(b"POST /api/check HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 900000000\r\n\r\n")
             self.assertIn(b"413", s.recv(200))
             feed(s)
-            for t in self.workers():
-                t.join(5)
-            self.assertEqual(self.workers(), [])
+            self.assert_released(before)
             return time.monotonic() - t0
 
     def test_silent_client(self):

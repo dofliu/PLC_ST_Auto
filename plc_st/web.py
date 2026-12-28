@@ -1147,7 +1147,11 @@ def make_server(host="127.0.0.1", port=8765, allow_hosts=()):
 
         def _early(self, code, error):
             """不讀請求內容就回應。"""
-            self._send(code, {"error": error})
+            try:
+                self._send(code, {"error": error})
+            except OSError:  # 用戶端已經離開:沒有人要收回應,不必在主控台印出例外
+                self.close_connection = True
+                return
             self._drain()
 
         def send_error(self, code, message=None, explain=None):  # 標準函式庫自己的錯誤(不支援的方法、請求行格式錯誤…)
