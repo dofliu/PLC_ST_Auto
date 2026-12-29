@@ -1058,7 +1058,9 @@ async function api(p,b,sig){const r=await fetch(p,{method:b?'POST':'GET',headers
 function show(id,html,cls){const e=$(id);e.hidden=false;e.className=cls||'';e.innerHTML=html}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));  // 引號也跳脫:同一個函式用在內文與屬性值
 // 使用者的文字檔:UTF-8 / 有 BOM 的 UTF-16 / Big5(Excel 的「CSV(逗號分隔)」);看不懂就報錯,不顯示亂碼。同 plc_st/textio.py
-async function fileText(f){const b=new Uint8Array(await f.arrayBuffer()),enc=b[0]==0xff&&b[1]==0xfe?['utf-16le']:b[0]==0xfe&&b[1]==0xff?['utf-16be']:['utf-8','big5'];
+const MAXFILE=37e6;  // 伺服器上限 50 MB(web.py MAX_BODY),base64 會變大三分之一;先擋下,不必整個讀進來再傳
+function fileFits(f){if(f.size>MAXFILE)throw new Error(`檔案太大(${(f.size/1e6).toFixed(1)} MB),上限 ${MAXFILE/1e6} MB,請拆成幾個較小的檔案`)}
+async function fileText(f){fileFits(f);const b=new Uint8Array(await f.arrayBuffer()),enc=b[0]==0xff&&b[1]==0xfe?['utf-16le']:b[0]==0xfe&&b[1]==0xff?['utf-16be']:['utf-8','big5'];
  for(const e of enc){try{const t=new TextDecoder(e,{fatal:true}).decode(b);if(!t.includes('\0'))return t.replace(/\r\n?/g,'\n')}catch(x){}}
  throw new Error(`${f.name}:無法辨識文字編碼或不是文字檔(支援 UTF-8、有 BOM 的 UTF-16、Big5)`)}
 function fileTo(id,target){$(id).onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$(target).value=await fileText(f)}catch(er){toast(er.message,'er',6000);return}finally{e.target.value=''}
@@ -1208,7 +1210,7 @@ async function gen(){if(wsOn())return wsGen();if(genCtl||reqMissing())return;if(
  finally{genCtl=null;$('genstop').hidden=true;llmPill();done()}}
 function genStop(){if(genCtl)genCtl.abort()}
 async function ragAdd(){const fs=[...$('ragfile').files];if(!fs.length){$('ragst').textContent=' 請先選檔案';toast('請先選擇要加入的文件','wn');return}
- const done=busy(),bad=[];let last;try{for(const f of fs){try{last=await api('/api/rag/add',{name:f.name,base64:await toB64(f),embedder:$('embsel').value,embed_api_key:$('embkey').value})}catch(e){bad.push(`${f.name}:${e.message.replace(/^STError: /,'')}`)}}
+ const done=busy(),bad=[];let last;try{for(const f of fs){try{last=await api('/api/rag/add',{name:f.name,base64:(fileFits(f),await toB64(f)),embedder:$('embsel').value,embed_api_key:$('embkey').value})}catch(e){bad.push(`${f.name}:${e.message.replace(/^STError: /,'')}`)}}
  if(last)ragDocs(last);else ragRefresh();const ok=fs.length-bad.length;$('ragst').textContent=(last?` 索引共 ${last.total} 個片段`:'')+(bad.length?`${last?' · ':' '}${bad.length} 份沒有加入 — ${bad.join(';')}`:'');$('ragst').className=bad.length?'er':'';
  if(ok)toast(`已加入 ${ok} 份文件`+(bad.length?`,${bad.length} 份失敗`:''),bad.length?'wn':'ok');else toast(bad[0]+(bad.length>1?` 等 ${bad.length} 份失敗`:''),'er',7000)}finally{done()}}
 function toB64(f){return new Promise((r,x)=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]||'');fr.onerror=()=>x(new Error('讀不到檔案'));fr.readAsDataURL(f)})}
@@ -1300,7 +1302,7 @@ function renderTL(j,pend){genJ=[j,pend];genTL=j.timeline||[];const n=genTL.lengt
  const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:j.failed?`<span class="badge no">✘ 產生失敗(${n?`第 ${n} 輪修正`:'初稿'}未完成)</span>`:j.verify&&n?(last.errors?`<span class="badge no">✘ 驗證未通過(${last.errors} 個錯誤)</span>`:'<span class="badge ok">✔ 驗證通過</span>'):!n?'':j.kept!=null?`<span class="badge wn" title="為了安全警告多修的一輪沒有通過檢查或情境,所以保留修正前已通過的版本">✔ 採用${j.kept?`第 ${j.kept} 輪修正`:'初稿'}(後面的改寫沒有通過)</span>`:last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
  $('gentl').innerHTML=`<div class="tlhead">${j.pou?`<span class="badge in" id="tlpou">${esc(j.pou)}</span>`:''}<span class="badge">${esc(j.provider||'')}${j.model?' · '+esc(j.model):''}</span><span>${j.verify?'':n+' 輪 · '}共 ${tot} ms</span>${tokHead(tokSum(genTL,j.usage))}${rulesBadge(j)}${fin}${n&&!pend&&!j.pou?edBackBtn():''}</div><ol class="tl">`+genTL.map((t,k)=>{
   const st=t.errors?'er':t.warnings?'wn':'ok',errs=t.issues.filter(i=>i.severity=='error'),more=errs.length>3?`<div class="tlmsg">…另 ${errs.length-3} 個</div>`:'',
-   fb=t.errors?[]:t.issues.filter(i=>i.feedback),fbh=fb.length?`<div class="tlmsg wn"><b>⚠ ${fb.length} 項安全警告${t.more?',已回饋 LLM 多修一輪':',請人工確認'}</b></div>`+fb.slice(0,3).map(i=>`<div class="tlmsg wn">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+(fb.length>3?`<div class="tlmsg wn">…另 ${fb.length-3} 項</div>`:''):'';  // QA1:永遠是 FALSE 的變數 / 分支
+   fb=t.issues.filter(i=>i.feedback),fbh=fb.length?`<div class="tlmsg wn"><b>⚠ ${fb.length} 項安全警告${t.more?(t.errors?',和錯誤一起回饋 LLM':',已回饋 LLM 多修一輪'):',請人工確認'}</b></div>`+fb.slice(0,3).map(i=>`<div class="tlmsg wn">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+(fb.length>3?`<div class="tlmsg wn">…另 ${fb.length-3} 項</div>`:''):'';  // QA1:永遠是 FALSE 的變數 / 分支;QA3:位址重疊常常就是情境不通過的原因,有錯誤時也要顯示
   return `<li class="${st}${k==n-1&&!pend?' last':''}" data-k="${k}"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${t.label||(t.round?'第 '+t.round+' 輪修正':'初稿')}</b><span class="badge ${t.errors?'no':t.warnings?'wn':'ok'}">${t.errors?'✘ '+t.errors+' 錯':'✔ 通過'}${t.warnings?' · '+t.warnings+' 警告':''}</span><span class="hint">${t.ms} ms · ${t.code.split('\n').filter(Boolean).length} 行${tokRow(t.usage)}</span><span class="tlact">${k?`<button type="button" class="ghost" onclick="tlDiff(${k})" title="與上一輪比較">差異</button>`:''}<button type="button" class="ghost" onclick="tlApply(${k})" title="把這一輪的程式碼放進編輯器">套用</button></span></div>`
    +errs.slice(0,3).map(i=>`<div class="tlmsg">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+more+fbh+'</div></li>'}).join('')+pli+'</ol>';
  if(n>1)tlDiff(n-1);else $('gendiff').hidden=true}

@@ -426,7 +426,7 @@ without an id: `tank`; used by **Load example** in the UI; the examples are inst
 the simulated time `t_ms`, the fast-forward statistics `fast_forward` and the device feedback `feedback` (`{rules, fires}`).
 
 ## 6. Step 4: Static check and vendor profiles
-<!-- zh:6 sha:40088f0741 -->
+<!-- zh:6 sha:dcab3a29bf -->
 
 The editor checks the program automatically after you type; you can also press **Static check (靜態檢查)** or `Ctrl`+`Shift`+`Enter`. The result appears in the status bar (example: "✔ Check 0 errors / 2 warnings" (✔ 檢查 0 錯 / 2 警告)) and in **Problems / Output (問題 / 輸出)** at the bottom; click a line to jump to it.
 
@@ -437,7 +437,11 @@ and comparing a `TIME` directly with a number (`t.ET > 500`; write `T#500ms`). W
 **The PROGRAM header and END_PROGRAM must come in pairs**: `END_PROGRAM` without `PROGRAM <name>` (or the other way round) → syntax error; during generation it is sent back to the LLM to be completed (in the user test of 2026-12-19, `gpt-5.4-mini` left out the header in 6 tasks; before this rule existed, the check passed and only the export failed). A fragment that contains only VAR + statements can still be simulated but cannot be exported; in LLM generation it also counts as an error.
 **Overlapping output addresses**: the program writes to two `%Q` variables whose addresses overlap (example: `Q_Pump2 AT %QX0.1` and `Q_State AT %QW0`; writing `Q_State := 90` changes
 the physical output of Q_Pump2 to TRUE) → **error**, which is sent back to the LLM for repair during generation. Put internal values such as status words in `%M` or in ordinary variables. Only reading back a complete output byte,
-or sharing `%M` on purpose (two variables with overlapping `%M` addresses; the I/O panel in [7.1](#71-interactive-simulation) marks them as shared), is not affected.
+or sharing `%M` on purpose (two variables with overlapping `%M` addresses; the I/O panel in [7.1](#71-interactive-simulation) marks them as shared), is not affected. For overlapping input addresses see [6.1](#61-industrial-safety-checks-safety).
+**The message says how to fix the problem**: when a function is not found, it gives the reason and the replacement. Examples: `INT_TO_INT(raw)` → "raw is already INT … write raw instead"; `INT_TO_FLOAT(a)` → `INT_TO_REAL(a)`;
+a timer called like a function, `ok := t1(IN := x)` → "call it as its own statement … read its output, e.g. t1.Q". During generation the same text is sent back to the LLM.
+
+![Error messages that say how to fix the problem](screenshots/qa23/02_messages.png)
 
 ![Dialect warnings with the Rockwell profile](screenshots/D2/04_check_profile.png)
 
@@ -464,10 +468,10 @@ Other warnings of this kind: a variable name is an IEC keyword (`step`, `r_edge`
 A whole `ARRAY OF STRUCT` is not yet supported as an argument; pass single elements, or pass an array of an elementary type with `VAR_IN_OUT`.
 
 ### 6.1 Industrial safety checks (safety:)
-<!-- zh:6.1 sha:a8a2b989a9 -->
+<!-- zh:6.1 sha:8e558f85eb -->
 
 In a user test with real multi-axis equipment, one program had "static check 0 errors / 0 warnings, scenario 10/10 passed", but the engineer who reviewed it line by line still decided that it **must not run on the machine**.
-The checker reports the following five patterns. The messages start with `safety:` (checked with every profile):
+The checker reports the following six patterns. The messages start with `safety:` (checked with every profile):
 
 | Rule | Severity | Example | Why it is dangerous / how to fix it |
 |---|---|---|---|
@@ -476,21 +480,22 @@ The checker reports the following five patterns. The messages start with `safety
 | Default value on the dangerous side | warning | `VAR_INPUT I_EStop : BOOL := TRUE;` | A BOOL input whose name means "safe/healthy/permitted" (EStop, Safety, Permit, Ok, Clamped, Locked, Interlock…) has the default TRUE: on a wire break or without wiring it is treated as "healthy". Change the default to FALSE (wire break = safe). Names such as `EStopPressed` and `SafetyFault`, where TRUE means a fault, are not reported |
 | Internal BOOL that is read but never written | warning (one extra repair round during generation) | `VAR reset_pb : BOOL; END_VAR` and then only `rt_reset(CLK := reset_pb);` | Nothing writes the variable, so it is always FALSE, and the logic that waits for it (for example an alarm reset) never acts. Usually a push button or sensor was declared as an internal variable: move it to `VAR_INPUT` or give it a `%I` / `%M` address. Variables with the initial value TRUE, constants, global variables and variables with an address (an HMI can write them) are not reported |
 | IF / ELSIF branch that never runs | warning (one extra repair round during generation) | `fault := NOT ok; IF fault THEN alarm := TRUE; ELSIF reset AND NOT ok THEN alarm := FALSE; END_IF;` | When `fault` is FALSE, `ok` is always TRUE, so the reset branch is never entered and the alarm cannot be reset. The message says which condition blocks the branch and which action is lost. The usual cause is wrong polarity (NOT) or wrong order (`level > 50` before `level > 80`). Only branches that **lose a function** are reported; a protection that is written twice, or an interlock self-check such as `IF Q_Fwd AND Q_Rev`, is not reported |
+| Overlapping input addresses | warning (one extra repair round during generation) | `level AT %ID0 : REAL;` and `start_pb AT %IX0.0 : BOOL;` | `%ID0` is bytes 0–3, and the push button is one bit of them: when the button is pressed, the level value changes as well. The logic looks correct, and the scenario only shows "unexpected output". The message gives the overlapping addresses, the bytes in use and an address that the program does not use (the real address still depends on the wiring). Two inputs at the same address are reported as well; for `%M`, only a REAL / TIME that overlaps with a bit or a narrower number is reported. Reading a group of bits as `BYTE` / `WORD`, or splitting a REAL into `WORD` (communication registers), is done on purpose and is not reported |
 
 ![Industrial safety checks](screenshots/e1/01_safety_lint.png)
 
 The **I/O preview (點位預覽)** also shows a ⚠ safety note (安全提醒) for rows with "direction IN, BOOL, initial value TRUE, name looks like a safety signal" (this does not block the generation).
-During generation, errors are sent back to the LLM for repair. The last two warnings are sent back as well, but **for one extra round only**; the timeline shows "⚠ n safety warnings, sent back to the LLM for one more round" (安全警告,已回饋 LLM 多修一輪).
+During generation, errors are sent back to the LLM for repair. The last three warnings are sent back together with them; if only warnings are left, there is **one extra round only**; the timeline shows "⚠ n safety warnings, sent back to the LLM for one more round" (安全警告,已回饋 LLM 多修一輪).
 If that round breaks the program (the check or the scenario fails), the version that had already passed is used: the header shows "first draft used" (採用初稿) or "repair round n used" (採用第 n 輪修正), and the warnings are left to a person.
 All other warnings are only listed in the timeline and in the problem list and must be judged by a person.
 
 ![Variable that is always FALSE and branch that never runs](screenshots/qa1/01_check.png)
 
 > These are all static rules that **would rather miss a problem than raise a false alarm**: no warning does not mean that the program is safe. The reference solutions of the 30 benchmark tasks and `examples/` give no false alarms
-> (`examples/aoi_l5x.st` has 1 message that was judged to be a real problem; it is kept as a demonstration). See `docs/test_report_E1.md` and `docs/test_report_QA1.md` for details.
+> (`examples/aoi_l5x.st` has 1 message that was judged to be a real problem; it is kept as a demonstration). See `docs/test_report_E1.md`, `docs/test_report_QA1.md` and `docs/test_report_QA2_QA3.md` for details.
 
 ### 6.2 Enumeration types (ENUM)
-<!-- zh:6.2 sha:42c1df85b2 -->
+<!-- zh:6.2 sha:135dfcd2c8 -->
 
 For the states of a state machine, enumerations are clearer than `INT` constants, and they let the checker find "wrong state values":
 ```
@@ -514,7 +519,7 @@ END_CASE;
 | `seq := 25;` (25 is not a member) | **error**: all members and values are listed; the comparison `seq = 25` is never true and the CASE label `25:` is never executed, so these are errors too |
 | `seq := 20;` (20 is WORK) | warning: we suggest writing `E_Step#WORK` instead (strict IEC / TwinCAT strict enumerations do not accept integers) |
 | `seq := mode;` (another enumeration) | **error**: type mismatch (the same applies to comparisons and CASE labels) |
-| `seq := n;` / `n := seq;` (INT variable) | warning: implicit integer ↔ enumeration conversion (CODESYS accepts it, strict compilers do not) |
+| `seq := n;` / `n := seq;` (INT variable) | warning: implicit integer ↔ enumeration conversion (CODESYS accepts it, strict compilers do not). The message for `n := seq;` contains code that can be pasted directly, `CASE seq OF E_Step#IDLE: n := 0; … END_CASE;`; if a fixed member is assigned, it suggests writing the number |
 | `seq + 1` | warning: arithmetic on an enumeration; the result is an integer, not a valid state |
 
   The rule for always-false CASE branches in [6.1](#61-industrial-safety-checks-safety) also understands enumeration constants; the message uses the member names directly
@@ -1421,7 +1426,7 @@ The virtual PLC and the rack drawing are development aids, and **this program is
 ---
 
 ## 11. RAG document library
-<!-- zh:11 sha:81fea37489 -->
+<!-- zh:11 sha:109a05ea81 -->
 
 Add equipment manuals, company programming standards and library documentation to the index. If you check **Use RAG retrieval (使用 RAG 文件檢索)** when you generate, the LLM bases the program primarily on the content of these documents and is less likely to invent functions that do not exist.
 
@@ -1431,7 +1436,7 @@ On the **Documents (文件)** tab:
 3. Use **Retrieval test (檢索測試)** to confirm that the passages you want are found.
 
 You can select several files at once. If a file cannot be read (damaged Word file, scanned PDF, empty file), the reason is shown and the other files are added as usual. Text files can be UTF-8, UTF-16 or Big5;
-save old `.doc` files as `.docx`. When you index a whole folder on the command line, files that cannot be read are skipped and listed in the same way.
+save old `.doc` files as `.docx`. A single file can have up to 37 MB; above this limit the page shows the size of the file: split it into several smaller files. When you index a whole folder on the command line, files that cannot be read are skipped and listed in the same way.
 
 ![RAG document library](screenshots/D2/12_rag.png)
 

@@ -421,7 +421,11 @@ FB 呼叫參數、陣列索引越界(常數)與上下界、整數初值超出範
 **PROGRAM 標頭與 END_PROGRAM 要成對**:有 `END_PROGRAM` 卻沒有 `PROGRAM <名稱>`(或反過來)→ 語法錯誤,產生時回饋 LLM 補上(2026-12-19 使用者實測 `gpt-5.4-mini` 有 6 題漏寫標頭,原本檢查通過、匯出才失敗);只有 VAR + 敘述的片段仍可模擬,但無法匯出,LLM 產生時也算錯誤。
 **輸出位址重疊**:兩個位址重疊的 `%Q` 變數都被程式寫入(例 `Q_Pump2 AT %QX0.1` 與 `Q_State AT %QW0`,寫 `Q_State := 90` 會把
 Q_Pump2 的實際輸出改成 TRUE)→ **錯誤**,產生時回饋 LLM 修正;狀態字這類內部值請放 `%M` 或一般變數。只讀回整個輸出位元組、
-`%M` 的刻意共用(兩個變數用重疊的 `%M` 位址,[7.1](#71-互動模擬) 的 I/O 面板會標示共用)不受影響。
+`%M` 的刻意共用(兩個變數用重疊的 `%M` 位址,[7.1](#71-互動模擬) 的 I/O 面板會標示共用)不受影響。輸入位址重疊見 [6.1](#61-工控安全檢查safety)。
+**訊息直接寫出改法**:找不到函式時說明原因與要改成什麼。例:`INT_TO_INT(raw)` → 「raw is already INT … write raw instead」;`INT_TO_FLOAT(a)` → `INT_TO_REAL(a)`;
+把計時器當函式呼叫 `ok := t1(IN := x)` → 「call it as its own statement … read its output, e.g. t1.Q」。產生時同樣的文字會回饋給 LLM。
+
+![錯誤訊息直接寫出改法](screenshots/qa23/02_messages.png)
 
 ![Rockwell profile 方言警告](screenshots/D2/04_check_profile.png)
 
@@ -450,7 +454,7 @@ CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM �
 ### 6.1 工控安全檢查(safety:)
 
 使用者以真實多軸設備實測時,有一支程式「靜態檢查 0 錯 / 0 警告、情境 10/10 通過」,工程師逐行審查後仍判定**不能上機**。
-以下五種寫法由檢查器標出,訊息以 `safety:` 開頭(所有 Profile 都會檢查):
+以下六種寫法由檢查器標出,訊息以 `safety:` 開頭(所有 Profile 都會檢查):
 
 | 規則 | 嚴重度 | 例子 | 為什麼危險 / 怎麼改 |
 |---|---|---|---|
@@ -459,18 +463,19 @@ CODESYS 與本工具接受省略,但 **matiec/OpenPLC 會編譯失敗**。LLM �
 | 危險側預設值 | warning | `VAR_INPUT I_EStop : BOOL := TRUE;` | 名稱表示「安全/正常/允許」的 BOOL 輸入(EStop、Safety、Permit、Ok、Clamped、Locked、Interlock…)預設 TRUE:斷線或沒接線時會被當成「正常」。改為預設 FALSE(斷線即安全);`EStopPressed`、`SafetyFault` 這類 TRUE 表示異常的名稱不報 |
 | 讀取但從未寫入的內部 BOOL | warning(產生時多修一輪) | `VAR reset_pb : BOOL; END_VAR` 之後只寫 `rt_reset(CLK := reset_pb);` | 沒有任何地方寫入,永遠是 FALSE:等它的邏輯(例:警報復歸)永遠不會動作。通常是把按鈕或感測器宣告成內部變數,改放 `VAR_INPUT` 或給 `%I` / `%M` 位址。初值 TRUE、常數、全域變數、有位址的變數(HMI 可寫)不報 |
 | 永遠不會執行的 IF / ELSIF 分支 | warning(產生時多修一輪) | `fault := NOT ok; IF fault THEN alarm := TRUE; ELSIF reset AND NOT ok THEN alarm := FALSE; END_IF;` | `fault` 為 FALSE 時 `ok` 一定是 TRUE,復歸分支永遠進不去,警報無法復歸。訊息會寫出被哪個條件擋住、少掉哪個動作;通常是極性(NOT)寫反或順序寫反(`level > 50` 放在 `level > 80` 前面)。只報**會少掉功能**的分支;多寫一次的保護、`IF Q_Fwd AND Q_Rev` 這種互鎖防呆不報 |
+| 輸入位址重疊 | warning(產生時多修一輪) | `level AT %ID0 : REAL;` 與 `start_pb AT %IX0.0 : BOOL;` | `%ID0` 就是第 0–3 個位元組,按鈕是其中一個位元:按下按鈕,液位值也跟著變。邏輯看起來沒錯,情境只會顯示「輸出不符」。訊息會寫出重疊的位址、佔用的位元組與一個程式沒用到的位址(實際位址仍要照接線決定)。兩個輸入寫成同一個位址也會報;`%M` 只報 REAL / TIME 和位元或較窄的數值重疊。用 `BYTE` / `WORD` 讀整組位元、用 `WORD` 拆開 REAL(通訊暫存器)是刻意的寫法,不報 |
 
 ![工控安全檢查](screenshots/e1/01_safety_lint.png)
 
 點位表預覽也會對「方向 IN、BOOL、初值 TRUE、名稱像安全訊號」的列顯示 ⚠ 安全提醒(不阻擋產生)。
-產生時 error 會回饋 LLM 修正。最後兩種警告也會回饋,但**只多修一輪**,時間軸顯示「⚠ n 項安全警告,已回饋 LLM 多修一輪」;
+產生時 error 會回饋 LLM 修正。最後三種警告也會一起回饋;只剩警告時**只多修一輪**,時間軸顯示「⚠ n 項安全警告,已回饋 LLM 多修一輪」;
 那一輪若改壞了(檢查或情境不通過),會採用修正前已通過的版本,標頭顯示「採用初稿」或「採用第 n 輪修正」,警告留給人工處理。
 其他 warning 只列在時間軸與問題清單,請人工判斷。
 
 ![永遠是 FALSE 的變數與永遠不會執行的分支](screenshots/qa1/01_check.png)
 
 > 這些規則都是**寧可漏報、不誤報**的靜態規則:沒有警告不代表程式安全。30 題題庫參考解與 `examples/` 皆無誤報
-> (`examples/aoi_l5x.st` 有 1 項經判定為真問題的提示,保留作為示範),詳見 `docs/test_report_E1.md`、`docs/test_report_QA1.md`。
+> (`examples/aoi_l5x.st` 有 1 項經判定為真問題的提示,保留作為示範),詳見 `docs/test_report_E1.md`、`docs/test_report_QA1.md`、`docs/test_report_QA2_QA3.md`。
 
 ### 6.2 列舉型別(ENUM)
 
@@ -496,7 +501,7 @@ END_CASE;
 | `seq := 25;`(25 不是成員) | **error**:列出所有成員與數值;比較 `seq = 25` 永遠不成立、CASE 標籤 `25:` 永遠不會執行,同樣是 error |
 | `seq := 20;`(20 是 WORK) | warning:建議改寫為 `E_Step#WORK`(嚴格 IEC / TwinCAT strict 列舉不接受整數) |
 | `seq := mode;`(另一個列舉) | **error**:型別不符(比較、CASE 標籤同理) |
-| `seq := n;` / `n := seq;`(INT 變數) | warning:隱含的整數 ↔ 列舉轉換(CODESYS 接受,嚴格編譯器不接受) |
+| `seq := n;` / `n := seq;`(INT 變數) | warning:隱含的整數 ↔ 列舉轉換(CODESYS 接受,嚴格編譯器不接受)。`n := seq;` 的訊息附上可以直接貼上的寫法 `CASE seq OF E_Step#IDLE: n := 0; … END_CASE;`;指派的是固定成員時建議直接寫數值 |
 | `seq + 1` | warning:列舉做算術,結果是整數而不是合法狀態 |
 
   [6.1](#61-工控安全檢查safety) 的 CASE 永假分支規則也看得懂列舉常數,訊息直接用成員名稱
@@ -1368,7 +1373,7 @@ plc-st hw sheet examples/rack/mixer_1215c/rack.json -o hw_sheet.md
 3. 用「檢索測試」確認查得到想要的片段。
 
 一次可選多個檔案;讀不了的檔案(損壞的 Word、掃描影像 PDF、空白檔)會說明原因,其他檔案照常加入。文字檔可用 UTF-8、UTF-16 或 Big5;
-舊版 `.doc` 請另存成 `.docx`。指令列索引整個資料夾時同樣略過並列出讀不了的檔案。
+舊版 `.doc` 請另存成 `.docx`。單一檔案上限 37 MB,超過時畫面會寫出檔案大小,請拆成幾個較小的檔案。指令列索引整個資料夾時同樣略過並列出讀不了的檔案。
 
 ![RAG 文件庫](screenshots/D2/12_rag.png)
 

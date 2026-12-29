@@ -33,6 +33,9 @@ from .spec import spec_hash as spec_hash_of
 from .tags import tags_to_var_blocks, preview_tags, validate_tags
 
 MAX_CYCLES = 5000
+MAX_BODY = 50_000_000  # 請求內容上限(位元組);UI 上傳前的檢查見 index.html 的 MAXFILE
+# 提早回應(拒絕、內容太大…)之後,最多再讀掉多少剩餘內容、等多久(秒):用戶端停止傳送 / 全部加起來
+DRAIN_BYTES, DRAIN_IDLE_S, DRAIN_TOTAL_S = 1_000_000_000, 5, 60
 # E6 長時程批次(計時器快轉 + 只回傳有變化的週期):週期上限、回傳列數上限、單次執行時間上限
 MAX_LONG_CYCLES = 10_000_000
 LONG_MAX_ROWS = 20000
@@ -1131,9 +1134,49 @@ def make_server(host="127.0.0.1", port=8765, allow_hosts=()):
         def _refused(self):
             why = refuse_reason(self.headers, host, allow_hosts)
             if why:
-                self.close_connection = True
-                self._send(403, {"error": f"{why},已拒絕。請直接開啟 plc-st serve 顯示的網址;經代理使用時加 --allow-host"})
+                self._early(403, f"{why},已拒絕。請直接開啟 plc-st serve 顯示的網址;經代理使用時加 --allow-host")
             return bool(why)
+
+        def _length(self):
+            """請求內容的長度(沒有內容 = 0);格式不對或負數傳回 None。"""
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                return None
+            return n if n >= 0 else None
+
+        def _early(self, code, error):
+            """不讀請求內容就回應。"""
+            try:
+                self._send(code, {"error": error})
+            except OSError:  # 用戶端已經離開:沒有人要收回應,不必在主控台印出例外
+                self.close_connection = True
+                return
+            self._drain()
+
+        def send_error(self, code, message=None, explain=None):  # 標準函式庫自己的錯誤(不支援的方法、請求行格式錯誤…)
+            super().send_error(code, message, explain)
+            self._drain()
+
+        def _drain(self):
+            """QA2(ISS-20261227-01):回應之後,把還沒讀的請求內容讀掉再關閉連線。
+            留著沒讀的內容就關閉,作業系統會重設連線:用戶端還在傳就得到 Broken pipe,Windows 連已經送到的回應都會丟掉。
+            先關閉寫入端,讓用戶端知道回應已結束;讀取限量限時,不會被慢速或無止盡的內容占住。"""
+            self.close_connection = True
+            headers = getattr(self, "headers", None)  # 請求行就有錯時還沒有標頭
+            left = None if headers is None or headers.get("Transfer-Encoding") else self._length()
+            left = DRAIN_BYTES if left is None else min(left, DRAIN_BYTES)
+            end = time.monotonic() + DRAIN_TOTAL_S
+            try:
+                self.connection.shutdown(socket.SHUT_WR)
+                self.connection.settimeout(DRAIN_IDLE_S)
+                while left > 0 and time.monotonic() < end:
+                    got = len(self.rfile.read1(min(left, 1 << 16)))
+                    if not got:  # 用戶端已關閉
+                        break
+                    left -= got
+            except (OSError, ValueError):
+                pass
 
         def _gone(self):
             """瀏覽器已關閉連線(按「停止」或關掉分頁)?不等寫入失敗才發現,省下一次修正輪的 LLM 呼叫。"""
@@ -1177,13 +1220,15 @@ def make_server(host="127.0.0.1", port=8765, allow_hosts=()):
         def do_POST(self):
             if self._refused():
                 return
-            try:
-                n = int(self.headers.get("Content-Length") or 0)
-            except ValueError:
-                n = -1
-            if not 0 <= n <= 50_000_000:
-                self.close_connection = True
-                return self._send(*((400, {"error": "invalid Content-Length"}) if n < 0 else (413, {"error": "payload too large"})))
+            n = self._length()
+            if "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():  # 分段傳送沒有長度;原本當成空的內容,訊息會變成「缺少欄位」
+                return self._early(411, "請求必須附 Content-Length(不支援 Transfer-Encoding)")
+            if n is None:
+                return self._early(400, "invalid Content-Length")
+            if n > MAX_BODY:
+                size = f"{n / 1e6:.1f} MB" if n < 10**12 else "1 TB 以上"  # 標頭可以寫幾百位數,直接換算會溢位
+                return self._early(413, f"內容太大:{size},上限 {MAX_BODY // 1_000_000} MB。上傳的檔案傳送時會變大約三分之一,"
+                                        "單一檔案請在 37 MB 以內,或拆成幾個較小的檔案")
             try:
                 payload = json.loads(self.rfile.read(n) or b"{}", parse_constant=_no_constant)
                 if not isinstance(payload, dict):

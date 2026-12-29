@@ -4,10 +4,11 @@ import re
 from dataclasses import dataclass
 
 from .dialect import dialect_issues
-from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES, _idiv, _order_args, _ref_text as _txt
+from .interpreter import FB_TYPES, FUNCS, INT_RANGES, SCALAR_TYPES, TIME_TYPES, _idiv, _order_args, _ref_text as _txt, unknown_func
 from .lexer import STError
 from .parser import enum_index, parse, parse_addr
 from .profiles import get_profile
+from .reach import text as expr_text
 from .safety_lint import safety_issues
 
 _NUM = set(INT_RANGES) | {"REAL", "LREAL"}
@@ -51,11 +52,45 @@ def _written(body):
     return out
 
 
-def _addr_issues(decls, prof, in_pou=None, written=None):
+_WIDE = {"REAL", "LREAL", "TIME", "LTIME"}  # 位元沒有各自意義的型別
+_AREA_WORD = {"I": "input", "M": "memory variable"}
+
+
+def _clash(area, big, small, same):
+    """位址重疊的兩個純量(型別 big 較寬)是不是定址錯誤;same = 同一個位址。BYTE / WORD… 內的位元、
+    用 WORD 拆開 REAL(通訊暫存器)是刻意的別名,不算。"""
+    if area == "I":
+        return big == small if same else big not in _BITSTR and small not in _BITSTR
+    return area == "M" and not same and big in _WIDE and small not in _BITSTR
+
+
+def _mix_msg(area, addr, name, typ, others, span, byte_addr, end):
+    """QA3:輸入 / 記憶體位址重疊的訊息:寫出兩邊的位址、佔用的位元組,以及一個沒用到的位址。
+    (QA1 實測:`level AT %ID0 : REAL` 與按鈕 `%IX0.0` 共用位元,情境只顯示「輸出不符」,gemini-2.5-flash 3 輪都沒改對。)"""
+    a = parse_addr(addr)
+    pre = re.match(r"%[IQM][XBWDL]?", addr, re.I).group(0)
+    unit = a["bits"]
+    k = -(-end // unit)
+    if a["size"] == "X":
+        free = f"{pre}{end // 8}.{end % 8}"
+    else:
+        free = f"{pre}{k * unit // 8 if byte_addr else k}"
+    word = _AREA_WORD[area]
+    them = " and ".join(f"{n} at {oa}" for n, oa in others[:4]) + (f" and {len(others) - 4} more" if len(others) > 4 else "")
+    if a["size"] == "X" or all(oa.upper() == addr.upper() for _, oa in others):
+        return (f"safety: {word} {name} at {addr} has the same address as {them}: they are one physical signal and always have the same value; "
+                f"give each {word} its own address ({free} is not used in this program), or use one variable")
+    lo, hi = span[0] // 8, (span[1] - 1) // 8
+    return (f"safety: {word} {name} at {addr} ({typ}, {f'bytes {lo}-{hi}' if hi > lo else f'byte {lo}'} in this profile) overlaps {them}: they share the same bits, "
+            f"so a change of one also changes the other; give {name} an address that no other {word} uses ({free} is free in this program), "
+            "or remove the AT addresses if the requirement does not specify them")
+
+
+def _addr_issues(decls, prof, in_pou=None, written=None, rack=False):
     """直接位址(AT %I/%Q/%M)檢查:大小與型別相符、位址重疊;CONSTANT 需有初值。
     written(程式本體寫入的變數 → 行號,選用):兩個位址重疊的 %Q 變數都被寫入 → error(ISS-20261218-02:
     `Q_State AT %QW0 := 90` 會把同一位元組內 `Q_Pump2 AT %QX0.1` 的實際輸出改成 TRUE)。"""
-    out, used = [], []
+    out, used, mixed = [], [], {}
     written = written or {}
     byte_addr = prof.name.split("-")[0] == "siemens"  # S7:%IW1 = byte 1..2;IEC/CODESYS:%IW1 = word 1
     consts = {d["name"].lower(): d for d in decls if d.get("const") and d.get("init") is not None and not d.get("array")}
@@ -105,7 +140,7 @@ def _addr_issues(decls, prof, in_pou=None, written=None):
         is_arr = bool(d.get("array"))
         # 陣列從起始位址連續佔用「元素數 × 元素位元」;邊界無法求值時至少算一個元素
         width = a["bits"] * ((count(d) or 1) if is_arr else 1)
-        for area, s0, s1, other, oaddr, oarr in used:
+        for area, s0, s1, other, oaddr, oarr, otype, oln in used:
             if area == a["area"] and start < s1 and s0 < start + width:
                 wa, wb = written.get(d["name"].lower()), written.get(other.lower())
                 if area == "Q" and wa is not None and wb is not None:
@@ -122,13 +157,24 @@ def _addr_issues(decls, prof, in_pou=None, written=None):
                                                     f"array {arr} is NOT kept in sync by the virtual PLC, "
                                                     "simulation results may differ from the real PLC"))
                     continue
+                same, wide = (s0, s1) == (start, start + width), s1 - s0 > width  # wide:先宣告的那個比較寬
+                if _clash(area, *((otype, d["type"]) if wide else (d["type"], otype)), same) and not (same and rack):
+                    # 訊息記在較寬的變數上(改它的位址最省事),同一個變數的重疊合併成一則;有機架組態時,同一個位址由 hw: 報告
+                    big, small = ((other, oaddr, otype, oln, (s0, s1)), (d["name"], d["addr"])) if wide else \
+                                 ((d["name"], d["addr"], d["type"], ln, (start, start + width)), (other, oaddr))
+                    mixed.setdefault(big, []).append(small)
+                    continue
                 # 一個完全包含另一個(位元在位元組/字內、REAL 與 DWORD 同位址)是常見的刻意別名,虛擬 PLC 會同步模擬;
                 # 只有部分重疊(例:S7 的 %MW0 與 %MW1 共用 byte 1)才多半是定址錯誤
                 inside = (s0 <= start and start + width <= s1) or (start <= s0 and s1 <= start + width)
                 if not inside:
                     out.append(Issue("warning", ln, f"{d['name']} at {d['addr']} partially overlaps {other} at {oaddr}; "
                                                     "they share bytes (the virtual PLC keeps them in sync)"))
-        used.append((a["area"], start, start + width, d["name"], d["addr"], is_arr))
+        used.append((a["area"], start, start + width, d["name"], d["addr"], is_arr, d["type"], ln))
+    for (name, addr, typ, ln, span), others in mixed.items():
+        area = parse_addr(addr)["area"]
+        end = max(u[2] for u in used if u[0] == area)
+        out.append(Issue("warning", ln, _mix_msg(area, addr, name, typ, others, span, byte_addr, end), True))
     return out
 
 
@@ -275,9 +321,20 @@ def check(src, profile="iec", rack=None):
     def emember(ed, k):
         return next((n for n, v in ed["values"] if v == k), None)
 
-    def enum_mix(et, ot, oexpr, ln, what):
+    def enum_to_int(ed, e, dst):
+        """列舉值放進整數:每個編譯器都接受的寫法(QA3)。e:列舉運算式;dst:目標變數的文字(引數 / 初值沒有,傳 None)。"""
+        if e[0] == "enum":
+            v = next((v for n, v in ed["values"] if n.lower() == e[2].lower()), None)
+            return f"write the number instead: {f'{dst} := ' if dst else ''}{v}{';' if dst else ''} (* {ed['name']}#{e[2]} *)"
+        src = expr_text(e)
+        rows = [f"{ed['name']}#{n}: {dst or 'n'} := {v};" for n, v in ed["values"]]
+        return ("map it with CASE" + ("" if dst else " to an INT variable n first") + f": CASE {src} OF "
+                + " ".join(rows[:4]) + (f" … ({len(rows)} values)" if len(rows) > 4 else "") + " END_CASE;")
+
+    def enum_mix(et, ot, oexpr, ln, what, dst=None, out=None):
         """列舉型別 et 與另一邊(型別 ot、運算式 oexpr)混用:指派、比較、CASE 標籤共用的規則。
-        what:'assign' | 'compare=' | 'compare<' | 'label' | 'from-enum'(列舉指派給整數)。"""
+        what:'assign' | 'compare=' | 'compare<' | 'label' | 'from-enum'(列舉指派給整數;此時 oexpr 是列舉那一邊,dst 是目標;
+        out:值來自 FB 呼叫的 `out => dst`,要改成呼叫之後再對應)。"""
         ed = edef(et)
         if ot is None:
             return
@@ -291,6 +348,11 @@ def check(src, profile="iec", rack=None):
             verb = {"assign": "assigned to", "label": "used as a CASE label for"}.get(what, "compared with")
             err(ln, f"type mismatch: {ot} {verb} enumeration {ed['name']}")
             return
+        if what == "from-enum":
+            err(ln, f"{ed['name']} assigned to {ot} relies on implicit enum-to-integer conversion "
+                    "(CODESYS allows it, strict IEC compilers do not); "
+                    + (f"remove `{out} => {dst}` from the call; after the call, " if out else "") + enum_to_int(ed, oexpr, dst), "warning")
+            return
         k = _lit(oexpr) if oexpr is not None else None
         if k is not None and what in ("assign", "compare=", "label"):
             name = emember(ed, k)
@@ -303,12 +365,8 @@ def check(src, profile="iec", rack=None):
                 err(ln, f"integer {k} used for {ed['name']}; write {ed['name']}#{name} "
                         "(strict IEC typing / TwinCAT 'strict' enums reject integers)", "warning")
             return
-        if what == "from-enum":
-            err(ln, f"{ed['name']} assigned to {ot} relies on implicit enum-to-integer conversion "
-                    "(CODESYS allows it, strict IEC compilers do not)", "warning")
-        else:
-            err(ln, f"implicit {ot} / {ed['name']} conversion: the integer may not be a valid {ed['name']} value; "
-                    f"use {ed['name']} values ({', '.join(n for n, _ in ed['values'])})", "warning")
+        err(ln, f"implicit {ot} / {ed['name']} conversion: the integer may not be a valid {ed['name']} value; "
+                f"use {ed['name']} values ({', '.join(n for n, _ in ed['values'])})", "warning")
 
     class _UFB:  # adapter so user FBs look like built-in FB classes
         def __init__(self, d):
@@ -432,7 +490,7 @@ def check(src, profile="iec", rack=None):
         """直接位址檢查用:列舉型別以基底整數型別計算大小(`st AT %MW10 : E_State;`)。"""
         return [dict(d, type=edef(d["type"])["base"]) if edef(d["type"]) else d for d in ds]
 
-    issues += _addr_issues(ebase(prog["decls"]), prof, written=_written(prog["body"]))
+    issues += _addr_issues(ebase(prog["decls"]), prof, written=_written(prog["body"]), rack=rack is not None)
 
     def const_guard(target, ln):
         b = target
@@ -621,15 +679,39 @@ def check(src, profile="iec", rack=None):
                 return uf["type"]
             args = e[2]
             if e[1].upper() not in FUNCS:
-                err(ln, f"unknown function {e[1]}")
-            else:
-                try:
-                    args = _order_args(e[1].upper(), args)
-                except STError as x:
-                    err(ln, str(x))
+                argt = [ty(v, ln) for _, _, v in args]
+                err(ln, no_func(e[1], args, argt))
+                return _builtin_type(e[1].upper(), argt)
+            try:
+                args = _order_args(e[1].upper(), args)
+            except STError as x:
+                err(ln, str(x))
             argt = [ty(v, ln) for _, _, v in args]
             return _builtin_type(e[1].upper(), argt)
         return None
+
+    def no_func(name, args, argt):
+        """找不到函式的訊息:先看是不是把變數 / 功能塊 / 列舉當成函式(只有檢查器知道宣告),其餘見 unknown_func。"""
+        d, msg = env.get(name.lower()), f"unknown function {name}"
+        fb = fb_of(d["type"]) if d else fb_of(name.upper() if name.upper() in FB_TYPES else name)
+        if fb is not None:
+            out = next(iter(fb.outputs_t), None)
+            if not d:
+                return (f"{msg}: {name} is a function block type; declare an instance (VAR fb1 : {name}; END_VAR), call it as its own "
+                        f"statement fb1(...);" + (f" and then read its output, e.g. fb1.{out}" if out else ""))
+            inst = d["name"] + ("[i]" if d.get("array") else "")
+            return (f"{msg}: {d['name']} is a function block instance ({d['type']}), which returns no value; call it as its own statement "
+                    f"{inst}(...);" + (f" and then read its output, e.g. {inst}.{out}" if out else ""))
+        if d:
+            return f"{msg}: {d['name']} is " + (f"an array; use square brackets: {d['name']}[i]" if d.get("array") else
+                                                f"a variable ({d['type']}), not a function")
+        a = args[0][2] if args else None
+        ed = edef(argt[0]) if argt else None
+        if ed is not None and "_TO_" in name.upper() and name.upper().rsplit("_TO_", 1)[1] in INT_RANGES:
+            return f"{msg}: there is no standard conversion for enumerations; " + enum_to_int(ed, a, None)
+        shown = expr_text(a) if a else None
+        return unknown_func(name, shown if shown and len(shown) <= 30 else None, argt[0] if argt else None,
+                            [f["name"] for f in ufn.values()])
 
     def struct_field(t, name, ln, _owner):
         sd = structs.get(t.lower())
@@ -832,10 +914,11 @@ def check(src, profile="iec", rack=None):
             if d and d.get("strlen") and len(e[1]) > d["strlen"]:
                 err(ln, f"string '{e[1]}' ({len(e[1])} chars) is longer than {target[1]} : STRING({d['strlen']}); "
                         "it will be truncated", "warning")
-        fits(tt, et, e, ln)
+        fits(tt, et, e, ln, dst=_txt(target))
 
-    def fits(tt, et, e, ln, what=""):
-        """值(型別 et、運算式 e)能不能放進型別 tt:指派、初值、FB / FUNCTION 引數共用。what:訊息前綴。"""
+    def fits(tt, et, e, ln, what="", dst=None, out=None):
+        """值(型別 et、運算式 e)能不能放進型別 tt:指派、初值、FB / FUNCTION 引數共用。what:訊息前綴;dst:指派目標的文字。
+        FB 輸出 `out => dst` 沒有運算式(e = None),以 out = (輸出名稱, 讀取它的運算式) 代替,只用於訊息。"""
         if tt is None or et is None or fb_of(tt) is not None or tt.lower() in structs:
             return
         if edef(tt) is not None:
@@ -843,7 +926,7 @@ def check(src, profile="iec", rack=None):
             return
         if edef(et) is not None:
             if _kind(tt) == "num":
-                enum_mix(et, tt, None, ln, "from-enum")
+                enum_mix(et, tt, out[1] if out else e, ln, "from-enum", dst, out and out[0])
             else:
                 err(ln, f"{what}type mismatch: {edef(et)['name']} assigned to {tt}")
             return
@@ -974,7 +1057,7 @@ def check(src, profile="iec", rack=None):
                     err(ln, f"output {name} of {fbname(d['type'])} is a STRUCT; assign it to a variable of type "
                             f"{structs[otypes[name.upper()].lower()]['name']}")
             else:
-                fits(ty(v, ln), otypes.get(name.upper()), None, ln, f"{fbname(d['type'])}.{name} => ")
+                fits(ty(v, ln), otypes.get(name.upper()), None, ln, f"{fbname(d['type'])}.{name} => ", expr_text(v), (name, ("member", tgt, name)))
             if op == "=>" or (name and name.upper() in getattr(fb, "inouts", ())):
                 const_guard(v, ln)
             if name and name.upper() not in (outs if op == "=>" else ins):

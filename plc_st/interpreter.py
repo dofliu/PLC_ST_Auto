@@ -1,4 +1,5 @@
 """Tree-walking ST interpreter with scan-cycle semantics and standard FBs."""
+import difflib
 import math
 import struct
 import re
@@ -739,6 +740,51 @@ def _build_conversions():
 
 for _k, _v in _build_conversions().items():
     FUNCS.setdefault(_k, _v)
+
+
+# 常見的「不是 IEC 函式」→ 改法(QA3);型別的別名 → IEC 型別
+_NOT_IEC = {"ROUND": "REAL_TO_INT / REAL_TO_DINT already round to the nearest integer", "MODULO": "use the operator: a MOD b",
+            "POW": "use EXPT(base, exponent)", "POWER": "use EXPT(base, exponent)", "CEILING": "use CEIL(x)", "CLAMP": "use LIMIT(min, x, max)",
+            "NORM_X": "it is a Siemens instruction; write the arithmetic: (x - min) / (max - min) with REAL values",
+            "SCALE_X": "it is a Siemens instruction; write the arithmetic: min + x * (max - min) with REAL values"}
+_TYPE_ALIAS = {"FLOAT": "REAL", "SINGLE": "REAL", "DOUBLE": "LREAL", "INTEGER": "INT", "LONG": "DINT", "BOOLEAN": "BOOL", "BIT": "BOOL",
+               "TIME_OF_DAY": "TOD", "DATE_AND_TIME": "DT"}
+
+
+def unknown_func(name, arg=None, argt=None, known=()):
+    """找不到函式的錯誤訊息,寫出可以照做的改法(QA3,ISS-20261227-03:原本只說 unknown function INT_TO_INT,LLM 連修 2 輪都沒改對)。
+    arg / argt:第一個引數的原始碼文字 / 型別(知道的話);known:使用者自訂函式名稱,一併比對相近的名稱。"""
+    up, msg = name.upper(), f"unknown function {name}"
+    x = arg or "x"
+    types = set(INT_RANGES) | SCALAR_TYPES
+    argt = argt if argt in types else None
+
+    def to(dst):  # 轉成 dst 要寫什麼
+        if argt == dst:
+            v = f"({arg})" if arg and " " in arg else arg
+            return (f"{arg} is already {dst}, so no conversion is needed; write {v} instead of {name}({arg})" if arg else
+                    f"the value is already {dst}, so no conversion is needed; write the value itself, without {name}(...)")
+        f = f"{argt}_TO_{dst}"
+        return f"write {f}({x})" if argt and f in FUNCS else None
+    if up in _NOT_IEC:
+        return f"{msg}: {_NOT_IEC[up]}"
+    if up in types:
+        return f"{msg}: {up} is a type, not a function; " + (to(up) or f"use a conversion named <FROM>_TO_{up}, e.g. {'REAL' if up != 'REAL' else 'INT'}_TO_{up}({x})")
+    src, sep, dst = up.partition("_TO_")
+    if sep:
+        s, d = _TYPE_ALIAS.get(src, src), _TYPE_ALIAS.get(dst, dst)
+        if d in types and s == d:
+            return f"{msg}: " + ((to(d) if argt else None) or f"a value that is already {d} needs no conversion; write the value itself, without {name}(...)")
+        if f"{s}_TO_{d}" in FUNCS:
+            return f"{msg}: write {s}_TO_{d}({x})"
+        if s in types and d in types:
+            return f"{msg}: there is no conversion from {s} to {d}"
+        if d in types and (to(d) or "").startswith("write "):
+            return f"{msg}: {to(d)}"
+        return f"{msg}: conversions are named <FROM>_TO_<TO> with IEC type names, e.g. INT_TO_REAL"
+    names = {**{f: f for f in FUNCS}, **{k.upper(): k for k in known}}
+    near = difflib.get_close_matches(up, names, 1, 0.8)
+    return msg + (f"; did you mean {names[near[0]]}?" if near else "")
 
 
 _FUNC_PARAMS = {"LIMIT": "MN IN MX", "SEL": "G IN0 IN1", "LEFT": "IN L", "RIGHT": "IN L", "MID": "IN L P", "LEN": "IN",
@@ -2040,7 +2086,7 @@ class VirtualPLC:
                 return self._shift(name, _order_args(name, e[2]))
             f = FUNCS.get(name)
             if not f:
-                raise STError(f"unknown function {e[1]}")
+                raise STError(unknown_func(e[1], known=self.ufuncs))
             vals = [self.eval(a[2]) for a in _order_args(name, e[2])]
             if name in ("TO_STRING", "TO_WSTRING", "ANY_TO_STRING") and len(vals) == 1:
                 t = self._etype(e[2][0][2])

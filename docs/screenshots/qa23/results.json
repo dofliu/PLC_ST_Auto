@@ -1,0 +1,67 @@
+[
+ {
+  "name": "QA23UI-01 40 MB 的檔案:寫出檔案大小、上限與做法,同一批的小檔照常加入",
+  "pass": true,
+  "detail": " 索引共 1 個片段 · 1 份沒有加入 — drive_manual.pdf:檔案太大(40.0 MB),上限 37 MB,請拆成幾個較小的檔案"
+ },
+ {
+  "name": "QA23UI-02 太大的檔案不會送到伺服器",
+  "pass": true,
+  "detail": "1"
+ },
+ {
+  "name": "QA23UI-03 需求檔同樣先擋下,需求欄不變",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "QA23UI-04 送出 60 MB:瀏覽器收到 413 與原因",
+  "pass": true,
+  "detail": "413 內容太大:60.0 MB,上限 50 MB。上傳的檔案傳送時會變大約三分之一,單一檔案請在 37 MB 以內,或拆成幾個較小的檔案"
+ },
+ {
+  "name": "QA23UI-05 INT_TO_INT:寫出不需要轉換、改成什麼",
+  "pass": true,
+  "detail": "warning line 5: safety: input level at %ID0 (REAL, bytes 0-3 in this profile) overlaps start_pb at %IX0.0: they share the same bits, so a change of one also changes the other; give level an address th"
+ },
+ {
+  "name": "QA23UI-06 列舉轉整數:寫出可以直接貼上的 CASE",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "QA23UI-07 輸入位址重疊:兩邊的位址、佔用的位元組、沒用到的位址",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "QA23UI-08 三項都照訊息改 → 0 錯 0 警告",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "QA23UI-09 情境不通過時,修正 prompt 同時寫出重疊的位址",
+  "pass": true,
+  "detail": "2"
+ },
+ {
+  "name": "QA23UI-10 時間軸的初稿同時顯示情境錯誤和位址重疊(原因)",
+  "pass": true,
+  "detail": "claude · claude-test 2 輪 · 共 321 ms tokens 輸入 1,600 / 輸出 600 ✔ 經 1 輪修正後通過 還原原本的程式(14 行) 初稿 ✘ 2 錯 · 1 警告 17 ms · 15 行 · 800 / 300 tokens 套用 scenario step #2: pump expected True but program produced False scenario step #4: pump expected True but program produced False ⚠ 1 項安全警告,和錯誤一起回饋 LLM line 5: saf"
+ },
+ {
+  "name": "QA23UI-11 一輪修正後通過,編輯器是修正後的程式",
+  "pass": true,
+  "detail": "claude · claude-test 2 輪 · 共 321 ms tokens 輸入 1,600 / 輸出 600 ✔ 經 1 輪修正後通過 還原原本的程式(14 行) 初稿 ✘ 2 錯 · 1 警告 17 ms · 15 行 · 800 / 300 tokens 套用 scenario step #2: pum"
+ },
+ {
+  "name": "QA23UI-12 手機寬度(390px)較長的訊息完整換行,沒有水平捲動",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "QA23UI-13 無 JS 例外",
+  "pass": true,
+  "detail": ""
+ }
+]
