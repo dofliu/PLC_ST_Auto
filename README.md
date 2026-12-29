@@ -22,12 +22,12 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-29)
+## 目前狀態(2026-12-30)
 **v1.0 功能完成,等待使用者確認發布(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
 2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17,2026-12-23 完成);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔、F2 完整功能測試與回歸 ✔,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
 - **完整功能測試報告**:[`docs/test_report_v1.0.md`](docs/test_report_v1.0.md) —— 功能驗收 88 個案例(附標註截圖)全部通過;探索性測試與發布前審查找到並修正 116 項缺陷(最後 12 項見 [`docs/test_report_F2f.md`](docs/test_report_F2f.md))。
 - **實際案例驗收**:[`docs/test_report_cases.md`](docs/test_report_cases.md) —— 五個全新案例(隧道通風、食品殺菌釜、冷凍庫、射出機取出手臂、食品廠廢水處理)由真實 LLM 從需求跑到匯出;`gemini-2.5-pro` 五題全過,其他模型寫錯的程式都被情境或保留情境擋下。`claude-sonnet-5-5` 五題都一次通過(2026-12-27 補測)。
-- 測試:單元測試 1980 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、57 套 UI E2E(Playwright)、
+- 測試:單元測試 2001 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、58 套 UI E2E(Playwright)、
   打包(wheel 安裝 + Docker),以及與開源編譯器 matiec 的逐掃描週期交叉驗證(`tools/build_matiec.sh`、`docs/differential_report.md`:96 支程式,87 支完全一致、9 支為已判定的已知差異或 matiec 自身缺陷)。
 - 標準函式庫:探測 112/112 項(100%,`docs/stdlib_coverage.md`)。實務工控題庫 30 題(`plc-st bench`):參考解皆通過點位表一致性、check、逐週期互鎖情境與 ≥ 3 種廠牌匯出。
 - LLM 評測 44 題(14 功能案例 + 30 題題庫,題庫為盲測):**claude-sonnet-5-5 106/132(80%,每題 3 次;題庫 73/90、安全不變式違反 0)**、claude-haiku-5-5 79/132(60%)
@@ -46,7 +46,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 | 功能 | 說明 | 指令列 | 手冊 |
 |---|---|---|---|
 | 需求輸入 | 文字、上傳 .txt / .md、點位表 CSV(即時預覽、錯誤列提示、轉成 VAR 宣告) | `plc-st tags` | [3](docs/user_manual.md#3-步驟一需求與點位表) |
-| LLM 產生 + 自動修正 | Gemini / OpenAI / Claude / Ollama(另有離線示範 `mock`);檢查或情境不通過時把錯誤回饋 LLM 修正,串流時間軸顯示每一輪 | `plc-st generate` | [5](docs/user_manual.md#5-步驟三產生-st) |
+| LLM 產生 + 自動修正 | Gemini / OpenAI / Claude / Ollama(另有離線示範 `mock`);檢查或情境不通過時把錯誤回饋 LLM 修正,串流時間軸顯示每一輪;服務忙碌(HTTP 429 / 5xx)自動重試 | `plc-st generate` | [5](docs/user_manual.md#5-步驟三產生-st) |
 | 平台規則、tokens 與費用(E5) | 依廠牌 Profile 把方言規則放進 prompt;時間軸顯示每輪 tokens 與估算費用 | `plc-st generate --profile --price` | [5.1](docs/user_manual.md#51-依廠牌-profile-的平台規則)、[5.2](docs/user_manual.md#52-token-用量與估算費用) |
 | 多 POU 工作區(E8) | 先逐一產生並驗證 FB(可附單元情境),再以已驗證 FB 的介面組裝主程式 | `plc-st workspace` / `merge` | [5.3](docs/user_manual.md#53-多-pou-工作區先逐一產生並驗證-fb再組裝主程式) |
 | RAG 文件庫(E9) | TF-IDF / 向量嵌入索引降低幻覺;範例廠內 SOP 一鍵載入 | `plc-st index` / `search` | [11](docs/user_manual.md#11-rag-文件庫) |
@@ -59,7 +59,7 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 | 情境測試 | 輸入序列 + 預期輸出 + 每個掃描週期都檢查的安全不變式 | `plc-st test` | [8](docs/user_manual.md#8-步驟六情境測試) |
 | CASE 狀態覆蓋率(E4) | 列出情境沒有走過的狀態;未達門檻時 exit 1(可放進 CI) | `plc-st test --require-coverage` | [8.4](docs/user_manual.md#84-case-狀態覆蓋率) |
 | 設備回授模型(E7) | 以延遲跟隨規則自動產生現場回授,步驟可停用規則注入設備故障 | `plc-st test`、`plc-st run --feedback` | [8.5](docs/user_manual.md#85-設備回授模型) |
-| 多廠牌匯出 | PLCopen XML(TC6 XSD 驗證)、Siemens SCL、Rockwell L5X、Mitsubishi GX Works3、Omron Sysmac、純 ST;各廠牌標籤表 | `plc-st export` | [9](docs/user_manual.md#9-步驟七匯出到各廠牌) |
+| 多廠牌匯出 | PLCopen XML(TC6 XSD 驗證)、Siemens SCL、Rockwell L5X、Mitsubishi GX Works3、Omron Sysmac、純 ST;各廠牌標籤表;匯出頁顯示目前程式的情境測試狀態(還沒測、過期、未通過時提醒,不阻擋) | `plc-st export` | [9](docs/user_manual.md#9-步驟七匯出到各廠牌) |
 | 現場假設檢核卡(E10) | 程式檔頭的接線假設變成匯出前逐項勾選的清單,匯出檔也帶著假設 | `plc-st assumptions` | [9.4](docs/user_manual.md#94-現場電氣--接線假設檢核卡匯出前確認) |
 | 控制規格(E13、E14) | 產生前先寫結構化規格(設定值、逾時、互鎖、接線極性、安全責任,每個數值有來源);完整度檢查、簽核,程式與規格一致(NC 停止鈕極性寫反 → error);互鎖轉成逐週期不變式、規格帶進 prompt 與程式檔頭 | `plc-st spec check`、`plc-st check --spec`、`plc-st generate --spec` | [6.4](docs/user_manual.md#64-控制規格檢查spec) |
 | AI 規格訪談(E15) | 從客戶需求文字開始:LLM 擬出單元拆解、I/O 估算 → 建議 S7-1200 機架、規格草稿與待確認問題;沒有引用來源的數值 / 極性 / 安全責任一律改回 TBD,回答後 `refine` 寫回 | `plc-st spec draft`、`plc-st spec refine` | [6.5](docs/user_manual.md#65-ai-規格訪談從客戶需求開始) |

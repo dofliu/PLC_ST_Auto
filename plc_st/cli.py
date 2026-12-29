@@ -11,7 +11,7 @@ import time
 
 from . import __version__
 from .checker import check
-from .llm import UsageMeter, get_provider, generate_checked
+from .llm import UsageMeter, get_provider, generate_checked, retry_text
 from .rag import DOC_EXT, TEXT_EXT, VectorStore
 from .coverage import summary_lines as coverage_lines
 from .feedback import FeedbackModel, rules_of
@@ -84,6 +84,13 @@ def run(args):
     return 0
 
 
+def _provider(a):
+    """--provider / --model / --base-url / --max-tokens → Provider;服務忙碌而自動重試(QA5)時在 stderr 說明在等什麼。"""
+    prov = get_provider(a.provider, model=a.model, base_url=a.base_url, max_tokens=a.max_tokens)
+    prov.on_retry = lambda i: i["wait_s"] and print(f"info: {retry_text(i)}", file=sys.stderr, flush=True)
+    return prov
+
+
 def gen(args):
     price = _price(args.price) if args.price else None  # 先驗證,格式錯誤時不呼叫 LLM
     req = args.requirement or ""
@@ -114,7 +121,7 @@ def gen(args):
         text = unit_tags_csv(unit)
         validate_tags(text)
         tags = tags_to_var_blocks(text)
-    prov = get_provider(args.provider, model=args.model, base_url=args.base_url, max_tokens=args.max_tokens)
+    prov = _provider(args)
     ctx = None
     if args.index:
         ctx = VectorStore.load(args.index).context(req, args.top_k)
@@ -294,8 +301,7 @@ def workspace_cmd(a):
         tags = tags_to_var_blocks(spec["tags_text"])
     price = _price(a.price) if a.price else None
     need_llm = any(isinstance(p, dict) and not p.get("code") for p in pous)
-    prov = (get_provider(a.provider, model=a.model, base_url=a.base_url, max_tokens=a.max_tokens)
-            if need_llm else None)
+    prov = _provider(a) if need_llm else None
     ctx = None
     if a.index:
         store = VectorStore.load(a.index)
@@ -744,7 +750,7 @@ def _spec_interview(a):
     from .spec import load_spec
     prov = None
     if a.provider:
-        prov = get_provider(a.provider, model=a.model, base_url=a.base_url, max_tokens=a.max_tokens)
+        prov = _provider(a)
     if a.spec_cmd == "draft":
         req = a.requirement
         if req.startswith("@"):

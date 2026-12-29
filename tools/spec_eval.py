@@ -10,14 +10,13 @@
   C 有規格 + 情境:同 B,修正迴圈另加「人補好預期輸出(expect)的情境」——就是驗收用的那一份。它回答的是「照建議流程走,3 輪內能不能修到全部通過」,
     不能和 A / B 比較泛化能力(模型看得到失敗的步驟)。
 A、B 用同一套驗收(都不給模型看):check 0 error、check --spec 0 error、驗收情境(有 expect)+ 規格互鎖全部通過。
-記錄第 0 輪與最終結果、修正輪數、tokens、失敗分類;API 暫時性錯誤(429 / 5xx / 逾時)重試並計數,仍失敗記為 ERROR,不會默默略過。
+記錄第 0 輪與最終結果、修正輪數、tokens、失敗分類;API 暫時性錯誤(429 / 5xx)由 plc_st.llm.with_retry 重試並計數(這裡最多 5 次),逾時與仍失敗記為 ERROR,不會默默略過。
 """
 import argparse
 import concurrent.futures as cf
 import json
 import math
 import os
-import re
 import sys
 import time
 
@@ -26,7 +25,7 @@ sys.path.insert(0, ROOT)
 
 from plc_st.checker import check  # noqa: E402
 from plc_st.lexer import STError  # noqa: E402
-from plc_st.llm import LLMError, UsageMeter, generate_checked, get_provider  # noqa: E402
+from plc_st.llm import UsageMeter, generate_checked, get_provider  # noqa: E402
 from plc_st.scenario import failures, run_scenario_full  # noqa: E402
 from plc_st.spec import analog_scales, check_program, load_spec, scale_expr, scale_text, unit_tags_csv  # noqa: E402
 from plc_st.spec_assets import merge_invariants, pou_check, prompt_section, scenario_skeleton  # noqa: E402
@@ -86,26 +85,6 @@ def facts(u, spec):
     return "\n".join(L)
 
 
-class Retry:
-    """provider 外包一層:暫時性 API 錯誤重試(指數退避),記錄次數。"""
-
-    def __init__(self, prov, tries=5):
-        self.prov, self.tries, self.retries = prov, tries, 0
-
-    def __getattr__(self, k):
-        return getattr(self.prov, k)
-
-    def complete(self, system, user):
-        for n in range(self.tries):
-            try:
-                return self.prov.complete(system, user)
-            except (LLMError, OSError) as e:
-                if n == self.tries - 1 or not re.search(r"\b(429|5\d\d)\b|timed? ?out|temporar|overload|reset", str(e), re.I):
-                    raise
-                self.retries += 1
-                time.sleep(3 * 2 ** n)
-
-
 def accept(case, code):
     """驗收(不給模型看)→ {"ok", "check", "spec", "scenario", "inv", "first"}:各類問題數與第一個問題。"""
     u, sp = case["unit"], case["spec"]
@@ -137,8 +116,9 @@ def accept(case, code):
 
 
 def run_one(case, cond, a, rep):
-    prov = Retry(get_provider(a.provider, model=a.model, max_tokens=a.max_tokens))
-    meter, rounds, t0 = UsageMeter(prov.prov), [], time.monotonic()
+    prov = get_provider(a.provider, model=a.model, max_tokens=a.max_tokens)
+    prov.max_retries = 5
+    meter, rounds, t0 = UsageMeter(prov), [], time.monotonic()
     u, sp, fb = case["unit"], case["spec"], case["kind"] == "fb"
     tags = "" if fb else tags_to_var_blocks(unit_tags_csv(u))
     req, spec_text, scen, extra = case["req"], None, None, None
@@ -159,7 +139,7 @@ def run_one(case, cond, a, rep):
     except Exception as e:  # noqa: BLE001 - 評測:任何失敗都要記錄,不可默默略過
         row.update(rounds=len(rounds), error=f"{type(e).__name__}: {e}"[:300])
     t = meter.totals()
-    row.update(seconds=round(time.monotonic() - t0, 1), calls=t["calls"], input_tokens=t["input_tokens"], output_tokens=t["output_tokens"], retries=prov.retries)
+    row.update(seconds=round(time.monotonic() - t0, 1), calls=t["calls"], input_tokens=t["input_tokens"], output_tokens=t["output_tokens"], retries=len(prov.retry_log))
     return row
 
 

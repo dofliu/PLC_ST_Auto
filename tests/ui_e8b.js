@@ -90,7 +90,7 @@ const stub = http.createServer((req, res) => {
   await shot('02_ws_done.png', pg, '#wsmerge');
   await pg.click('#wsmerge button[data-line="37"]');
   ok('E8BUI-08 點 POU 位置晶片跳到編輯器該行', (await pg.innerText('#curpos')).startsWith('行 37'), await pg.innerText('#curpos'));
-  await T('test'); await pg.click('#tstbtn'); await pg.waitForFunction("document.getElementById('st_tst').textContent.includes('情境')&&!document.getElementById('st_tst').textContent.includes('尚未')");
+  await T('test'); await pg.click('#tstbtn'); await pg.waitForFunction(() => /^(PASS|FAIL)/.test(document.getElementById('tstout').textContent), null, { timeout: 10000 }).catch(() => {});  // 工作區驗證後狀態列已是「通過」(QA4):要等這次執行的結果
   ok('E8BUI-09 「測試」頁用合併後的程式跑主程式整合情境:PASS 6/6、CASE 100%', (await pg.innerText('#st_tst')).includes('PASS 6/6') && (await pg.innerText('#st_tst')).includes('CASE 100%'), await pg.innerText('#st_tst'));
   await shot('05_ws_test_page.png');
   await T('exp'); await pg.waitForFunction("document.querySelectorAll('#expcards .xcard').length>3");

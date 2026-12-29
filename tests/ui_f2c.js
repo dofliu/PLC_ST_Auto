@@ -40,7 +40,7 @@ function stub() { const s = { log: [], reply: () => '' };
   await fresh('test'); const evil = '<img src=x onerror="window.__hit=1"><b id=evil>x</b>';
   await pg.evaluate(() => { document.getElementById('code').value = 'PROGRAM Main\nVAR_INPUT s : STRING(200); f : BOOL; END_VAR\nVAR_OUTPUT so : STRING(200); END_VAR\nso := s;\nEND_PROGRAM'; });
   await file('#scnfile', 'a.json', { steps: [{ name: evil, set: { s: evil }, ms: 100, expect: { so: evil + '!' }, observe: { so: [evil + '?'] } }], feedback: [{ name: evil, when: "so = 'never'", target: 'f', delay: '1s' }] });
-  await pg.click('#tstbtn'); await pg.waitForTimeout(500);
+  await pg.click('#tstbtn'); await pg.waitForFunction(() => /^(PASS|FAIL)/.test(document.getElementById('tstout').textContent), null, { timeout: 10000 }).catch(() => {});
   ok('F2UI-40 情境的步驟名稱、預期值、實際值含 HTML:以文字顯示,不會變成頁面元素(原本預期 / 實際值沒有跳脫,別人給的情境檔可以夾帶腳本)',
     await pg.evaluate(() => !document.getElementById('evil') && !window.__hit) && (await txt('#tstout')).includes('expected "<img src=x'), (await txt('#tstout')).slice(0, 120));
 

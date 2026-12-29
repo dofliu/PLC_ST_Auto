@@ -305,6 +305,9 @@ table.scn tr.rrow td{border-top:0}table.scn tr.main.pass td,table.scn tr.main.fa
 .vchips button.out{border-color:color-mix(in srgb,var(--ok) 50%,transparent);color:var(--ok)}
 .vchips button:hover{background:var(--ac-bg)}
 .expnote{margin:0 0 var(--sp-2);padding:8px 12px;border:1px solid color-mix(in srgb,var(--er) 35%,transparent);border-left-width:4px;border-radius:8px;background:var(--er-bg);color:var(--er)}
+.expnote.wn{border-color:color-mix(in srgb,var(--wn) 40%,transparent);background:var(--wn-bg);color:var(--wn)}
+.expnote.ok{border-color:color-mix(in srgb,var(--ok) 40%,transparent);background:var(--ok-bg);color:var(--ok)}
+.expnote .why{color:var(--fg);overflow-wrap:anywhere}.expnote .acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px}.expnote .acts .hint{margin:0}.expnote .acts button{margin:0;padding:3px 10px;font-size:var(--fs-sm)}
 .expgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:var(--sp-2)}
 .xcard{border:1px solid var(--bd);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);background:var(--surface-2);display:flex;flex-direction:column;gap:4px;min-width:0}
 .xcard.ok{border-left:4px solid var(--ok)}.xcard.no{border-left:4px solid var(--er)}
@@ -682,7 +685,7 @@ table.scn tr.trow td{background:color-mix(in srgb,var(--wn-bg) 60%,transparent);
 <div id="statusbar" role="status">
  <button class="pill" id="st_chk" onclick="openDrawer(true)">● 檢查:尚未執行</button>
  <button class="pill" id="st_run" onclick="tab('sim')">▶ 模擬:尚未執行</button>
- <button class="pill" id="st_tst" onclick="tab('test')">✔ 情境:尚未執行</button>
+ <button class="pill" id="st_tst" onclick="tab('test')">○ 情境:尚未執行</button>
  <button class="pill" id="st_llm" onclick="tab('set')">LLM:ollama</button>
 </div>
 <div id="app">
@@ -916,6 +919,7 @@ END_PROGRAM</textarea></div></div>
  <div class="card"><h2><svg class="ico"><use href="#i-exp"/></svg>匯出<span class="hint" style="font-weight:400">轉成各廠牌工程軟體可匯入的格式</span><button class="ghost" style="margin-left:auto" onclick="expRefresh()" title="重新檢查" aria-label="重新檢查匯出狀態"><svg class="ico"><use href="#i-reset"/></svg></button></h2>
   <div id="exprack" class="exprack" hidden aria-live="polite"></div>
   <div id="expnote" class="expnote" role="status" hidden></div>
+  <div id="expscn" class="expnote" role="status" hidden></div>
   <div id="expasm" class="asmbox none"></div>
   <div id="expcards" class="expgrid"><div class="empty">開啟此頁時自動檢查各格式是否可匯出</div></div>
   <div class="safenote" role="note" id="expsafe"><b>⚠ 非安全等級(Non-Safety-Rated)控制邏輯</b>:本工具產生的是一般控制程式,<b>不是</b>安全等級程式。急停與高風險保護必須實作在認證的安全 PLC / 安全繼電器(ISO 13849 / IEC 61508),主控程式中的安全條件只算功能層備援;上機前請由合格工程師逐行審查。</div>
@@ -1161,7 +1165,8 @@ async function genStream(body,sig,info,tl,onRound){const r=await fetch('/api/gen
  for(;;){const{value,done}=await rd.read();if(value)buf+=dec.decode(value,{stream:true});if(done)buf+=dec.decode();
   let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;const ev=JSON.parse(line);
    if(ev.type=='start'){Object.assign(info,ev);genLive(info,tl,true)}
-   else if(ev.type=='round'){tl.push(ev);if(onRound)onRound(ev);else{$('code').value=edBak.auto=ev.code;setMarks(ev.issues);drawerInfo(ev.issues);chkPill(ev.issues);{const h=$('chkout').hidden;show('chkout',issuesHtml(ev.issues));$('chkout').hidden=h}}genLive(info,tl,ev.more)}
+   else if(ev.type=='retry'){info.retry=ev;genLive(info,tl,true)}  // QA5:服務忙碌(429 / 5xx)自動重試;wait_s = 0 表示等完、已重送
+   else if(ev.type=='round'){tl.push(ev);info.retry=null;if(onRound)onRound(ev);else{$('code').value=edBak.auto=ev.code;setMarks(ev.issues);drawerInfo(ev.issues);chkPill(ev.issues);{const h=$('chkout').hidden;show('chkout',issuesHtml(ev.issues));$('chkout').hidden=h}}genLive(info,tl,ev.more)}
    else if(ev.type=='done'){ev.timeline=tl;fin=ev}
    else if(ev.type=='error'){const er=new Error(ev.error);er.usage=ev.usage;throw er}}
   if(done)break}
@@ -1203,7 +1208,7 @@ async function gen(){if(wsOn())return wsGen();if(genCtl||reqMissing())return;if(
  edKeep(); const info={provider:$('prov').value,model:$('model').value,max_rounds:+$('rounds').value},tl=[];genLive(info,tl,true);$('genout').hidden=true;
  const mm=scnMismatch(),mmv=mm?mm.slice(0,4).join(', ')+(mm.length>4?'…':''):'',mmNote=mm?`;已略過情境驗證:情境變數 ${mmv} 不在點位表也不在需求文字`:'';
  if(mm)toast(`「測試」頁情境用到的變數 ${mmv} 不在點位表也不在需求文字,看起來是別的程式的情境,本次略過情境驗證。請先到「測試」頁載入這個程式的情境`,'wn',7000);
- try{const body=genBody();if(mm)body.scenario='';let j=await genStream(body,genCtl.signal,info,tl);if(!j)j=await api('/api/generate',body);genFinish(j);$('genst').textContent+=mmNote}
+ try{const body=genBody();if(mm)body.scenario='';let j=await genStream(body,genCtl.signal,info,tl);if(!j)j=await api('/api/generate',body);genFinish(j);if(body.scenario)scnGen(body,j);$('genst').textContent+=mmNote}
  catch(e){if(e.name=='AbortError'){renderTL({...info,timeline:tl,stopped:true});$('genst').textContent=` 已停止(保留 ${tl.length} 輪,${tl.length?'編輯器為最後一輪程式碼':'未產生程式碼'})`;toast('已停止產生','wn')}
   else{renderTL({...info,timeline:tl,failed:true,usage:e.usage});$('genst').textContent='';const cut=/被截斷|truncated/.test(e.message);  // U1:回應被截斷 → 一鍵到設定頁調高上限
    show('genout',esc(e.message)+(cut?'\n<button class="s" type="button" id="gotomaxtok" onclick="tab(\'set\');$(\'maxtok\').focus()">調高「最大輸出 tokens」</button>':''),'er');toast(cut?'產生失敗:LLM 回應達到輸出上限被截斷,請到設定頁調高「最大輸出 tokens」':'產生失敗:'+e.message,'er',cut?8000:5000)}}
@@ -1293,17 +1298,21 @@ function tokHead(u){if(!u||!u.calls)return'';const pr=tokPrice();
 function tokRow(x){if(!x||!x.calls)return'';if(!x.reported)return' · tokens 未回報';const pr=tokPrice();
  return ` · ${x.input_tokens.toLocaleString()} / ${x.output_tokens.toLocaleString()} tokens${pr?' · '+tokCost(x,pr):''}`}
 let genJ=null;
+// QA5:自動重試 —— 等待中 / 已重送的說明,與每一輪、規格擬稿完成後的次數
+const retryTxt=x=>x.wait_s?`服務忙碌(HTTP ${x.status}),約 ${Math.round(x.wait_s)} 秒後自動重試(${x.attempt}/${x.max})`:`已重送(第 ${x.attempt} 次重試),等待 LLM 回應`;
+const retryWhy=a=>a.map((x,i)=>`第 ${i+1} 次:HTTP ${x.status},等 ${x.wait_s} 秒`).join('\n');
+const retryBadge=a=>a&&a.length?`<span class="badge" data-retries="${a.length}" title="服務忙碌,自動重試後成功。${esc(retryWhy(a))}">↻ 自動重試 ${a.length} 次</span>`:'';
 ['pricein','priceout'].forEach(id=>$(id).addEventListener('input',()=>{if(genJ)renderTL(...genJ)}));  // 改單價即時重算
 // U4:依 Profile 注入 prompt 的平台規則(滑過顯示全文)
 function rulesBadge(j){const r=j.platform_rules;if(!r||!r.length)return'';return `<span class="badge" id="tlrules" title="${esc(r.map(x=>'• '+x).join('\n')).replace(/"/g,'&quot;')}">${esc(j.profile||'')} 平台規則 ${r.length} 條</span>`}
 function renderTL(j,pend){genJ=[j,pend];genTL=j.timeline||[];const n=genTL.length,tot=genTL.reduce((a,t)=>a+t.ms,0),last=genTL[n-1];
- const pli=pend?`<li class="pend last" aria-busy="true"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${esc(pend)}</b><span class="hint">等待 LLM 回應</span></div></div></li>`:'';
+ const pli=pend?`<li class="pend last" aria-busy="true"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${esc(pend)}</b>${j.retry?`<span class="badge wn" id="tlretry" title="${esc(j.retry.error)}">↻ ${retryTxt(j.retry)}</span>`:'<span class="hint">等待 LLM 回應</span>'}</div></div></li>`:'';
  if(!n&&!pend&&!j.failed&&!j.stopped){$('gentl').innerHTML='';$('gendiff').hidden=true;return}  // 第一輪前就停止也保留「■ 已停止」標頭
  const fin=pend?`<span class="badge wn">⟳ 進行中</span>`:j.stopped?`<span class="badge wn">■ 已停止</span>`:j.failed?`<span class="badge no">✘ 產生失敗(${n?`第 ${n} 輪修正`:'初稿'}未完成)</span>`:j.verify&&n?(last.errors?`<span class="badge no">✘ 驗證未通過(${last.errors} 個錯誤)</span>`:'<span class="badge ok">✔ 驗證通過</span>'):!n?'':j.kept!=null?`<span class="badge wn" title="為了安全警告多修的一輪沒有通過檢查或情境,所以保留修正前已通過的版本">✔ 採用${j.kept?`第 ${j.kept} 輪修正`:'初稿'}(後面的改寫沒有通過)</span>`:last.errors?`<span class="badge no">✘ ${n-1} 輪修正後仍有 ${last.errors} 個錯誤</span>`:`<span class="badge ok">✔ ${n>1?`經 ${n-1} 輪修正後通過`:'初稿即通過'}</span>`;
  $('gentl').innerHTML=`<div class="tlhead">${j.pou?`<span class="badge in" id="tlpou">${esc(j.pou)}</span>`:''}<span class="badge">${esc(j.provider||'')}${j.model?' · '+esc(j.model):''}</span><span>${j.verify?'':n+' 輪 · '}共 ${tot} ms</span>${tokHead(tokSum(genTL,j.usage))}${rulesBadge(j)}${fin}${n&&!pend&&!j.pou?edBackBtn():''}</div><ol class="tl">`+genTL.map((t,k)=>{
   const st=t.errors?'er':t.warnings?'wn':'ok',errs=t.issues.filter(i=>i.severity=='error'),more=errs.length>3?`<div class="tlmsg">…另 ${errs.length-3} 個</div>`:'',
    fb=t.issues.filter(i=>i.feedback),fbh=fb.length?`<div class="tlmsg wn"><b>⚠ ${fb.length} 項安全警告${t.more?(t.errors?',和錯誤一起回饋 LLM':',已回饋 LLM 多修一輪'):',請人工確認'}</b></div>`+fb.slice(0,3).map(i=>`<div class="tlmsg wn">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+(fb.length>3?`<div class="tlmsg wn">…另 ${fb.length-3} 項</div>`:''):'';  // QA1:永遠是 FALSE 的變數 / 分支;QA3:位址重疊常常就是情境不通過的原因,有錯誤時也要顯示
-  return `<li class="${st}${k==n-1&&!pend?' last':''}" data-k="${k}"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${t.label||(t.round?'第 '+t.round+' 輪修正':'初稿')}</b><span class="badge ${t.errors?'no':t.warnings?'wn':'ok'}">${t.errors?'✘ '+t.errors+' 錯':'✔ 通過'}${t.warnings?' · '+t.warnings+' 警告':''}</span><span class="hint">${t.ms} ms · ${t.code.split('\n').filter(Boolean).length} 行${tokRow(t.usage)}</span><span class="tlact">${k?`<button type="button" class="ghost" onclick="tlDiff(${k})" title="與上一輪比較">差異</button>`:''}<button type="button" class="ghost" onclick="tlApply(${k})" title="把這一輪的程式碼放進編輯器">套用</button></span></div>`
+  return `<li class="${st}${k==n-1&&!pend?' last':''}" data-k="${k}"><span class="dot"></span><div class="tlbody"><div class="tlrow"><b>${t.label||(t.round?'第 '+t.round+' 輪修正':'初稿')}</b><span class="badge ${t.errors?'no':t.warnings?'wn':'ok'}">${t.errors?'✘ '+t.errors+' 錯':'✔ 通過'}${t.warnings?' · '+t.warnings+' 警告':''}</span>${retryBadge(t.retries)}<span class="hint">${t.ms} ms · ${t.code.split('\n').filter(Boolean).length} 行${tokRow(t.usage)}</span><span class="tlact">${k?`<button type="button" class="ghost" onclick="tlDiff(${k})" title="與上一輪比較">差異</button>`:''}<button type="button" class="ghost" onclick="tlApply(${k})" title="把這一輪的程式碼放進編輯器">套用</button></span></div>`
    +errs.slice(0,3).map(i=>`<div class="tlmsg">${i.line?'line '+i.line+': ':''}${esc(i.msg)}</div>`).join('')+more+fbh+'</div></li>'}).join('')+pli+'</ol>';
  if(n>1)tlDiff(n-1);else $('gendiff').hidden=true}
 function lineDiff(a,b){const A=a.replace(/\n$/,'').split('\n'),B=b.replace(/\n$/,'').split('\n'),n=A.length,m=B.length;
@@ -1555,7 +1564,48 @@ function wvFit(){if(!lastWave)return;wv.i0=0;wv.span=lastWave.rows.length;wv.fol
  c.addEventListener('click',e=>{if(wv.dragged)return;const l=wvLane(e);if(l)wsigTogglePin(l.nm)});
  if(window.ResizeObserver)new ResizeObserver(()=>{if(lastWave&&!$('wavebox').hidden)draw(lastWave)}).observe($('wavebox'))})();
 // ---- UI6 情境表格編輯器:表格 ⇄ JSON(#scn 永遠是最新 JSON,執行/產生都讀它) ----
-const scn={mode:'table',rows:[],extra:{},focus:null,res:null};
+const scn={mode:'table',rows:[],extra:{},focus:null,res:null,last:null};
+// QA4:目前的程式對情境測試的狀態(狀態列與「匯出」頁提醒共用)。scn.last = 最近一次結果
+// {st:'ok'|'empty'|'fail'|'err', key:測試當時的程式 / 情境 / Profile / 機架, pill:[文字, 類別], out:結果顯示在測試頁, n, msg, info}。
+// 過期以內容比對,不是「有沒有動過」:改回原樣仍然有效;載入另一份情境、刪除步驟、換 Profile 都會過期
+const SCN_PART={code:'程式',scn:'情境',prof:'廠牌 Profile',rack:'機架組態'},SCN_WARN={none:'還沒有情境測試結果',stale:'情境測試結果已過期',fail:'情境測試未通過',err:'情境無法執行',empty:'情境沒有檢查任何輸出'};
+const scnParse=t=>{try{const j=JSON.parse(t);return j&&Array.isArray(j.steps)?j:null}catch(e){return null}};
+const scnOwn=j=>j&&typeof j.profile=='string'&&j.profile||'';  // 情境檔自己指定的 profile 優先(同 tst)
+function scnKey(){const t=$('scn').value,j=scnParse(t),full=o=>o&&typeof o=='object'&&Object.keys(o).length,
+  sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v=='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort(v[k])])):v,
+  // 表格 ⇄ JSON 會補上預設值(scan_ms 10、空的 expect、cycles 1)、調整欄位順序:意思相同就不算改過
+  norm=s=>{const o={...s};['set','expect'].forEach(k=>{if(!full(o[k]))delete o[k]});if(o.name==='')delete o.name;if(o.ms==null&&o.cycles==null)o.cycles=1;return o};
+ const eng=v=>v&&typeof v=='object'||/^(wire_break|open_wire|overflow|underflow|斷線|上溢|下溢)$/i.test(v),  // 機架只影響類比寫法(工程值、斷線):步驟的 set / expect、設備回授的值
+  an=j&&(j.steps.some(s=>s&&['set','expect'].some(k=>Object.values(s[k]||{}).some(eng)))||(Array.isArray(j.feedback)?j.feedback:[]).some(r=>r&&(eng(r.value)||eng(r.off_value))));
+ return{code:$('code').value,scn:j?JSON.stringify(sort({scan_ms:10,...j,steps:j.steps.map(norm)})):t,prof:scnOwn(j)||$('profile').value,rack:an&&rk.cfg?JSON.stringify(rk.cfg):''}}
+function scnNow(){const r=scn.last;if(!r)return{st:'none'};const k=scnKey(),ch=Object.keys(SCN_PART).filter(x=>k[x]!==r.key[x]);return ch.length?{...r,st:'stale',was:r.st,ch:ch.map(x=>SCN_PART[x])}:r}
+function scnSync(){const s=scnNow(),old=s.st=='stale';
+ if(scn.last&&old!==scn.stale){scn.stale=old;$('tstout').classList.toggle('stale',old&&scn.last.out);pill('st_tst',...(old?['⚠ 情境結果已過期,請重跑','wn']:scn.last.pill))}
+ expScn(s)}
+function scnSet(r){scn.last=r;scn.stale=null;scnSync()}
+// 有沒有真的檢查到東西:預期值、observe、不變式都沒有的情境一定「通過」;不變式只在有掃描週期時檢查(沒有步驟、等待 0 → 一次都沒檢查)
+function scnInfo(j,cv){const L=j?j.steps.filter(Boolean):[],has=o=>o&&Object.keys(o).length>0,iv=j&&Array.isArray(j.invariants)?j.invariants.length:0,scans=s=>s.ms!=null?s.ms>0:(s.cycles??1)>0,todo=L.filter(s=>s.todo).length;
+ return{checks:L.some(s=>has(s.expect)||has(s.observe)||scans(s)&&(iv>0||has(s.invariants))),info:`${L.length} 步`+(iv?` · ${iv} 條不變式`:'')+(cv&&cv.total?` · CASE ${cv.percent}%`+(cv.covered<cv.total?`(${cv.total-cv.covered} 個狀態沒走過)`:''):'')+(todo?` · ${todo} 步標示「待補」`:'')}}
+const scnFail=f=>f.cycle!=null?`步驟「${f.step}」違反 ${f.var.replace(/^⚠ /,'')}(第 ${f.cycle} 週期)`:`步驟「${f.step}」的 ${f.var} 預期 ${scV(f.expected)},實際 ${f.actual_text??scV(f.actual)}`;
+// 產生 / 工作區驗證時,伺服器已用同一份情境跑過同一支程式 → 結果直接採用,不必再按一次。條件不完全相同就不採用
+function scnTake(text,prof,code,r){const j=scnParse(text);if(!j||$('code').value!==code||$('profile').value!==prof||scnOwn(j)&&scnOwn(j)!=prof)return;
+ const now=$('scn').value;if(now!==text&&JSON.stringify(scnParse(now))!==JSON.stringify(j))return;const key=scnKey();if(key.rack)return;
+ const x=scnInfo(j,r.coverage),st=r.err?'err':r.n?'fail':x.checks?'ok':'empty',txt=r.err?'✘ 情境無法執行':r.n?`✘ 情境未通過 ${r.n} 項`:st=='empty'?'⚠ 情境沒有檢查輸出':'✔ 情境通過',cl=r.err||r.n?'er':st=='empty'?'wn':'ok';
+ scn.res=null;scn.fbres=null;scnRender();covRender(null);show('tstout',`${txt.slice(0,1)} ${esc(r.by)}已用這份情境測試:${r.err?'無法執行':r.n?`${r.n} 項不符`:'通過'}(${x.info})${r.msg?`\n${esc(r.msg)}`:''}\n按「執行情境」可看每一步的結果`,cl);
+ scnSet({st,key,out:true,n:r.n,msg:r.msg,info:`${x.info} · ${r.by}測試`,pill:[`${txt}(${r.by})`,cl]})}
+function scnGen(body,j){const er=j.issues.filter(i=>i.severity=='error'),sf=er.filter(i=>/^scenario (step|could not run)/.test(i.msg)),err=sf.some(i=>/^scenario could/.test(i.msg));
+ if(er.length&&!sf.length)return;  // 靜態檢查就沒過 → 情境沒有執行到
+ const tidy=m=>m.replace(/^scenario could not run: /,'').replace(/^scenario step (.*?): (.*) expected (.*) but program produced (.*)$/,'步驟「$1」的 $2 預期 $3,實際 $4').replace(/的 ⚠ (.*) 預期 True,實際 False$/,'違反 $1').replace(/\bTrue\b/g,'TRUE').replace(/\bFalse\b/g,'FALSE');
+ scnTake(body.scenario,body.profile,j.code,{by:'產生時',n:err?0:sf.length,err,msg:sf.length?tidy(sf[0].msg):''})}
+function expScn(s){const b=$('expscn'),st=s.st;if(!$('code').value.trim()){b.hidden=true;return}
+ const note='<span class="hint">提醒,不阻擋匯出</span>',go='<button type="button" class="s" onclick="tab(\'test\')">看「測試」頁</button>',run='<button type="button" class="s" data-scnrun onclick="tst()">執行情境</button>';
+ const h={none:()=>`<b>⚠ 目前的程式還沒有情境測試結果</b><div class="why">可以匯出不代表動作正確:靜態檢查看不出啟動、停止、互鎖和延遲對不對,請用情境確認。</div>`,
+  stale:()=>`<b>⚠ 情境測試結果已過期</b><div class="why">上次${{ok:'通過',empty:'執行',fail:'未通過',err:'無法執行'}[s.was]}之後改過${s.ch.join('、')},那次的結果不適用現在的程式。</div>`,
+  fail:()=>`<b>✘ 情境測試未通過:${s.n} 項不符</b><div class="why">第一項:${esc(s.msg)}。匯出的程式動作和情境不一致,上機前請先修正。</div>`,
+  err:()=>`<b>✘ 情境無法執行,動作沒有測到</b><div class="why">${esc(s.msg)}${/unknown variable/.test(s.msg)?'。「測試」頁的情境可能是別的程式的,請載入這支程式的情境。':''}</div>`,
+  empty:()=>`<b>⚠ 情境跑完了,但沒有檢查任何輸出</b><div class="why">沒有步驟填「預期」,也沒有不變式真的檢查到,所以一定會通過(${esc(s.info)})。</div>`,
+  ok:()=>`<b>✔ 情境測試通過</b> <span class="why">${esc(s.info)}</span>`}[st]()+(st=='ok'?'':`<div class="acts">${st=='none'||st=='stale'?run:''}${go}${note}</div>`);
+ b.hidden=false;b.className='expnote '+(st=='ok'?'ok':st=='fail'||st=='err'?'er':'wn');b.dataset.st=st;if(scn.expH!==h){scn.expH=h;b.innerHTML=h}}
 const scV=v=>v===true?'TRUE':v===false?'FALSE':typeof v=='string'?(/['";\\\n\r]/.test(v)?JSON.stringify(v):`'${v}'`):JSON.stringify(v);
 const fmtMap=o=>Object.entries(o||{}).map(([k,v])=>`${k}=${scV(v)}`).join('; ');
 function parseV(t){t=t.trim();if(t==='null')return null;if(/^(".*"|\[.*\])$/s.test(t))try{return JSON.parse(t)}catch(e){}
@@ -1576,7 +1626,7 @@ function scnFromJson(quiet){let j;try{j=JSON.parse($('scn').value)}catch(e){if(!
  const{steps,scan_ms,...extra}=j;scn.extra=extra;{const iv=Array.isArray(extra.invariants)?extra.invariants:[],e=$('scninv');e.hidden=!iv.length;
  e.textContent=`🛡 全域不變式 ${iv.length} 條(每個掃描週期檢查)`;e.title=iv.map(x=>typeof x=='string'?x:(x.name?x.name+':':'')+x.expr).join('\n')}$('scnscan').value=scan_ms??10;
  scn.rows=steps.map(st=>{const{name,set,expect,ms,cycles,...rest}=st||{};return{name:name??'',set:fmtMap(set),expect:fmtMap(expect),
-  unit:ms!=null?'ms':'cyc',n:ms??cycles??1,rest}});scn.res=null;scn.fbres=null;scnRender();fbSimInfo();memScn();return true}
+  unit:ms!=null?'ms':'cyc',n:ms??cycles??1,rest}});scn.res=null;scn.fbres=null;scnRender();fbSimInfo();memScn();scnSync();return true}
 function scnToJson(){const steps=[];let bad=0;scn.rows.forEach(r=>{const st={};if(r.name!=='')st.name=r.name;const o={};
  for(const f of['set','expect'])try{o[f]=parseMap(r[f]);r[f+'Err']=''}catch(e){r[f+'Err']=e.message;bad++}
  const n=Number(r.n),ok=String(r.n).trim()!==''&&Number.isFinite(n)&&n>=0&&(r.unit=='ms'||Number.isInteger(n));r.nErr=ok?'':(r.unit=='ms'?'等待時間必須是 ≥ 0 的數字':'週期數必須是 ≥ 0 的整數');if(!ok)bad++;
@@ -1584,7 +1634,7 @@ function scnToJson(){const steps=[];let bad=0;scn.rows.forEach(r=>{const st={};i
  const sm=Number($('scnscan').value),smOk=Number.isInteger(sm)&&sm>0;$('scnscan').classList.toggle('bad',!smOk);if(!smOk)bad++;if(bad)return bad;// 有錯:#scn 保留上一份正確內容
  const one=v=>JSON.stringify(v,null,1).replace(/\n\s*/g,' '),head=one({...scn.extra,scan_ms:sm}).slice(1,-2);
  $('scn').value=`{${head}, "steps": [\n`+steps.map(x=>' '+one(x)).join(',\n')+'\n]}';
- fbSimInfo();memScn();if(scn.ran&&$('scn').value!==scn.ran)scnStale();return bad}
+ fbSimInfo();memScn();scnSync();return bad}
 // E7 設備回授規則編輯(表格模式):資料在 scn.extra.feedback,編輯後同步回 JSON
 const FB_DUR=/^\s*(\d+|\d+(\.\d+)?\s*(ms|s|sec|min|m|h|d)|(L?T|L?TIME)#\S+)\s*$/i;
 function fbRender(){const R=Array.isArray(scn.extra.feedback)?scn.extra.feedback:[],res=scn.fbres||[];$('fbn').textContent=`${R.length} 條`;
@@ -1636,7 +1686,7 @@ function scnBad(){if(scn.mode!='table')return false;const bad=scnToJson();if(!ba
 function scnMode(m,raw){if(m==scn.mode)return;if(m=='table'&&!scnFromJson())return;if(m=='json'&&!raw&&scnBad())return;scn.mode=m;
  $('scnview_t').hidden=m!='table';$('scnview_j').hidden=m!='json';
  for(const[id,on]of[['scnmode_t',m=='table'],['scnmode_j',m=='json']]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-selected',on)}}
-$('scn').addEventListener('input',()=>{const j=(()=>{try{return JSON.parse($('scn').value)}catch(e){}})();if(j&&(j.scan_ms==null||Number.isInteger(j.scan_ms)&&j.scan_ms>0))$('scnscan').value=j.scan_ms??10;fbSimInfo();memScn()});
+$('scn').addEventListener('input',()=>{const j=(()=>{try{return JSON.parse($('scn').value)}catch(e){}})();if(j&&(j.scan_ms==null||Number.isInteger(j.scan_ms)&&j.scan_ms>0))$('scnscan').value=j.scan_ms??10;fbSimInfo();memScn();scnSync()});
 $('scnfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('scn').value=await fileText(f)}catch(er){toast(er.message,'er',6000);return}finally{e.target.value=''}if(scnFromJson())toast('已載入 '+f.name,'info');else{scnMode('json',true);memScn()}};
 // 變數晶片:由程式 VAR_INPUT / VAR_OUTPUT 擷取,點一下插入到最後聚焦的「設定/預期」欄
 function varsOf(code){const src=code.replace(/\(\*[\s\S]*?\*\)|\/\/[^\n]*/g,''),out=[],re=/\b(VAR_INPUT|VAR_OUTPUT|VAR_IN_OUT|VAR)\b([\s\S]*?)\bEND_VAR\b/gi;let m;
@@ -1661,24 +1711,25 @@ function covRender(c){const box=$('tstcov');if(!c){box.hidden=true;box.innerHTML
 async function tst(){if(scnBad())return;if(scn.mode=='json')try{if(!Array.isArray(JSON.parse($('scn').value).steps))throw new Error('需要 steps 陣列');scnFromJson(true)}catch(e){toast('情境 JSON 格式錯誤:'+e.message,'er',5000);return}
  // 情境檔自己指定 profile 時以它為準(和指令列 plc-st test 相同),不用上方選單的
  const own=()=>{try{const v=JSON.parse($('scn').value).profile;return typeof v=='string'&&v?v:''}catch(e){return ''}},sel=$('profile').value;
- const sig=()=>JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:own()||$('profile').value,rack:rk.cfg||undefined}),sig0=sig(),ran=$('scn').value;
+ const sig=()=>JSON.stringify({code:$('code').value,scenario:$('scn').value,profile:own()||$('profile').value,rack:rk.cfg||undefined}),sig0=sig(),key=scnKey(),inf=scnInfo(scnParse($('scn').value));let got=false;
  const done=busy();try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:sig0}),j=await r.json();
- if(sig()!=sig0){scn.res=null;scn.fbres=null;scnRender();covRender(null);show('tstout','執行期間程式或情境已修改,這次結果不適用,請再執行一次','wn');pill('st_tst','⚠ 情境待重跑','wn');return}
- scn.stale=false;$('tstout').classList.remove('stale');scn.ran=ran;
- if(!r.ok){scn.res=null;scn.fbres=null;covRender(null);if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();throw new Error(j.error||r.status)}
+ if(sig()!=sig0){scn.res=null;scn.fbres=null;scnRender();covRender(null);show('tstout','執行期間程式或情境已修改,這次結果不適用,請再執行一次','wn');pill('st_tst','⚠ 情境待重跑','wn');scnSet(null);return}
+ got=true;
+ if(!r.ok){scn.res=null;scn.fbres=null;covRender(null);if(j.step!=null){scn.res=[];scn.res[j.step]={err:j.error.replace(/^STError: /,'')}}scnRender();scnSet({st:'err',key,out:true,msg:String(j.error||r.status).replace(/^STError: /,''),pill:['✘ 情境錯誤','er']});throw new Error(j.error||r.status)}
  scn.res=j.steps;scn.fbres=j.feedback;scnRender();covRender(j.coverage);const nchk=j.steps.reduce((a,s)=>a+s.checks.length,0),nok=j.steps.filter(s=>s.passed).length,cv=j.coverage,cvp=cv&&cv.total?` · CASE ${cv.percent}%`:'',cvlow=cv&&cv.total&&cv.covered<cv.total;
  const fbl=j.feedback&&j.feedback.length?`\n🔌 設備回授 ${j.feedback.length} 條規則 · 觸發 ${j.feedback.reduce((a,x)=>a+x.fires,0)} 次(`+j.feedback.map(x=>`${x.name} ${x.fires}`).join('、')+')':'';
  const ff=j.fast_forward,tEnd=j.steps.length?j.steps[j.steps.length-1].t_ms:0,ffl=fbl+(ff&&ff.cycles>=10000?`\n⏩ 長時程:模擬 ${fmtDur(tEnd)}(${ff.cycles.toLocaleString()} 個掃描週期`+(ff.enabled?`,快轉跳過 ${ff.skipped.toLocaleString()} 個,結果與逐週期相同)`:',逐週期執行)'):'')+(own()&&own()!=sel?`\nℹ Profile 依情境檔指定:${own()}(上方選單為 ${sel})`:'');
  show('tstout',(j.passed?`PASS · ${nok}/${j.steps.length} 步驟 · ${nchk} 項檢查`:j.failures.map(f=>f.cycle!=null?`FAIL step ${esc(f.step)}: ${esc(f.var)} 違反 @第 ${f.cycle} 週期`:`FAIL step ${esc(f.step)}: ${esc(f.var)} expected ${esc(JSON.stringify(f.expected))} got ${esc(JSON.stringify(f.actual_text??f.actual))}`).join('\n'))+esc(ffl),j.passed?'ok':'er');
- pill('st_tst',j.passed?`✔ 情境 PASS ${nok}/${j.steps.length}${cvp}`:`✘ 情境 FAIL ${j.failures.length}${cvp}`,j.passed?(cvlow?'wn':'ok'):'er');
+ scnSet({st:!j.passed?'fail':inf.checks?'ok':'empty',key,out:true,n:j.failures.length,msg:j.passed?'':scnFail(j.failures[0]),info:scnInfo(scnParse($('scn').value),cv).info,
+  pill:[j.passed?`✔ 情境 PASS ${nok}/${j.steps.length}${cvp}`:`✘ 情境 FAIL ${j.failures.length}${cvp}`,j.passed?(cvlow||!inf.checks?'wn':'ok'):'er']});
  toast(j.passed?(cvlow?`情境測試全部通過 · ⚠ ${cv.total-cv.covered} 個 CASE 狀態未覆蓋`:'情境測試全部通過'):`情境測試失敗 ${j.failures.length} 項`,j.passed?(cvlow?'wn':'ok'):'er')}
- catch(e){show('tstout',esc(e.message),'er');covRender(null);pill('st_tst','✘ 情境錯誤','er');toast(e.message,'er')}finally{done()}}
-function scnStale(){if(!scn.res||scn.stale)return;scn.stale=true;$('tstout').classList.add('stale');pill('st_tst','⚠ 情境結果已過期,請重跑','wn')}
-{const v=$('keepcode').checked&&mem.get('scn',null);if(typeof v=='string'&&v.trim())$('scn').value=v;if(!scnFromJson(true))scnMode('json',true)}scnVars();['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{scnStale();clearTimeout(scn.vt);scn.vt=setTimeout(scnVars,500)}));
+ catch(e){show('tstout',esc(e.message),'er');covRender(null);if(!got)scnSet(null);pill('st_tst','✘ 情境錯誤','er');toast(e.message,'er')}finally{done()}}
+$('profile').addEventListener('change',()=>scnSync());
+{const v=$('keepcode').checked&&mem.get('scn',null);if(typeof v=='string'&&v.trim())$('scn').value=v;if(!scnFromJson(true))scnMode('json',true)}scnVars();['input','codeset'].forEach(t=>ed.ta.addEventListener(t,()=>{scnSync();clearTimeout(scn.vt);scn.vt=setTimeout(scnVars,500)}));
 
 // ---- UI6 匯出卡片:每個格式是否可匯出 / 不支援原因 / 方言警告,一鍵下載或預覽 ----
 const xp={seq:0,timer:0,pv:null};
-async function expRefresh(){const seq=++xp.seq,code=$('code').value;
+async function expRefresh(){const seq=++xp.seq,code=$('code').value;scnSync();
  if(!code.trim()){$('expnote').hidden=true;$('exppvbox').hidden=true;xp.pv=null;$('expcards').innerHTML='<div class="empty">編輯器沒有程式:請先貼上、上傳或產生 ST 程式</div>';return}try{const j=await api('/api/export/status',{code,rack:rk.cfg||undefined,profile:$('profile').value});if(seq!=xp.seq)return;
  expRackRender(j.rack);
  $('expnote').hidden=!j.check_errors;$('expnote').innerHTML=j.check_errors?`✘ 靜態檢查有 <b>${j.check_errors}</b> 個錯誤:匯出檔到廠牌軟體也無法編譯,請先修正 <button type="button" class="ghost" onclick="chk()">看問題</button>`:'';
@@ -1693,7 +1744,8 @@ async function expRefresh(){const seq=++xp.seq,code=$('code').value;
  asmXcards()}
  catch(e){if(seq==xp.seq)$('expcards').innerHTML=`<div class="empty er">${esc(e.message)}</div>`}}
 async function exp(f){const done=busy();try{const j=await api('/api/export',{code:$('code').value,format:f});const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([j.text],{type:'text/plain'}));a.download='program.'+j.ext;a.click();toast('已匯出 '+a.download+'('+j.text.length+' 字元)','ok');
- await asmRefresh();const left=asmLeft();if(left)toast(`尚有 ${left} 項現場電氣 / 接線假設未確認 — 匯入實機前請逐項確認(「匯出」頁上方檢核卡)`,'wn',6000)}catch(e){show('chkout',esc(e.message),'er');toast('匯出失敗:'+e.message,'er')}finally{done()}}
+ await asmRefresh();const left=asmLeft(),s=scnNow(),w=[SCN_WARN[s.st]?SCN_WARN[s.st]+(s.n&&s.st=='fail'?`(${s.n} 項不符)`:''):'',left?`尚有 ${left} 項現場電氣 / 接線假設未確認 — 匯入實機前請逐項確認(「匯出」頁上方檢核卡)`:''].filter(Boolean);
+ if(w.length)toast('上機前提醒:'+w.join(';'),'wn',7000)}catch(e){show('chkout',esc(e.message),'er');toast('匯出失敗:'+e.message,'er')}finally{done()}}
 const PV_MAX=5000; // E3b:SCL 的 PROGRAM 轉成 FB + 背景 DB + OB 後,OB 在檔尾,預覽要看得到(F2:原本上限 400 行,地熱範例 464 行看不到)
 async function expPreview(f){xp.pv=f;try{const j=await api('/api/export',{code:$('code').value,format:f}),ls=j.text.split('\n');
  $('exppvbox').hidden=false;$('exppvt').textContent=`預覽 program.${j.ext}(${ls.length} 行${ls.length>PV_MAX?`,顯示前 ${PV_MAX} 行`:''})`;$('exppv').textContent=ls.slice(0,PV_MAX).join('\n');
@@ -1945,6 +1997,8 @@ async function wsMerge(auto){if(genCtl&&auto!==true){toast('產生中,請先停�
    // 「測試」頁的情境是使用者自己載入或改過的(不是預設內容,也不是上次合併放進去的)→ 不直接取代
    if(put&&cur.trim()&&cur!=$('scn').defaultValue&&J(cur)!=ws.scnPut&&(auto===true||!confirm(`會取代「測試」頁目前的情境(改成 ${prog.name} 的整合情境),確定?\n取消:只合併程式,保留目前的情境`))){put=false;note=`「測試」頁的情境不是這個工作區的,已保留(要換成 ${prog.name} 的整合情境請按「合併並放進編輯器」)`}
    if(put){$('scn').value=prog.scn;if(!scnFromJson(true))scnMode('json',true);$('scn').dispatchEvent(new Event('input'))}if(J($('scn').value)==J(prog.scn))ws.scnPut=J(prog.scn)}
+  {const v=prog&&prog.res&&prog.res.scenario;  // 整合情境在驗證主程式時已跑過同一支合併程式
+   if(v&&!j.issues.some(i=>i.severity=='error')&&ws.pous.every(p=>p.st=='ok'||p===prog&&p.st=='fail'))scnTake(prog.scn,$('profile').value,j.code,{by:'工作區驗證時',n:v.failures.length,coverage:v.coverage,msg:v.passed?'':scnFail(v.failures[0])})}
   ws.merged={sig:wsSig(),lines:j.code.replace(/\n$/,'').split('\n').length,pous:j.pous,issues:j.issues,unverified:ws.pous.filter(p=>p.st!='ok').map(p=>p.name),note};
   wsMergeRender();const ne=j.issues.filter(i=>i.severity=='error').length;if(j.spec&&!ne&&!ws.merged.unverified.length)spGenDone(j.spec.hash);
   if(auto!==true)toast(`已合併 ${ws.merged.lines} 行放進編輯器${ne?`(check ${ne} 個錯誤)`:''}${note?';'+note:''}`,ne?'wn':'ok',5000);
@@ -2316,7 +2370,7 @@ function tagRackUI(){const w=$('tagrackw'),has=!!rk.cfg;w.hidden=!has;if(!has)re
 function tagRackSt(r){if(!r)return'';if(!r.applied)return`<div id="tagrackst">🧩 機架只套用 TIA 標籤表:位址維持點位表</div>`;
  const p=[`配置 ${r.assigned.length} 點`,`類比 ${r.analog.length} 點附量程`];if(r.memory.length)p.push(`${r.memory.length} 點暫放 %M`);if(r.issues.length)p.push(`交叉檢查 ${r.issues.length} 個警告`);
  return`<div id="tagrackst">🧩 位址依機架(${esc(r.cpu)}${r.modules?' + '+r.modules+' 個模組':''}):${p.join('、')}</div>`}
-function rackChanged(){tagRackUI();if($('tab_exp').matches('.on,.on2'))expRefresh()}
+function rackChanged(){tagRackUI();scnSync();if($('tab_exp').matches('.on,.on2'))expRefresh()}
 $('tagfmt').addEventListener('change',tagRackUI);$('profile').addEventListener('change',()=>{if(rk.cfg&&$('tab_exp').matches('.on,.on2'))expRefresh()});
 function expRackRender(r){const b=$('exprack');if(!r){b.hidden=true;b.innerHTML='';b.className='exprack';return}b.hidden=false;
  const go=`<span class="acts"><button type="button" class="s" onclick="expRackGo()">機架視圖</button><button type="button" class="s" onclick="expTagsRack()" title="到「產生」頁以「位址依機架」匯出 TIA Portal PLC 變數表">TIA 標籤表(依機架)</button></span>`;
@@ -2364,8 +2418,8 @@ async function spDraft(){const req=$('spreq').value.trim();if(!req){toast('先�
  if(sp.res&&!confirm('AI 草稿會取代目前的規格(可先「下載規格 JSON」保存)。繼續?'))return;
  const done=busy(),st=$('spst');st.className='hint';st.textContent=`AI 擬稿中…(${$('prov').value})`;
  try{const r=await spWait(()=>api('/api/spec/draft',spLLM({requirement:req})));spReset();spShow(r);
-  const u=r.usage&&r.usage.calls?` · ${r.usage.input_tokens}+${r.usage.output_tokens} tokens`:'';
-  st.className='hint ok';st.textContent=`✔ 草稿完成:${r.units.length} 個單元、待確認 ${r.questions.length} 題、改回 TBD ${r.reverted.length} 項${u}`;
+  const u=r.usage&&r.usage.calls?` · ${r.usage.input_tokens}+${r.usage.output_tokens} tokens`:'',rt=r.retries&&r.retries.length?` · 服務忙碌自動重試 ${r.retries.length} 次`:'';
+  st.className='hint ok';st.textContent=`✔ 草稿完成:${r.units.length} 個單元、待確認 ${r.questions.length} 題、改回 TBD ${r.reverted.length} 項${u}${rt}`;
   toast('規格草稿完成:請逐題回答待確認問題(或直接在「規格內容」表格填寫)','ok')}
  catch(e){st.className='hint er';st.textContent='✘ '+e.message}finally{done()}}
 function spReset(){sp.ans={};sp.hist=[];sp.last='';sp.mode='view';sp.unit='';sp.gen=null;sp.out=null;$('spapplied').innerHTML='';$('sprefst').textContent=''}
@@ -2427,7 +2481,7 @@ async function spRefine(){if(!sp.res)return;const answers={};$('spqs').querySele
  const done=busy(),st=$('sprefst');st.className='hint';st.textContent=useLlm?`整理中…(${$('prov').value})`:'整理中…';
  try{await spFlush();const before=sp.res.check.percent,snap=JSON.stringify(sp.res.spec),r=await spWait(()=>api('/api/spec/refine',useLlm?spLLM({spec:sp.res.spec,answers,use_llm:true}):{spec:sp.res.spec,answers}));
   sp.hist.push(snap);const later={};$('spqs').querySelectorAll('input[data-q]').forEach(i=>{if(i.value.trim()&&i.value.trim()!=answers[i.dataset.q])later[i.dataset.q]=i.value});sp.ans=later;spShow(r);const na=r.not_applied||[],kp=r.kept||[];
-  st.className='hint '+(na.length?'wn':'ok');st.textContent=`${na.length?'⚠':'✔'} 寫回 ${r.applied.length} 項 · 完整度 ${before}% → ${r.check.percent}%`+(na.length?` · 未採用 ${na.length} 項`:'')+(r.reverted.length?` · LLM 改回 TBD ${r.reverted.length} 項`:'');
+  st.className='hint '+(na.length?'wn':'ok');st.textContent=`${na.length?'⚠':'✔'} 寫回 ${r.applied.length} 項 · 完整度 ${before}% → ${r.check.percent}%`+(na.length?` · 未採用 ${na.length} 項`:'')+(r.reverted.length?` · LLM 改回 TBD ${r.reverted.length} 項`:'')+(r.retries&&r.retries.length?` · 服務忙碌自動重試 ${r.retries.length} 次`:'');
   $('spapplied').innerHTML=(na.length?`<ul class="spiss" id="spnotapp">${na.map(a=>`<li class="wn"><span class="sv">未採用</span><span class="it">${esc(a.id)}</span>${esc(a.msg)}</li>`).join('')}</ul>`:'')
    +(r.applied.length?`<ul class="spiss">${r.applied.map(a=>`<li class="ok"><span class="it">${esc(a.id)}</span>${esc(a.msg)}</li>`).join('')}</ul>`:na.length?'':'<div class="hint">回答沒有可確定性寫回的項目(例:一般問題的回答只保存在題目上)</div>')
    +(kp.length?`<details class="sprev"><summary class="hint">LLM 想改、但已確認的內容維持不變(${kp.length} 項)</summary><ul class="spiss">${kp.map(k=>`<li>${esc(typeof k=='string'?k:JSON.stringify(k))}</li>`).join('')}</ul></details>`:'')}
