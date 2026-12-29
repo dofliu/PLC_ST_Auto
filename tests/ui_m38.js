@@ -24,6 +24,8 @@ fs.mkdirSync(S, { recursive: true });
   ok('M38-01 標籤表格式選單含 5 種廠牌', JSON.stringify(opts) === JSON.stringify(['tia', 'logix', 'gxworks', 'sysmac', 'codesys']), opts.join(','));
 
   const get = async fmt => {
+    // 先清掉上一次的結果:回應到達之後畫面才更新,不清掉會讀到舊文字(2026-12-28 CI 失敗的原因)
+    await pg.evaluate(() => { document.getElementById('tagexpout').innerHTML = ''; });
     await pg.selectOption('#tagfmt', fmt);
     const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#tagexpbtn')]);
     const p = S + '_' + dl.suggestedFilename(); await dl.saveAs(p);

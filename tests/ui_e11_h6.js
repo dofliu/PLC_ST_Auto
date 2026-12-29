@@ -64,6 +64,8 @@ const stripBool = t => t.split('\n').map((l, i) => { const c = l.split(','); if 
     ad: r.querySelector('td.ad').innerText.trim(), vn: r.querySelector('td.vn').innerText.trim(), rg: r.querySelector('td.rg').innerText.replace(/\s+/g, ' ').trim(),
     sel: r.querySelector('select[data-rg]') ? [...r.querySelector('select[data-rg]').options].map(o => o.value) : null, src: r.lastElementChild.innerText.trim() }])));
   const tagExport = async (p = pg) => {
+    // 先清掉上一次的結果:回應到達之後畫面才更新,不清掉會讀到舊文字(2026-12-28 CI 失敗的原因)
+    await p.evaluate(() => { document.getElementById('tagexpout').innerHTML = ''; });
     const [rq] = await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/tags/export')), p.click('#tagexpbtn')]);
     const body = await rq.json(); await p.waitForFunction(() => document.getElementById('tagexpst'));
     return { sent: rq.request().postDataJSON(), body, st: await p.innerText('#tagexpout') };
