@@ -1575,16 +1575,17 @@ function scnKey(){const t=$('scn').value,j=scnParse(t),full=o=>o&&typeof o=='obj
   sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v=='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort(v[k])])):v,
   // 表格 ⇄ JSON 會補上預設值(scan_ms 10、空的 expect、cycles 1)、調整欄位順序:意思相同就不算改過
   norm=s=>{const o={...s};['set','expect'].forEach(k=>{if(!full(o[k]))delete o[k]});if(o.name==='')delete o.name;if(o.ms==null&&o.cycles==null)o.cycles=1;return o};
- const an=j&&j.steps.some(s=>s&&['set','expect'].some(k=>Object.values(s[k]||{}).some(v=>v&&typeof v=='object'||/^(wire_break|open_wire|overflow|underflow|斷線|上溢|下溢)$/i.test(v))));  // 機架只影響類比寫法(工程值、斷線)
+ const eng=v=>v&&typeof v=='object'||/^(wire_break|open_wire|overflow|underflow|斷線|上溢|下溢)$/i.test(v),  // 機架只影響類比寫法(工程值、斷線):步驟的 set / expect、設備回授的值
+  an=j&&(j.steps.some(s=>s&&['set','expect'].some(k=>Object.values(s[k]||{}).some(eng)))||(Array.isArray(j.feedback)?j.feedback:[]).some(r=>r&&(eng(r.value)||eng(r.off_value))));
  return{code:$('code').value,scn:j?JSON.stringify(sort({scan_ms:10,...j,steps:j.steps.map(norm)})):t,prof:scnOwn(j)||$('profile').value,rack:an&&rk.cfg?JSON.stringify(rk.cfg):''}}
 function scnNow(){const r=scn.last;if(!r)return{st:'none'};const k=scnKey(),ch=Object.keys(SCN_PART).filter(x=>k[x]!==r.key[x]);return ch.length?{...r,st:'stale',was:r.st,ch:ch.map(x=>SCN_PART[x])}:r}
 function scnSync(){const s=scnNow(),old=s.st=='stale';
  if(scn.last&&old!==scn.stale){scn.stale=old;$('tstout').classList.toggle('stale',old&&scn.last.out);pill('st_tst',...(old?['⚠ 情境結果已過期,請重跑','wn']:scn.last.pill))}
  expScn(s)}
 function scnSet(r){scn.last=r;scn.stale=null;scnSync()}
-// 有沒有檢查到東西:預期值、observe、不變式都沒有的情境一定「通過」
-function scnInfo(j,cv){const L=j?j.steps.filter(Boolean):[],has=o=>o&&Object.keys(o).length>0,iv=j&&Array.isArray(j.invariants)?j.invariants.length:0,todo=L.filter(s=>s.todo).length;
- return{checks:iv||L.some(s=>has(s.expect)||has(s.observe)||has(s.invariants)),info:`${L.length} 步`+(iv?` · ${iv} 條不變式`:'')+(cv&&cv.total?` · CASE ${cv.percent}%`+(cv.covered<cv.total?`(${cv.total-cv.covered} 個狀態沒走過)`:''):'')+(todo?` · ${todo} 步標示「待補」`:'')}}
+// 有沒有真的檢查到東西:預期值、observe、不變式都沒有的情境一定「通過」;不變式只在有掃描週期時檢查(沒有步驟、等待 0 → 一次都沒檢查)
+function scnInfo(j,cv){const L=j?j.steps.filter(Boolean):[],has=o=>o&&Object.keys(o).length>0,iv=j&&Array.isArray(j.invariants)?j.invariants.length:0,scans=s=>s.ms!=null?s.ms>0:(s.cycles??1)>0,todo=L.filter(s=>s.todo).length;
+ return{checks:L.some(s=>has(s.expect)||has(s.observe)||scans(s)&&(iv>0||has(s.invariants))),info:`${L.length} 步`+(iv?` · ${iv} 條不變式`:'')+(cv&&cv.total?` · CASE ${cv.percent}%`+(cv.covered<cv.total?`(${cv.total-cv.covered} 個狀態沒走過)`:''):'')+(todo?` · ${todo} 步標示「待補」`:'')}}
 const scnFail=f=>f.cycle!=null?`步驟「${f.step}」違反 ${f.var.replace(/^⚠ /,'')}(第 ${f.cycle} 週期)`:`步驟「${f.step}」的 ${f.var} 預期 ${scV(f.expected)},實際 ${f.actual_text??scV(f.actual)}`;
 // 產生 / 工作區驗證時,伺服器已用同一份情境跑過同一支程式 → 結果直接採用,不必再按一次。條件不完全相同就不採用
 function scnTake(text,prof,code,r){const j=scnParse(text);if(!j||$('code').value!==code||$('profile').value!==prof||scnOwn(j)&&scnOwn(j)!=prof)return;
@@ -1602,7 +1603,7 @@ function expScn(s){const b=$('expscn'),st=s.st;if(!$('code').value.trim()){b.hid
   stale:()=>`<b>⚠ 情境測試結果已過期</b><div class="why">上次${{ok:'通過',empty:'執行',fail:'未通過',err:'無法執行'}[s.was]}之後改過${s.ch.join('、')},那次的結果不適用現在的程式。</div>`,
   fail:()=>`<b>✘ 情境測試未通過:${s.n} 項不符</b><div class="why">第一項:${esc(s.msg)}。匯出的程式動作和情境不一致,上機前請先修正。</div>`,
   err:()=>`<b>✘ 情境無法執行,動作沒有測到</b><div class="why">${esc(s.msg)}${/unknown variable/.test(s.msg)?'。「測試」頁的情境可能是別的程式的,請載入這支程式的情境。':''}</div>`,
-  empty:()=>`<b>⚠ 情境跑完了,但沒有檢查任何輸出</b><div class="why">步驟都沒有填「預期」,也沒有不變式,所以一定會通過(${esc(s.info)})。</div>`,
+  empty:()=>`<b>⚠ 情境跑完了,但沒有檢查任何輸出</b><div class="why">沒有步驟填「預期」,也沒有不變式真的檢查到,所以一定會通過(${esc(s.info)})。</div>`,
   ok:()=>`<b>✔ 情境測試通過</b> <span class="why">${esc(s.info)}</span>`}[st]()+(st=='ok'?'':`<div class="acts">${st=='none'||st=='stale'?run:''}${go}${note}</div>`);
  b.hidden=false;b.className='expnote '+(st=='ok'?'ok':st=='fail'||st=='err'?'er':'wn');b.dataset.st=st;if(scn.expH!==h){scn.expH=h;b.innerHTML=h}}
 const scV=v=>v===true?'TRUE':v===false?'FALSE':typeof v=='string'?(/['";\\\n\r]/.test(v)?JSON.stringify(v):`'${v}'`):JSON.stringify(v);

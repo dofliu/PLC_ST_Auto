@@ -101,6 +101,10 @@ const stub = http.createServer((req, res) => {
   ok('QA4UI-13 刪掉一個步驟 → 過期,狀態列不再顯示 PASS', r1.st === 'stale' && /改過情境/.test(r1.t) && /已過期/.test(r1.pill), r1.pill);
   await setScn({ steps: [{ set: { door_closed: true }, cycles: 5 }] }); await pg.click('#tstbtn'); s = await until('empty');
   ok('QA4UI-14 情境沒有任何預期值 → 不算通過,說明「一定會通過」', s.st === 'empty' && s.cls.includes('wn') && /沒有檢查任何輸出/.test(s.t) && await pg.evaluate(() => document.getElementById('st_tst').classList.contains('wn')), s.t);
+  // 有寫不變式,但沒有步驟 / 等待 0 → 一個掃描週期都沒跑,連 FALSE 都會「通過」(PR #132 審查)
+  const nochk = []; for (const j of [{ invariants: ['FALSE'], steps: [] }, { invariants: ['FALSE'], steps: [{ cycles: 0 }] }, { steps: [{ ms: 0, invariants: ['FALSE'] }] }]) { await pg.evaluate(async j => { document.getElementById('scn').value = JSON.stringify(j); scnFromJson(true); await tst(); }, j); nochk.push([(await st()).st, /^PASS/.test(await pg.evaluate(() => document.getElementById('tstout').textContent))].join()); }
+  await pg.evaluate(async () => { document.getElementById('scn').value = '{"invariants":["done_lamp OR NOT done_lamp"],"steps":[{"ms":100}]}'; scnFromJson(true); await tst(); }); nochk.push((await st()).st);
+  ok('QA4UI-23 不變式一次都沒檢查到 → 同樣不算通過;有掃描週期才算', nochk.join(' ') === 'empty,true empty,true empty,true ok', nochk.join(' '));
   await setScn(read('examples/motor_scenario.json')); await pg.click('#tstbtn'); s = await until('err');
   ok('QA4UI-15 別的程式的情境 → 無法執行,提示要換情境', s.st === 'err' && /unknown variable/.test(s.t) && /別的程式/.test(s.t), s.t);
   await setScn(SCN); await pg.click('#tstbtn'); await until('ok');
@@ -108,6 +112,17 @@ const stub = http.createServer((req, res) => {
   ok('QA4UI-16 重新整理後程式草稿還在,但結果沒有保留 → 顯示「還沒有」', /door_closed/.test(await pg.inputValue('#code')) && s.st === 'none', s.t);
   await setCode(''); await pg.waitForFunction(() => document.getElementById('expscn').hidden);
   ok('QA4UI-17 編輯器沒有程式 → 不顯示情境狀態', (await st()).st === '');
+
+  // 工程值只寫在設備回授規則裡:改機架量程會改變結果 → 過期(PR #132 審查);沒有工程值的情境不受機架影響
+  const rack = hi => pg.evaluate(hi => rkSetCfg({ catalog: 's7_1200', cpu: { model: 'CPU 1214C DC/DC/DC', analog: { 'AI.0': { range: '0-10V', scale: [0, hi], unit: '%' } } }, sb: null, slots: {} }), hi);
+  const AIP = 'PROGRAM P\nVAR level AT %IW64 : INT; END_VAR\nVAR_INPUT go : BOOL; END_VAR\nVAR_OUTPUT high : BOOL; END_VAR\nhigh := level > 10000;\nEND_PROGRAM\n';
+  const rkrun = async j => { await rack(100); await pg.evaluate(async ([c, j]) => { document.getElementById('code').value = c; document.getElementById('scn').value = JSON.stringify(j); scnFromJson(true); await tst(); }, [AIP, j]); const a = (await st()).st; await rack(200); return [a, await st()]; };
+  await pg.selectOption('#profile', 'siemens-s7-1200');
+  const k1 = await rkrun({ feedback: [{ when: 'go', target: 'level', value: { eng: 50 }, off_value: 0 }], steps: [{ set: { go: true }, cycles: 3, expect: { high: true } }] });
+  await pg.evaluate(() => tst()); const k1b = (await st()).st;
+  const k2 = await rkrun({ steps: [{ set: { level: 12000 }, cycles: 1, expect: { high: true } }] });
+  ok('QA4UI-24 回授規則用工程值:改機架量程 → 過期(重跑確實變成未通過);沒有工程值時不受影響', k1[0] === 'ok' && k1[1].st === 'stale' && /機架組態/.test(k1[1].t) && k1b === 'fail' && k2[0] === 'ok' && k2[1].st === 'ok', [k1[0], k1[1].st, k1b, k2[0], k2[1].st].join(' '));
+  await pg.evaluate(() => rackClear(true)); await pg.selectOption('#profile', 'iec');
 
   // ---- QA5:自動重試 + 產生時驗證過的情境直接採用 ----
   await T('set'); await pg.selectOption('#prov', 'openai'); await pg.fill('#model', 'stub-model'); await pg.fill('#key', 'sk-stub-0123456789'); await pg.fill('#base', `http://127.0.0.1:${STUB_PORT}/v1`); await pg.fill('#rounds', '2');

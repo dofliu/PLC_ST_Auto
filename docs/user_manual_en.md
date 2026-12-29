@@ -1119,7 +1119,7 @@ you still have to confirm the real motion times, sensor bounce and mechanical tr
 <!-- zh:9 sha:42a5af291d -->
 
 ### 9.1 Export cards
-<!-- zh:9.1 sha:a4b8ef9bd5 -->
+<!-- zh:9.1 sha:0162302010 -->
 When you open the **Export (匯出)** tab, it checks automatically whether the program can be exported to each format. Each card shows **Exportable (可匯出)** or **Not supported (不支援)** (with the reason), the number of **Dialect warnings (方言警告)**
 (expand them and click one to jump to the line), the file size, and the **Download (下載)** and **Preview (預覽)** buttons.
 Both the Export tab and the **Generate (產生)** tab show the notice "⚠ **Non-safety-rated control logic (非安全等級(Non-Safety-Rated)控制邏輯)**" at the bottom: the exported program cannot replace a safety PLC or a safety relay.
@@ -1133,7 +1133,7 @@ If the program has static check errors, the top of the page shows the number of 
 | ⚠ Scenario test result is out of date (情境測試結果已過期) | The program, the scenario, the vendor profile or the rack configuration (if the scenario uses engineering values or a wire break) was changed after the test. The message says which one |
 | ✘ Scenario test failed (情境測試未通過) | Shows the number of mismatches and the first one. Correct the program before you put it on a machine |
 | ✘ Scenario cannot be run (情境無法執行) | For example, the Test tab still contains the scenario of another program |
-| ⚠ No output was checked (沒有檢查任何輸出) | No step has **Expected outputs (預期輸出)** and there is no invariant; such a scenario always passes |
+| ⚠ No output was checked (沒有檢查任何輸出) | No step has **Expected outputs (預期輸出)** and no invariant was really checked (for example, no steps, or every wait is 0); such a scenario always passes |
 | ✔ Scenario test passed (情境測試通過) | Lists the number of steps, the invariants, the CASE coverage and the steps still to be completed. A test with the same scenario during generation or workspace verification also counts |
 
 ![Export tab: scenario test failed, export still possible](screenshots/qa45/02_export_failed.png)
