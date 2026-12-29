@@ -34,6 +34,8 @@ const UNASSIGNED = fs.readFileSync(path.join(ROOT, 'examples/rack/tank_unassigne
   const setVal = (sel, v, p = pg) => p.$eval(sel, (e, v) => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
   // 按「下載」並取得送出的 payload 與回應(下載本身由瀏覽器處理)
   const tagExport = async (p = pg) => {
+    // 先清掉上一次的結果:回應到達之後畫面才更新,不清掉會讀到舊文字(2026-12-28 CI 失敗的原因)
+    await p.evaluate(() => { document.getElementById('tagexpout').innerHTML = ''; });
     const [rq] = await Promise.all([p.waitForResponse(r => r.url().endsWith('/api/tags/export')), p.click('#tagexpbtn')]);
     const body = await rq.json(); await p.waitForFunction(() => document.getElementById('tagexpst'));
     return { sent: rq.request().postDataJSON(), body, st: await p.innerText('#tagexpout') };
@@ -142,6 +144,7 @@ const UNASSIGNED = fs.readFileSync(path.join(ROOT, 'examples/rack/tank_unassigne
   bn = await expWait(() => /機架組態 1 個錯誤/.test(document.getElementById('exprack').innerText));
   ok('E11H5-16 機架位址重疊:「匯出」頁 ✘ 機架組態 1 個錯誤並列出原因', bn.cls.includes('er') && bn.text.includes('位址重疊'), bn.badge);
   await T('gen');
+  await pg.evaluate(() => { document.getElementById('tagexpout').innerHTML = ''; });
   const [r11] = await Promise.all([pg.waitForResponse(r => r.url().endsWith('/api/tags/export')), pg.click('#tagexpbtn')]);
   await pg.waitForFunction(() => document.getElementById('tagexpst'));
   const st11 = await pg.innerText('#tagexpout');
