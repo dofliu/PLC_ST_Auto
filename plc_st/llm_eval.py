@@ -33,7 +33,7 @@ from .benchmark import MIN_EXPORTS, load_tasks, validate_source
 from .export import export, validate_plcopen
 from .interpreter import VirtualPLC
 from .lexer import STError
-from .llm import LLMError, UsageMeter, generate_checked
+from .llm import LLMError, UsageMeter, generate_checked, retry_text
 from .rag import VectorStore
 from .scenario import run_scenario
 from .tags import tags_to_var_blocks
@@ -510,14 +510,16 @@ def run_eval(provider, repeat=1, case_ids=None, max_rounds=2, out_dir=None, log=
     profile(E5):產生與檢查用的目標 Profile(system prompt 帶入該平台規則);TC-07 / TC-08 固定 S7-1200 / Rockwell。"""
     cases = select_cases(suite, case_ids)
     usage = _Usage(provider)
+    provider.on_retry = lambda i: i["wait_s"] and log(f"[{provider.model}] {retry_text(i)}")  # QA5
+    retried = lambda: len(getattr(provider, "retry_log", None) or [])  # noqa: E731
     runs = []
     for r in range(1, repeat + 1):
         for c in cases:
-            before = usage.snap()
+            before, before_r = usage.snap(), retried()
             res = run_case(c, provider, max_rounds, vendor=profile)
             after = usage.snap()
             res.update(suite=c.suite, run=r, api_calls=after[0] - before[0], input_tokens=after[1] - before[1],
-                       output_tokens=after[2] - before[2])
+                       output_tokens=after[2] - before[2], retries=retried() - before_r)
             runs.append(res)
             log(f"[{provider.model}] run {r}/{repeat} {c.id} {res['status']} "
                 f"rounds={res.get('rounds', '-')} {res['seconds']}s" + (f"  {res.get('error', '')}" if res.get("error") else ""))
@@ -555,6 +557,7 @@ def summarize(result):
         "api_calls": sum(r.get("api_calls", 0) for r in runs),
         "input_tokens": sum(r.get("input_tokens", 0) for r in runs),
         "output_tokens": sum(r.get("output_tokens", 0) for r in runs),
+        "retries": sum(r.get("retries", 0) for r in runs),
         "dialect_warnings": sum(len(dialect_warnings(r.get("warnings") or [])) for r in runs),
     }
 
@@ -600,6 +603,9 @@ def report_md(results, prices=None):
         o.append(f"| `{s['model']}` | {s['pass']}/{s['runs']} | {s['pass_rate']:.0%} | {s['first_try_pass']}/{s['runs']} "
                  f"| {s['avg_rounds']:.2f} | {s['avg_seconds']:.1f} | {s['api_calls']} | {s['input_tokens']:,} "
                  f"| {s['output_tokens']:,} | {cost} | {s['errors']} |")
+    if any(s["retries"] for s in sums):
+        o += ["", "> 服務忙碌(HTTP 429 / 5xx)自動重試:" + "、".join(f"`{s['model']}` {s['retries']} 次" for s in sums if s["retries"])
+              + "。平均秒數含等待時間,API 呼叫只算成功的。"]
     suites = [su for su in SUITES if any(x.get("suite", "tc") == su for r in results for x in r["runs"])]
     if len(suites) > 1 or "bench" in suites:
         names = {"tc": "TC 功能案例", "bench": "BM 實務題庫"}

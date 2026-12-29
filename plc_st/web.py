@@ -381,6 +381,8 @@ def _generate(p, state, emit=None):
     if emit:
         emit({"type": "start", "provider": prov.name, "model": prov.model, "max_rounds": max_rounds,
               "rag_passages": len(ctx or []), "profile": profile, "platform_rules": rules})
+        # QA5:服務忙碌(429 / 5xx)自動重試時通知畫面;等完、重送之前再送一次(wait_s = 0),使用者已按「停止」時寫入失敗 → 不再呼叫 LLM
+        prov.on_retry = lambda info: emit({"type": "retry", "round": len(timeline), **info})
 
     asked = []  # 只剩要回饋的警告時多修一輪,只有一次(llm.repair_loop)
 
@@ -390,6 +392,7 @@ def _generate(p, state, emit=None):
         # more:還有要修的問題且尚未用完修正輪數 → 下一輪即將呼叫 LLM,UI 顯示「修正中」
         item = {"round": n, "code": code, "issues": _issues(issues), "errors": ne,
                 "warnings": len(issues) - ne, "ms": round((now - t0[0]) * 1000), "usage": _usage_delta(meter, last),
+                "retries": _retries(prov, sum(len(t["retries"]) for t in timeline)),
                 "more": bool(to_fix(issues, bool(asked))) and n < max_rounds}
         if item["more"] and not ne:
             asked.append(n)
@@ -572,7 +575,7 @@ def _ws_generate(p, state):
             "pous": [{"kind": r["kind"], "name": r["name"], "source": r["source"], "code": r["code"],
                       "rounds": r["rounds"], "issues": _issues(r["issues"]), "scenario": _scen(r["scenario"])}
                      for r in res["pous"]],
-            "usage": meter.totals() if meter else None}
+            "usage": meter.totals() if meter else None, "retries": _retries(prov)}
 
 
 # ---------------------------------------------------------------- E16 控制規格(「規格」頁籤)
@@ -670,7 +673,7 @@ def _spec_draft(p):
     except Exception as e:
         e.usage = meter.totals()
         raise
-    return _spec_out(spec, reverted=reverted, applied=[], usage=meter.totals(), provider=prov.name, model=prov.model)
+    return _spec_out(spec, reverted=reverted, applied=[], usage=meter.totals(), retries=_retries(prov), provider=prov.name, model=prov.model)
 
 
 def _spec_refine(p):
@@ -692,7 +695,7 @@ def _spec_refine(p):
         raise
     d = spec.get("draft") or {}
     return _spec_out(spec, reverted=reverted, applied=[{"id": i, "msg": m} for i, m in done], not_applied=d.get("not_applied") or [],
-                     kept=d.get("kept") or [], usage=meter.totals() if meter else None)
+                     kept=d.get("kept") or [], usage=meter.totals() if meter else None, retries=_retries(prov))
 
 
 def _spec_sign(p):
@@ -744,6 +747,11 @@ def _gen_spec(p):
         unit = pick_unit(spec, p.get("unit") or None)
     refuse_errors(spec, unit)                                # UI 也會先擋;直接呼叫 API 時同樣不把錯的規格送給 LLM
     return spec, unit
+
+
+def _retries(prov, since=0):
+    """QA5:自動重試的紀錄 [{"status", "wait_s"}](since:略過前幾筆,取這一輪的);沒有 LLM 時為空。"""
+    return list(getattr(prov, "retry_log", None) or [])[since:]
 
 
 def _usage_delta(meter, last):

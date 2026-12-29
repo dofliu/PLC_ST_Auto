@@ -1,8 +1,11 @@
 """LLM provider 抽象(Gemini / OpenAI / Claude / Ollama),僅用標準庫 HTTP。
 transport 可注入(測試用):transport(url, headers, payload) -> dict"""
+import email.utils
 import json
 import os
+import random
 import re
+import time
 import urllib.error
 import urllib.request
 
@@ -78,6 +81,9 @@ class UsageMeter:
 class LLMError(STError):
     """LLM 服務呼叫失敗(網路、HTTP 4xx/5xx、額度用完、回應格式不符)。屬於環境/服務問題,
     不是產生的程式有錯;評測(llm_eval)據此把結果記為 ERROR 而不是 FAIL。"""
+    status = None         # HTTP 狀態碼(網路錯誤、逾時、回應格式不符時為 None)
+    temporary = False     # 稍後重送同一個請求可能成功(with_retry 才會重試)
+    retry_after = None    # 服務要求等待的秒數
 
 
 class LLMTruncated(LLMError):
@@ -110,18 +116,51 @@ def _redact(text, headers):
     return text
 
 
-def _http_error_detail(e):
-    """從 HTTPError 回應本文取出服務端的錯誤說明(OpenAI / Gemini / Claude 皆為 {"error": {"message": ...}})。"""
+def _http_error_body(e):
+    """HTTPError 的回應本文 → (服務端的錯誤說明, 本文原文)。OpenAI / Gemini / Claude 皆為 {"error": {"message": ...}}。"""
     try:
         body = e.read().decode("utf-8", "replace")
     except Exception:  # noqa: BLE001
-        return ""
+        return "", ""
     try:
         err = json.loads(body).get("error")
         msg = err.get("message", "") if isinstance(err, dict) else str(err or "")
     except (ValueError, AttributeError):
         msg = body
-    return " ".join(msg.split())[:200]
+    return " ".join(str(msg).split())[:200], body
+
+
+# QA5:重送也不會成功的 429 / 5xx:額度或餘額用完、每日上限、方案沒有這個模型的額度(Gemini「limit: 0」)、
+# 單一請求就超過上限(OpenAI「Request too large」)、本機模型記憶體不足(Ollama 500)
+_HOPELESS = re.compile(r"insufficient_quota|billing_hard_limit|credits?\b[^.\n]{0,40}\b(?:depleted|exhausted|too low)|per[ _]?day\b|PerDay|"
+                       r"\blimit: 0\b|request too large|more system memory", re.I)
+
+
+def _is_temporary(code, body, headers):
+    """這個 HTTP 錯誤稍後重送是否可能成功:429(太頻繁)與 5xx(服務忙碌 / 故障),扣掉重送沒有用的。"""
+    if code != 429 and not 500 <= code < 600 or code in (501, 505):
+        return False
+    if str((headers or {}).get("x-should-retry") or "").lower() == "false":  # OpenAI / Anthropic 明確表示不要重試
+        return False
+    return not _HOPELESS.search(body)
+
+
+def _retry_after(headers, body):
+    """服務要求的等待秒數:Retry-After(秒或日期)、retry-after-ms、Gemini 錯誤本文的 retryDelay;沒有 → None。"""
+    h = headers or {}
+    for text, unit in ((h.get("retry-after-ms"), 0.001), (h.get("Retry-After"), 1.0)):
+        try:
+            v = float(text) * unit
+        except (TypeError, ValueError):
+            continue
+        if 0 <= v < float("inf"):
+            return v
+    try:
+        return max(0.0, email.utils.parsedate_to_datetime(h.get("Retry-After")).timestamp() - time.time())
+    except (TypeError, ValueError, AttributeError, OverflowError):
+        pass
+    m = re.search(r'"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"', body)
+    return float(m[1]) if m else None
 
 
 def llm_timeout():
@@ -141,13 +180,68 @@ def http_post_json(url, headers, payload, timeout=None):
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        detail = _http_error_detail(e)
-        raise LLMError(_redact(f"LLM request failed: HTTP {e.code} {e.reason}" + (f" — {detail}" if detail else ""), headers))
+        detail, body = _http_error_body(e)
+        err = LLMError(_redact(f"LLM request failed: HTTP {e.code} {e.reason}" + (f" — {detail}" if detail else ""), headers))
+        err.status, err.temporary, err.retry_after = e.code, _is_temporary(e.code, body, e.headers), _retry_after(e.headers, body)
+        raise err from None
     except Exception as e:  # URLError / timeout / JSON
         if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
             raise LLMError(f"LLM request failed: 服務在 {timeout:g} 秒內沒有回應完 — 模型較慢或服務忙碌:稍後再試、換較快的模型,"
                            "或以環境變數 PLC_ST_LLM_TIMEOUT 設定更長的秒數") from None
         raise LLMError(_redact(f"LLM request failed: {e}", headers)) from None
+
+
+RETRY_BASE_S = 2.0       # 第一次重試前等待的秒數,之後每次加倍(2、4、8…)
+RETRY_MAX_WAIT_S = 60.0  # 服務要求等更久時不等,直接回報
+
+
+def llm_retries():
+    """暫時性錯誤最多自動重試幾次(環境變數 PLC_ST_LLM_RETRIES,0–10,預設 3;0 = 不重試)。"""
+    try:
+        n = int(os.environ.get("PLC_ST_LLM_RETRIES") or 3)
+    except ValueError:
+        return 3
+    return n if 0 <= n <= 10 else 3
+
+
+def with_retry(call, on_retry=None, retries=None):
+    """QA5:執行 call();暫時性錯誤(LLMError.temporary:HTTP 429 / 5xx)等一下再送,間隔加倍,服務要求等更久時照它的秒數。
+    逾時與網路中斷不重試:請求可能已經處理並計費。on_retry(info) 在每次等待前呼叫;等完、重送之前再以 wait_s = 0 呼叫一次
+    (丟出例外就不再送 —— Web 用它在使用者按「停止」後中止)。"""
+    limit, n = llm_retries() if retries is None else retries, 0
+    while True:
+        try:
+            return call()
+        except LLMError as e:
+            if not e.temporary:
+                raise
+            tried = f"已自動重試 {n} 次;" if n else ""
+            wait = max(min(RETRY_BASE_S * 2 ** n, RETRY_MAX_WAIT_S), e.retry_after or 0)
+            if wait > RETRY_MAX_WAIT_S and n < limit:
+                e.args = (f"{e}({tried}服務要求等 {wait:.0f} 秒後再送,超過自動重試的上限 {RETRY_MAX_WAIT_S:.0f} 秒,請稍後再執行)",)
+                raise
+            if n >= limit:
+                if n:
+                    e.args = (f"{e}(已自動重試 {n} 次仍然失敗,請稍後再試或換一個模型)",)
+                raise
+            n += 1
+            info = {"attempt": n, "max": limit, "status": e.status, "wait_s": round(wait + random.uniform(0, RETRY_BASE_S / 4), 1), "error": str(e)}
+        if on_retry:
+            on_retry(info)
+        time.sleep(info["wait_s"])
+        if on_retry:
+            on_retry({**info, "wait_s": 0})
+
+
+def retry_text(info):
+    """重試通知的一行說明(指令列、評測紀錄共用)。"""
+    why = "請求太頻繁" if info["status"] == 429 else "服務暫時無法處理"
+    return f"HTTP {info['status']}({why}),{info['wait_s']:g} 秒後自動重試({info['attempt']}/{info['max']})"
+
+
+def post_json_retry(url, headers, payload):
+    """http_post_json + 自動重試(embedding 用;產生程式的重試由 Provider 處理,要記錄次數與通知畫面)。"""
+    return with_retry(lambda: http_post_json(url, headers, payload))
 
 
 class Provider:
@@ -163,9 +257,20 @@ class Provider:
             raise STError(f"max_tokens must be a positive integer, got {max_tokens!r}")
         self.api_key = clean_key(api_key or os.environ.get(KEY_ENV.get(self.name, ""), ""), self.name)
         self.base_url = clean_base_url(base_url)
-        self.transport = transport or http_post_json
+        self.retry_log = []       # QA5:自動重試的紀錄 [{"status", "wait_s"}],依發生順序
+        self.on_retry = None      # 每次重試前後的通知,見 with_retry
+        self.max_retries = None   # None = llm_retries()
+        self.transport = transport or self._post
         if self.name in KEY_ENV and not self.api_key and transport is None:
             raise STError(f"missing API key for {self.name} (set {KEY_ENV[self.name]})")
+
+    def _post(self, url, headers, payload):
+        def notify(info):
+            if info["wait_s"]:
+                self.retry_log.append({"status": info["status"], "wait_s": info["wait_s"]})
+            if self.on_retry:
+                self.on_retry(info)
+        return with_retry(lambda: http_post_json(url, headers, payload), notify, self.max_retries)
 
     @property
     def effective_max_tokens(self):
@@ -289,7 +394,6 @@ class Mock(Provider):
 
     def complete(self, system, user):
         if self.model.endswith("-slow"):  # 例:model=demo-slow,每次呼叫延遲 0.8 秒,用來示範串流時間軸
-            import time
             time.sleep(0.8)
         if "CONTROL SPEC DRAFT" in system or "CONTROL SPEC REFINE" in system:  # E15 AI 規格訪談
             from .spec_draft import mock_draft_reply

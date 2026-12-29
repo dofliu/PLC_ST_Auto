@@ -237,7 +237,7 @@ On the **Settings (設定)** tab, select the Provider and the Model and enter th
 ---
 
 ## 5. Step 3: Generate ST
-<!-- zh:5 sha:cfff14fac1 -->
+<!-- zh:5 sha:a4b6c377d7 -->
 
 Go back to the **Generate (產生)** tab and press **Generate ST (產生 ST)** on the **LLM generation (LLM 產生)** card.
 
@@ -260,6 +260,10 @@ How to read the timeline:
 - Each row is one round (**First draft (初稿)**, **Repair round 1 (第 1 輪修正)**…). It shows ✔ passed or ✘ the number of errors, the elapsed time, the number of lines, and the errors of that round.
 - **Diff (差異)** shows which lines this round changed compared with the previous round (green = added); **Apply (套用)** puts the code of that round back into the editor.
 - The final code is placed in the editor on the left automatically. If the editor contained a program that you wrote or changed yourself, the header of the timeline shows **Restore previous program (還原原本的程式)**; press it to get your program back (it is also offered after a workspace merge).
+- **↻ Retried automatically (↻ 自動重試)** and the number of times: if the service is busy (HTTP 429 or 5xx), the tool sends the request again by itself, up to 3 times, after 2, 4 and 8 seconds. If the service asks for a longer wait, the tool waits that long (if it is more than 60 seconds, it does not wait but tells you so).
+  While it waits, the row shows "Service busy (HTTP 429), automatic retry in about 2 seconds (1/3)" (服務忙碌(HTTP 429),約 2 秒後自動重試(1/3)); if you press **■ Stop (■ 停止)** now, nothing more is sent.
+  A timeout is not retried (that call may already have been billed). Errors that a retry cannot fix, such as a used-up quota or a wrong key, are shown immediately. The command line, the workspace, the spec interview and embeddings work the same way.
+  You can change the number of retries with the environment variable `PLC_ST_LLM_RETRIES` (0–10, `0` = no retries).
 
 > **About the screenshots**: to make the screens reproducible, the LLM replies in the screenshots of sections 5 and 8.3 come from the local fixed-reply endpoint in `tests/ui_d2.js`
 > (the Model is shown as `demo-fixed-reply`; the content is the reference solution from the benchmark suite, and the declaration `coast : TOF` is deliberately missing in the first draft). The output of a real model is different every time;
@@ -952,7 +956,7 @@ with 4–20 mA, a current below 1.185 mA (raw value < -4864) means **Wire break 
 A scenario is a series of steps "set inputs → wait → compare with the expected outputs", plus safety conditions that **must hold in every scan cycle** (invariants). It is the most important acceptance check in this tool.
 
 ### 8.1 Load and run
-<!-- zh:8.1 sha:c0dc9d86b2 -->
+<!-- zh:8.1 sha:b1bbb889ac -->
 On the **Test (測試)** tab, upload `scenario.json` with **Load scenario JSON file (載入情境 JSON 檔)** and press **Run scenario (執行情境)**:
 
 ![Scenario test: all steps passed](screenshots/D2/07_test_pass.png)
@@ -970,7 +974,8 @@ On the **Test (測試)** tab, upload `scenario.json` with **Load scenario JSON f
 - In a scenario skeleton generated from a control spec ([6.5](#65-ai-specification-interview-start-from-a-customer-requirement)), every step shows "📝 To do" (📝 待補) with the settings and expected values
   that you still have to add. When you have added them, press **Done (已補好)** to remove the note.
 - After the run, each step shows ✔ **Passed (通過)** or ✘ **Failed (失敗)**, the actual values and the time. The status bar shows "✔ Scenario PASS 14/14" (✔ 情境 PASS 14/14).
-  If you then change the program or the scenario, the status bar changes to "⚠ Scenario result is out of date, please run again" (⚠ 情境結果已過期,請重跑).
+  If you then change the program, the scenario or the vendor profile, the status bar changes to "⚠ Scenario result is out of date, please run again" (⚠ 情境結果已過期,請重跑); if you undo the change, the result is valid again.
+  The top of the **Export (匯出)** tab shows the same status (see [9.1](#91-export-cards)).
   A single run is limited to 30 seconds. After that it stops at the step it has reached and tells you so. For longer tests use `plc-st test` on the command line (no time limit).
 
 ### 8.2 Reading a failure
@@ -1114,11 +1119,24 @@ you still have to confirm the real motion times, sensor bounce and mechanical tr
 <!-- zh:9 sha:42a5af291d -->
 
 ### 9.1 Export cards
-<!-- zh:9.1 sha:5c86394b1c -->
+<!-- zh:9.1 sha:a4b8ef9bd5 -->
 When you open the **Export (匯出)** tab, it checks automatically whether the program can be exported to each format. Each card shows **Exportable (可匯出)** or **Not supported (不支援)** (with the reason), the number of **Dialect warnings (方言警告)**
 (expand them and click one to jump to the line), the file size, and the **Download (下載)** and **Preview (預覽)** buttons.
 Both the Export tab and the **Generate (產生)** tab show the notice "⚠ **Non-safety-rated control logic (非安全等級(Non-Safety-Rated)控制邏輯)**" at the bottom: the exported program cannot replace a safety PLC or a safety relay.
 If the program has static check errors, the top of the page shows the number of errors and a **Show problems (看問題)** button. You can still download the file, but it will not compile in the vendor software either, so correct the errors first. A program with syntax errors cannot be exported.
+
+**Scenario test status**: "Exportable" only means that the format can be produced, not that the program behaves correctly. The top of the page shows the scenario test status of the current program, and a reminder appears when you download. Neither of them **blocks the export**.
+
+| Display | Meaning |
+|---|---|
+| ⚠ No scenario test result for the current program yet (目前的程式還沒有情境測試結果) | It has not been tested, or the page was reloaded (results are not kept). Press **Run scenario (執行情境)** to test it right on this page |
+| ⚠ Scenario test result is out of date (情境測試結果已過期) | The program, the scenario, the vendor profile or the rack configuration (if the scenario uses engineering values or a wire break) was changed after the test. The message says which one |
+| ✘ Scenario test failed (情境測試未通過) | Shows the number of mismatches and the first one. Correct the program before you put it on a machine |
+| ✘ Scenario cannot be run (情境無法執行) | For example, the Test tab still contains the scenario of another program |
+| ⚠ No output was checked (沒有檢查任何輸出) | No step has **Expected outputs (預期輸出)** and there is no invariant; such a scenario always passes |
+| ✔ Scenario test passed (情境測試通過) | Lists the number of steps, the invariants, the CASE coverage and the steps still to be completed. A test with the same scenario during generation or workspace verification also counts |
+
+![Export tab: scenario test failed, export still possible](screenshots/qa45/02_export_failed.png)
 
 ![Export cards and PLCopen preview](screenshots/D2/10_export_cards.png)
 
@@ -2055,7 +2073,7 @@ If you use `--spec` with the merged file and do not specify `--unit`, the interl
 ---
 
 ## 17. Troubleshooting
-<!-- zh:17 sha:c7d2c56298 -->
+<!-- zh:17 sha:c85692a2d7 -->
 
 | Problem | Cause and solution |
 |---|---|
@@ -2075,6 +2093,8 @@ If you use `--spec` with the merged file and do not specify `--unit`, the interl
 | "Base URL must start with http:// or https://" (Base URL 要以 http:// 或 https:// 開頭) / "With a custom Base URL, enter the key of that service in the API Key field" (使用自訂 Base URL 時請在「API Key」欄填入該服務的金鑰) | See [section 4](#4-step-2-set-up-the-llm): add the protocol. A custom service needs its own key; the key in the environment variable of the server is only sent to the official URL |
 | HTTP 403 "request from another website" (請求來自其他網站) / "not a local address" (不是本機位址) | Open the URL shown by `plc-st serve` directly. If you use a reverse proxy or a forwarding service, add `--allow-host hostname` (see [1.3](#13-verify-the-installation)) |
 | "Cannot recognize the text encoding, or not a text file" (無法辨識文字編碼或不是文字檔) | The file is not text (image, spreadsheet `.xlsx`, …), or the encoding is not UTF-8 / UTF-16 (with BOM) / Big5. Save it as CSV in Excel and upload it again |
+| Generation fails with "HTTP 429 / 503 … (still failing after 3 automatic retries …)" (已自動重試 3 次仍然失敗) | The service is too busy: try again in a few minutes or use another model. If it happens often, increase the number of retries, e.g. `PLC_ST_LLM_RETRIES=5` |
+| Generation fails with "HTTP 429" without any retry | The message says that the quota or credit is used up, the daily limit is reached, or a single request is over the limit. A retry does not help: top up, try again the next day, or shorten the requirement and the documents |
 | Generation fails with **(服務在 300 秒內沒有回應完)** "no complete reply within 300 s" | Stronger reasoning models can take several minutes per reply: retry later, use a faster model, or set the environment variable `PLC_ST_LLM_TIMEOUT=600` (seconds) before starting |
 | `serve` does not start: address already in use | Use another port: `plc-st serve --port 8766` |
 | The UI settings behave strangely | **Settings → UI memory → Clear memory (設定 → 介面記憶 → 清除記憶)** |
@@ -2143,7 +2163,7 @@ The following example shows how to write each field (the variables come from dif
 | `Alt`+`R` / `Alt`+`P` / `Alt`+`S` | Simulation: **Run (執行)** / **Pause (暫停)** / **Single scan (單步)** |
 
 ### 18.4 UI label glossary
-<!-- zh:18.4 sha:89faf7eec5 -->
+<!-- zh:18.4 sha:edd719349d -->
 The Web UI exists only in Traditional Chinese. For the names in the UI, the English manual always uses the translations in the table below. The last part of the table contains the fixed terms used in the text of the manual.
 
 | Chinese label | English name | Where |
@@ -2264,6 +2284,7 @@ The Web UI exists only in Traditional Chinese. For the names in the UI, the Engl
 | `通過` / `失敗` | Passed / Failed | Test → Scenario test |
 | `CASE 狀態覆蓋率` | CASE state coverage | Test |
 | `未覆蓋狀態` | Uncovered states | Test → CASE state coverage |
+| `情境測試通過` / `情境測試未通過` / `情境測試結果已過期` | Scenario test passed / Scenario test failed / Scenario test result is out of date | Export |
 | `可匯出` / `不支援` | Exportable / Not supported | Export |
 | `方言警告` | Dialect warnings | Export |
 | `下載` | Download | Generate → Requirements, Export |
