@@ -113,6 +113,12 @@ const stub = http.createServer((req, res) => {
   await setCode(''); await pg.waitForFunction(() => document.getElementById('expscn').hidden);
   ok('QA4UI-17 編輯器沒有程式 → 不顯示情境狀態', (await st()).st === '');
 
+  // 別人給的情境檔:步驟名稱、預期值含 HTML → 匯出頁的提醒以文字顯示
+  const evil = '<img src=x onerror="window.__hit=1">';
+  await pg.evaluate(async e => { document.getElementById('code').value = 'PROGRAM P\nVAR_INPUT s : STRING(200); END_VAR\nVAR_OUTPUT q : STRING(200); END_VAR\nq := s;\nEND_PROGRAM\n'; document.getElementById('scn').value = JSON.stringify({ steps: [{ name: e, set: { s: e }, cycles: 1, expect: { q: e + '!' } }] }); scnFromJson(true); await tst(); }, evil); await pg.waitForTimeout(200);
+  const h = await pg.evaluate(() => [window.__hit, document.querySelectorAll('#expscn img').length, document.getElementById('expscn').textContent.includes('<img src=x')]);
+  ok('QA4UI-25 情境檔的步驟名稱、預期值含 HTML:以文字顯示,不會執行', !h[0] && h[1] === 0 && h[2], JSON.stringify(h));
+
   // 工程值只寫在設備回授規則裡:改機架量程會改變結果 → 過期(PR #132 審查);沒有工程值的情境不受機架影響
   const rack = hi => pg.evaluate(hi => rkSetCfg({ catalog: 's7_1200', cpu: { model: 'CPU 1214C DC/DC/DC', analog: { 'AI.0': { range: '0-10V', scale: [0, hi], unit: '%' } } }, sb: null, slots: {} }), hi);
   const AIP = 'PROGRAM P\nVAR level AT %IW64 : INT; END_VAR\nVAR_INPUT go : BOOL; END_VAR\nVAR_OUTPUT high : BOOL; END_VAR\nhigh := level > 10000;\nEND_PROGRAM\n';
