@@ -22,9 +22,9 @@ PLC Structured Text (IEC 61131-3 ST) 開發工具:輸入需求 → LLM(搭配 RA
 5. 多廠牌模擬 profile(Siemens / Rockwell / Mitsubishi / CODESYS / Omron …)
 6. 排程開發:見 `roadmap.md`、`todo.md`
 
-## 目前狀態(2026-12-30)
-**v1.0 功能完成,等待使用者確認發布(1.0.0rc1)**:v1.0 衝刺階段 A–E 已完成(標準函式庫、交叉驗證、實務題庫、打包與手冊、使用者實測回饋 U1–U20 與 S7-1200 機型 / 模組);
-2026-12-19 使用者決定追加**規格完整化**(產生 ST 前先由 AI 協助、人簽核的控制規格:設定值與邏輯邊界、點位極性與斷線狀態、安全責任分配;可從客戶的建廠需求開始拆解成各單元規格,E13–E17,2026-12-23 完成);階段 F 發布:F1 手冊 / README / 實機驗證清單 ✔、F2 完整功能測試與回歸 ✔,**經使用者確認後**才發布 v1.0.0(進度見 `todo.md`「📌 v1.0 衝刺計畫」、`roadmap.md`)。
+## 目前狀態(2027-01-01)
+**v1.0.0 已於 2027-01-01 經使用者確認後發布**:下載與安裝檔見 [GitHub Releases](https://github.com/dofliu/PLC_ST_Auto/releases/tag/v1.0.0);完成內容、還沒驗證的部分與下一步見 [結案報告](docs/status_report_final.md)。
+**各廠牌實機匯入都還沒有驗證**,上機前請先照 [`docs/hardware_validation_checklist.md`](docs/hardware_validation_checklist.md) 確認。
 - **完整功能測試報告**:[`docs/test_report_v1.0.md`](docs/test_report_v1.0.md) —— 功能驗收 88 個案例(附標註截圖)全部通過;探索性測試與發布前審查找到並修正 116 項缺陷(最後 12 項見 [`docs/test_report_F2f.md`](docs/test_report_F2f.md))。
 - **實際案例驗收**:[`docs/test_report_cases.md`](docs/test_report_cases.md) —— 五個全新案例(隧道通風、食品殺菌釜、冷凍庫、射出機取出手臂、食品廠廢水處理)由真實 LLM 從需求跑到匯出;`gemini-2.5-pro` 五題全過,其他模型寫錯的程式都被情境或保留情境擋下。`claude-sonnet-5-5` 五題都一次通過(2026-12-27 補測)。
 - 測試:單元測試 2001 項通過(Python 3.10–3.13);GitHub Actions CI 執行單元測試、範例 check + PLCopen XSD + 情境、題庫、58 套 UI E2E(Playwright)、
@@ -76,6 +76,10 @@ pip install ".[xsd]"          # 在 repo 根目錄;[xsd] 會裝 lxml(PLCopen TC6
 plc-st --version
 plc-st check examples/motor.st
 plc-st serve                  # Web UI:http://127.0.0.1:8765
+```
+不下載原始碼,直接安裝 v1.0.0:
+```
+pip install "plc-st-auto[xsd] @ https://github.com/dofliu/PLC_ST_Auto/releases/download/v1.0.0/plc_st_auto-1.0.0-py3-none-any.whl"
 ```
 安裝後 `plc-st <指令>` 與 `python -m plc_st <指令>` 完全相同(下文範例兩種寫法通用)。Web UI、PLCopen XSD 與 30 題實務題庫都隨套件安裝。
 
