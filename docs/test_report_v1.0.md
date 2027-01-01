@@ -1,6 +1,6 @@
 # v1.0 完整功能測試報告
 
-受測對象:v1.0 候選版(`1.0.0rc1`)。本報告涵蓋 Web UI 每個頁籤、指令列、Web API 與打包安裝;數字與表格由測試結果自動產生
+受測對象:**v1.0.0**(2027-01-01 發布)。回歸測試與打包安裝以 1.0.0 重跑;第 4 節的功能驗收紀錄與截圖是 2026-12 候選版 `1.0.0rc1` 的。本報告涵蓋 Web UI 每個頁籤、指令列、Web API 與打包安裝;數字與表格由測試結果自動產生
 (`python tools/build_test_report.py --write`),不是手寫。
 
 ## 1. 摘要
@@ -9,8 +9,8 @@
 | 測試類別 | 內容 | 結果 |
 |---|---|---|
 | 功能驗收 | 88 個案例、264 項檢查、56 張標註截圖 | **88 / 88 通過** |
-| 單元測試 | 107 個檔案(另有 3888 個子測試) | **1893 通過、0 失敗、0 略過** |
-| UI E2E 回歸 | 55 套 Playwright 腳本、1104 項檢查 | **55 / 55 套、1104 / 1104 項通過** |
+| 單元測試 | 112 個檔案(另有 4002 個子測試) | **2001 通過、0 失敗、0 略過** |
+| UI E2E 回歸 | 58 套 Playwright 腳本、1160 項檢查 | **58 / 58 套、1160 / 1160 項通過** |
 | 實務工控題庫參考解 | `python -m plc_st bench` | **30 題;通過 30,失敗 0** |
 | 範例 check + PLCopen XSD + 情境 | `python tools/ci_examples.py` | **29 支範例、19 個情境、4 個多 POU 工作區、6 個機架組態;失敗 0** |
 | 標準函式庫覆蓋率 | `python tools/stdlib_probe.py --summary` | **總計 112 項: OK 112** |
@@ -22,11 +22,11 @@
 | 探索性測試 | 9 個功能區(見第 3 節) | 確認缺陷 116 項(嚴重 3、主要 60、次要 45、易用性 7、文件 1),**已修正 116 項** |
 <!-- /auto -->
 
-**結論**:目前沒有未修正的已知缺陷,功能面可以發布 v1.0;是否發布由使用者決定(尚未打 tag)。發布前請知道:
+**結論**:目前沒有未修正的已知缺陷,使用者已於 2027-01-01 確認發布。上機前請知道:
 
 - **沒有在任何實體 PLC 或廠牌軟體上驗證過匯入結果**。實機要確認的 59 項列在 [`docs/hardware_validation_checklist.md`](hardware_validation_checklist.md);
   這次新發現的「斷電再上電,馬達自己重新啟動」(RE-01)已經修正,但只在模型上驗證,請優先做 HV-R13。
-- 真實 LLM 只測到 OpenAI 與 Gemini;Claude 沒有金鑰,沒有測。模型每次輸出不同,驗收的是「工具的判定正確」,不是「模型一定寫對」:同一題兩家各跑一次,修正 3 輪內通過與否照實記在 AT-4.5、AT-4.6。
+- 驗收案例的真實 LLM 只呼叫 OpenAI 與 Gemini;Claude 在 2026-12-27 另外評測([報告](eval_report_20261227_claude.md))。模型每次輸出不同,驗收的是「工具的判定正確」,不是「模型一定寫對」:同一題兩家各跑一次,修正 3 輪內通過與否照實記在 AT-4.5、AT-4.6。
 - 瀏覽器只測 Chromium。
 
 **這次最重要的發現**(都已修正,完整清單見 [3.2](#32-發現並修正的缺陷)):
@@ -53,9 +53,9 @@
 <!-- auto:env -->
 | 項目 | 內容 |
 |---|---|
-| 受測程式 | `plc_st/` 內容雜湊 `cf70cf13e1e0` —— `git rev-parse HEAD:plc_st` 可核對 |
-| 回歸執行時間 | 2026-12-25 02:56 |
-| 作業系統 | Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39 |
+| 受測程式 | `plc_st/` 內容雜湊 `0596e3779c7f` —— `git rev-parse HEAD:plc_st` 可核對 |
+| 回歸執行時間 | 2027-01-01 14:10 |
+| 作業系統 | Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39 |
 | Python / Node | 3.13.18 / v22.24.0 |
 | 瀏覽器 | Playwright 1.63.0 / Chromium 159.0.8154.112 |
 | 交叉驗證 | matiec 已建置(交叉驗證沒有略過) |
@@ -1897,8 +1897,8 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `test_eval1219` | 4 |  | ✔ |
 | `test_export` | 8 |  | ✔ |
 | `test_f1a` | 18 | 54 | ✔ |
-| `test_f1b` | 19 | 256 | ✔ |
-| `test_f2` | 45 | 1323 | ✔ |
+| `test_f1b` | 19 | 257 | ✔ |
+| `test_f2` | 45 | 1329 | ✔ |
 | `test_f2_export` | 30 | 155 | ✔ |
 | `test_f2_lang` | 25 | 24 | ✔ |
 | `test_f2_spec` | 16 | 66 | ✔ |
@@ -1926,11 +1926,15 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `test_m42` | 16 |  | ✔ |
 | `test_m43` | 22 |  | ✔ |
 | `test_m43_review` | 15 |  | ✔ |
-| `test_manual_sync` | 8 | 146 | ✔ |
+| `test_manual_sync` | 8 | 147 | ✔ |
 | `test_multidim` | 4 |  | ✔ |
 | `test_plcopen_schema` | 5 | 29 | ✔ |
 | `test_pou_export` | 21 |  | ✔ |
 | `test_profiles` | 3 |  | ✔ |
+| `test_qa1` | 38 | 12 | ✔ |
+| `test_qa2` | 10 | 15 | ✔ |
+| `test_qa3` | 23 | 23 | ✔ |
+| `test_qa5` | 21 | 52 | ✔ |
 | `test_rag` | 8 |  | ✔ |
 | `test_review_m29` | 29 | 17 | ✔ |
 | `test_scenario` | 5 |  | ✔ |
@@ -1943,6 +1947,7 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `test_struct_elem` | 5 |  | ✔ |
 | `test_struct_export` | 6 |  | ✔ |
 | `test_timer_edge` | 7 |  | ✔ |
+| `test_u8` | 16 | 4 | ✔ |
 | `test_ui4` | 10 |  | ✔ |
 | `test_ui5` | 11 |  | ✔ |
 | `test_ui6` | 9 |  | ✔ |
@@ -2011,6 +2016,9 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | `ui_m41` | M41 UI 測試:ARRAY OF STRUCT 且 STRUCT 含 ARRAY 欄位(examples/recipe_slots.st)。 | 8/8 | ✔ |
 | `ui_m42` | M42 UI 測試:TYPE STRUCT 匯出至 Mitsubishi GX Works3 / Omron Sysmac Studio(examples/struct_gx_sysmac.st)。 | 9/9 | ✔ |
 | `ui_m43` | M43 UI 測試:VAR_GLOBAL / VAR_EXTERNAL(examples/global_vars.st)。 | 11/11 | ✔ |
+| `ui_qa1` | F2h QA1 UI 測試:安全檢查補兩條(從未寫入的內部 BOOL、永遠不成立且因此少掉功能的分支) | 12/12 | ✔ |
+| `ui_qa23` | F2h QA2 + QA3 UI 測試:檔案 / 內容太大看得到原因(不再是連線中斷)、錯誤訊息寫出改法(INT_TO_INT、列舉轉整數、輸入位址重疊)、 | 13/13 | ✔ |
+| `ui_qa45` | F2h QA4 + QA5 UI 測試:「匯出」頁顯示目前的程式對情境測試的狀態(還沒測、過期、未通過、通過…,都不阻擋匯出); | 31/31 | ✔ |
 | `ui_ui8` | UI8 UI 測試:寬螢幕(≥1600px)雙頁籤 —— 右側同時顯示兩個頁籤(例:模擬 + 測試)。 | 22/22 | ✔ |
 <!-- /auto -->
 
@@ -2028,12 +2036,12 @@ error: spec: JSON 格式錯誤:Expecting value: line 1 column 12 (char 11)
 | 中英文手冊同步 | ✔ | 69 / 69 節同步,0 個問題 |
 | 建立建置環境(build) | ✔ | 完成 |
 | 安裝 build | ✔ | 完成 |
-| 建置 wheel / sdist | ✔ | Successfully built plc_st_auto-1.0.0rc1.tar.gz and plc_st_auto-1.0.0rc1-py3-none-any.whl |
+| 建置 wheel / sdist | ✔ | Successfully built plc_st_auto-1.0.0.tar.gz and plc_st_auto-1.0.0-py3-none-any.whl |
 | 乾淨 venv | ✔ | 完成 |
 | pip install wheel[xsd] | ✔ | 完成 |
 | 安裝版檢查(check_install --bin) | ✔ | 25/25 通過,失敗 0 |
-| plc_st_auto-1.0.0rc1.tar.gz | ✔ | 1296 KB |
-| plc_st_auto-1.0.0rc1-py3-none-any.whl | ✔ | 1046 KB |
+| plc_st_auto-1.0.0-py3-none-any.whl | ✔ | 1071 KB |
+| plc_st_auto-1.0.0.tar.gz | ✔ | 1344 KB |
 <!-- /auto -->
 
 ### 5.4 依產品目標驗收(F2b)

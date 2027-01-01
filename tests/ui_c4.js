@@ -69,7 +69,8 @@ const stub = http.createServer((req, res) => {
   // ---- 2. 503 非 JSON 本文:顯示本文摘要 ----
   mode = '503';
   await pg.click('#genbtn');
-  await pg.waitForFunction("document.getElementById('genout').textContent.includes('HTTP 503')", null, { timeout: 15000 });
+  // 503 會先自動重試 3 次(等 2 + 4 + 8 = 14 秒,QA5)才顯示錯誤,時限要比這段等待多留餘裕
+  await pg.waitForFunction("document.getElementById('genout').textContent.includes('HTTP 503')", null, { timeout: 45000 });
   const e503 = await pg.innerText('#genout');
   ok('C4UI-05 503 非 JSON 回應顯示本文摘要', e503.includes('HTTP 503 Service Unavailable') && e503.includes('upstream busy'), e503.slice(0, 160));
   await shot('02_api_503_html_body.png', true);
