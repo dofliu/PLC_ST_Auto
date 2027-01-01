@@ -1,11 +1,11 @@
 # PLC ST Auto User Manual
-<!-- zh:0 sha:c792e66fd2 -->
+<!-- zh:0 sha:89a2fe4efa -->
 
 [Traditional Chinese version (繁體中文)](user_manual.md) (same content; `tools/manual_sync.py` checks that both stay in sync)
 
 The Web UI and all screenshots are in Traditional Chinese; UI labels are given as **English (中文)**, see the glossary in [18.4](#184-ui-label-glossary).
 
-Applies to version: 1.0.0rc1 (shown by `plc-st --version` and on the **About (關於)** card of the **Settings (設定)** tab) · Written: 2026-12-07 · Section-by-section audit: 2026-12-18 · Last updated: 2026-12-23 (revised after the full functional test)
+Applies to version: 1.0.0 (shown by `plc-st --version` and on the **About (關於)** card of the **Settings (設定)** tab) · Written: 2026-12-07 · Section-by-section audit: 2026-12-18 · Last updated: 2027-01-01 (v1.0.0 release)
 
 **Find a section by feature**: see [2.1 Feature index](#21-feature-index-find-the-section-for-a-feature) (Web UI location, command line and section for each feature).
 
@@ -65,11 +65,11 @@ This manual follows one complete example from start to finish: **BM-02 "Motor fo
 <!-- zh:1 sha:e7523640d6 -->
 
 ### 1.1 Install with pip (recommended)
-<!-- zh:1.1 sha:56bd47ca9e -->
+<!-- zh:1.1 sha:6624a658d2 -->
 Requires Python 3.10 or later. In the root directory of the repo:
 ```
 pip install ".[xsd]"      # [xsd] also installs lxml, which is used for PLCopen TC6 XSD validation; if you do not need it, just use: pip install .
-plc-st --version          # example: plc-st 1.0.0rc1
+plc-st --version          # example: plc-st 1.0.0
 plc-st serve              # Web UI: open http://127.0.0.1:8765 in a browser
 ```
 The core functions need no external packages. After installation, `plc-st <command>` and `python -m plc_st <command>` are exactly the same. The Web UI, the PLCopen XSD and the benchmark suite with 30 industrial tasks are installed with the package.

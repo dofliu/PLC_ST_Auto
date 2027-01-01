@@ -2,7 +2,7 @@
 
 [English version](user_manual_en.md)(內容相同;兩份由 `tools/manual_sync.py` 檢查同步)
 
-適用版本:1.0.0rc1(`plc-st --version`、Web UI「設定」頁「關於」卡片可查詢)· 撰寫日期:2026-12-07 · 逐節稽核:2026-12-18 · 最近更新:2026-12-23(完整功能測試後修訂)
+適用版本:1.0.0(`plc-st --version`、Web UI「設定」頁「關於」卡片可查詢)· 撰寫日期:2026-12-07 · 逐節稽核:2026-12-18 · 最近更新:2027-01-01(v1.0.0 發布)
 
 **依功能找章節**:見 [2.1 功能索引](#21-功能索引依功能找章節)(每個功能的 Web UI 位置、指令列與章節)。
 
@@ -64,7 +64,7 @@ PLC ST Auto 把「控制需求」變成可匯入 PLC 工程軟體的 IEC 61131-3
 需要 Python 3.10 以上。在 repo 根目錄:
 ```
 pip install ".[xsd]"      # [xsd] 會一併安裝 lxml,用於 PLCopen TC6 XSD 驗證;不需要可只寫 pip install .
-plc-st --version          # 例:plc-st 1.0.0rc1
+plc-st --version          # 例:plc-st 1.0.0
 plc-st serve              # Web UI:瀏覽器開 http://127.0.0.1:8765
 ```
 核心功能不需要任何外部套件。安裝後 `plc-st <指令>` 與 `python -m plc_st <指令>` 完全相同;Web UI、PLCopen XSD、30 題實務題庫都隨套件安裝。
